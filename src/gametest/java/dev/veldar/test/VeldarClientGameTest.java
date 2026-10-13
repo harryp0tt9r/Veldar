@@ -4,8 +4,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
-// Client game tests: `./gradlew runClientGameTest` locally, `runProductionClientGameTest` in CI.
-// Screenshots go to the run directory, see the README.
+// Client game tests: `./gradlew runClientGameTest` (locally, and in CI under xvfb-run, see
+// .github/workflows/build.yml). Screenshots: build/run/clientGameTest/screenshots/
 @SuppressWarnings("UnstableApiUsage")
 public class VeldarClientGameTest implements FabricClientGameTest {
 	@Override

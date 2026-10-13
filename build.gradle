@@ -21,14 +21,10 @@ dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-
-	// Mods loaded by the production client run used for client game tests in CI
-	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
 
 // Game tests live in their own source set (src/gametest) with a separate test mod.
-// Server game tests run on every `build`; client game tests run with `runClientGameTest`
-// locally and with `runProductionClientGameTest` in CI.
+// Server game tests run on every `build`; client game tests run with `runClientGameTest`.
 fabricApi {
 	configureTests {
 		createSourceSet = true
@@ -45,13 +41,11 @@ loom.runs.matching { it.name == "gameTest" }.configureEach {
 	vmArg "-Dfabric-api.gametest.report-file=${gameTestReport}"
 }
 
-tasks.register("runProductionClientGameTest", net.fabricmc.loom.task.prod.ClientProductionRunTask) {
-	jvmArgs.add("-Dfabric.client.gametest")
-	// Without it client game tests may hang on GitHub Actions (known Fabric issue)
-	jvmArgs.add("-Dfabric.client.gametest.disableNetworkSynchronizer=true")
-	// Screenshots land in <runDir>/screenshots, CI uploads them from here
-	runDir = layout.buildDirectory.dir("run/productionClientGameTest")
-	// XVFB (virtual screen) is used by default on Linux when the CI variable is set
+// CI wraps runClientGameTest in its own xvfb-run with a 24-bit screen and Mesa (see build.yml).
+// Under Loom's built-in xvfb-run without Mesa drivers the 26.3 client could not open a window
+// and hung instead of failing.
+tasks.matching { it.name == "runClientGameTest" }.configureEach {
+	useXvfb = false
 }
 
 processResources {
