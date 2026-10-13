@@ -1,0 +1,77 @@
+# Every push and pull request: build the mod and run the server game tests (build job),
+# then open a real client under a virtual screen and take screenshots (client_game_test job).
+# A tag v* additionally publishes a GitHub release with the jar.
+
+name: build
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: gradle/actions/wrapper-validation@v6
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: chmod +x ./gradlew
+      - name: build and server game tests
+        run: ./gradlew build
+      - name: upload jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: veldar-jar
+          path: build/libs/
+      - name: upload reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-reports
+          path: |
+            build/reports/
+            build/test-results/
+            build/run/*/logs/
+
+  client_game_test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: chmod +x ./gradlew
+      - name: install virtual screen
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: client game tests
+        run: ./gradlew runProductionClientGameTest
+      - name: upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: client-game-test
+          path: |
+            build/run/productionClientGameTest/screenshots/
+            build/run/productionClientGameTest/logs/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, client_game_test]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: veldar-jar
+          path: libs
+      - name: publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" libs/*.jar --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes

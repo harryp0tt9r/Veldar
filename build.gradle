@@ -1,0 +1,76 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+base {
+	archivesName = 'veldar'
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"veldar" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Mods loaded by the production client run used for client game tests in CI
+	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+// Game tests live in their own source set (src/gametest) with a separate test mod.
+// Server game tests run on every `build`; client game tests run with `runClientGameTest`
+// locally and with `runProductionClientGameTest` in CI.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "veldar-test"
+		enableGameTests = true
+		enableClientGameTests = true
+		eula = true // agrees to the Minecraft EULA for the test server
+	}
+}
+
+// JUnit report of the server game tests: build/test-results/gametest/junit.xml
+def gameTestReport = layout.buildDirectory.file("test-results/gametest/junit.xml").get().asFile
+loom.runs.matching { it.name == "gameTest" }.configureEach {
+	vmArg "-Dfabric-api.gametest.report-file=${gameTestReport}"
+}
+
+tasks.register("runProductionClientGameTest", net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+	jvmArgs.add("-Dfabric.client.gametest")
+	// Without it client game tests may hang on GitHub Actions (known Fabric issue)
+	jvmArgs.add("-Dfabric.client.gametest.disableNetworkSynchronizer=true")
+	// Screenshots land in <runDir>/screenshots, CI uploads them from here
+	runDir = layout.buildDirectory.dir("run/productionClientGameTest")
+	// XVFB (virtual screen) is used by default on Linux when the CI variable is set
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = "UTF-8"
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}

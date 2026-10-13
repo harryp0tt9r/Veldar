@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "veldar",
+	"version": "${version}",
+	"name": "Наследие Велдаров",
+	"description": "Артефакты, книги и обряды сервера «Наследие Велдаров».",
+	"authors": [
+		"Harry_P0tt9r"
+	],
+	"license": "All-Rights-Reserved",
+	"icon": "assets/veldar/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.veldar.Veldar"
+		],
+		"client": [
+			"dev.veldar.client.VeldarClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

@@ -1,0 +1,18 @@
+{
+	"schemaVersion": 1,
+	"id": "veldar-test",
+	"version": "0.0.0",
+	"name": "Veldar tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": [
+			"dev.veldar.test.VeldarGameTest"
+		],
+		"fabric-client-gametest": [
+			"dev.veldar.test.VeldarClientGameTest"
+		]
+	},
+	"depends": {
+		"veldar": "*"
+	}
+}
