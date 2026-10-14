@@ -1,0 +1,46 @@
+{
+	"veldar.tooltip.master": "Вещь мастера · %s",
+	"veldar.tooltip.artifact": "Артефакт",
+	"veldar.tooltip.owner": "Владелец: %s",
+	"veldar.tooltip.allowed": "Допуск: %s",
+	"veldar.tooltip.nobody": "никто",
+	"veldar.tooltip.twin": "Двойник: молчит",
+	"veldar.tooltip.sockets": "Гнёзда: %s",
+	"veldar.tooltip.memory": "Память: %s %s",
+	"veldar.tooltip.notches": "Зарубки:",
+	"veldar.tooltip.notch_line": "%s (день %s)",
+	"veldar.tooltip.notches_more": "ещё %s: держите %s",
+
+	"tag.item.veldar.frame.two_sockets": "Оправа на два гнезда",
+	"tag.item.veldar.frame.three_sockets": "Оправа на три гнезда",
+
+	"veldar.socket.empty": "пусто",
+	"veldar.socket.dormant": "спит",
+	"veldar.socket.crystal": "кристалл",
+
+	"veldar.stage.0": "спит",
+	"veldar.stage.1": "очнулась",
+	"veldar.stage.2": "узнала руку",
+	"veldar.stage.3": "помнит",
+
+	"veldar.notch.issued": "Вручена: %s",
+	"veldar.notch.framed": "Оправлена для %s",
+
+	"veldar.memory.unit.kills": "побеждённых",
+	"veldar.memory.unit.blocks_mined": "блоков добыто",
+	"veldar.memory.unit.hits_taken": "ударов принято",
+	"veldar.memory.unit.uses": "применений",
+
+	"veldar.memory.weapon.tier.1": "Помнит первую победу.",
+	"veldar.memory.weapon.tier.2": "Отзывается на вашу руку.",
+	"veldar.memory.weapon.tier.3": "Знает каждого врага.",
+	"veldar.memory.tool.tier.1": "Помнит первый камень.",
+	"veldar.memory.tool.tier.2": "Работа идёт легче.",
+	"veldar.memory.tool.tier.3": "Знает каждую жилу.",
+	"veldar.memory.armor.tier.1": "Помнит первый удар.",
+	"veldar.memory.armor.tier.2": "Теплеет перед опасностью.",
+	"veldar.memory.armor.tier.3": "Знает своего носителя.",
+	"veldar.memory.special.tier.1": "Помнит первый взгляд.",
+	"veldar.memory.special.tier.2": "Видит дальше.",
+	"veldar.memory.special.tier.3": "Знает дорогу."
+}

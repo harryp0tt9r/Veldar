@@ -6,7 +6,11 @@
 	"environment": "*",
 	"entrypoints": {
 		"fabric-gametest": [
-			"dev.veldar.test.VeldarGameTest"
+			"dev.veldar.test.VeldarGameTest",
+			"dev.veldar.test.ComponentsGameTest",
+			"dev.veldar.test.PersistenceGameTest",
+			"dev.veldar.test.FrameGameTest",
+			"dev.veldar.test.LangGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"

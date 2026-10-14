@@ -1,11 +1,14 @@
 package dev.veldar;
 
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 
 import net.minecraft.resources.Identifier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import dev.veldar.item.VeldarComponents;
 
 public class Veldar implements ModInitializer {
 	public static final String MOD_ID = "veldar";
@@ -13,10 +16,18 @@ public class Veldar implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
-		LOGGER.info("Veldar loaded");
+		VeldarComponents.init();
+		LOGGER.info("Veldar {} loaded", version());
 	}
 
 	public static Identifier id(String path) {
 		return Identifier.fromNamespaceAndPath(MOD_ID, path);
+	}
+
+	// Version of the mod as written in fabric.mod.json (from gradle.properties)
+	public static String version() {
+		return FabricLoader.getInstance().getModContainer(MOD_ID)
+			.map(c -> c.getMetadata().getVersion().getFriendlyString())
+			.orElse("?");
 	}
 }

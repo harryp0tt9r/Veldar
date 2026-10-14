@@ -1,0 +1,151 @@
+package dev.veldar.client;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentGetter;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+
+import net.fabricmc.fabric.api.item.v1.ItemComponentTooltipProviderRegistry;
+
+import dev.veldar.artifact.ArtifactData;
+import dev.veldar.artifact.ArtifactMemory;
+import dev.veldar.artifact.Grant;
+import dev.veldar.artifact.Notch;
+import dev.veldar.artifact.Notches;
+import dev.veldar.artifact.Socket;
+import dev.veldar.item.VeldarComponents;
+import dev.veldar.memory.MemoryDef;
+import dev.veldar.memory.MemoryRules;
+
+/**
+ * Tooltip lines of veldar:artifact and veldar:notches, placed after the lore (between the enchantments and the
+ * attributes). Creative search trees build tooltips on a background thread, so this reads only the stack's immutable
+ * components and asks for Shift only on the client thread.
+ */
+public final class ArtifactTooltip {
+	static final int VISIBLE_NOTCHES = 3;
+
+	private ArtifactTooltip() {
+	}
+
+	public static void register() {
+		ItemComponentTooltipProviderRegistry.addAfter(DataComponents.LORE, VeldarComponents.ARTIFACT,
+			data -> (context, lines, flag, components) -> artifact(data, components, lines));
+		// Notches on a stack that is not an artifact (0.4: smith notches on crafted gear); artifacts render their own
+		ItemComponentTooltipProviderRegistry.addAfter(DataComponents.LORE, VeldarComponents.NOTCHES,
+			notches -> (context, lines, flag, components) -> {
+				if (components.get(VeldarComponents.ARTIFACT) == null) notches(notches, lines);
+			});
+	}
+
+	static void artifact(ArtifactData data, DataComponentGetter components, Consumer<Component> lines) {
+		if (data.isMaster()) {
+			lines.accept(Component.translatable("veldar.tooltip.master", stageName(data.stage())).withStyle(ChatFormatting.DARK_GRAY));
+		} else {
+			lines.accept(Component.translatable("veldar.tooltip.artifact").withStyle(ChatFormatting.DARK_GRAY));
+		}
+		lines.accept(labelled("veldar.tooltip.owner", data.owner().map(ArtifactTooltip::name).orElseGet(ArtifactTooltip::nobody)));
+		lines.accept(labelled("veldar.tooltip.allowed", names(data.allowed())));
+
+		List<Component> body = new ArrayList<>();
+		if (!data.sockets().isEmpty()) body.add(labelled("veldar.tooltip.sockets", sockets(data.sockets())));
+		memory(components, body::add);
+		if (!body.isEmpty()) {
+			lines.accept(Component.empty());
+			body.forEach(lines);
+		}
+
+		Notches notches = components.get(VeldarComponents.NOTCHES);
+		if (notches != null && !notches.isEmpty()) notches(notches, lines);
+	}
+
+	static void notches(Notches notches, Consumer<Component> lines) {
+		List<Notch> all = notches.entries();
+		boolean showAll = all.size() <= VISIBLE_NOTCHES || shiftDown();
+		List<Notch> shown = showAll ? all : all.subList(all.size() - VISIBLE_NOTCHES, all.size());
+		lines.accept(Component.translatable("veldar.tooltip.notches").withStyle(ChatFormatting.GRAY));
+		for (Notch notch : shown) {
+			lines.accept(Component.literal(" ").append(
+				Component.translatable("veldar.tooltip.notch_line", notch.text(), notch.day())).withStyle(ChatFormatting.WHITE));
+		}
+		if (!showAll) {
+			lines.accept(Component.translatable("veldar.tooltip.notches_more", all.size() - VISIBLE_NOTCHES, Component.literal("Shift"))
+				.withStyle(ChatFormatting.DARK_GRAY));
+		}
+	}
+
+	// «Память: <n> <unit>» and one line per reached tier
+	private static void memory(DataComponentGetter components, Consumer<Component> lines) {
+		Optional<MemoryDef> def = itemOf(components).flatMap(item -> MemoryRules.def(item, components));
+		if (def.isEmpty()) return;
+		MemoryDef d = def.get();
+		ArtifactMemory memory = components.getOrDefault(VeldarComponents.MEMORY, ArtifactMemory.EMPTY);
+		int value = memory.get(d.counter());
+		lines.accept(Component.translatable("veldar.tooltip.memory", value, Component.translatable(d.unitKey()))
+			.withStyle(ChatFormatting.DARK_GRAY));
+		int tier = d.tier(value);
+		for (int k = 1; k <= tier; k++) {
+			lines.accept(Component.translatable(d.tierKey(k)).withStyle(ChatFormatting.LIGHT_PURPLE));
+		}
+	}
+
+	/**
+	 * The provider sees the stack's components, not the stack. A vanilla base keeps its default item_model, which is
+	 * its item id; a stack with a foreign model resolves to nothing and shows no memory line.
+	 */
+	private static Optional<Holder<Item>> itemOf(DataComponentGetter components) {
+		Identifier model = components.get(DataComponents.ITEM_MODEL);
+		if (model == null) return Optional.empty();
+		return BuiltInRegistries.ITEM.get(model)
+			.filter(holder -> model.equals(holder.value().components().get(DataComponents.ITEM_MODEL)))
+			.map(holder -> holder);
+	}
+
+	private static boolean shiftDown() {
+		Minecraft minecraft = Minecraft.getInstance();
+		return minecraft.isSameThread() && minecraft.hasShiftDown();
+	}
+
+	private static Component stageName(int stage) {
+		return Component.translatableWithFallback(ArtifactData.stageKey(stage), Integer.toString(stage));
+	}
+
+	private static MutableComponent labelled(String key, Component value) {
+		return Component.translatable(key, value.copy().withStyle(ChatFormatting.WHITE)).withStyle(ChatFormatting.GRAY);
+	}
+
+	private static Component name(Grant grant) {
+		return Component.literal(grant.name());
+	}
+
+	private static Component nobody() {
+		return Component.translatable("veldar.tooltip.nobody");
+	}
+
+	private static Component names(List<Grant> grants) {
+		if (grants.isEmpty()) return nobody();
+		List<String> names = new ArrayList<>(grants.size());
+		for (Grant g : grants) names.add(g.name());
+		return Component.literal(String.join(", ", names));
+	}
+
+	private static Component sockets(List<Socket> sockets) {
+		MutableComponent out = Component.empty();
+		for (int i = 0; i < sockets.size(); i++) {
+			if (i > 0) out.append(", ");
+			out.append(Component.translatable(sockets.get(i).state().translationKey()));
+		}
+		return out;
+	}
+}
