@@ -50,11 +50,11 @@ jobs:
           distribution: 'microsoft'
       - uses: gradle/actions/setup-gradle@v6
       - run: chmod +x ./gradlew
-      - name: install virtual screen and software OpenGL and Vulkan
+      - name: install virtual screen and software Vulkan (Mesa)
         run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
       - name: client game tests
-        # own 24-bit screen instead of Loom's default one; together with Mesa this avoids
-        # "Couldn't find matching GLX visual" seen on the first run
+        # under Xvfb OpenGL fails ("Couldn't find matching GLX visual") and the client runs on
+        # Vulkan llvmpipe from mesa-vulkan-drivers; without that package it hangs
         run: xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew runClientGameTest
       - name: upload screenshots and logs
         if: always()

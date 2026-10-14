@@ -41,9 +41,9 @@ loom.runs.matching { it.name == "gameTest" }.configureEach {
 	vmArg "-Dfabric-api.gametest.report-file=${gameTestReport}"
 }
 
-// CI wraps runClientGameTest in its own xvfb-run with a 24-bit screen and Mesa (see build.yml).
-// Under Loom's built-in xvfb-run without Mesa drivers the 26.3 client could not open a window
-// and hung instead of failing.
+// CI wraps runClientGameTest in its own xvfb-run (see build.yml). Under Xvfb the 26.3 client
+// cannot use OpenGL and falls back to Vulkan, which needs Mesa's mesa-vulkan-drivers; without
+// them it hung instead of failing.
 tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	useXvfb = false
 }
