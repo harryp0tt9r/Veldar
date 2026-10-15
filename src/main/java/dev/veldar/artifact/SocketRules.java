@@ -8,8 +8,8 @@ import net.minecraft.world.item.ItemStack;
 import dev.veldar.item.VeldarTags;
 
 /**
- * Socket shape of player artifacts, from the concept list: netherite gear 3 (the third sleeps until memory tier 1),
- * diamond gear, bow, crossbow and spyglass 2. Masters keep no sockets in 0.1.
+ * Socket shape of player artifacts, from the concept list (A52 adds hoes and spears): netherite gear 3 (the third sleeps
+ * until memory tier 1), diamond gear, bow, crossbow and spyglass 2. Masters keep no sockets in 0.1.
  */
 public final class SocketRules {
 	private SocketRules() {

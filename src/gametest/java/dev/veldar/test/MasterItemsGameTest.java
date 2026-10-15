@@ -337,13 +337,14 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(plain, rolls, Component.literal("blank pickaxe diamonds"));
 		helper.assertTrue(fortune >= rolls * 3 / 2, "fortune diamonds " + fortune + " of " + rolls + " ores");
 
-		// Looting III on the zombie table: rotten flesh 0-2 plus 0-1 per level; the same seed, so never fewer than without
+		// Looting III on the zombie table: rotten flesh 0-2 plus 0-1 per level; the same seed, so never fewer than without.
+		// Seeds start at 1: getRandomItems treats seed 0 as «no seed» and rolls with the level's random
 		Zombie zombie = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.LOAD);
 		zombie.snapTo(player.getX(), player.getY(), player.getZ());
 		LootTable zombieLoot = level.getServer().reloadableRegistries().getLootTable(EntityTypes.ZOMBIE.getDefaultLootTable().orElseThrow());
 		int looting = 0;
 		int unlooted = 0;
-		for (long seed = 0; seed < rolls; seed++) {
+		for (long seed = 1; seed <= rolls; seed++) {
 			player.setItemSlot(EquipmentSlot.MAINHAND, master(helper, "dry_wind"));
 			int with = count(zombieLoot.getRandomItems(killedBy(level, zombie, player), seed), Items.ROTTEN_FLESH);
 			player.setItemSlot(EquipmentSlot.MAINHAND, blank("dry_wind"));
@@ -558,7 +559,7 @@ public class MasterItemsGameTest {
 
 	/**
 	 * A master item without veldar:artifact, as a vanilla /give makes it: protected (shulkers, enchanting), but no
-	 * artifact and no master id, so no powers. What 0.1.8 reconcile does with it is an open design question.
+	 * artifact and no master id, so no powers. It stays silent until an admin adopts it (A48, RegistryGameTest).
 	 */
 	@GameTest
 	public void blankMasterProtected(GameTestHelper helper) {

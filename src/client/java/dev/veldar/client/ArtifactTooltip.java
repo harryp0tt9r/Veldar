@@ -34,7 +34,7 @@ import dev.veldar.memory.MemoryRules;
 /**
  * Tooltip lines of veldar:artifact and veldar:notches, placed after the lore (between the enchantments and the
  * attributes). Creative search trees build tooltips on a background thread, so this reads only the stack's immutable
- * components and asks for Shift only on the client thread.
+ * components and the immutable registry view (ClientMasterView), and asks for Shift only on the client thread.
  */
 public final class ArtifactTooltip {
 	static final int VISIBLE_NOTCHES = 3;
@@ -53,14 +53,28 @@ public final class ArtifactTooltip {
 	}
 
 	static void artifact(ArtifactData data, DataComponentGetter components, Consumer<Component> lines) {
+		// Masters: the live registry view for the genuine instance, «Двойник: молчит» for a twin, the stack's snapshot
+		// before the view arrives. Player artifacts: the component itself
+		ClientMasterView.Status status = ClientMasterView.status(data);
+		Optional<Grant> owner = data.owner();
+		List<Grant> allowed = data.allowed();
+		int stage = data.stage();
+		if (status instanceof ClientMasterView.Genuine genuine) {
+			owner = genuine.entry().owner();
+			allowed = genuine.entry().allowed();
+			stage = genuine.entry().stage();
+		}
 		if (data.isMaster()) {
-			lines.accept(Component.translatable("veldar.tooltip.master", stageName(data.stage())).withStyle(ChatFormatting.DARK_GRAY));
+			lines.accept(Component.translatable("veldar.tooltip.master", stageName(stage)).withStyle(ChatFormatting.DARK_GRAY));
 		} else {
 			lines.accept(Component.translatable("veldar.tooltip.artifact").withStyle(ChatFormatting.DARK_GRAY));
 		}
-		// 0.1.7 reads the snapshot only; 0.1.8 prefers ClientMasterView for genuine masters and marks twins
-		lines.accept(labelled("veldar.tooltip.owner", data.owner().map(ArtifactTooltip::name).orElseGet(ArtifactTooltip::nobody)));
-		lines.accept(labelled("veldar.tooltip.allowed", names(data.allowed())));
+		if (status instanceof ClientMasterView.Twin) {
+			lines.accept(Component.translatable("veldar.tooltip.twin").withStyle(ChatFormatting.GRAY));
+		} else {
+			lines.accept(labelled("veldar.tooltip.owner", owner.map(ArtifactTooltip::name).orElseGet(ArtifactTooltip::nobody)));
+			lines.accept(labelled("veldar.tooltip.allowed", names(allowed)));
+		}
 
 		Optional<MasterDef> master = data.master().flatMap(Masters::byId);
 		if (master.isPresent() && master.get().descLines() > 0) {

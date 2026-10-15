@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -17,8 +20,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -39,24 +44,34 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.permission.v1.PermissionContext;
+import net.fabricmc.fabric.api.permission.v1.PermissionEvents;
+import net.fabricmc.fabric.api.permission.v1.PermissionNode;
 
 import dev.veldar.Veldar;
+import dev.veldar.VeldarPermissions;
+import dev.veldar.access.AccessResult;
+import dev.veldar.access.AccessService;
+import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactFactory;
 import dev.veldar.artifact.ArtifactMemory;
-import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.Notches;
-import dev.veldar.artifact.VeldarSeason;
+import dev.veldar.client.ClientMasterView;
+import dev.veldar.data.MasterEntry;
+import dev.veldar.data.MasterRegistry;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.master.MasterDef;
-import dev.veldar.master.MasterItems;
+import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
+import dev.veldar.text.Texts;
 
 // Client game tests: `./gradlew runClientGameTest` (locally, and in CI under xvfb-run, see
 // .github/workflows/build.yml). Screenshots: build/run/clientGameTest/screenshots/
@@ -72,8 +87,33 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		"windfall", 5, "earth_rumble", 6, "lodestar", 7, "iron_heart", 9, "night_hag", 10, "storm_petrel", 11, "starfall", 12);
 	private static final int HEARTH_SLOT = 8;
 	private static final int ARROW_SLOT = 13;
+	// 0.1.8: the reissued Полоз next to its twin, and two players known only by name
+	private static final int FRESH_SERPENT_SLOT = 14;
+	// The first free slot once the armor masters are worn: where a helmet that stopped answering lands
+	private static final int HELMET_OFF_SLOT = 9;
+	private static final NameAndId ANYA = new NameAndId(UUID.fromString("6f1d3c52-0b7e-4b8e-9a51-2a4c1e7d9b01"), "Аня");
+	private static final NameAndId MISHA = new NameAndId(UUID.fromString("0c9e4a7b-58d2-4f63-8b1e-7d2f5a6c3e02"), "Миша");
 	private static final Map<String, EquipmentSlot> ARMOR = Map.of("iron_heart", EquipmentSlot.CHEST, "night_hag", EquipmentSlot.HEAD,
 		"storm_petrel", EquipmentSlot.LEGS, "starfall", EquipmentSlot.FEET);
+
+	// What the client received, as plain text: chat lines and action bar lines
+	private static final List<String> CHAT = new CopyOnWriteArrayList<>();
+	private static final List<String> OVERLAY = new CopyOnWriteArrayList<>();
+	// From registry() on, the host holds veldar:admin through the permission API, as LuckPerms would grant it
+	private static volatile @Nullable UUID adminHost;
+
+	static {
+		ClientReceiveMessageEvents.GAME.register((message, overlay) -> (overlay ? OVERLAY : CHAT).add(message.getString()));
+		PermissionEvents.ON_REQUEST.register(new PermissionEvents.OnRequest() {
+			@Override
+			public <T> @Nullable T handlePermissionRequest(PermissionContext context, PermissionNode<T> permission) {
+				if (!permission.key().equals(VeldarPermissions.ADMIN) || !context.uuid().equals(adminHost)) return null;
+				@SuppressWarnings("unchecked")
+				T granted = (T) Boolean.TRUE;
+				return granted;
+			}
+		});
+	}
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
@@ -85,14 +125,18 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			context.takeScreenshot("veldar-world");
 			before = framedSword(context, singleplayer);
 			masters(context, singleplayer);
+			registry(context, singleplayer);
 		}
+		// The registry view goes with the connection: a stale one would satisfy the wait after the reopen
+		context.waitFor(mc -> !ClientMasterView.received(), 20);
 
-		// The framed sword is the same instance after the world is saved and opened again
 		try (TestSingleplayerContext singleplayer = save.open()) {
 			singleplayer.getConnection().waitForChunksRender();
+			// The framed sword is the same instance after the world is saved and opened again
 			Components after = singleplayer.getServer().computeOnServer(server ->
 				Components.of(singleplayer.getConnection().getServerPlayer().getInventory().getItem(SWORD_SLOT)));
 			check(before.equals(after), "framed sword changed across reopen: " + before + " -> " + after);
+			reopenedRegistry(context, singleplayer);
 		}
 	}
 
@@ -158,10 +202,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			Inventory inventory = player.getInventory();
+			// Issued through the registry: genuine masters of this player (a master unknown to the registry is a silent
+			// twin, which would not draw, raise or stay worn)
 			for (MasterDef def : Masters.all()) {
-				ArtifactData data = new ArtifactData(ArtifactSchema.CURRENT, UUID.randomUUID(), Optional.of(def.id()), 2, List.of(),
-					Optional.of(Grant.of(player)), List.of(), 1, VeldarSeason.CURRENT);
-				inventory.setItem(MASTER_SLOTS.get(def.path()), MasterItems.create(def, server.registryAccess(), data));
+				inventory.setItem(MASTER_SLOTS.get(def.path()), MasterService.issue(server, def, player.nameAndId()).orElseThrow().stack());
 			}
 			inventory.setItem(HEARTH_SLOT, new ItemStack(VeldarItems.LAST_HEARTH));
 			inventory.setItem(ARROW_SLOT, new ItemStack(Items.ARROW, 16));
@@ -314,6 +358,140 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND).equals("veldar:item/lodestar_mid"), 100);
 	}
 
+	/**
+	 * 0.1.8: master tooltips read the registry view; an owner change by id reaches the stack in the hotbar through the
+	 * sweep and the slot sync; a stranger's bow does not draw (A45), also for an admin (D15); a reissue leaves a silent
+	 * twin, reported to the admin. The chat and action bar lines are checked as the client received them.
+	 */
+	private static void registry(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		context.waitFor(mc -> ClientMasterView.received());
+		String name = playerName(context);
+		int swordSlot = MASTER_SLOTS.get("dry_wind");
+		Identifier dryWind = Veldar.id("dry_wind");
+		adminHost = context.computeOnClient(mc -> mc.player.getUUID());
+		check(singleplayer.getServer().computeOnServer(server -> VeldarPermissions.isAdmin(singleplayer.getConnection().getServerPlayer())),
+			"the host is an admin through veldar:admin");
+
+		// Only the registry changes; the broadcast view brings it to the tooltip at once
+		singleplayer.getServer().runOnServer(server -> MasterService.allow(server, dryWind, ANYA));
+		context.waitFor(mc -> tooltipLines(mc, swordSlot).contains("Допуск: Аня"));
+		expectLines(tooltip(context, swordSlot), "Вещь мастера · узнала руку", "Владелец: " + name, "Допуск: Аня");
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		hover(context, HOTBAR_MENU_START + swordSlot);
+		context.takeScreenshot("tooltip_master_owner");
+		context.setScreen(() -> null);
+
+		// The owner changes by id while Суховей sits in the hotbar: within 30 ticks the sweep rewrites the stack's own
+		// snapshot and the slot sync brings it to the client
+		singleplayer.getServer().runOnServer(server ->
+			check(MasterService.setOwner(server, dryWind, MISHA) == MasterRegistry.Change.CHANGED, "owner changed"));
+		context.waitFor(mc -> {
+			ArtifactData d = mc.player.getInventory().getItem(swordSlot).get(VeldarComponents.ARTIFACT);
+			return d != null && d.owner().map(Grant::name).equals(Optional.of("Миша")) && d.stage() == 1;
+		}, 30);
+		ArtifactData synced = context.computeOnClient(mc -> mc.player.getInventory().getItem(swordSlot).get(VeldarComponents.ARTIFACT));
+		check(synced.allowed().equals(List.of(Grant.of(ANYA))), "allowed kept in the snapshot: " + synced);
+		// The old owner is told in chat
+		context.waitFor(mc -> CHAT.contains("[Наследие] Вещь мастера Суховей больше не ваша."), 20);
+		expectLines(tooltip(context, swordSlot), "Вещь мастера · очнулась", "Владелец: Миша", "Допуск: Аня");
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		hover(context, HOTBAR_MENU_START + swordSlot);
+		context.takeScreenshot("tooltip_owner_changed");
+		context.setScreen(() -> null);
+
+		// Змееуст now belongs to Миша: in this player's hands the bow does not draw, and the server says why
+		singleplayer.getServer().runOnServer(server -> MasterService.setOwner(server, Veldar.id("snake_tongue"), MISHA));
+		selectHotbar(context, MASTER_SLOTS.get("snake_tongue"));
+		context.waitFor(mc -> ClientMasterView.refuses(mc.player.getUUID(), mc.player.getMainHandItem()));
+		context.getInput().holdKey(options -> options.keyUse);
+		context.waitTicks(10);
+		check(!context.computeOnClient(mc -> mc.player.isUsingItem()), "the stranger's bow does not draw on the client");
+		check(!singleplayer.getServer().computeOnServer(server -> singleplayer.getConnection().getServerPlayer().isUsingItem()),
+			"nor on the server");
+		AccessService.Notice notice = singleplayer.getServer().computeOnServer(server ->
+			AccessService.lastNotice(singleplayer.getConnection().getServerPlayer().getUUID()));
+		check(notice != null && notice.key().equals(Texts.DENY), "deny notice sent: " + notice);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Змееуст не признаёт вас: нужен допуск."), 20);
+		context.takeScreenshot("stranger_bow_refused");
+		context.getInput().releaseKey(options -> options.keyUse);
+
+		// Ночница now belongs to Миша: the worn helmet slips off into the first free slot at the start of the next tick
+		singleplayer.getServer().runOnServer(server -> MasterService.setOwner(server, Veldar.id("night_hag"), MISHA));
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()
+			&& mc.player.getInventory().getItem(HELMET_OFF_SLOT).is(VeldarItems.NIGHT_HAG), 40);
+		AccessService.Notice slipped = singleplayer.getServer().computeOnServer(server ->
+			AccessService.lastNotice(singleplayer.getConnection().getServerPlayer().getUUID()));
+		check(slipped != null && slipped.key().equals(Texts.ARMOR_OFF_DENY), "slip notice sent: " + slipped);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Ночница не признаёт вас и соскальзывает в сумку."), 20);
+		context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+		context.waitTicks(5);
+		context.takeScreenshot("armor_slipped_off");
+		context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+
+		// Полоз reissued to this player: the old stack in the hotbar is a twin, the new one goes to the inventory
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.getInventory().setItem(FRESH_SERPENT_SLOT,
+				MasterService.reissue(server, Masters.byId(Veldar.id("great_serpent")).orElseThrow(), player.nameAndId()).stack());
+		});
+		int twinSlot = MASTER_SLOTS.get("great_serpent");
+		context.waitFor(mc -> mc.player.getInventory().getItem(FRESH_SERPENT_SLOT).is(VeldarItems.GREAT_SERPENT)
+			&& tooltipLines(mc, twinSlot).contains("Двойник: молчит"));
+		List<String> twin = tooltip(context, twinSlot);
+		expectLines(twin, "Вещь мастера · узнала руку", "Двойник: молчит");
+		check(twin.stream().noneMatch(l -> l.startsWith("Владелец") || l.startsWith("Допуск")), "a twin shows no access: " + twin);
+		expectLines(tooltip(context, FRESH_SERPENT_SLOT), "Владелец: " + name, "Допуск: никто");
+		check(context.computeOnClient(mc -> ClientMasterView.refuses(mc.player.getUUID(), mc.player.getInventory().getItem(twinSlot))),
+			"the client counts the twin as silent");
+		// The sweep reports the twin to the admin once: a later sweep within the window stays quiet
+		String twinReport = "[Наследие] У " + name + " двойник вещи мастера Полоз: он молчит.";
+		context.waitFor(mc -> CHAT.contains(twinReport), 2 * Reconciler.SWEEP_PERIOD + 10);
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		hover(context, HOTBAR_MENU_START + twinSlot);
+		context.takeScreenshot("tooltip_twin");
+		context.setScreen(() -> null);
+		context.waitTicks(Reconciler.SWEEP_PERIOD + 1);
+		long reports = CHAT.stream().filter(twinReport::equals).count();
+		check(reports == 1, "one twin report within the window, got " + reports + ": " + CHAT);
+	}
+
+	// After the reopen: the registry entries and which stacks are genuine survived the save
+	private static void reopenedRegistry(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		String problems = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			MasterRegistry registry = MasterRegistry.get(server);
+			StringBuilder out = new StringBuilder();
+			MasterEntry sword = registry.entry(Veldar.id("dry_wind"));
+			ItemStack swordStack = player.getInventory().getItem(MASTER_SLOTS.get("dry_wind"));
+			if (sword == null || !sword.owner().equals(Optional.of(Grant.of(MISHA))) || sword.stage() != 1
+					|| !sword.allowed().equals(List.of(Grant.of(ANYA)))) {
+				out.append("dry_wind entry ").append(sword).append("; ");
+			}
+			if (sword != null && !sword.instance().equals(swordStack.get(VeldarComponents.ARTIFACT).instance())) out.append("dry_wind instance; ");
+			expectAccess(out, registry, player, swordStack, AccessResult.DENIED, "dry_wind");
+			expectAccess(out, registry, player, player.getInventory().getItem(MASTER_SLOTS.get("snake_tongue")), AccessResult.DENIED, "snake_tongue");
+			expectAccess(out, registry, player, player.getInventory().getItem(MASTER_SLOTS.get("great_serpent")), AccessResult.TWIN, "old great_serpent");
+			expectAccess(out, registry, player, player.getInventory().getItem(FRESH_SERPENT_SLOT), AccessResult.GRANTED, "new great_serpent");
+			expectAccess(out, registry, player, player.getItemBySlot(EquipmentSlot.CHEST), AccessResult.GRANTED, "worn iron_heart");
+			expectAccess(out, registry, player, player.getInventory().getItem(HELMET_OFF_SLOT), AccessResult.DENIED, "night_hag taken off");
+			if (!player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) out.append("head not empty; ");
+			return out.toString();
+		});
+		check(problems.isEmpty(), "registry after reopen: " + problems);
+		context.waitFor(mc -> ClientMasterView.received());
+		expectLines(tooltip(context, MASTER_SLOTS.get("dry_wind")), "Вещь мастера · очнулась", "Владелец: Миша", "Допуск: Аня");
+		expectLines(tooltip(context, MASTER_SLOTS.get("great_serpent")), "Двойник: молчит");
+	}
+
+	private static void expectAccess(StringBuilder out, MasterRegistry registry, ServerPlayer player, ItemStack stack, AccessResult expected,
+			String what) {
+		AccessResult actual = AccessService.check(player.getUUID(), stack, registry);
+		if (actual != expected) out.append(what).append(" ").append(actual).append(" instead of ").append(expected).append("; ");
+	}
+
 	// The texture of the model the held stack resolves to, as the hand renderer would resolve it now
 	private static String heldSprite(Minecraft mc, ItemDisplayContext displayContext) {
 		TrackingItemStackRenderState state = new TrackingItemStackRenderState();
@@ -337,13 +515,15 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	// Tooltip text of an inventory stack, built on the client thread as the inventory screen builds it
 	private static List<String> tooltip(ClientGameTestContext context, int inventorySlot) {
-		return context.computeOnClient(mc -> {
-			ItemStack stack = mc.player.getInventory().getItem(inventorySlot);
-			List<String> lines = stack.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL)
-				.stream().map(Component::getString).toList();
-			check(lines.stream().noneMatch(l -> l.contains("veldar.")), "untranslated key in " + lines);
-			return lines;
-		});
+		return context.computeOnClient(mc -> tooltipLines(mc, inventorySlot));
+	}
+
+	private static List<String> tooltipLines(Minecraft mc, int inventorySlot) {
+		ItemStack stack = mc.player.getInventory().getItem(inventorySlot);
+		List<String> lines = stack.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL)
+			.stream().map(Component::getString).toList();
+		check(lines.stream().noneMatch(l -> l.contains("veldar.")), "untranslated key in " + lines);
+		return lines;
 	}
 
 	// Moves the cursor over a slot of the open inventory menu (0-8 crafting and armor, 9-35 main, 36-44 hotbar)

@@ -48,11 +48,13 @@ public class FrameGameTest {
 	private static final List<Socket> TWO = List.of(Socket.EMPTY, Socket.EMPTY);
 	private static final List<Socket> THREE_DORMANT = List.of(Socket.EMPTY, Socket.EMPTY, Socket.DORMANT);
 	private static final List<Socket> THREE_AWAKE = List.of(Socket.EMPTY, Socket.EMPTY, Socket.EMPTY);
+	// The concept list plus diamond and netherite hoes and spears (A52)
 	private static final List<Item> THREE_SOCKET_ITEMS = List.of(Items.NETHERITE_SWORD, Items.NETHERITE_PICKAXE, Items.NETHERITE_AXE,
-		Items.NETHERITE_SHOVEL, Items.NETHERITE_HELMET, Items.NETHERITE_CHESTPLATE, Items.NETHERITE_LEGGINGS, Items.NETHERITE_BOOTS);
+		Items.NETHERITE_SHOVEL, Items.NETHERITE_HOE, Items.NETHERITE_SPEAR, Items.NETHERITE_HELMET, Items.NETHERITE_CHESTPLATE,
+		Items.NETHERITE_LEGGINGS, Items.NETHERITE_BOOTS);
 	private static final List<Item> TWO_SOCKET_ITEMS = List.of(Items.DIAMOND_SWORD, Items.DIAMOND_PICKAXE, Items.DIAMOND_AXE,
-		Items.DIAMOND_SHOVEL, Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS,
-		Items.BOW, Items.CROSSBOW, Items.SPYGLASS);
+		Items.DIAMOND_SHOVEL, Items.DIAMOND_HOE, Items.DIAMOND_SPEAR, Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS,
+		Items.DIAMOND_BOOTS, Items.BOW, Items.CROSSBOW, Items.SPYGLASS);
 
 	@GameTest
 	public void socketRules(GameTestHelper helper) {
@@ -66,7 +68,9 @@ public class FrameGameTest {
 		for (Item item : TWO_SOCKET_ITEMS) {
 			helper.assertValueEqual(TWO, sockets(helper, item, owner), Component.literal("sockets of " + item));
 		}
-		for (Item item : List.of(Items.IRON_SWORD, Items.GOLDEN_HELMET, Items.TRIDENT, Items.MACE, Items.NETHERITE_HOE, Items.DIAMOND_SPEAR, Items.STICK)) {
+		// Tridents and maces stay out (A52), and lower tiers of the frameable kinds
+		for (Item item : List.of(Items.IRON_SWORD, Items.GOLDEN_HELMET, Items.TRIDENT, Items.MACE, Items.IRON_HOE, Items.GOLDEN_SPEAR,
+				Items.IRON_SPEAR, Items.STICK)) {
 			ItemStack stack = new ItemStack(item);
 			helper.assertValueEqual(ArtifactFactory.Result.NOT_FRAMEABLE, ArtifactFactory.frame(stack, owner, 0), Component.literal("frame " + item));
 			helper.assertFalse(stack.has(VeldarComponents.ARTIFACT) || stack.has(VeldarComponents.NOTCHES), item + " left untouched");
@@ -99,7 +103,18 @@ public class FrameGameTest {
 		assertGroup(helper, Items.NETHERITE_CHESTPLATE, ArtifactGroup.ARMOR);
 		assertGroup(helper, Items.SPYGLASS, ArtifactGroup.SPECIAL);
 		assertGroup(helper, Items.DIAMOND_SPEAR, ArtifactGroup.WEAPON);
-		helper.assertFalse(SocketRules.isFrameable(new ItemStack(Items.DIAMOND_SPEAR)), "spear is classified but not frameable");
+		assertGroup(helper, Items.NETHERITE_SPEAR, ArtifactGroup.WEAPON);
+		assertGroup(helper, Items.DIAMOND_HOE, ArtifactGroup.TOOL);
+		assertGroup(helper, Items.NETHERITE_HOE, ArtifactGroup.TOOL);
+		// Hoes and spears are frameable since A52; their memory follows the group
+		helper.assertTrue(SocketRules.isFrameable(new ItemStack(Items.DIAMOND_SPEAR)), "diamond spear is frameable");
+		helper.assertValueEqual(SocketRules.shape(new ItemStack(Items.NETHERITE_HOE)), 3, Component.literal("netherite hoe sockets"));
+		helper.assertValueEqual(MemoryRules.def(new ItemStack(Items.NETHERITE_SPEAR)).orElseThrow().counter(), MemoryCounter.KILLS,
+			Component.literal("spear memory"));
+		helper.assertValueEqual(MemoryRules.def(new ItemStack(Items.DIAMOND_HOE)).orElseThrow().counter(), MemoryCounter.BLOCKS_MINED,
+			Component.literal("hoe memory"));
+		helper.assertTrue(ArtifactGroup.of(new ItemStack(Items.TRIDENT)).isPresent() && !SocketRules.isFrameable(new ItemStack(Items.TRIDENT)),
+			"trident is classified but not frameable");
 		helper.assertTrue(ArtifactGroup.of(new ItemStack(Items.STICK)).isEmpty(), "stick has no group");
 		helper.assertValueEqual(MemoryCounter.KILLS, MemoryRules.def(new ItemStack(Items.DIAMOND_SWORD)).orElseThrow().counter(), Component.literal("weapon memory"));
 		helper.assertValueEqual(MemoryCounter.HITS_TAKEN, MemoryRules.def(new ItemStack(Items.DIAMOND_BOOTS)).orElseThrow().counter(), Component.literal("armor memory"));

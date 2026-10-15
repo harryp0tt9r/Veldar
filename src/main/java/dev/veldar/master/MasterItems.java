@@ -28,15 +28,23 @@ public final class MasterItems {
 
 	public static ItemStack create(MasterDef d, HolderLookup.Provider regs, ArtifactData data) {
 		ItemStack s = new ItemStack(d.item());
+		fill(s, d, regs, data);
+		return s;
+	}
+
+	/**
+	 * Makes a stack of the master's item a master in place: the table's enchantments, the artifact data and the look.
+	 * Memory already on the stack stays. create uses it on a new stack, adopt on a blank one from a vanilla /give.
+	 */
+	public static void fill(ItemStack s, MasterDef d, HolderLookup.Provider regs, ArtifactData data) {
 		ItemEnchantments.Mutable e = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
 		HolderLookup.RegistryLookup<Enchantment> en = regs.lookupOrThrow(Registries.ENCHANTMENT);
 		d.enchantments().forEach((k, lvl) -> e.set(en.getOrThrow(k), lvl));
 		s.set(DataComponents.ENCHANTMENTS, e.toImmutable());
 		s.set(VeldarComponents.ARTIFACT, data);
 		// Present from the start, so every later memory write is a value change (no re-equip bob, no mining reset)
-		s.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY);
+		if (!s.has(VeldarComponents.MEMORY)) s.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY);
 		applyLook(s, d, data.stage());
-		return s;
 	}
 
 	/**

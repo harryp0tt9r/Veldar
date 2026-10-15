@@ -35,6 +35,7 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
+import dev.veldar.text.Texts;
 
 // Both lang files hold the same Russian strings, with no Latin outside placeholders, and every key the code uses
 public class LangGameTest {
@@ -134,6 +135,8 @@ public class LangGameTest {
 		keys.add(VeldarCreativeTab.TITLE_KEY);
 		keys.add(VeldarTags.ARTIFACT_IMMUNE.getTranslationKey());
 		keys.add(VeldarTags.REPAIRS_MASTER.getTranslationKey());
+		// Notices and admin reports of the registry and the access rules (0.1.8)
+		keys.addAll(Texts.KEYS);
 		return keys;
 	}
 

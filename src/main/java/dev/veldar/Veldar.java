@@ -8,12 +8,17 @@ import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import dev.veldar.access.Reconciler;
+import dev.veldar.access.StrangerGuard;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
+import dev.veldar.net.VeldarNetworking;
 import dev.veldar.protect.Protection;
+import dev.veldar.scheduler.VeldarScheduler;
 
 public class Veldar implements ModInitializer {
 	public static final String MOD_ID = "veldar";
@@ -28,6 +33,13 @@ public class Veldar implements ModInitializer {
 		Masters.bootstrap();
 		VeldarCreativeTab.init();
 		Protection.init();
+		// Payload types before any receiver
+		VeldarNetworking.init();
+		// JOIN: names and the registry view first, then the sweep (listeners run in registration order)
+		MasterService.init();
+		VeldarScheduler.init();
+		Reconciler.init();
+		StrangerGuard.init();
 		LOGGER.info("Veldar {} loaded", version());
 	}
 
