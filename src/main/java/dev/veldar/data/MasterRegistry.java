@@ -225,7 +225,7 @@ public final class MasterRegistry extends SavedData {
 		entries = ordered(next);
 	}
 
-	// Saved, and the view of every client and (0.1.9) every online loadout follows
+	// Saved, and the view of every client and every loadout follows
 	private void changed() {
 		setDirty();
 		if (server != null) MasterService.registryChanged(server, this);

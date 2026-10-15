@@ -35,6 +35,8 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
+import dev.veldar.power.PowerDef;
+import dev.veldar.power.Powers;
 import dev.veldar.text.Texts;
 
 // Both lang files hold the same Russian strings, with no Latin outside placeholders, and every key the code uses
@@ -58,7 +60,7 @@ public class LangGameTest {
 	public void langIsRussian(GameTestHelper helper) {
 		Map<String, String> ru = load(helper, "ru_ru");
 		Map<String, String> en = load(helper, "en_us");
-		helper.assertValueEqual(ru, en, Component.literal("en_us must hold the same Russian strings as ru_ru"));
+		helper.assertValueEqual(en, ru, Component.literal("en_us must hold the same Russian strings as ru_ru"));
 		ru.forEach((key, value) -> {
 			Matcher latin = LATIN.matcher(PLACEHOLDER.matcher(value).replaceAll(""));
 			helper.assertFalse(latin.find(), "Latin in " + key + ": " + value);
@@ -69,7 +71,7 @@ public class LangGameTest {
 		}
 
 		List<MasterDef> masters = Masters.all();
-		helper.assertValueEqual(MASTER_NAMES.size(), masters.size(), Component.literal("master count"));
+		helper.assertValueEqual(masters.size(), MASTER_NAMES.size(), Component.literal("master count"));
 		for (int i = 0; i < masters.size(); i++) {
 			MasterDef def = masters.get(i);
 			// The name is the registered item's own lang key; the old per-stack key is gone
@@ -90,17 +92,21 @@ public class LangGameTest {
 			}
 		}
 		List<String> heart = render(Masters.byId(Veldar.id("iron_heart")).orElseThrow());
-		helper.assertValueEqual(List.of("При здоровье ниже половины", "дарует Регенерацию I.", "Сопротивление II на 5 секунд."),
-			List.of(heart.get(0), heart.get(1), heart.get(3)), Component.literal("Железное Сердце"));
+		helper.assertValueEqual(List.of(heart.get(0), heart.get(1), heart.get(3)),
+			List.of("При здоровье ниже половины", "дарует Регенерацию I.", "Сопротивление II на 5 секунд."), Component.literal("Железное Сердце"));
 		helper.assertTrue(heart.get(2).endsWith(": каменная кожа -"), "Z line: " + heart.get(2));
-		helper.assertValueEqual("Спешку XV на 30 секунд.", render(Masters.byId(Veldar.id("great_serpent")).orElseThrow()).get(3),
+		helper.assertValueEqual(render(Masters.byId(Veldar.id("great_serpent")).orElseThrow()).get(3), "Спешку XV на 30 секунд.",
 			Component.literal("Полоз level fifteen"));
-		helper.assertValueEqual("дарует Спешку III и Скорость I.", render(Masters.byId(Veldar.id("earth_rumble")).orElseThrow()).get(1),
+		helper.assertValueEqual(render(Masters.byId(Veldar.id("earth_rumble")).orElseThrow()).get(1), "дарует Спешку III и Скорость I.",
 			Component.literal("Гул Земли levels"));
 
-		helper.assertValueEqual("Последний Очаг", ru.get(VeldarBlocks.LAST_HEARTH.getDescriptionId()), Component.literal("hearth block name"));
-		helper.assertValueEqual("Последний Очаг", ru.get(VeldarItems.LAST_HEARTH.getDescriptionId()), Component.literal("hearth item name"));
-		helper.assertValueEqual("Наследие Велдаров", ru.get(VeldarCreativeTab.TITLE_KEY), Component.literal("tab title"));
+		helper.assertValueEqual(ru.get(VeldarBlocks.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth block name"));
+		helper.assertValueEqual(ru.get(VeldarItems.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth item name"));
+		helper.assertValueEqual(ru.get(VeldarCreativeTab.TITLE_KEY), "Наследие Велдаров", Component.literal("tab title"));
+		// Power names and the texts of cooldowns, stubs and memory (0.1.9), rendered on the server
+		helper.assertValueEqual(PowerDef.name(Veldar.id("hearth_path")).getString(), "Путь к Очагу", Component.literal("power name"));
+		helper.assertValueEqual(Component.translatable(Texts.COOLDOWN, "Раж", Texts.duration(1800)).getString(), "Раж: 1 мин 30 с",
+			Component.literal("cooldown line"));
 		helper.succeed();
 	}
 
@@ -135,8 +141,9 @@ public class LangGameTest {
 		keys.add(VeldarCreativeTab.TITLE_KEY);
 		keys.add(VeldarTags.ARTIFACT_IMMUNE.getTranslationKey());
 		keys.add(VeldarTags.REPAIRS_MASTER.getTranslationKey());
-		// Notices and admin reports of the registry and the access rules (0.1.8)
+		// Notices and admin reports of the registry and the access rules (0.1.8); powers, cooldowns, memory (0.1.9)
 		keys.addAll(Texts.KEYS);
+		for (PowerDef def : Powers.all()) keys.add(PowerDef.nameKey(def.id()));
 		return keys;
 	}
 

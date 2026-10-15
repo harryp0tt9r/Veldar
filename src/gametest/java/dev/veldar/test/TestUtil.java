@@ -16,16 +16,24 @@ import com.mojang.serialization.DynamicOps;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
 
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.Connection;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -49,7 +57,8 @@ import dev.veldar.master.Masters;
 
 /**
  * Test harness rules: every mock player is named test-mock-player, so distinct players are FakePlayers with random
- * profiles; mock players always report CREATIVE, so game-mode cases use FakePlayers too.
+ * profiles (or connect() players when the packets they get matter); mock players always report CREATIVE, so game-mode
+ * cases use FakePlayers too.
  */
 public final class TestUtil {
 	private TestUtil() {
@@ -177,5 +186,74 @@ public final class TestUtil {
 	public static List<ItemEntity> itemsNear(GameTestHelper helper, BlockPos relative, double radius) {
 		Vec3 c = Vec3.atCenterOf(helper.absolutePos(relative));
 		return helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(c, c).inflate(radius));
+	}
+
+	// What a command said back, and whether it succeeded (ran and returned more than 0)
+	public record Reply(boolean succeeded, List<String> lines) {
+	}
+
+	public static Reply command(MinecraftServer server, CommandSourceStack source, String command) {
+		List<String> lines = new ArrayList<>();
+		boolean[] succeeded = {false};
+		CommandSource sink = new CommandSource() {
+			@Override
+			public void sendSystemMessage(Component message) {
+				lines.add(message.getString());
+			}
+
+			@Override
+			public boolean acceptsSuccess() {
+				return true;
+			}
+
+			@Override
+			public boolean acceptsFailure() {
+				return true;
+			}
+
+			@Override
+			public boolean shouldInformAdmins() {
+				return false;
+			}
+		};
+		server.getCommands().performPrefixedCommand(source.withSource(sink).withCallback((ok, result) -> succeeded[0] = ok && result > 0), command);
+		return new Reply(succeeded[0], lines);
+	}
+
+	/**
+	 * A distinct player in the player list over an in-memory channel, placed in the test area, so what the server sends
+	 * it can be read back. Leave it in the same step (leave), also when an assertion fails.
+	 */
+	public record Connected(ServerPlayer player, EmbeddedChannel channel) {
+		// What was sent to the player since the last call: packets, and the channel's own setup messages
+		public List<Object> sent() {
+			channel.flushOutbound();
+			List<Object> out = new ArrayList<>();
+			for (Object message = channel.readOutbound(); message != null; message = channel.readOutbound()) out.add(message);
+			return out;
+		}
+
+		public static <T> List<T> only(List<Object> sent, Class<T> type) {
+			return sent.stream().filter(type::isInstance).map(type::cast).toList();
+		}
+
+		public void leave() {
+			player.getInventory().clearContent();
+			player.level().getServer().getPlayerList().remove(player);
+		}
+	}
+
+	public static Connected connect(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		NameAndId who = player();
+		GameProfile profile = new GameProfile(who.id(), who.name());
+		CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
+		ServerPlayer player = new ServerPlayer(server, helper.getLevel(), profile, cookie.clientInformation());
+		Connection connection = new Connection(PacketFlow.SERVERBOUND);
+		EmbeddedChannel channel = new EmbeddedChannel(connection);
+		server.getPlayerList().placeNewPlayer(connection, player, cookie);
+		Vec3 at = helper.absoluteVec(new Vec3(2.5, 1, 2.5));
+		player.snapTo(at.x, at.y, at.z);
+		return new Connected(player, channel);
 	}
 }

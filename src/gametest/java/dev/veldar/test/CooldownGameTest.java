@@ -1,0 +1,459 @@
+package dev.veldar.test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import com.mojang.authlib.GameProfile;
+
+import io.netty.channel.embedded.EmbeddedChannel;
+
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemCooldowns;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.storage.TagValueOutput;
+
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.fabricmc.loader.api.FabricLoader;
+
+import dev.veldar.VeldarPermissions;
+import dev.veldar.artifact.ArtifactMemory;
+import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.CooldownState;
+import dev.veldar.data.PowerToggles;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.VeldarComponents;
+import dev.veldar.memory.MemoryCounter;
+import dev.veldar.memory.MemoryDef;
+import dev.veldar.power.GrantSource;
+import dev.veldar.power.MasterPowers;
+import dev.veldar.power.PowerContext;
+import dev.veldar.power.PowerGrant;
+import dev.veldar.power.PowerKey;
+import dev.veldar.power.Powers;
+import dev.veldar.text.Texts;
+
+/**
+ * Cooldowns (§5.4 with A57): kept in server memory by player UUID, one per power id, shown on a group no stack owns;
+ * they survive respawn and relog, never reach the disk and end with the server.
+ */
+public class CooldownGameTest {
+	private static final Identifier FRENZY = TestUtil.id("frenzy");
+	private static final Identifier VOLLEY = TestUtil.id("volley");
+
+	private static PowerGrant grant(ItemStack stack, Identifier power) {
+		return Powers.grant(stack, power).orElseThrow(() -> new AssertionError("no " + power + " on " + stack));
+	}
+
+	private static PowerContext ctx(ServerPlayer player, ItemStack stack, Identifier power) {
+		return PowerContext.of(player, stack, grant(stack, power));
+	}
+
+	// The display copy: the power's group cools down in the player's vanilla ItemCooldowns
+	private static boolean displayed(ServerPlayer player, Identifier power) {
+		return player.getCooldowns().isOnCooldown(CooldownService.probe(power));
+	}
+
+	private static long now(GameTestHelper helper) {
+		return helper.getLevel().getServer().overworld().getGameTime();
+	}
+
+	@GameTest
+	public void startAndReady(GameTestHelper helper) {
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		ItemStack[] pick = new ItemStack[1];
+		TestUtil.withMasters(helper, () -> pick[0] = TestUtil.master(helper, "great_serpent", p.nameAndId()), "great_serpent");
+		helper.assertTrue(CooldownService.ready(p, FRENZY), "ready before the start");
+		long started = now(helper);
+		helper.assertValueEqual(CooldownService.start(ctx(p, pick[0], FRENZY)), 2400, Component.literal("frenzy length"));
+		helper.assertFalse(CooldownService.ready(p, FRENZY), "not ready after the start");
+		helper.assertValueEqual(CooldownService.remainingTicks(p, FRENZY), 2400, Component.literal("remaining at once"));
+		helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime(), Map.of(FRENZY, started + 2400), Component.literal("stored end"));
+		helper.assertTrue(displayed(p, FRENZY), "display group started");
+		helper.assertValueEqual(p.getCooldowns().getCooldownPercent(CooldownService.probe(FRENZY), 0F), 1F, Component.literal("full sweep"));
+		helper.assertValueEqual(CooldownService.remainingNotice(p, FRENZY).getString(), "Раж: 2 мин", Component.literal("remaining notice"));
+
+		// A three-tick grant of another power: ready again after it ran out, and the next write drops it
+		PowerGrant shortGrant = new PowerGrant(VOLLEY, grant(pick[0], FRENZY).source(), grant(pick[0], FRENZY).key(), 10, List.of(), 0, 3, Map.of());
+		helper.assertValueEqual(CooldownService.start(PowerContext.of(p, pick[0], shortGrant)), 3, Component.literal("short length"));
+		// A player with only the short one: once it ran out, the next write removes the player from the store
+		FakePlayer brief = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		CooldownService.start(PowerContext.of(brief, new ItemStack(Items.STICK), shortGrant));
+		helper.runAfterDelay(5, () -> {
+			helper.assertTrue(CooldownService.snapshot().containsKey(brief.getUUID()), "the expired entry waits for a write");
+			helper.assertValueEqual(CooldownService.resync(brief), 0, Component.literal("nothing left to show"));
+			helper.assertFalse(CooldownService.snapshot().containsKey(brief.getUUID()), "no empty map left behind");
+			long passed = now(helper) - started;
+			helper.assertValueEqual(CooldownService.remainingTicks(p, FRENZY), (int) (2400 - passed), Component.literal("frenzy counts down"));
+			helper.assertTrue(CooldownService.ready(p, VOLLEY), "the short one ran out");
+			helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime().keySet(), Set.of(FRENZY, VOLLEY),
+				Component.literal("expired entry kept until the next write"));
+			CooldownService.start(ctx(p, pick[0], FRENZY));
+			helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime().keySet(), Set.of(FRENZY), Component.literal("pruned on write"));
+			helper.assertValueEqual(CooldownService.remainingTicks(p, FRENZY), 2400, Component.literal("restarted"));
+			CooldownService.resetAll(p);
+			helper.succeed();
+		});
+	}
+
+	@GameTest
+	public void durationFormat(GameTestHelper helper) {
+		Map<Integer, String> expected = Map.of(0, "0 с", 1, "1 с", 20, "1 с", 21, "2 с", 900, "45 с", 1200, "1 мин", 1800, "1 мин 30 с",
+			2400, "2 мин", 3600, "3 мин", 1199, "1 мин");
+		expected.forEach((ticks, text) -> helper.assertValueEqual(Texts.duration(ticks).getString(), text, Component.literal(ticks + " ticks")));
+		// 59.05 seconds round up to a whole minute
+		helper.assertValueEqual(Texts.duration(1181).getString(), "1 мин", Component.literal("1181 ticks"));
+		helper.succeed();
+	}
+
+	@GameTest
+	public void resetAllClearsEverything(GameTestHelper helper) {
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		TestUtil.withMasters(helper, () -> {
+			ItemStack pick = TestUtil.master(helper, "great_serpent", p.nameAndId());
+			ItemStack bow = TestUtil.master(helper, "snake_tongue", p.nameAndId());
+			CooldownService.start(ctx(p, pick, FRENZY));
+			CooldownService.start(ctx(p, bow, VOLLEY));
+			helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime().size(), 2, Component.literal("two running"));
+			CooldownService.resetAll(p);
+			helper.assertTrue(CooldownService.ready(p, FRENZY) && CooldownService.ready(p, VOLLEY), "both ready");
+			helper.assertFalse(CooldownService.snapshot().containsKey(p.getUUID()), "the player left the store");
+			helper.assertFalse(displayed(p, FRENZY) || displayed(p, VOLLEY), "display groups removed");
+		}, "great_serpent", "snake_tongue");
+		helper.succeed();
+	}
+
+	// One cooldown per player and power id: a twin and the genuine stack share it; another player has none
+	@GameTest
+	public void sharedByPowerId(GameTestHelper helper) {
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		FakePlayer other = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		TestUtil.withMasters(helper, () -> {
+			ItemStack twin = TestUtil.master(helper, "great_serpent", p.nameAndId());
+			ItemStack genuine = TestUtil.master(helper, "great_serpent", p.nameAndId());
+			CooldownService.start(ctx(p, genuine, FRENZY));
+			long end = CooldownService.state(p.getUUID()).endGameTime().get(FRENZY);
+			CooldownService.start(ctx(p, twin, FRENZY));
+			helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime(), Map.of(FRENZY, end), Component.literal("one entry, same end"));
+			ItemCooldowns cooldowns = p.getCooldowns();
+			helper.assertValueEqual(cooldowns.getCooldownGroup(CooldownService.probe(FRENZY)), CooldownService.group(FRENZY),
+				Component.literal("the probe's group"));
+			helper.assertValueEqual(CooldownService.group(FRENZY), Identifier.fromNamespaceAndPath("veldar", "power/frenzy"), Component.literal("group id"));
+			helper.assertFalse(cooldowns.isOnCooldown(genuine) || cooldowns.isOnCooldown(twin), "no stack's own group");
+			helper.assertTrue(CooldownService.ready(other, FRENZY), "per player");
+			CooldownService.resetAll(p);
+		}, "great_serpent");
+		helper.succeed();
+	}
+
+	// Memory tier 2 (and 3) shortens by a quarter, rounded up; tiers 0 and 1 keep the base; the floor is -40%
+	@GameTest
+	public void memoryTierShortens(GameTestHelper helper) {
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		TestUtil.withMasters(helper, () -> {
+			ItemStack pick = TestUtil.master(helper, "great_serpent", p.nameAndId());
+			MemoryDef memory = TestUtil.def("great_serpent").memory();
+			int[][] rows = {{0, 2400}, {memory.t1(), 2400}, {memory.t2() - 1, 2400}, {memory.t2(), 1800}, {memory.t3(), 1800}};
+			for (int[] row : rows) {
+				pick.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.ORES_MINED, row[0]));
+				helper.assertValueEqual(CooldownService.duration(ctx(p, pick, FRENZY)), row[1], Component.literal("frenzy at " + row[0] + " ores"));
+			}
+			// Another counter does not count
+			pick.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.KILLS, memory.t3()));
+			helper.assertValueEqual(CooldownService.duration(ctx(p, pick, FRENZY)), 2400, Component.literal("not the primary counter"));
+			// Rounded up: 103 x 0.75 = 77.25 gives 78, where rounding to the nearest or down would give 77
+			pick.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.ORES_MINED, memory.t2()));
+			PowerGrant odd = new PowerGrant(FRENZY, grant(pick, FRENZY).source(), grant(pick, FRENZY).key(), 10, List.of(), 2, 103, Map.of());
+			helper.assertValueEqual(CooldownService.duration(PowerContext.of(p, pick, odd)), 78, Component.literal("ceil(0.75 x 103)"));
+			helper.assertValueEqual(CooldownService.start(PowerContext.of(p, pick, odd)), 78, Component.literal("start uses the duration"));
+			// The stored length follows: a short cooldown at tier 2
+			helper.assertValueEqual(CooldownService.remainingTicks(p, FRENZY), 78, Component.literal("stored remaining"));
+			helper.assertValueEqual(CooldownService.FLOOR, 0.60, Component.literal("floor"));
+			helper.assertValueEqual(CooldownService.MEMORY_FACTOR, 0.75, Component.literal("memory factor"));
+			CooldownService.resetAll(p);
+		}, "great_serpent");
+		// A player artifact's group default memory: a framed sword at kills t2
+		ItemStack sword = TestUtil.framed(helper, Items.NETHERITE_SWORD, p.nameAndId());
+		sword.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.KILLS, 500));
+		PowerGrant fusion = new PowerGrant(FRENZY, GrantSource.FUSION, PowerKey.X, 10, List.of(), 0, 400, Map.of());
+		helper.assertValueEqual(CooldownService.duration(PowerContext.of(p, sword, fusion)), 300, Component.literal("group default tier 2"));
+		helper.succeed();
+	}
+
+	// The power's group is no stack's group: the master bow and pickaxe stay usable, the star still raises
+	@GameTest
+	public void doesNotBlockUse(GameTestHelper helper) {
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		TestUtil.withMasters(helper, () -> {
+			ItemStack bow = TestUtil.master(helper, "snake_tongue", p.nameAndId());
+			ItemStack pick = TestUtil.master(helper, "great_serpent", p.nameAndId());
+			ItemStack star = TestUtil.master(helper, "lodestar", p.nameAndId());
+			CooldownService.start(ctx(p, bow, VOLLEY));
+			CooldownService.start(ctx(p, pick, FRENZY));
+			CooldownService.start(ctx(p, star, TestUtil.id("hearth_path")));
+			ItemCooldowns cooldowns = p.getCooldowns();
+			helper.assertFalse(cooldowns.isOnCooldown(bow), "the master bow is not on cooldown");
+			helper.assertFalse(cooldowns.isOnCooldown(pick), "the master pickaxe is not on cooldown");
+			helper.assertFalse(cooldowns.isOnCooldown(star), "the star is not on cooldown");
+			helper.assertTrue(cooldowns.getCooldownPercent(CooldownService.probe(VOLLEY), 0F) > 0F, "the volley probe sweeps");
+			helper.assertValueEqual(cooldowns.getCooldownGroup(bow), TestUtil.id("snake_tongue"), Component.literal("the bow keeps its item group"));
+			// A real use through the game mode: the star is raised although Путь к Очагу cools down
+			p.setItemSlot(EquipmentSlot.MAINHAND, star);
+			InteractionResult result = p.gameMode.useItem(p, helper.getLevel(), star, InteractionHand.MAIN_HAND);
+			helper.assertTrue(result.consumesAction(), "the use went through: " + result);
+			helper.assertTrue(p.isUsingItem(), "the star is raised");
+			p.stopUsingItem();
+			CooldownService.resetAll(p);
+		}, "snake_tongue", "great_serpent", "lodestar");
+		helper.succeed();
+	}
+
+	// PlayerList.respawn makes a new player: the stored cooldown is still there and the respawn resync shows it on it
+	@GameTest
+	@SuppressWarnings("removal") // the mock player is the only ServerPlayer that PlayerList.respawn accepts here
+	public void persistsAcrossRespawn(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer fresh = null;
+		try {
+			ItemStack pick = new ItemStack(TestUtil.def("great_serpent").item());
+			CooldownService.start(PowerContext.of(player, pick, grantOf(FRENZY)));
+			int before = CooldownService.remainingTicks(player, FRENZY);
+			fresh = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+			helper.assertTrue(fresh != player, "respawn makes a new player");
+			helper.assertValueEqual(CooldownService.remainingTicks(fresh, FRENZY), before, Component.literal("store entry after the respawn"));
+			helper.assertTrue(displayed(fresh, FRENZY), "ItemCooldowns group on the new player");
+			helper.assertValueEqual(fresh.getCooldowns().getCooldownPercent(CooldownService.probe(FRENZY), 0F), 1F,
+				Component.literal("resynced with what is left"));
+			CooldownService.resetAll(fresh);
+		} finally {
+			ServerPlayer listed = fresh != null ? fresh : player;
+			listed.getInventory().clearContent();
+			server.getPlayerList().remove(listed);
+		}
+		helper.succeed();
+	}
+
+	/**
+	 * A relog: the player leaves (saved to the world's player data) and a new player entity with the same UUID joins
+	 * through the player list, as a connection would; the cooldown is still there and the join resync shows it.
+	 */
+	@GameTest
+	@SuppressWarnings("removal")
+	public void survivesRelog(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		ServerPlayer first = helper.makeMockServerPlayerInLevel();
+		GameProfile profile = first.getGameProfile();
+		ServerPlayer second = null;
+		try {
+			CooldownService.start(PowerContext.of(first, new ItemStack(Items.STICK), grantOf(FRENZY)));
+			long end = CooldownService.state(first.getUUID()).endGameTime().get(FRENZY);
+			first.getInventory().clearContent();
+			server.getPlayerList().remove(first);
+			helper.assertTrue(server.getPlayerList().getPlayer(profile.id()) == null, "left");
+			helper.assertValueEqual(CooldownService.state(profile.id()).endGameTime(), Map.of(FRENZY, end), Component.literal("kept while away"));
+
+			CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
+			second = new ServerPlayer(server, helper.getLevel(), profile, cookie.clientInformation());
+			Connection connection = new Connection(PacketFlow.SERVERBOUND);
+			new EmbeddedChannel(connection);
+			server.getPlayerList().placeNewPlayer(connection, second, cookie);
+			helper.assertTrue(second != first && second.getUUID().equals(first.getUUID()), "a new entity with the same UUID");
+			helper.assertValueEqual(CooldownService.remainingTicks(second, FRENZY), (int) (end - now(helper)),
+				Component.literal("remaining after the relog"));
+			helper.assertTrue(displayed(second, FRENZY), "the join resync put the group back");
+			CooldownService.resetAll(second);
+		} finally {
+			if (second != null) {
+				second.getInventory().clearContent();
+				server.getPlayerList().remove(second);
+			} else if (server.getPlayerList().getPlayer(first.getUUID()) != null) {
+				server.getPlayerList().remove(first);
+			}
+		}
+		helper.succeed();
+	}
+
+	/**
+	 * A57: nothing of a cooldown is in the player's saved data (the attachments are saved: the toggles are there), and
+	 * the server-stop hook empties the store. The store is shared by every test, so it is put back in the same step.
+	 */
+	@GameTest
+	public void notSavedToDisk(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		p.setAttached(VeldarAttachments.TOGGLES, PowerToggles.EMPTY.with(TestUtil.id("storm_stride"), false));
+		CooldownService.start(PowerContext.of(p, new ItemStack(Items.STICK), grantOf(FRENZY)));
+		TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, TestUtil.regs(helper));
+		p.saveWithoutId(out);
+		CompoundTag tag = out.buildResult();
+		String text = tag.toString();
+		helper.assertTrue(text.contains("veldar:toggles"), "the attachments are saved: " + text);
+		helper.assertTrue(text.contains("veldar:storm_stride"), "the toggle is saved");
+		helper.assertFalse(text.contains("veldar:frenzy") || text.contains("veldar:power") || text.contains("veldar:cooldowns"),
+			"no cooldown in the saved player: " + text);
+		CompoundTag attachments = tag.getCompoundOrEmpty("fabric:attachments");
+		helper.assertValueEqual(attachments.keySet().stream().filter(k -> k.startsWith("veldar:")).toList(), List.of("veldar:toggles"),
+			Component.literal("saved veldar attachments"));
+
+		Map<UUID, CooldownState> saved = CooldownService.snapshot();
+		try {
+			helper.assertTrue(saved.containsKey(p.getUUID()), "running before the stop");
+			CooldownService.onServerStopped(server);
+			helper.assertTrue(CooldownService.snapshot().isEmpty(), "the stop hook empties the store");
+			helper.assertTrue(CooldownService.ready(p, FRENZY), "ready after the stop");
+		} finally {
+			CooldownService.restore(saved);
+		}
+		helper.assertFalse(CooldownService.ready(p, FRENZY), "store put back");
+		CooldownService.resetAll(p);
+		helper.succeed();
+	}
+
+	// The level change and join handlers put a lost display group back (the client's new player starts empty)
+	@GameTest
+	public void resyncHandlers(GameTestHelper helper) {
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		CooldownService.start(PowerContext.of(p, new ItemStack(Items.STICK), grantOf(FRENZY)));
+		p.getCooldowns().removeCooldown(CooldownService.group(FRENZY));
+		helper.assertFalse(displayed(p, FRENZY), "display lost");
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.invoker().afterChangeLevel(p, helper.getLevel(), helper.getLevel());
+		helper.assertTrue(displayed(p, FRENZY), "back after a level change");
+		p.getCooldowns().removeCooldown(CooldownService.group(FRENZY));
+		ServerPlayerEvents.JOIN.invoker().onJoin(p);
+		helper.assertTrue(displayed(p, FRENZY), "back after a join");
+		helper.assertValueEqual(CooldownService.resync(p), 1, Component.literal("one group resent"));
+		CooldownService.resetAll(p);
+		helper.assertValueEqual(CooldownService.resync(p), 0, Component.literal("nothing after a reset"));
+		helper.succeed();
+	}
+
+	/**
+	 * Resync puts the ticks left on the display copy, not the full length and not the end time: after k more ticks of the
+	 * player's ItemCooldowns the sweep stands at (left - k) / left, and it ends together with the stored cooldown.
+	 */
+	@GameTest
+	public void resyncSendsWhatIsLeft(GameTestHelper helper) {
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		PowerGrant table = grantOf(FRENZY);
+		PowerGrant grant = new PowerGrant(FRENZY, table.source(), table.key(), table.priority(), List.of(), 0, 200, Map.of());
+		helper.assertValueEqual(CooldownService.start(PowerContext.of(p, new ItemStack(Items.STICK), grant)), 200, Component.literal("length"));
+		helper.runAfterDelay(10, () -> {
+			int left = CooldownService.remainingTicks(p, FRENZY);
+			helper.assertTrue(left > 100 && left < 200, "time passed: " + left);
+			ItemCooldowns cooldowns = p.getCooldowns();
+			cooldowns.removeCooldown(CooldownService.group(FRENZY));
+			helper.assertValueEqual(CooldownService.resync(p), 1, Component.literal("one group resent"));
+			int k = left / 2;
+			for (int i = 0; i < k; i++) cooldowns.tick();
+			float expected = (float) (left - k) / left;
+			float percent = cooldowns.getCooldownPercent(CooldownService.probe(FRENZY), 0F);
+			helper.assertTrue(Math.abs(percent - expected) < 1e-4F, "swept over the " + left + " ticks left: " + percent + " instead of " + expected);
+			for (int i = k; i < left - 1; i++) cooldowns.tick();
+			helper.assertTrue(displayed(p, FRENZY), "still shown one tick before the end");
+			cooldowns.tick();
+			helper.assertFalse(displayed(p, FRENZY), "the display ends with what was left");
+			CooldownService.resetAll(p);
+			helper.succeed();
+		});
+	}
+
+	/**
+	 * The development helper (runClient only): open to admins, not to a plain player; it starts a power through the
+	 * service with the stack that carries it, and answers in Russian, refusing what changed nothing.
+	 */
+	@GameTest
+	public void devCommand(GameTestHelper helper) {
+		if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
+			helper.succeed();
+			return;
+		}
+		MinecraftServer server = helper.getLevel().getServer();
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		FakePlayer empty = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		TestUtil.withMasters(helper, () -> {
+			try {
+				devCommandSteps(helper, server, p, empty);
+			} finally {
+				CooldownService.resetAll(p);
+				CooldownService.resetAll(empty);
+			}
+		}, "great_serpent", "night_hag", "storm_petrel");
+		helper.succeed();
+	}
+
+	private static void devCommandSteps(GameTestHelper helper, MinecraftServer server, FakePlayer p, FakePlayer empty) {
+		CommandSourceStack admin = p.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER);
+		ItemStack pick = TestUtil.master(helper, "great_serpent", p.nameAndId());
+		pick.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.ORES_MINED, TestUtil.def("great_serpent").memory().t2()));
+		p.getInventory().setItem(5, pick);
+		// Neither an admin nor the host of a singleplayer world: the command is not there
+		TestUtil.Reply guest = TestUtil.command(server, p.createCommandSourceStack(), "veldar-dev reset");
+		helper.assertFalse(guest.succeeded(), "a plain player is refused: " + guest);
+		helper.assertFalse(VeldarPermissions.isAdmin(p.createCommandSourceStack()), "the plain source is no admin");
+		TestUtil.command(server, p.createCommandSourceStack(), "veldar-dev cooldown frenzy");
+		helper.assertTrue(CooldownService.ready(p, FRENZY), "nothing started for a plain player");
+
+		expectReply(helper, server, admin, "veldar-dev cooldown frenzy", true, "Перезарядка «Раж»: 1 мин 30 с.");
+		helper.assertValueEqual(CooldownService.remainingTicks(p, FRENZY), 1800, Component.literal("started with the carried stack (tier 2)"));
+		expectReply(helper, server, empty.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER),
+			"veldar-dev cooldown frenzy", false, "У вас нет вещи с этой силой и перезарядкой.");
+		helper.assertTrue(CooldownService.ready(empty, FRENZY), "nothing carries it: refused");
+		// A word that is no valid path is no power and no master, not a broken command
+		expectReply(helper, server, admin, "veldar-dev cooldown Frenzy", false, "Нет такой силы.");
+		expectReply(helper, server, admin, "veldar-dev cooldown nothing", false, "Нет такой силы.");
+		expectReply(helper, server, admin, "veldar-dev stage Great_serpent 1", false, "Нет такой вещи мастера.");
+		expectReply(helper, server, empty.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER),
+			"veldar-dev give storm_petrel", true, "Выдано: Буревестник.");
+		helper.assertTrue(empty.getInventory().hasAnyMatching(stack -> stack.is(TestUtil.def("storm_petrel").item())), "given");
+		empty.getInventory().clearContent();
+
+		// Registry writes say what happened; a write that changed nothing is a refusal (issued at stage 2)
+		expectReply(helper, server, admin, "veldar-dev stage great_serpent 2", false, "Уже так, ничего не изменилось.");
+		expectReply(helper, server, admin, "veldar-dev stage great_serpent 3", true, "Ступень: 3.");
+		TestUtil.registry(helper).restore(TestUtil.id("night_hag"), null);
+		expectReply(helper, server, admin, "veldar-dev stage night_hag 1", false, "Эта вещь мастера ещё не выдана.");
+		expectReply(helper, server, admin, "veldar-dev stranger night_hag", false, "Эта вещь мастера ещё не выдана.");
+		expectReply(helper, server, admin, "veldar-dev stranger great_serpent", true, "Владелец теперь Аня, вы чужой.");
+		expectReply(helper, server, admin, "veldar-dev stranger great_serpent", false, "Уже так, ничего не изменилось.");
+		p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
+		expectReply(helper, server, admin, "veldar-dev frame", false, "Эту вещь не оправить.");
+		p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.framed(helper, Items.DIAMOND_SWORD, p.nameAndId()));
+		expectReply(helper, server, admin, "veldar-dev frame", false, "Это уже артефакт.");
+
+		expectReply(helper, server, admin, "veldar-dev reset", true, "Перезарядки сброшены.");
+		helper.assertTrue(CooldownService.ready(p, FRENZY), "reset");
+		p.getInventory().clearContent();
+	}
+
+	private static void expectReply(GameTestHelper helper, MinecraftServer server, CommandSourceStack source, String command, boolean succeeds,
+			String line) {
+		helper.assertValueEqual(TestUtil.command(server, source, command), new TestUtil.Reply(succeeds, List.of(line)), Component.literal(command));
+	}
+
+	// The grant of the table for a power, whatever stack the context names
+	private static PowerGrant grantOf(Identifier power) {
+		return MasterPowers.grants().stream().filter(g -> g.power().equals(power)).findFirst().orElseThrow();
+	}
+}

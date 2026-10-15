@@ -39,9 +39,20 @@ public final class Texts {
 	public static final String ADMIN_TWIN_SEEN = "veldar.admin.twin_seen";
 	public static final String ADMIN_BLANK_SEEN = "veldar.admin.blank_seen";
 
+	// Powers (0.1.9), action bar: the stub of an ACTIVE power, a power still cooling down, a memory tier reached
+	public static final String STUB = "veldar.msg.stub";
+	public static final String COOLDOWN = "veldar.msg.cooldown";
+	public static final String MEMORY_TIER = "veldar.msg.memory_tier";
+
+	// Durations: «45 с», «2 мин», «1 мин 30 с»
+	public static final String TIME_SECONDS = "veldar.time.seconds";
+	public static final String TIME_MINUTES = "veldar.time.minutes";
+	public static final String TIME_MINUTES_SECONDS = "veldar.time.minutes_seconds";
+
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(PREFIX, DENY, TWIN, BLANK, ARMOR_OFF_DENY, ARMOR_OFF_SILENT, ARMOR_DROP_DENY,
-		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN);
+		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, STUB, COOLDOWN,
+		MEMORY_TIER, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS);
 
 	private Texts() {
 	}
@@ -69,5 +80,15 @@ public final class Texts {
 
 	public static Component stage(int stage) {
 		return Component.translatableWithFallback("veldar.stage." + stage, Integer.toString(stage));
+	}
+
+	// Ticks as whole seconds rounded up: «45 с», «2 мин», «1 мин 30 с»
+	public static MutableComponent duration(int ticks) {
+		int seconds = (int) ((Math.max(0L, ticks) + 19) / 20);
+		int minutes = seconds / 60;
+		int rest = seconds % 60;
+		if (minutes == 0) return Component.translatable(TIME_SECONDS, rest);
+		if (rest == 0) return Component.translatable(TIME_MINUTES, minutes);
+		return Component.translatable(TIME_MINUTES_SECONDS, minutes, rest);
 	}
 }

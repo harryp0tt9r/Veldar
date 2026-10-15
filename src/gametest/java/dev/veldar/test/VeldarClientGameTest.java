@@ -11,10 +11,13 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.FirstPersonHandsAndItems;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState.HandRenderSelection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -32,6 +35,7 @@ import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemCooldowns;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.Items;
@@ -39,6 +43,7 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.LodestoneTracker;
 import net.minecraft.world.item.equipment.EquipmentAssets;
 import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.level.Level;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -62,6 +67,8 @@ import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.Notches;
 import dev.veldar.client.ClientMasterView;
+import dev.veldar.client.CooldownProbes;
+import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.item.VeldarBlocks;
@@ -71,6 +78,8 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
+import dev.veldar.power.PowerContext;
+import dev.veldar.power.Powers;
 import dev.veldar.text.Texts;
 
 // Client game tests: `./gradlew runClientGameTest` (locally, and in CI under xvfb-run, see
@@ -91,6 +100,18 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static final int FRESH_SERPENT_SLOT = 14;
 	// The first free slot once the armor masters are worn: where a helmet that stopped answering lands
 	private static final int HELMET_OFF_SLOT = 9;
+	// 0.1.9: the fresh Полоз takes the Hearth's hotbar slot (the Hearth goes where it was), a plain netherite pickaxe the
+	// plain sword's (the sword goes to a free slot)
+	private static final int SERPENT_HOTBAR_SLOT = HEARTH_SLOT;
+	private static final int PLAIN_PICKAXE_SLOT = PLAIN_SLOT;
+	private static final int PLAIN_SWORD_STASH_SLOT = 15;
+	// The last slot of the main inventory in the inventory menu, empty all along
+	private static final int EMPTY_MENU_SLOT = 35;
+	private static final Identifier FRENZY = Veldar.id("frenzy");
+	// The color vanilla's itemCooldown fills the swept part of a slot with
+	private static final int COOLDOWN_FILL = 0x7FFFFFFF;
+	// Where the 0.1.9 frenzy cooldown ends in game time, checked against the reopened world
+	private static long frenzyEnd;
 	private static final NameAndId ANYA = new NameAndId(UUID.fromString("6f1d3c52-0b7e-4b8e-9a51-2a4c1e7d9b01"), "Аня");
 	private static final NameAndId MISHA = new NameAndId(UUID.fromString("0c9e4a7b-58d2-4f63-8b1e-7d2f5a6c3e02"), "Миша");
 	private static final Map<String, EquipmentSlot> ARMOR = Map.of("iron_heart", EquipmentSlot.CHEST, "night_hag", EquipmentSlot.HEAD,
@@ -126,7 +147,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			before = framedSword(context, singleplayer);
 			masters(context, singleplayer);
 			registry(context, singleplayer);
+			cooldowns(context, singleplayer);
+			check(singleplayer.getServer().computeOnServer(server -> CooldownService.snapshot().containsKey(
+				singleplayer.getConnection().getServerPlayer().getUUID())), "frenzy still in the store when the world closes");
 		}
+		// A57: the server stopped with the world and its stop hook emptied the store (the server thread is done by now)
+		check(CooldownService.snapshot().isEmpty(), "cooldowns kept past the server stop: " + CooldownService.snapshot());
 		// The registry view goes with the connection: a stale one would satisfy the wait after the reopen
 		context.waitFor(mc -> !ClientMasterView.received(), 20);
 
@@ -137,6 +163,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 				Components.of(singleplayer.getConnection().getServerPlayer().getInventory().getItem(SWORD_SLOT)));
 			check(before.equals(after), "framed sword changed across reopen: " + before + " -> " + after);
 			reopenedRegistry(context, singleplayer);
+			reopenedCooldowns(context, singleplayer);
 		}
 	}
 
@@ -474,7 +501,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			expectAccess(out, registry, player, swordStack, AccessResult.DENIED, "dry_wind");
 			expectAccess(out, registry, player, player.getInventory().getItem(MASTER_SLOTS.get("snake_tongue")), AccessResult.DENIED, "snake_tongue");
 			expectAccess(out, registry, player, player.getInventory().getItem(MASTER_SLOTS.get("great_serpent")), AccessResult.TWIN, "old great_serpent");
-			expectAccess(out, registry, player, player.getInventory().getItem(FRESH_SERPENT_SLOT), AccessResult.GRANTED, "new great_serpent");
+			expectAccess(out, registry, player, player.getInventory().getItem(SERPENT_HOTBAR_SLOT), AccessResult.GRANTED, "new great_serpent");
 			expectAccess(out, registry, player, player.getItemBySlot(EquipmentSlot.CHEST), AccessResult.GRANTED, "worn iron_heart");
 			expectAccess(out, registry, player, player.getInventory().getItem(HELMET_OFF_SLOT), AccessResult.DENIED, "night_hag taken off");
 			if (!player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) out.append("head not empty; ");
@@ -484,6 +511,133 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> ClientMasterView.received());
 		expectLines(tooltip(context, MASTER_SLOTS.get("dry_wind")), "Вещь мастера · очнулась", "Владелец: Миша", "Допуск: Аня");
 		expectLines(tooltip(context, MASTER_SLOTS.get("great_serpent")), "Двойник: молчит");
+	}
+
+	/**
+	 * 0.1.9: «Раж» started through CooldownService (the X key comes in 0.1.10) sweeps the master pickaxe in the hotbar and
+	 * in the inventory screen; a plain netherite pickaxe and the twin of the same master stay clean, and the master itself
+	 * is not on cooldown (drawing, digging, use are never blocked). A trip to the nether starts a new client player with
+	 * empty cooldowns: the level-change resync brings the sweep back.
+	 */
+	private static void cooldowns(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		int twinSlot = MASTER_SLOTS.get("great_serpent");
+		int rumbleSlot = MASTER_SLOTS.get("earth_rumble");
+		singleplayer.getServer().runOnServer(server -> {
+			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
+			ItemStack fresh = inventory.getItem(FRESH_SERPENT_SLOT);
+			inventory.setItem(FRESH_SERPENT_SLOT, inventory.getItem(HEARTH_SLOT));
+			inventory.setItem(SERPENT_HOTBAR_SLOT, fresh);
+			inventory.setItem(PLAIN_SWORD_STASH_SLOT, inventory.getItem(PLAIN_SLOT));
+			inventory.setItem(PLAIN_PICKAXE_SLOT, new ItemStack(Items.NETHERITE_PICKAXE));
+		});
+		context.waitFor(mc -> mc.player.getInventory().getItem(SERPENT_HOTBAR_SLOT).is(VeldarItems.GREAT_SERPENT)
+			&& mc.player.getInventory().getItem(PLAIN_PICKAXE_SLOT).is(Items.NETHERITE_PICKAXE));
+		check(context.computeOnClient(mc -> ClientMasterView.status(mc.player.getInventory().getItem(twinSlot).get(VeldarComponents.ARTIFACT)))
+			instanceof ClientMasterView.Twin, "the old Полоз is a twin in the client's view");
+
+		int ticks = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			ItemStack fresh = player.getInventory().getItem(SERPENT_HOTBAR_SLOT);
+			check(AccessService.check(player, fresh) == AccessResult.GRANTED, "the fresh Полоз answers");
+			int started = CooldownService.start(PowerContext.of(player, fresh, Powers.grant(fresh, FRENZY).orElseThrow()));
+			frenzyEnd = CooldownService.state(player.getUUID()).endGameTime().get(FRENZY);
+			// Гул (5 s) on Гул Земли, so the shot also shows a sweep half way down
+			ItemStack shovel = player.getInventory().getItem(rumbleSlot);
+			check(CooldownService.start(PowerContext.of(player, shovel, Powers.grant(shovel, Veldar.id("rumble")).orElseThrow())) == 100, "rumble");
+			return started;
+		});
+		check(ticks == 2400, "frenzy cooldown of a fresh Полоз: " + ticks);
+		context.waitFor(mc -> overlay(mc, SERPENT_HOTBAR_SLOT) > 0F, 20);
+		context.waitFor(mc -> overlay(mc, rumbleSlot) > 0F && overlay(mc, rumbleSlot) < 0.55F, 100);
+		float rumble = context.computeOnClient(mc -> overlay(mc, rumbleSlot));
+		check(rumble > 0.35F, "Гул Земли half way: " + rumble);
+		float master = context.computeOnClient(mc -> overlay(mc, SERPENT_HOTBAR_SLOT));
+		float twin = context.computeOnClient(mc -> overlay(mc, twinSlot));
+		float plain = context.computeOnClient(mc -> overlay(mc, PLAIN_PICKAXE_SLOT));
+		check(master > 0.95F, "the master is swept: " + master);
+		check(twin == 0F, "the twin is not swept: " + twin);
+		check(plain == 0F, "the plain pickaxe is not swept: " + plain);
+		// What the GUI actually draws over each slot, through vanilla itemDecorations and so through the mixin
+		List<Integer> drawn = context.computeOnClient(mc -> List.of(drawn(mc, SERPENT_HOTBAR_SLOT), drawn(mc, twinSlot),
+			drawn(mc, PLAIN_PICKAXE_SLOT), drawn(mc, rumbleSlot)));
+		check(drawn.subList(0, 3).equals(List.of(16, 0, 0)), "drawn sweep of the master, the twin and the plain pickaxe: " + drawn);
+		check(drawn.get(3) > 0 && drawn.get(3) < 16, "Гул Земли drawn part way: " + drawn);
+		check(context.computeOnClient(mc -> mc.player.getCooldowns().getCooldownPercent(CooldownProbes.of(FRENZY), 0F)) > 0.95F,
+			"the frenzy group cools down on the client");
+		check(!context.computeOnClient(mc -> mc.player.getCooldowns().isOnCooldown(mc.player.getInventory().getItem(SERPENT_HOTBAR_SLOT))),
+			"the master's own group is free: nothing blocks its use");
+		context.takeScreenshot("hotbar_cooldown");
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		// An empty slot of the main inventory: no tooltip over the hotbar row
+		hover(context, EMPTY_MENU_SLOT);
+		context.takeScreenshot("inventory_cooldown");
+		context.setScreen(() -> null);
+
+		// To the nether roof and back: each level change builds a new client player with empty cooldowns
+		BlockPos home = context.computeOnClient(mc -> mc.player.blockPosition());
+		singleplayer.getServer().runCommand("execute in minecraft:the_nether run tp @a 0.5 128 0.5");
+		context.waitFor(mc -> mc.level != null && mc.level.dimension() == Level.NETHER && mc.player != null, 200);
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitFor(mc -> drawn(mc, SERPENT_HOTBAR_SLOT) > 0, 40);
+		check(context.computeOnClient(mc -> drawn(mc, twinSlot) == 0 && drawn(mc, PLAIN_PICKAXE_SLOT) == 0),
+			"still only the master in the nether");
+		int remaining = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(player.level().dimension() == Level.NETHER, "the server player is in the nether");
+			return CooldownService.remainingTicks(player, FRENZY);
+		});
+		check(remaining > 0 && remaining < 2400, "frenzy still runs on the server: " + remaining);
+		context.waitTicks(10);
+		context.takeScreenshot("cooldown_after_nether");
+		singleplayer.getServer().runCommand("execute in minecraft:overworld run tp @a " + home.getX() + " " + home.getY() + " " + home.getZ());
+		context.waitFor(mc -> mc.level != null && mc.level.dimension() == Level.OVERWORLD && mc.player != null, 200);
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitFor(mc -> drawn(mc, SERPENT_HOTBAR_SLOT) > 0, 40);
+	}
+
+	// A57: the integrated server stopped with the world, and the cooldown went with it; the client shows nothing either
+	private static void reopenedCooldowns(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		String problems = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			StringBuilder out = new StringBuilder();
+			// Still within the old cooldown: had it survived, it would be running now
+			long now = server.overworld().getGameTime();
+			if (now >= frenzyEnd) out.append("the reopened world is past the old end ").append(now).append(" >= ").append(frenzyEnd).append("; ");
+			if (!CooldownService.ready(player, FRENZY)) {
+				out.append("frenzy still cooling: ").append(CooldownService.remainingTicks(player, FRENZY)).append("; ");
+			}
+			if (!CooldownService.state(player.getUUID()).isEmpty()) out.append("store not empty: ").append(CooldownService.state(player.getUUID())).append("; ");
+			return out.toString();
+		});
+		check(problems.isEmpty(), "cooldowns after reopen: " + problems);
+		context.waitTicks(10);
+		float probe = context.computeOnClient(mc -> mc.player.getCooldowns().getCooldownPercent(CooldownProbes.of(FRENZY), 0F));
+		check(probe == 0F, "no frenzy on the client after reopen: " + probe);
+		check(context.computeOnClient(mc -> overlay(mc, SERPENT_HOTBAR_SLOT)) == 0F, "the master is not swept after reopen");
+		check(context.computeOnClient(mc -> drawn(mc, SERPENT_HOTBAR_SLOT)) == 0, "no sweep drawn after reopen");
+		context.takeScreenshot("hotbar_after_reopen");
+	}
+
+	// The percent CooldownProbes gives an inventory stack, asked directly; drawn checks that the GUI asks it too
+	private static float overlay(Minecraft mc, int inventorySlot) {
+		ItemStack stack = mc.player.getInventory().getItem(inventorySlot);
+		ItemCooldowns cooldowns = mc.player.getCooldowns();
+		return CooldownProbes.percent(cooldowns, stack, 0F, cooldowns.getCooldownPercent(stack, 0F));
+	}
+
+	/**
+	 * Rows of the cooldown sweep the GUI draws over an inventory stack (0 to 16), from vanilla itemDecorations into a
+	 * fresh render state: the private itemCooldown and the GuiGraphicsExtractorMixin hook in it run as in the hotbar.
+	 */
+	private static int drawn(Minecraft mc, int inventorySlot) {
+		GuiRenderState state = new GuiRenderState();
+		new GuiGraphicsExtractor(mc, state, 0, 0).itemDecorations(mc.font, mc.player.getInventory().getItem(inventorySlot), 0, 0);
+		int[] rows = {0};
+		state.forEachElement(element -> {
+			if (element instanceof ColoredRectangleRenderState rect && rect.col1() == COOLDOWN_FILL) rows[0] += Math.abs(rect.y1() - rect.y0());
+		}, GuiRenderState.TraverseRange.ALL);
+		return rows[0];
 	}
 
 	private static void expectAccess(StringBuilder out, MasterRegistry registry, ServerPlayer player, ItemStack stack, AccessResult expected,

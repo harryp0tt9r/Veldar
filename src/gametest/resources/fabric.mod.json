@@ -14,7 +14,11 @@
 			"dev.veldar.test.MasterItemsGameTest",
 			"dev.veldar.test.RegistryGameTest",
 			"dev.veldar.test.AccessGameTest",
-			"dev.veldar.test.ReconcileGameTest"
+			"dev.veldar.test.ReconcileGameTest",
+			"dev.veldar.test.PowersGameTest",
+			"dev.veldar.test.LoadoutGameTest",
+			"dev.veldar.test.CooldownGameTest",
+			"dev.veldar.test.MemoryGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"

@@ -29,6 +29,7 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterItems;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryRules;
+import dev.veldar.power.LoadoutService;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.text.AdminChannel;
 import dev.veldar.text.Texts;
@@ -47,7 +48,7 @@ public final class Reconciler {
 
 	public static void init() {
 		VeldarScheduler.every(SWEEP_PERIOD, "reconcile", Reconciler::sweepAll);
-		// 0.1.9 hook: LoadoutService marks the loadout dirty on the same two events, after this sweep
+		// LoadoutService marks the loadout stale on the same two events, after this sweep
 		ServerPlayerEvents.JOIN.register(Reconciler::sweep);
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> sweep(newPlayer));
 	}
@@ -80,6 +81,8 @@ public final class Reconciler {
 		// In place: the menu's change detection sends the slot to the client
 		if (changed) stack.set(VeldarComponents.ARTIFACT, n);
 		if (def.isPresent()) changed |= MasterItems.applyLook(stack, def.get(), n.stage());
+		// The holder's loadout reads access and stage from the stacks: rebuilt on the next use, not at the next tick
+		if (changed && holder != null) LoadoutService.markDirty(holder);
 		return changed;
 	}
 

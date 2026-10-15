@@ -26,6 +26,7 @@ import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.net.MasterViewPayload;
 import dev.veldar.net.VeldarNetworking;
+import dev.veldar.power.LoadoutService;
 import dev.veldar.text.Texts;
 
 /**
@@ -61,7 +62,8 @@ public final class MasterService {
 	// Called by the registry after every change the clients see
 	public static void registryChanged(MinecraftServer server, MasterRegistry registry) {
 		VeldarNetworking.broadcastView(server, registry);
-		// 0.1.9 hook: LoadoutService invalidates every online loadout here (access and stage feed the loadouts)
+		// Access and stage feed the loadouts: every one is rebuilt on its next use
+		LoadoutService.invalidateAll();
 	}
 
 	// A new genuine instance for target at stage 2; empty when the id is already issued (reissue replaces it)
@@ -167,6 +169,8 @@ public final class MasterService {
 			Reconciler.reconcile(stack, null, registry);
 		}
 		Veldar.LOGGER.info("[Veldar] {} принята как настоящая для {} ({})", def.id(), owner.name(), registry.entry(def.id()).instance());
+		// The stack was written in place after the registry changed; whoever holds it rebuilds once more
+		LoadoutService.invalidateAll();
 		return AdoptResult.ADOPTED;
 	}
 

@@ -10,6 +10,9 @@ import org.slf4j.LoggerFactory;
 
 import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
+import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.dev.DevCommands;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarCreativeTab;
@@ -17,6 +20,9 @@ import dev.veldar.item.VeldarItems;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.VeldarNetworking;
+import dev.veldar.power.LoadoutService;
+import dev.veldar.power.PowerEffects;
+import dev.veldar.power.Powers;
 import dev.veldar.protect.Protection;
 import dev.veldar.scheduler.VeldarScheduler;
 
@@ -33,6 +39,7 @@ public class Veldar implements ModInitializer {
 		Masters.bootstrap();
 		VeldarCreativeTab.init();
 		Protection.init();
+		VeldarAttachments.init();
 		// Payload types before any receiver
 		VeldarNetworking.init();
 		// JOIN: names and the registry view first, then the sweep (listeners run in registration order)
@@ -40,6 +47,13 @@ public class Veldar implements ModInitializer {
 		VeldarScheduler.init();
 		Reconciler.init();
 		StrangerGuard.init();
+		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
+		CooldownService.init();
+		Powers.init();
+		PowerEffects.init();
+		LoadoutService.init();
+		// Looking at the mod in runClient before the real commands (0.1.11); never in a release jar
+		if (FabricLoader.getInstance().isDevelopmentEnvironment()) DevCommands.init();
 		LOGGER.info("Veldar {} loaded", version());
 	}
 
