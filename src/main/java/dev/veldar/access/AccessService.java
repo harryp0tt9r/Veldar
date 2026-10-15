@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -82,6 +83,19 @@ public final class AccessService {
 			case TWIN -> notice(player, Texts.TWIN, stack, ChatFormatting.GRAY);
 			case BLANK -> notice(player, Texts.BLANK, stack, ChatFormatting.GRAY);
 			default -> false;
+		};
+	}
+
+	/**
+	 * The refusal of a stack that does not answer, without the prefix and unthrottled (a key press is deliberate): red
+	 * «не признаёт вас» for a stranger, gray «молчит» for a twin or a blank; null for any other result.
+	 */
+	public static @Nullable MutableComponent refusalText(ItemStack stack, AccessResult result) {
+		return switch (result) {
+			case DENIED -> Component.translatable(Texts.DENY, Artifacts.label(stack)).withStyle(ChatFormatting.RED);
+			case TWIN -> Component.translatable(Texts.TWIN, Artifacts.label(stack)).withStyle(ChatFormatting.GRAY);
+			case BLANK -> Component.translatable(Texts.BLANK, Artifacts.label(stack)).withStyle(ChatFormatting.GRAY);
+			default -> null;
 		};
 	}
 

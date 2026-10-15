@@ -107,6 +107,12 @@ public class LangGameTest {
 		helper.assertValueEqual(PowerDef.name(Veldar.id("hearth_path")).getString(), "Путь к Очагу", Component.literal("power name"));
 		helper.assertValueEqual(Component.translatable(Texts.COOLDOWN, "Раж", Texts.duration(1800)).getString(), "Раж: 1 мин 30 с",
 			Component.literal("cooldown line"));
+		// Key presses and the handshake (0.1.10): the names of the keys and their category, a key press notice
+		helper.assertValueEqual(ru.get(Texts.KEY_CATEGORY), "Наследие Велдаров", Component.literal("key category"));
+		helper.assertValueEqual(List.of(ru.get(Texts.KEY_RESERVE_1), ru.get(Texts.KEY_RESERVE_2), ru.get(Texts.KEY_RESERVE_3)),
+			List.of("Запасная клавиша 1", "Запасная клавиша 2", "Запасная клавиша 3"), Component.literal("reserve keys"));
+		helper.assertValueEqual(Component.translatable(Texts.TOGGLE_OFF, PowerDef.name(Veldar.id("storm_stride"))).getString(),
+			"Поступь бури: выключено.", Component.literal("toggle line"));
 		helper.succeed();
 	}
 

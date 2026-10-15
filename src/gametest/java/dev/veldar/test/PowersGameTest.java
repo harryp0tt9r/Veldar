@@ -208,7 +208,8 @@ public class PowersGameTest {
 		helper.assertValueEqual(result.status(), EffectResult.Status.SUCCESS, Component.literal("stub succeeds"));
 		Notice notice = result.notice().orElseThrow();
 		helper.assertValueEqual(notice.channel(), Notice.Channel.ACTION_BAR, Component.literal("stub notice channel"));
-		helper.assertValueEqual(notice.text().getString(), "[Наследие] Раж: сила появится в следующей версии.", Component.literal("stub notice"));
+		// The text without the prefix: whoever sends it adds the prefix once (the dispatcher merges Z notices)
+		helper.assertValueEqual(notice.text().getString(), "Раж: пока не действует.", Component.literal("stub notice"));
 		helper.assertValueEqual(ctx.slot(), PowerSlot.MAINHAND, Component.literal("context slot"));
 		helper.assertValueEqual(ctx.key(), PowerKey.X, Component.literal("context key"));
 

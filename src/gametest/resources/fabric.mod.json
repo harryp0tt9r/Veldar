@@ -18,7 +18,9 @@
 			"dev.veldar.test.PowersGameTest",
 			"dev.veldar.test.LoadoutGameTest",
 			"dev.veldar.test.CooldownGameTest",
-			"dev.veldar.test.MemoryGameTest"
+			"dev.veldar.test.MemoryGameTest",
+			"dev.veldar.test.DispatchGameTest",
+			"dev.veldar.test.VersionGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"

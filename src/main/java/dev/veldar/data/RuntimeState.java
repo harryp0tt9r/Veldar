@@ -2,12 +2,14 @@ package dev.veldar.data;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.veldar.power.DispatchReport;
 import dev.veldar.power.Loadout;
 
 /**
  * Per-player state that lives as long as the player entity and its respawns (attachment veldar:runtime: not saved,
- * copied on death, gone on relog). Mutable and server thread only. 0.1.9 holds the cached loadout; the press throttle,
- * hint timers and notices join in 0.1.10.
+ * copied on death, gone on relog). Mutable and server thread only: the cached loadout (0.1.9), the key press throttle,
+ * the admin deny hint timer and the last dispatch (0.1.10). Times are server tick counts, which start over from 0 when
+ * an integrated server is reopened in the same JVM, so a time in the future counts as long past.
  */
 public final class RuntimeState {
 	private @Nullable Loadout loadout;
@@ -15,6 +17,14 @@ public final class RuntimeState {
 	// The registry generation the loadout was built at (LoadoutService)
 	private long loadoutGeneration = -1;
 	private int loadoutBuilds;
+
+	// Key presses: the start of the throttle window, the presses in it, every press let through (tests)
+	private long pressWindowStart;
+	private int pressesInWindow;
+	private int pressesAccepted;
+	// When the admin deny hint went out last, -1 before the first
+	private long denyHintTick = -1;
+	private @Nullable DispatchReport lastReport;
 
 	public @Nullable Loadout loadout() {
 		return loadout;
@@ -38,5 +48,39 @@ public final class RuntimeState {
 	// How many times the loadout was built for this state (tests)
 	public int loadoutBuilds() {
 		return loadoutBuilds;
+	}
+
+	/**
+	 * Lets a press through unless max presses already went through in the window that started at most window ticks ago;
+	 * a press past the window opens a new one. True when let through.
+	 */
+	public boolean admitPress(long now, int window, int max) {
+		if (pressesInWindow == 0 || now < pressWindowStart || now - pressWindowStart >= window) {
+			pressWindowStart = now;
+			pressesInWindow = 0;
+		}
+		if (pressesInWindow >= max) return false;
+		pressesInWindow++;
+		pressesAccepted++;
+		return true;
+	}
+
+	public int pressesAccepted() {
+		return pressesAccepted;
+	}
+
+	// True (and the timer restarted) when no hint went out in the last window ticks
+	public boolean takeDenyHint(long now, int window) {
+		if (denyHintTick >= 0 && now >= denyHintTick && now - denyHintTick < window) return false;
+		denyHintTick = now;
+		return true;
+	}
+
+	public @Nullable DispatchReport lastReport() {
+		return lastReport;
+	}
+
+	public void setLastReport(DispatchReport report) {
+		this.lastReport = report;
 	}
 }

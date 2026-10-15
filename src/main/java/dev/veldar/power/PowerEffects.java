@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 import dev.veldar.Veldar;
@@ -20,7 +21,7 @@ import dev.veldar.text.Texts;
 public final class PowerEffects {
 	public static final PowerEffect STUB = ctx -> {
 		Veldar.LOGGER.info("[Veldar] заглушка: {} {}", ctx.player().getPlainTextName(), ctx.power().id());
-		return EffectResult.success(Notice.actionBar(Texts.notice(Texts.STUB, ctx.power().name()).withStyle(ChatFormatting.GRAY)));
+		return EffectResult.success(Notice.actionBar(Component.translatable(Texts.STUB, ctx.power().name()).withStyle(ChatFormatting.GRAY)));
 	};
 
 	private static final Map<Identifier, PowerEffect> EFFECTS = new ConcurrentHashMap<>();

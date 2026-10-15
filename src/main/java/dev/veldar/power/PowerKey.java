@@ -21,6 +21,14 @@ public enum PowerKey implements StringRepresentable {
 		this.name = name;
 	}
 
+	// The key of a serialized name; a name this side does not know is NONE, which no press dispatches
+	public static PowerKey byName(String name) {
+		for (PowerKey key : values()) {
+			if (key.name.equals(name)) return key;
+		}
+		return NONE;
+	}
+
 	@Override
 	public String getSerializedName() {
 		return name;

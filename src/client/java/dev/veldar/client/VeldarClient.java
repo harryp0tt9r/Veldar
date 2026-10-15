@@ -1,11 +1,14 @@
 package dev.veldar.client;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import dev.veldar.Veldar;
 import dev.veldar.net.MasterViewPayload;
+import dev.veldar.net.VersionHelloPayload;
+import dev.veldar.net.VersionReplyPayload;
 
 public class VeldarClient implements ClientModInitializer {
 	@Override
@@ -14,7 +17,12 @@ public class VeldarClient implements ClientModInitializer {
 		// The registry view: replaced on every payload, dropped with the connection
 		ClientPlayNetworking.registerGlobalReceiver(MasterViewPayload.TYPE, (payload, context) -> ClientMasterView.set(payload));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientMasterView.clear());
+		// The version handshake: the server decides, the client only answers with its version
+		ClientConfigurationNetworking.registerGlobalReceiver(VersionHelloPayload.TYPE,
+			(payload, context) -> context.responseSender().sendPacket(new VersionReplyPayload(Veldar.version())));
 		StrangerPrediction.register();
+		VeldarKeys.register();
+		ArmorCooldownHud.register();
 		Veldar.LOGGER.info("Veldar client loaded");
 	}
 }

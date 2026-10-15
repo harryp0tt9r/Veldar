@@ -3,6 +3,7 @@ package dev.veldar.text;
 import java.util.List;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
@@ -44,15 +45,41 @@ public final class Texts {
 	public static final String COOLDOWN = "veldar.msg.cooldown";
 	public static final String MEMORY_TIER = "veldar.msg.memory_tier";
 
+	// Key presses (0.1.10), action bar: a stage too low for the power, a held artifact without a power on the key, no worn
+	// armor with a power on Z, a toggle flipped; chat: the admin's hint after a refusal (master, player artifact)
+	public static final String STAGE = "veldar.msg.stage";
+	public static final String NO_POWER = "veldar.msg.no_power";
+	public static final String NO_ARMOR = "veldar.msg.no_armor";
+	public static final String TOGGLE_ON = "veldar.msg.toggle_on";
+	public static final String TOGGLE_OFF = "veldar.msg.toggle_off";
+	public static final String DENY_HINT = "veldar.msg.deny_hint";
+	public static final String DENY_HINT_HAND = "veldar.msg.deny_hint_hand";
+
+	// Disconnect reasons of the version handshake (VersionCheck)
+	public static final String VERSION_MISSING = "veldar.version.missing";
+	public static final String VERSION_MISMATCH = "veldar.version.mismatch";
+
 	// Durations: «45 с», «2 мин», «1 мин 30 с»
 	public static final String TIME_SECONDS = "veldar.time.seconds";
 	public static final String TIME_MINUTES = "veldar.time.minutes";
 	public static final String TIME_MINUTES_SECONDS = "veldar.time.minutes_seconds";
 
+	// Key mappings of the client (VeldarKeys): their category and the reserve keys H, O, P (A1, meaning decided in 0.2)
+	public static final String KEY_CATEGORY = "key.category.veldar.main";
+	public static final String KEY_RESERVE_1 = "key.veldar.reserve_1";
+	public static final String KEY_RESERVE_2 = "key.veldar.reserve_2";
+	public static final String KEY_RESERVE_3 = "key.veldar.reserve_3";
+
+	// Command literals named in texts (the commands themselves arrive in 0.1.11 and use the same strings)
+	public static final String CMD_ALLOW = "veldar-allow";
+	public static final String TARGET_ALL = "all";
+	public static final String TARGET_HAND = "hand";
+
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(PREFIX, DENY, TWIN, BLANK, ARMOR_OFF_DENY, ARMOR_OFF_SILENT, ARMOR_DROP_DENY,
 		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, STUB, COOLDOWN,
-		MEMORY_TIER, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS);
+		MEMORY_TIER, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, VERSION_MISSING, VERSION_MISMATCH,
+		TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_RESERVE_1, KEY_RESERVE_2, KEY_RESERVE_3);
 
 	private Texts() {
 	}
@@ -65,6 +92,15 @@ public final class Texts {
 
 	public static MutableComponent notice(String key, Object... args) {
 		return prefixed(Component.translatable(key, args));
+	}
+
+	/**
+	 * A command as a player types it, «/name arg arg», in white; a click puts it into the chat box. Command names, ids,
+	 * nicknames and the words all and hand reach lang lines only this way, as arguments (no Latin in lang values).
+	 */
+	public static MutableComponent cmd(String command, String... args) {
+		String line = "/" + command + (args.length == 0 ? "" : " " + String.join(" ", args));
+		return Component.literal(line).withStyle(style -> style.withColor(ChatFormatting.WHITE).withClickEvent(new ClickEvent.SuggestCommand(line)));
 	}
 
 	// The in-game name of a master id; an id the table does not know shows as itself

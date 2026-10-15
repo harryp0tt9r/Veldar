@@ -1,7 +1,13 @@
 package dev.veldar.power;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
 
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -66,12 +72,14 @@ public final class LoadoutService {
 	public static Loadout rebuild(ServerPlayer player) {
 		MasterRegistry registry = MasterRegistry.get(player.level().getServer());
 		List<LoadoutEntry> entries = new ArrayList<>();
+		Map<PowerSlot, UUID> instances = new EnumMap<>(PowerSlot.class);
 		for (PowerSlot slot : SLOTS) {
 			ItemStack stack = player.getItemBySlot(slot.equipmentSlot());
 			if (!Artifacts.isArtifact(stack) || PowerSlot.of(stack) != slot) continue;
 			Reconciler.reconcile(stack, player, registry);
 			AccessResult access = AccessService.check(player.getUUID(), stack, registry);
 			ArtifactData data = Artifacts.data(stack);
+			instances.put(slot, data.instance());
 			int stage = stage(data, registry);
 			for (PowerGrant grant : Powers.grants(stack, data)) {
 				PowerDef def = Powers.def(grant.power()).orElse(null);
@@ -80,13 +88,13 @@ public final class LoadoutService {
 				entries.add(new LoadoutEntry(slot, data.instance(), grant, def, access, stage, sounding));
 			}
 		}
-		Loadout loadout = new Loadout(entries, player.level().getServer().getTickCount());
+		Loadout loadout = new Loadout(entries, instances, player.level().getServer().getTickCount());
 		VeldarAttachments.runtime(player).setLoadout(loadout, generation);
 		return loadout;
 	}
 
 	// A genuine master's stage is the registry's, whatever the snapshot says; anything else answers with its own
-	private static int stage(ArtifactData data, MasterRegistry registry) {
+	static int stage(ArtifactData data, MasterRegistry registry) {
 		if (data.master().isPresent()) {
 			MasterEntry entry = registry.entry(data.master().get());
 			if (entry != null && entry.instance().equals(data.instance())) return entry.stage();
@@ -109,21 +117,29 @@ public final class LoadoutService {
 
 	// The entry's slot still holds the instance it was built from
 	public static boolean carries(ServerPlayer player, LoadoutEntry entry) {
-		ItemStack live = player.getItemBySlot(entry.slot().equipmentSlot());
+		return entry.instance().equals(instanceIn(player, entry.slot()));
+	}
+
+	// The instance of the artifact in this slot as a build sees it (only in its own slot), null for anything else
+	public static @Nullable UUID instanceIn(ServerPlayer player, PowerSlot slot) {
+		ItemStack live = player.getItemBySlot(slot.equipmentSlot());
 		ArtifactData data = Artifacts.data(live);
-		return data != null && data.instance().equals(entry.instance()) && PowerSlot.of(live) == entry.slot();
+		return data != null && PowerSlot.of(live) == slot ? data.instance() : null;
 	}
 
 	/**
-	 * The safety net of the dispatcher (0.1.10): a slot changed without an equipment event (between two ticks, or a
-	 * player that never ticks) leaves entries of an instance that is no longer there. Then the loadout is rebuilt once;
-	 * a slot that gained a stack since the build is the equipment event's job.
+	 * The safety net of the dispatcher (0.1.10): a slot changed without an equipment event yet (a hotbar scroll, a swap
+	 * or an equip handled in the same packet batch as the press, or a player that never ticks). Every slot is compared
+	 * with what the build saw, so a slot that gained, lost or changed an artifact rebuilds the loadout once.
 	 */
-	public static Loadout verified(ServerPlayer player) {
-		Loadout loadout = get(player);
-		for (LoadoutEntry entry : loadout.entries()) {
-			if (!carries(player, entry)) return rebuild(player);
+	public static Loadout verified(ServerPlayer player, Loadout loadout) {
+		for (PowerSlot slot : SLOTS) {
+			if (!Objects.equals(instanceIn(player, slot), loadout.instances().get(slot))) return rebuild(player);
 		}
 		return loadout;
+	}
+
+	public static Loadout verified(ServerPlayer player) {
+		return verified(player, get(player));
 	}
 }

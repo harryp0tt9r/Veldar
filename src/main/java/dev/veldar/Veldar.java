@@ -20,6 +20,7 @@ import dev.veldar.item.VeldarItems;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.VeldarNetworking;
+import dev.veldar.net.VersionCheck;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerEffects;
 import dev.veldar.power.Powers;
@@ -40,8 +41,9 @@ public class Veldar implements ModInitializer {
 		VeldarCreativeTab.init();
 		Protection.init();
 		VeldarAttachments.init();
-		// Payload types before any receiver
+		// Payload types before any receiver, then the version handshake on them
 		VeldarNetworking.init();
+		VersionCheck.init();
 		// JOIN: names and the registry view first, then the sweep (listeners run in registration order)
 		MasterService.init();
 		VeldarScheduler.init();
