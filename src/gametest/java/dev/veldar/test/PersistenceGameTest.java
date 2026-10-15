@@ -99,8 +99,12 @@ public class PersistenceGameTest {
 			l.assertOn(helper, fresh, "after respawn");
 		} finally {
 			rules.set(GameRules.KEEP_INVENTORY, before, server);
-			if (fresh != null) fresh.getInventory().clearContent();
+			// The mock player and its respawned copy join the real player list: leave nobody behind
+			ServerPlayer listed = fresh != null ? fresh : player;
+			listed.getInventory().clearContent();
+			server.getPlayerList().remove(listed);
 		}
+		helper.assertTrue(server.getPlayerList().getPlayer(player.getUUID()) == null, "respawned mock player removed from the player list");
 		helper.succeed();
 	}
 

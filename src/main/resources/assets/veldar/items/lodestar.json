@@ -1,0 +1,86 @@
+{
+	"model": {
+		"type": "minecraft:condition",
+		"property": "minecraft:using_item",
+		"on_true": {
+			"type": "minecraft:range_dispatch",
+			"property": "minecraft:use_duration",
+			"scale": 0.05,
+			"entries": [
+				{
+					"threshold": 0.8,
+					"model": {
+						"type": "minecraft:model",
+						"model": "veldar:item/lodestar_flare_1"
+					}
+				},
+				{
+					"threshold": 1.6,
+					"model": {
+						"type": "minecraft:model",
+						"model": "veldar:item/lodestar_flare_2"
+					}
+				}
+			],
+			"fallback": {
+				"type": "minecraft:model",
+				"model": "veldar:item/lodestar_flare_0"
+			}
+		},
+		"on_false": {
+			"type": "minecraft:condition",
+			"property": "minecraft:has_component",
+			"component": "minecraft:lodestone_tracker",
+			"on_true": {
+				"type": "minecraft:range_dispatch",
+				"property": "minecraft:compass",
+				"target": "lodestone",
+				"entries": [
+					{
+						"threshold": 0.0,
+						"model": {
+							"type": "minecraft:model",
+							"model": "veldar:item/lodestar_bright"
+						}
+					},
+					{
+						"threshold": 0.125,
+						"model": {
+							"type": "minecraft:model",
+							"model": "veldar:item/lodestar_mid"
+						}
+					},
+					{
+						"threshold": 0.375,
+						"model": {
+							"type": "minecraft:model",
+							"model": "veldar:item/lodestar_dim"
+						}
+					},
+					{
+						"threshold": 0.625,
+						"model": {
+							"type": "minecraft:model",
+							"model": "veldar:item/lodestar_mid"
+						}
+					},
+					{
+						"threshold": 0.875,
+						"model": {
+							"type": "minecraft:model",
+							"model": "veldar:item/lodestar_bright"
+						}
+					}
+				],
+				"fallback": {
+					"type": "minecraft:model",
+					"model": "veldar:item/lodestar_dim"
+				}
+			},
+			"on_false": {
+				"type": "minecraft:model",
+				"model": "veldar:item/lodestar_dim"
+			}
+		}
+	}
+}

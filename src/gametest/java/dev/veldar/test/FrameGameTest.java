@@ -1,13 +1,19 @@
 package dev.veldar.test;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.players.NameAndId;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -30,6 +36,10 @@ import dev.veldar.artifact.Socket;
 import dev.veldar.artifact.SocketRules;
 import dev.veldar.artifact.VeldarSeason;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.VeldarTags;
+import dev.veldar.master.MasterDef;
+import dev.veldar.master.MasterItems;
+import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.memory.MemoryRules;
 
@@ -38,14 +48,22 @@ public class FrameGameTest {
 	private static final List<Socket> TWO = List.of(Socket.EMPTY, Socket.EMPTY);
 	private static final List<Socket> THREE_DORMANT = List.of(Socket.EMPTY, Socket.EMPTY, Socket.DORMANT);
 	private static final List<Socket> THREE_AWAKE = List.of(Socket.EMPTY, Socket.EMPTY, Socket.EMPTY);
+	private static final List<Item> THREE_SOCKET_ITEMS = List.of(Items.NETHERITE_SWORD, Items.NETHERITE_PICKAXE, Items.NETHERITE_AXE,
+		Items.NETHERITE_SHOVEL, Items.NETHERITE_HELMET, Items.NETHERITE_CHESTPLATE, Items.NETHERITE_LEGGINGS, Items.NETHERITE_BOOTS);
+	private static final List<Item> TWO_SOCKET_ITEMS = List.of(Items.DIAMOND_SWORD, Items.DIAMOND_PICKAXE, Items.DIAMOND_AXE,
+		Items.DIAMOND_SHOVEL, Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS,
+		Items.BOW, Items.CROSSBOW, Items.SPYGLASS);
 
 	@GameTest
 	public void socketRules(GameTestHelper helper) {
 		NameAndId owner = TestUtil.player();
-		for (Item item : List.of(Items.NETHERITE_SWORD, Items.NETHERITE_HELMET)) {
+		// The tags hold exactly the concept list, and every entry frames with its shape
+		helper.assertValueEqual(Set.copyOf(THREE_SOCKET_ITEMS), tagMembers(VeldarTags.FRAME_THREE), Component.literal("three-socket tag"));
+		helper.assertValueEqual(Set.copyOf(TWO_SOCKET_ITEMS), tagMembers(VeldarTags.FRAME_TWO), Component.literal("two-socket tag"));
+		for (Item item : THREE_SOCKET_ITEMS) {
 			helper.assertValueEqual(THREE_DORMANT, sockets(helper, item, owner), Component.literal("sockets of " + item));
 		}
-		for (Item item : List.of(Items.DIAMOND_PICKAXE, Items.BOW, Items.CROSSBOW, Items.SPYGLASS)) {
+		for (Item item : TWO_SOCKET_ITEMS) {
 			helper.assertValueEqual(TWO, sockets(helper, item, owner), Component.literal("sockets of " + item));
 		}
 		for (Item item : List.of(Items.IRON_SWORD, Items.GOLDEN_HELMET, Items.TRIDENT, Items.MACE, Items.NETHERITE_HOE, Items.DIAMOND_SPEAR, Items.STICK)) {
@@ -96,9 +114,13 @@ public class FrameGameTest {
 		helper.assertValueEqual(first, stack.get(VeldarComponents.ARTIFACT), Component.literal("data unchanged"));
 		helper.assertValueEqual(1, stack.get(VeldarComponents.NOTCHES).size(), Component.literal("no second notch"));
 
-		ItemStack master = new ItemStack(Items.NETHERITE_SWORD);
-		master.set(VeldarComponents.ARTIFACT, first.withRegistry(first.owner(), List.of(), 2, 1));
+		// A master (its own item) refuses too, before frameability is even looked at
+		MasterDef dryWind = Masters.byId(Veldar.id("dry_wind")).orElseThrow();
+		ItemStack master = MasterItems.create(dryWind, TestUtil.regs(helper), new ArtifactData(ArtifactSchema.CURRENT, UUID.randomUUID(),
+			Optional.of(dryWind.id()), 2, List.of(), first.owner(), List.of(), 1, VeldarSeason.CURRENT));
+		ArtifactData masterData = master.get(VeldarComponents.ARTIFACT);
 		helper.assertValueEqual(ArtifactFactory.Result.ALREADY_ARTIFACT, ArtifactFactory.frame(master, TestUtil.player(), 0), Component.literal("any artifact refuses"));
+		helper.assertValueEqual(masterData, master.get(VeldarComponents.ARTIFACT), Component.literal("master data unchanged"));
 		helper.succeed();
 	}
 
@@ -137,6 +159,12 @@ public class FrameGameTest {
 		List<Socket> four = List.of(Socket.EMPTY, Socket.EMPTY, Socket.DORMANT, Socket.EMPTY);
 		helper.assertValueEqual(four, SocketRules.normalise(netherite, four, 0), Component.literal("never removes a socket"));
 		helper.succeed();
+	}
+
+	private static Set<Item> tagMembers(TagKey<Item> tag) {
+		Set<Item> items = new HashSet<>();
+		for (Holder<Item> holder : BuiltInRegistries.ITEM.getTagOrEmpty(tag)) items.add(holder.value());
+		return items;
 	}
 
 	private static List<Socket> sockets(GameTestHelper helper, Item item, NameAndId owner) {

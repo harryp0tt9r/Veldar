@@ -33,6 +33,8 @@ public final class ArtifactFactory {
 		ArtifactData data = new ArtifactData(ArtifactSchema.CURRENT, UUID.randomUUID(), Optional.empty(), 0,
 			sockets, Optional.of(Grant.of(owner)), List.of(), 1, VeldarSeason.CURRENT);
 		stack.set(VeldarComponents.ARTIFACT, data);
+		// Present from the start, so every later memory write is a value change (no re-equip bob, no mining reset)
+		if (!stack.has(VeldarComponents.MEMORY)) stack.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY);
 		Artifacts.addNotch(stack, Notch.framed(owner, day));
 		Veldar.LOGGER.info("[Veldar] оправлен {} для {} ({})", stack.getItem(), owner.name(), data.instance());
 		return Result.FRAMED;

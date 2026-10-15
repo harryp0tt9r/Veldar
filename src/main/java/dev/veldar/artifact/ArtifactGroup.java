@@ -13,6 +13,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.equipment.Equippable;
 
+import dev.veldar.master.MasterDef;
+import dev.veldar.master.Masters;
+
 // What kind of thing an item is. Groups only classify (memory defaults, crystal passives); frameability is in the tags.
 public enum ArtifactGroup implements StringRepresentable {
 	WEAPON("weapon"),
@@ -37,9 +40,12 @@ public enum ArtifactGroup implements StringRepresentable {
 	}
 
 	public static Optional<ArtifactGroup> of(Holder<Item> item, DataComponentGetter components) {
+		Item value = item.value();
+		// The masters' own items are in none of the vanilla tags below: their group comes from the table
+		Optional<MasterDef> master = Masters.byItem(value);
+		if (master.isPresent()) return Optional.of(master.get().group());
 		Equippable equippable = components.get(DataComponents.EQUIPPABLE);
 		if (equippable != null && equippable.slot().getType() == EquipmentSlot.Type.HUMANOID_ARMOR) return Optional.of(ARMOR);
-		Item value = item.value();
 		if (item.is(ItemTags.SWORDS) || item.is(ItemTags.SPEARS)
 				|| value == Items.BOW || value == Items.CROSSBOW || value == Items.TRIDENT || value == Items.MACE) {
 			return Optional.of(WEAPON);

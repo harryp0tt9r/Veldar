@@ -42,6 +42,7 @@ import dev.veldar.artifact.Notches;
 import dev.veldar.artifact.Socket;
 import dev.veldar.artifact.SocketState;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.VeldarItems;
 
 // veldar:artifact, veldar:memory and veldar:notches: registration, codecs, limits, defaults, notch rules
 public class ComponentsGameTest {
@@ -70,7 +71,7 @@ public class ComponentsGameTest {
 
 		JsonObject json = ArtifactData.CODEC.encodeStart(JsonOps.INSTANCE, full).getOrThrow().getAsJsonObject();
 		helper.assertValueEqual("veldar:iron_heart", json.get("master").getAsString(), Component.literal("stored master id"));
-		ItemStack stack = new ItemStack(Items.NETHERITE_CHESTPLATE);
+		ItemStack stack = new ItemStack(VeldarItems.IRON_HEART);
 		stack.set(VeldarComponents.ARTIFACT, full);
 		ItemStack back = TestUtil.roundTripNbt(helper, stack);
 		helper.assertValueEqual(full, back.get(VeldarComponents.ARTIFACT), Component.literal("on a stack"));
@@ -127,14 +128,13 @@ public class ComponentsGameTest {
 		for (int i = 0; i < 17; i++) counters.put("c" + i, i);
 		assertEncodeFails(helper, ArtifactMemory.STREAM_CODEC, new ArtifactMemory(counters), "stream 17 counters");
 
-		assertDecodeFails(helper, ArtifactData.STREAM_CODEC, buf -> {
-			ByteBufCodecs.VAR_INT.encode(buf, 1);
-			UUIDUtil.STREAM_CODEC.encode(buf, UUID.randomUUID());
-			ByteBufCodecs.BOOL.encode(buf, false);
-			ByteBufCodecs.VAR_INT.encode(buf, 0);
-			ByteBufCodecs.VAR_INT.encode(buf, 5);
-			for (int i = 0; i < 5; i++) Socket.STREAM_CODEC.encode(buf, Socket.EMPTY);
-		}, "stream decode 5 sockets");
+		// Complete records: the controls one under the limit decode and use up the buffer, so only the limit can fail
+		helper.assertValueEqual(ArtifactData.MAX_SOCKETS, decodeWhole(rawArtifact(ArtifactData.MAX_SOCKETS, 0)).sockets().size(),
+			Component.literal("control: 4 sockets decode"));
+		helper.assertValueEqual(ArtifactData.MAX_ALLOWED, decodeWhole(rawArtifact(0, ArtifactData.MAX_ALLOWED)).allowed().size(),
+			Component.literal("control: 16 allowed decode"));
+		assertDecodeFails(helper, ArtifactData.STREAM_CODEC, rawArtifact(ArtifactData.MAX_SOCKETS + 1, 0), "stream decode 5 sockets");
+		assertDecodeFails(helper, ArtifactData.STREAM_CODEC, rawArtifact(0, ArtifactData.MAX_ALLOWED + 1), "stream decode 17 allowed");
 		assertDecodeFails(helper, Notches.STREAM_CODEC, buf -> {
 			ByteBufCodecs.VAR_INT.encode(buf, 17);
 			for (Notch n : notches) Notch.STREAM_CODEC.encode(buf, n);
@@ -286,12 +286,18 @@ public class ComponentsGameTest {
 	public void swapAnimationIgnored(GameTestHelper helper) {
 		// Only value changes are ignored: matchesIgnoringComponents compares the component count first,
 		// so the first write of a component that was absent still animates
+		ItemStack plain = new ItemStack(Items.DIAMOND_SWORD);
+		ItemStack plainMemory = plain.copy();
+		plainMemory.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.bump("kills", 1));
+		helper.assertFalse(ItemStack.matchesIgnoringComponents(plain, plainMemory, DataComponentType::ignoreSwapAnimation), "adding a component counts");
+		// That is why framing seeds an empty memory: the first kill is a value change, not an added component
+		ItemStack fresh = TestUtil.framed(helper, Items.DIAMOND_SWORD, TestUtil.player());
+		helper.assertValueEqual(ArtifactMemory.EMPTY, fresh.get(VeldarComponents.MEMORY), Component.literal("framing seeds an empty memory"));
+		ItemStack firstKill = fresh.copy();
+		firstKill.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.bump("kills", 1));
+		helper.assertTrue(ItemStack.matchesIgnoringComponents(fresh, firstKill, DataComponentType::ignoreSwapAnimation), "first memory write on a framed stack");
 		ItemStack base = TestUtil.framed(helper, Items.DIAMOND_SWORD, TestUtil.player());
 		base.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.bump("kills", 1));
-		ItemStack added = TestUtil.framed(helper, Items.DIAMOND_SWORD, TestUtil.player());
-		ItemStack addedMemory = added.copy();
-		addedMemory.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.bump("kills", 1));
-		helper.assertFalse(ItemStack.matchesIgnoringComponents(added, addedMemory, DataComponentType::ignoreSwapAnimation), "adding a component counts");
 		List<Consumer<ItemStack>> edits = List.of(
 			s -> s.set(VeldarComponents.ARTIFACT, s.get(VeldarComponents.ARTIFACT).withStage(1)),
 			s -> s.set(VeldarComponents.MEMORY, s.getOrDefault(VeldarComponents.MEMORY, ArtifactMemory.EMPTY).bump("kills", 1)),
@@ -315,6 +321,31 @@ public class ComponentsGameTest {
 		return new ArtifactData(1, UUID.randomUUID(), Optional.of(Veldar.id("iron_heart")), 3,
 			List.of(Socket.EMPTY, Socket.DORMANT, Socket.crystal(Veldar.id("amber")), Socket.EMPTY),
 			Optional.of(new Grant(owner, "Хозяин")), allowed, 7, 2);
+	}
+
+	// A whole veldar:artifact record on the wire, field by field, with the given socket and allowed counts
+	private static Consumer<ByteBuf> rawArtifact(int sockets, int allowed) {
+		return buf -> {
+			ByteBufCodecs.VAR_INT.encode(buf, 1);
+			UUIDUtil.STREAM_CODEC.encode(buf, UUID.randomUUID());
+			ByteBufCodecs.BOOL.encode(buf, false);
+			ByteBufCodecs.VAR_INT.encode(buf, 0);
+			ByteBufCodecs.VAR_INT.encode(buf, sockets);
+			for (int i = 0; i < sockets; i++) Socket.STREAM_CODEC.encode(buf, Socket.EMPTY);
+			ByteBufCodecs.BOOL.encode(buf, false);
+			ByteBufCodecs.VAR_INT.encode(buf, allowed);
+			for (int i = 0; i < allowed; i++) Grant.STREAM_CODEC.encode(buf, new Grant(UUID.randomUUID(), "vt" + i));
+			ByteBufCodecs.VAR_INT.encode(buf, 1);
+			ByteBufCodecs.VAR_INT.encode(buf, 1);
+		};
+	}
+
+	private static ArtifactData decodeWhole(Consumer<ByteBuf> writer) {
+		ByteBuf buf = Unpooled.buffer();
+		writer.accept(buf);
+		ArtifactData data = ArtifactData.STREAM_CODEC.decode(buf);
+		if (buf.isReadable()) throw new AssertionError(buf.readableBytes() + " bytes left after decode");
+		return data;
 	}
 
 	private static JsonObject minimalJson() {

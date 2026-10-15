@@ -1,0 +1,12 @@
+{
+	"required": true,
+	"package": "dev.veldar.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"AbstractClientPlayerMixin",
+		"FirstPersonHandsAndItemsMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

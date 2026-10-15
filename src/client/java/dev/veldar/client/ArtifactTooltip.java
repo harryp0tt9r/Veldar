@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -25,6 +26,8 @@ import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.Notches;
 import dev.veldar.artifact.Socket;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.master.MasterDef;
+import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
 
@@ -55,8 +58,15 @@ public final class ArtifactTooltip {
 		} else {
 			lines.accept(Component.translatable("veldar.tooltip.artifact").withStyle(ChatFormatting.DARK_GRAY));
 		}
+		// 0.1.7 reads the snapshot only; 0.1.8 prefers ClientMasterView for genuine masters and marks twins
 		lines.accept(labelled("veldar.tooltip.owner", data.owner().map(ArtifactTooltip::name).orElseGet(ArtifactTooltip::nobody)));
 		lines.accept(labelled("veldar.tooltip.allowed", names(data.allowed())));
+
+		Optional<MasterDef> master = data.master().flatMap(Masters::byId);
+		if (master.isPresent() && master.get().descLines() > 0) {
+			lines.accept(Component.empty());
+			for (Component line : master.get().description(keyName())) lines.accept(line.copy().withStyle(ChatFormatting.GRAY));
+		}
 
 		List<Component> body = new ArrayList<>();
 		if (!data.sockets().isEmpty()) body.add(labelled("veldar.tooltip.sockets", sockets(data.sockets())));
@@ -87,7 +97,9 @@ public final class ArtifactTooltip {
 
 	// «Память: <n> <unit>» and one line per reached tier
 	private static void memory(DataComponentGetter components, Consumer<Component> lines) {
-		Optional<MemoryDef> def = itemOf(components).flatMap(item -> MemoryRules.def(item, components));
+		// Masters by their id, everything else by the item's group
+		Optional<MemoryDef> def = MemoryRules.master(components)
+			.or(() -> itemOf(components).flatMap(item -> MemoryRules.def(item, components)));
 		if (def.isEmpty()) return;
 		MemoryDef d = def.get();
 		ArtifactMemory memory = components.getOrDefault(VeldarComponents.MEMORY, ArtifactMemory.EMPTY);
@@ -115,6 +127,11 @@ public final class ArtifactTooltip {
 	private static boolean shiftDown() {
 		Minecraft minecraft = Minecraft.getInstance();
 		return minecraft.isSameThread() && minecraft.hasShiftDown();
+	}
+
+	// A registered key mapping resolves its key name through SDL: off the client thread show the mapping's name instead
+	private static Function<String, Component> keyName() {
+		return Minecraft.getInstance().isSameThread() ? Component::keybind : Component::translatable;
 	}
 
 	private static Component stageName(int stage) {

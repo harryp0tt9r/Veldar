@@ -26,7 +26,13 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactGroup;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.SocketState;
+import dev.veldar.item.HearthBlockItem;
+import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarCreativeTab;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.item.VeldarTags;
+import dev.veldar.master.MasterDef;
+import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
 
@@ -34,12 +40,18 @@ import dev.veldar.memory.MemoryRules;
 public class LangGameTest {
 	private static final Pattern PLACEHOLDER = Pattern.compile("%(\\d+\\$)?s");
 	private static final Pattern LATIN = Pattern.compile("[A-Za-z]{2,}");
+	// The long dash is never used in texts: a hyphen, colon or comma instead
+	private static final int LONG_DASH = 0x2014;
 
 	// Keys of the client tooltip (ArtifactTooltip), which server tests cannot load
 	private static final List<String> TOOLTIP_KEYS = List.of(
 		"veldar.tooltip.master", "veldar.tooltip.artifact", "veldar.tooltip.owner", "veldar.tooltip.allowed",
 		"veldar.tooltip.nobody", "veldar.tooltip.twin", "veldar.tooltip.sockets", "veldar.tooltip.memory",
 		"veldar.tooltip.notches", "veldar.tooltip.notch_line", "veldar.tooltip.notches_more");
+
+	// In-game names of the masters, in table order
+	private static final List<String> MASTER_NAMES = List.of("Железное Сердце", "Ночница", "Буревестник", "Звездопад", "Суховей",
+		"Змееуст", "Полоз", "Бурелом", "Гул Земли", "Путеводная Звезда");
 
 	@GameTest
 	public void langIsRussian(GameTestHelper helper) {
@@ -49,15 +61,56 @@ public class LangGameTest {
 		ru.forEach((key, value) -> {
 			Matcher latin = LATIN.matcher(PLACEHOLDER.matcher(value).replaceAll(""));
 			helper.assertFalse(latin.find(), "Latin in " + key + ": " + value);
+			helper.assertFalse(value.indexOf(LONG_DASH) >= 0, "long dash in " + key);
 		});
 		for (String key : usedKeys()) {
 			helper.assertTrue(ru.containsKey(key), "missing lang key " + key);
 		}
+
+		List<MasterDef> masters = Masters.all();
+		helper.assertValueEqual(MASTER_NAMES.size(), masters.size(), Component.literal("master count"));
+		for (int i = 0; i < masters.size(); i++) {
+			MasterDef def = masters.get(i);
+			// The name is the registered item's own lang key; the old per-stack key is gone
+			helper.assertValueEqual(def.nameKey(), "item.veldar." + def.path(), Component.literal("name key of " + def.id()));
+			helper.assertValueEqual(ru.getOrDefault(def.nameKey(), "(none)"), MASTER_NAMES.get(i), Component.literal("name of " + def.id()));
+			helper.assertValueEqual(Component.translatable(def.item().getDescriptionId()).getString(), MASTER_NAMES.get(i),
+				Component.literal("server-side item name of " + def.id()));
+			helper.assertFalse(ru.containsKey(def.textKey()), "old name key " + def.textKey() + " still in the lang file");
+			// The line count of the table matches the lang file: no line left out of the tooltip
+			helper.assertTrue(ru.containsKey(def.textKey() + ".desc." + def.descLines()), "last description line of " + def.id());
+			helper.assertFalse(ru.containsKey(def.textKey() + ".desc." + (def.descLines() + 1)), "extra description line of " + def.id());
+			// Rendered with the server language: every placeholder filled, no lang key left raw. Keybinds resolve only on
+			// the client (the server prints the raw mapping id), so the client test checks those lines
+			for (Component line : def.description(Component::keybind)) {
+				String text = line.getString();
+				helper.assertFalse(text.contains("%") || text.contains("veldar.master") || text.contains("enchantment."),
+					"description of " + def.id() + ": " + text);
+			}
+		}
+		List<String> heart = render(Masters.byId(Veldar.id("iron_heart")).orElseThrow());
+		helper.assertValueEqual(List.of("При здоровье ниже половины", "дарует Регенерацию I.", "Сопротивление II на 5 секунд."),
+			List.of(heart.get(0), heart.get(1), heart.get(3)), Component.literal("Железное Сердце"));
+		helper.assertTrue(heart.get(2).endsWith(": каменная кожа -"), "Z line: " + heart.get(2));
+		helper.assertValueEqual("Спешку XV на 30 секунд.", render(Masters.byId(Veldar.id("great_serpent")).orElseThrow()).get(3),
+			Component.literal("Полоз level fifteen"));
+		helper.assertValueEqual("дарует Спешку III и Скорость I.", render(Masters.byId(Veldar.id("earth_rumble")).orElseThrow()).get(1),
+			Component.literal("Гул Земли levels"));
+
+		helper.assertValueEqual("Последний Очаг", ru.get(VeldarBlocks.LAST_HEARTH.getDescriptionId()), Component.literal("hearth block name"));
+		helper.assertValueEqual("Последний Очаг", ru.get(VeldarItems.LAST_HEARTH.getDescriptionId()), Component.literal("hearth item name"));
+		helper.assertValueEqual("Наследие Велдаров", ru.get(VeldarCreativeTab.TITLE_KEY), Component.literal("tab title"));
 		helper.succeed();
+	}
+
+	private static List<String> render(MasterDef def) {
+		return def.description(Component::keybind).stream().map(Component::getString).toList();
 	}
 
 	static List<String> usedKeys() {
 		List<String> keys = new ArrayList<>(TOOLTIP_KEYS);
+		keys.add(MasterDef.KEY_X);
+		keys.add(MasterDef.KEY_Z);
 		for (SocketState state : SocketState.values()) keys.add(state.translationKey());
 		for (int stage = 0; stage <= 3; stage++) keys.add(ArtifactData.stageKey(stage));
 		keys.add(Notch.translationKey(Notch.ISSUED));
@@ -69,6 +122,18 @@ public class LangGameTest {
 			keys.add(def.unitKey());
 			for (int tier = 1; tier <= MemoryDef.MAX_TIER; tier++) keys.add(def.tierKey(tier));
 		}
+		for (MasterDef master : Masters.all()) {
+			keys.add(master.nameKey());
+			keys.addAll(master.descKeys());
+			keys.add(master.memory().unitKey());
+			for (int tier = 1; tier <= MemoryDef.MAX_TIER; tier++) keys.add(master.memory().tierKey(tier));
+		}
+		keys.add(VeldarBlocks.LAST_HEARTH.getDescriptionId());
+		keys.add(VeldarItems.LAST_HEARTH.getDescriptionId());
+		for (int line = 1; line <= HearthBlockItem.DESC_LINES; line++) keys.add(HearthBlockItem.descKey(line));
+		keys.add(VeldarCreativeTab.TITLE_KEY);
+		keys.add(VeldarTags.ARTIFACT_IMMUNE.getTranslationKey());
+		keys.add(VeldarTags.REPAIRS_MASTER.getTranslationKey());
 		return keys;
 	}
 

@@ -8,7 +8,12 @@ import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.VeldarCreativeTab;
+import dev.veldar.item.VeldarItems;
+import dev.veldar.master.Masters;
+import dev.veldar.protect.Protection;
 
 public class Veldar implements ModInitializer {
 	public static final String MOD_ID = "veldar";
@@ -17,6 +22,12 @@ public class Veldar implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		VeldarComponents.init();
+		VeldarBlocks.init();
+		VeldarItems.init();
+		// The table holds the registered items
+		Masters.bootstrap();
+		VeldarCreativeTab.init();
+		Protection.init();
 		LOGGER.info("Veldar {} loaded", version());
 	}
 
