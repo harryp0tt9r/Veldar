@@ -70,8 +70,25 @@ public final class Texts {
 	public static final String KEY_RESERVE_2 = "key.veldar.reserve_2";
 	public static final String KEY_RESERVE_3 = "key.veldar.reserve_3";
 
-	// Command literals named in texts (the commands themselves arrive in 0.1.11 and use the same strings)
-	public static final String CMD_ALLOW = "veldar-allow";
+	// Command words (A61: one root, subcommands): the tree (command/VeldarCommands) and every text that shows a command
+	// use these same strings, so a hint or a help line cannot drift from the tree
+	public static final String CMD_ROOT = "veldar";
+	public static final String CMD_HELP = "help";
+	public static final String CMD_GIVE = "give";
+	public static final String CMD_FRAME = "frame";
+	public static final String CMD_OWNER = "owner";
+	public static final String CMD_ALLOW = "allow";
+	public static final String CMD_DENY = "deny";
+	public static final String CMD_STAGE = "stage";
+	public static final String CMD_ACCESS = "access";
+	public static final String CMD_INFO = "info";
+	public static final String CMD_LIST = "list";
+	public static final String CMD_MEMORY = "memory";
+	public static final String CMD_COOLDOWN_RESET = "cooldown-reset";
+	// The Hearth's own subcommand arrives in 0.1.13; the hint for its aliases names it already
+	public static final String CMD_HEARTH = "hearth";
+	public static final String CMD_DEV = "dev";
+	public static final String REISSUE = "reissue";
 	public static final String TARGET_ALL = "all";
 	public static final String TARGET_HAND = "hand";
 
@@ -95,12 +112,27 @@ public final class Texts {
 	}
 
 	/**
-	 * A command as a player types it, «/name arg arg», in white; a click puts it into the chat box. Command names, ids,
-	 * nicknames and the words all and hand reach lang lines only this way, as arguments (no Latin in lang values).
+	 * A subcommand as a player types it, «/veldar sub arg arg», in white. An argument is a plain word (an id, a nickname,
+	 * all, hand, reissue) or a placeholder component from the lang file («<ник>»); a click puts everything before the
+	 * first placeholder into the chat box. Command words, ids and nicknames reach lang lines only this way, as arguments
+	 * (no Latin in lang values).
 	 */
-	public static MutableComponent cmd(String command, String... args) {
-		String line = "/" + command + (args.length == 0 ? "" : " " + String.join(" ", args));
-		return Component.literal(line).withStyle(style -> style.withColor(ChatFormatting.WHITE).withClickEvent(new ClickEvent.SuggestCommand(line)));
+	public static MutableComponent cmd(String sub, Object... args) {
+		StringBuilder typed = new StringBuilder("/").append(CMD_ROOT).append(' ').append(sub);
+		MutableComponent line = Component.literal(typed.toString());
+		boolean words = true;
+		for (Object arg : args) {
+			if (arg instanceof Component placeholder) {
+				line.append(" ").append(placeholder);
+				if (words) typed.append(' ');
+				words = false;
+			} else {
+				line.append(" " + arg);
+				if (words) typed.append(' ').append(arg);
+			}
+		}
+		String click = typed.toString();
+		return line.withStyle(style -> style.withColor(ChatFormatting.WHITE).withClickEvent(new ClickEvent.SuggestCommand(click)));
 	}
 
 	// The in-game name of a master id; an id the table does not know shows as itself

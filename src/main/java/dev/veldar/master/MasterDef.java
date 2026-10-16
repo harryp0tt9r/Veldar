@@ -22,9 +22,10 @@ import dev.veldar.memory.MemoryDef;
 /**
  * One of the 10 «вещи мастеров»: its registered item (id = item id, name = the item's lang key), enchantments and
  * memory. The slot is not a field (it comes from the item); power grants live in power/MasterPowers (0.1.9). descLines
- * is the number of description lines veldar.master.<path>.desc.1..n.
+ * is the number of description lines veldar.master.<path>.desc.1..n. name is the Russian name as commands take and
+ * suggest it (the lang file shows the same name; the table cannot wait for a language to load).
  */
-public record MasterDef(Identifier id, String legacyId, List<String> aliases, Item item, ArtifactGroup group,
+public record MasterDef(Identifier id, String legacyId, String name, List<String> aliases, Item item, ArtifactGroup group,
 		Map<ResourceKey<Enchantment>, Integer> enchantments, MemoryDef memory, int maxStage, int descLines) {
 	// Lang keys of the X and Z key mappings, the arguments of description()
 	public static final String KEY_X = "key.veldar.ability";

@@ -118,7 +118,7 @@ public final class Masters {
 		for (int i = 0; i < enchantments.size(); i++) map.put(enchantments.get(i), levels.get(i));
 		LinkedHashSet<String> aliases = new LinkedHashSet<>(List.of(skriptAliases));
 		aliases.add(normalise(russianName));
-		return new MasterDef(id, legacyId, new ArrayList<>(aliases), item, group, map, MemoryRules.master(id).orElseThrow(), MAX_STAGE,
-			descLines);
+		return new MasterDef(id, legacyId, russianName, new ArrayList<>(aliases), item, group, map, MemoryRules.master(id).orElseThrow(),
+			MAX_STAGE, descLines);
 	}
 }

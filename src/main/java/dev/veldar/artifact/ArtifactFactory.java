@@ -11,7 +11,7 @@ import dev.veldar.Veldar;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.memory.MemoryRules;
 
-// Turns an ordinary stack into a player artifact. 0.1: /veldar-frame; 0.5: the forge's «оправа» after its price.
+// Turns an ordinary stack into a player artifact. 0.1: /veldar frame; 0.5: the forge's «оправа» after its price.
 public final class ArtifactFactory {
 	public enum Result {
 		FRAMED,

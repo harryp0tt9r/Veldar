@@ -13,6 +13,11 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.sdl.SDLKeyboard;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.ParseResults;
+import com.mojang.brigadier.context.ParsedArgument;
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.serialization.DynamicOps;
 
 import net.minecraft.client.CameraType;
@@ -20,9 +25,11 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.multiplayer.ClientSuggestionProvider;
 import net.minecraft.client.player.FirstPersonHandsAndItems;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
@@ -87,6 +94,9 @@ import dev.veldar.client.ArmorCooldownHud;
 import dev.veldar.client.ClientMasterView;
 import dev.veldar.client.CooldownProbes;
 import dev.veldar.client.VeldarKeys;
+import dev.veldar.command.ArtifactTarget;
+import dev.veldar.command.ParsedTarget;
+import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
@@ -193,6 +203,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			reopenedRegistry(context, singleplayer);
 			reopenedCooldowns(context, singleplayer);
 			keys(context, singleplayer);
+			commands(context, singleplayer);
 		}
 	}
 
@@ -428,9 +439,14 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		String name = playerName(context);
 		int swordSlot = MASTER_SLOTS.get("dry_wind");
 		Identifier dryWind = Veldar.id("dry_wind");
+		// 0.1.11: no admin yet (no cheats in this world), so the client's tree has only help under /veldar
+		check(context.computeOnClient(mc -> !hasSubcommand(mc, Texts.CMD_GIVE) && hasSubcommand(mc, Texts.CMD_HELP)),
+			"the tree of a player who is no admin");
 		adminHost = context.computeOnClient(mc -> mc.player.getUUID());
 		check(singleplayer.getServer().computeOnServer(server -> VeldarPermissions.isAdmin(singleplayer.getConnection().getServerPlayer())),
 			"the host is an admin through veldar:admin");
+		// The permission came after the join: the admin watch sends the tree again, with the subcommands
+		context.waitFor(mc -> hasSubcommand(mc, Texts.CMD_GIVE), 60);
 
 		// Only the registry changes; the broadcast view brings it to the tooltip at once
 		singleplayer.getServer().runOnServer(server -> MasterService.allow(server, dryWind, ANYA));
@@ -818,6 +834,83 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sentReserve, "the reserve keys send nothing");
 		check(pressesAccepted(singleplayer) == acceptedReserve, "nothing accepted for the reserve keys");
+	}
+
+	/**
+	 * 0.1.11: the commands as the client has them. The host joined as an admin (veldar:admin), so its tree has every
+	 * subcommand; the client parses the target arguments itself (the two custom types reached it, Cyrillic unquoted and
+	 * a quoted name of two words), suggests them under the chat box, and shows the help with the keys it binds.
+	 */
+	private static void commands(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+		check(context.computeOnClient(mc -> hasSubcommand(mc, Texts.CMD_GIVE) && hasSubcommand(mc, Texts.CMD_ALLOW)),
+			"the admin's tree after the reopen");
+		String serpent = context.computeOnClient(mc -> clientTarget(mc, "veldar give Полоз"));
+		check(serpent.equals("great_serpent"), "the client parses /veldar give Полоз: " + serpent);
+		String lodestar = context.computeOnClient(mc -> clientTarget(mc, "veldar give \"Путеводная Звезда\""));
+		check(lodestar.equals("lodestar"), "the client parses a quoted name: " + lodestar);
+		// An unknown word, and the approved «все» half typed, show no parse error under the chat box (one line, too narrow
+		// for the list of ids); the server answers an unknown word in the chat, where the line wraps
+		String unknown = context.computeOnClient(mc -> clientTarget(mc, "veldar give Меч"));
+		check(unknown.equals("unknown Меч"), "the client leaves an unknown word to the server: " + unknown);
+		String partial = context.computeOnClient(mc -> clientTarget(mc, "veldar allow вс"));
+		check(partial.equals("unknown вс"), "no error while «все» is typed: " + partial);
+		List<String> suggested = context.computeOnClient(mc -> clientSuggestions(mc, "veldar give "));
+		check(suggested.containsAll(List.of("great_serpent", "Полоз", "\"Путеводная Звезда\"")) && !suggested.contains("hand")
+			&& !suggested.contains("all"), "the client suggests the masters for give: " + suggested);
+		List<String> owner = context.computeOnClient(mc -> clientSuggestions(mc, "veldar owner "));
+		check(owner.contains("hand") && !owner.contains("all"), "the client suggests hand for owner: " + owner);
+
+		// Typed, not preset: the chat screen shows suggestions only once its text was edited
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
+		context.setScreen(() -> new ChatScreen("", false));
+		context.getInput().typeChars("/veldar give ");
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen() instanceof ChatScreen), "the chat is open");
+		context.takeScreenshot("commands_suggest");
+		context.setScreen(() -> null);
+
+		// The server's answer to the unknown word, in the chat (off the screenshots)
+		CHAT.clear();
+		context.runOnClient(mc -> mc.player.connection.sendCommand("veldar give Меч"));
+		context.waitFor(mc -> CHAT.stream().anyMatch(line -> line.startsWith("Неизвестная вещь мастера: Меч. Доступны: iron_heart, ")), 40);
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+
+		// The help: the keys as the player bound them (the client resolves the keybinds), then the admin lines
+		String x = context.computeOnClient(mc -> VeldarKeys.ABILITY.getTranslatedKeyMessage().getString());
+		String z = context.computeOnClient(mc -> VeldarKeys.ARMOR.getTranslatedKeyMessage().getString());
+		CHAT.clear();
+		context.runOnClient(mc -> mc.player.connection.sendCommand("veldar help"));
+		context.waitFor(mc -> CHAT.contains("  /veldar cooldown-reset [ник] - сбросить перезарядки."), 40);
+		check(CHAT.contains("[Наследие] Наследие Велдаров: клавиши и команды"), "help header: " + CHAT);
+		check(CHAT.contains("  " + x + " - сила вещи в основной руке, а если у неё нет такой силы - сила брони."), "X line: " + CHAT);
+		check(CHAT.contains("  " + z + " - силы надетой брони, не больше двух за нажатие."), "Z line: " + CHAT);
+		check(CHAT.stream().noneMatch(line -> line.contains("key.veldar")), "no raw key ids: " + CHAT);
+		context.setScreen(() -> new ChatScreen("", false));
+		context.waitTicks(3);
+		context.takeScreenshot("help_admin");
+		context.setScreen(() -> null);
+	}
+
+	private static boolean hasSubcommand(Minecraft mc, String name) {
+		CommandNode<ClientSuggestionProvider> root = mc.player.connection.getCommands().getRoot().getChild(Texts.CMD_ROOT);
+		return root != null && root.getChild(name) != null;
+	}
+
+	// What the client's own tree makes of the command: the master path, or the error
+	private static String clientTarget(Minecraft mc, String command) {
+		ParseResults<ClientSuggestionProvider> parse = mc.player.connection.getCommands().parse(command, mc.player.connection.getSuggestionsProvider());
+		if (!parse.getExceptions().isEmpty()) return "error " + parse.getExceptions().values().iterator().next().getRawMessage().getString();
+		if (parse.getReader().canRead()) return "stopped at " + parse.getReader().getCursor();
+		ParsedArgument<ClientSuggestionProvider, ?> argument = parse.getContext().getArguments().get(VeldarCommands.ARG_TARGET);
+		if (argument != null && argument.getResult() instanceof ParsedTarget.Unknown unknown) return "unknown " + unknown.raw();
+		return argument != null && argument.getResult() instanceof ArtifactTarget.Master(MasterDef def) ? def.path() : "no master: " + argument;
+	}
+
+	private static List<String> clientSuggestions(Minecraft mc, String command) {
+		CommandDispatcher<ClientSuggestionProvider> dispatcher = mc.player.connection.getCommands();
+		return dispatcher.getCompletionSuggestions(dispatcher.parse(command, mc.player.connection.getSuggestionsProvider())).join().getList()
+			.stream().map(Suggestion::getText).toList();
 	}
 
 	// An OS key repeat of a held key through the real keyboard handler, which sets the mappings down and clicks them

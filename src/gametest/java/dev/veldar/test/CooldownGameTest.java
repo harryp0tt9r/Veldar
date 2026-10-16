@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.tree.CommandNode;
 
 import io.netty.channel.embedded.EmbeddedChannel;
 
@@ -38,12 +39,16 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
 
 import dev.veldar.VeldarPermissions;
+import dev.veldar.access.AccessResult;
+import dev.veldar.access.AccessService;
 import dev.veldar.artifact.ArtifactMemory;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.CooldownState;
 import dev.veldar.data.PowerToggles;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.master.MasterDef;
+import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.power.GrantSource;
@@ -380,8 +385,9 @@ public class CooldownGameTest {
 	}
 
 	/**
-	 * The development helper (runClient only): open to admins, not to a plain player; it starts a power through the
-	 * service with the stack that carries it, and answers in Russian, refusing what changed nothing.
+	 * The development helper (runClient only), under /veldar dev since 0.1.11: open to admins, not to a plain player; it
+	 * starts a power through the service with the stack that carries it, answers in Russian, refuses what changed nothing;
+	 * give, frame, stage and reset left it for the real commands, and the old root /veldar-dev is gone.
 	 */
 	@GameTest
 	public void devCommand(GameTestHelper helper) {
@@ -398,8 +404,10 @@ public class CooldownGameTest {
 			} finally {
 				CooldownService.resetAll(p);
 				CooldownService.resetAll(empty);
+				p.getInventory().clearContent();
+				empty.getInventory().clearContent();
 			}
-		}, "great_serpent", "night_hag", "storm_petrel");
+		}, Masters.all().stream().map(MasterDef::path).toArray(String[]::new));
 		helper.succeed();
 	}
 
@@ -409,42 +417,50 @@ public class CooldownGameTest {
 		pick.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.ORES_MINED, TestUtil.def("great_serpent").memory().t2()));
 		p.getInventory().setItem(5, pick);
 		// Neither an admin nor the host of a singleplayer world: the command is not there
-		TestUtil.Reply guest = TestUtil.command(server, p.createCommandSourceStack(), "veldar-dev reset");
+		TestUtil.Reply guest = TestUtil.command(server, p.createCommandSourceStack(), "veldar dev cooldown frenzy");
 		helper.assertFalse(guest.succeeded(), "a plain player is refused: " + guest);
 		helper.assertFalse(VeldarPermissions.isAdmin(p.createCommandSourceStack()), "the plain source is no admin");
-		TestUtil.command(server, p.createCommandSourceStack(), "veldar-dev cooldown frenzy");
 		helper.assertTrue(CooldownService.ready(p, FRENZY), "nothing started for a plain player");
 
-		expectReply(helper, server, admin, "veldar-dev cooldown frenzy", true, "Перезарядка «Раж»: 1 мин 30 с.");
+		expectReply(helper, server, admin, "veldar dev cooldown frenzy", true, "Перезарядка «Раж»: 1 мин 30 с.");
 		helper.assertValueEqual(CooldownService.remainingTicks(p, FRENZY), 1800, Component.literal("started with the carried stack (tier 2)"));
 		expectReply(helper, server, empty.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER),
-			"veldar-dev cooldown frenzy", false, "У вас нет вещи с этой силой и перезарядкой.");
+			"veldar dev cooldown frenzy", false, "У вас нет вещи с этой силой и перезарядкой.");
 		helper.assertTrue(CooldownService.ready(empty, FRENZY), "nothing carries it: refused");
 		// A word that is no valid path is no power and no master, not a broken command
-		expectReply(helper, server, admin, "veldar-dev cooldown Frenzy", false, "Нет такой силы.");
-		expectReply(helper, server, admin, "veldar-dev cooldown nothing", false, "Нет такой силы.");
-		expectReply(helper, server, admin, "veldar-dev stage Great_serpent 1", false, "Нет такой вещи мастера.");
-		expectReply(helper, server, empty.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER),
-			"veldar-dev give storm_petrel", true, "Выдано: Буревестник.");
-		helper.assertTrue(empty.getInventory().hasAnyMatching(stack -> stack.is(TestUtil.def("storm_petrel").item())), "given");
-		empty.getInventory().clearContent();
+		expectReply(helper, server, admin, "veldar dev cooldown Frenzy", false, "Нет такой силы.");
+		expectReply(helper, server, admin, "veldar dev cooldown nothing", false, "Нет такой силы.");
+		expectReply(helper, server, admin, "veldar dev stranger Great_serpent", false, "Нет такой вещи мастера.");
+		// The real commands do these now; the old root is gone. Absent from the tree, not merely failing: the old frame and
+		// stage would fail here too (nothing in the hand, the stage already 2)
+		for (String gone : List.of("veldar dev give storm_petrel", "veldar dev frame", "veldar dev stage great_serpent 2", "veldar dev reset",
+				"veldar-dev cooldown frenzy")) {
+			helper.assertFalse(TestUtil.parses(server, admin, gone), gone + " is gone");
+			helper.assertFalse(TestUtil.command(server, admin, gone).succeeded(), gone + " is refused");
+		}
+		CommandNode<CommandSourceStack> dev = server.getCommands().getDispatcher().getRoot().getChild(Texts.CMD_ROOT).getChild(Texts.CMD_DEV);
+		helper.assertValueEqual(dev.getChildren().stream().map(CommandNode::getName).sorted().toList(), List.of("all", "cooldown", "point", "stranger"),
+			Component.literal("what the helper keeps"));
+		helper.assertTrue(server.getCommands().getDispatcher().getRoot().getChild("veldar-dev") == null, "no old root");
+		helper.assertValueEqual(CooldownService.remainingTicks(p, FRENZY), 1800, Component.literal("the gone reset did nothing"));
 
-		// Registry writes say what happened; a write that changed nothing is a refusal (issued at stage 2)
-		expectReply(helper, server, admin, "veldar-dev stage great_serpent 2", false, "Уже так, ничего не изменилось.");
-		expectReply(helper, server, admin, "veldar-dev stage great_serpent 3", true, "Ступень: 3.");
+		// Registry writes say what happened; a write that changed nothing is a refusal
 		TestUtil.registry(helper).restore(TestUtil.id("night_hag"), null);
-		expectReply(helper, server, admin, "veldar-dev stage night_hag 1", false, "Эта вещь мастера ещё не выдана.");
-		expectReply(helper, server, admin, "veldar-dev stranger night_hag", false, "Эта вещь мастера ещё не выдана.");
-		expectReply(helper, server, admin, "veldar-dev stranger great_serpent", true, "Владелец теперь Аня, вы чужой.");
-		expectReply(helper, server, admin, "veldar-dev stranger great_serpent", false, "Уже так, ничего не изменилось.");
-		p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
-		expectReply(helper, server, admin, "veldar-dev frame", false, "Эту вещь не оправить.");
-		p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.framed(helper, Items.DIAMOND_SWORD, p.nameAndId()));
-		expectReply(helper, server, admin, "veldar-dev frame", false, "Это уже артефакт.");
+		expectReply(helper, server, admin, "veldar dev stranger night_hag", false, "Эта вещь мастера ещё не выдана.");
+		expectReply(helper, server, admin, "veldar dev stranger great_serpent", true, "Владелец теперь Аня, вы чужой.");
+		expectReply(helper, server, admin, "veldar dev stranger great_serpent", false, "Уже так, ничего не изменилось.");
 
-		expectReply(helper, server, admin, "veldar-dev reset", true, "Перезарядки сброшены.");
+		// all: every master reissued to the caller, through the same delivery as /veldar give
+		expectReply(helper, server, empty.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER), "veldar dev all", true,
+			"Выданы все вещи мастеров.");
+		for (MasterDef def : Masters.all()) {
+			helper.assertTrue(empty.getInventory().hasAnyMatching(stack -> stack.is(def.item())
+				&& AccessService.check(empty.getUUID(), stack, TestUtil.registry(helper)) == AccessResult.GRANTED), def.path() + " given and genuine");
+		}
+
+		// The real reset ends the cooldown the helper started
+		expectReply(helper, server, admin, "veldar cooldown-reset", true, "[Наследие] Перезарядки игрока " + p.getPlainTextName() + " сброшены.");
 		helper.assertTrue(CooldownService.ready(p, FRENZY), "reset");
-		p.getInventory().clearContent();
 	}
 
 	private static void expectReply(GameTestHelper helper, MinecraftServer server, CommandSourceStack source, String command, boolean succeeds,

@@ -320,7 +320,7 @@ public final class PowerDispatcher {
 			if (!VeldarPermissions.isAdmin(player)) return;
 			if (!VeldarAttachments.runtime(player).takeDenyHint(player.level().getServer().getTickCount(), DENY_HINT_WINDOW)) return;
 			Component hint = master != null
-				? Component.translatable(Texts.DENY_HINT, Texts.cmd(Texts.CMD_ALLOW, master.toString(), name), Texts.cmd(Texts.CMD_ALLOW, Texts.TARGET_ALL, name))
+				? Component.translatable(Texts.DENY_HINT, Texts.cmd(Texts.CMD_ALLOW, master.getPath(), name), Texts.cmd(Texts.CMD_ALLOW, Texts.TARGET_ALL, name))
 				: Component.translatable(Texts.DENY_HINT_HAND, Texts.cmd(Texts.CMD_ALLOW, Texts.TARGET_HAND, name));
 			chat.add(Texts.prefixed(hint.copy().withStyle(ChatFormatting.GRAY)));
 		}

@@ -71,7 +71,7 @@ public final class MemoryService {
 	}
 
 	/**
-	 * Sets a counter of the stack, without an announcement (/veldar-memory, 0.1.11; the command marks the holder's
+	 * Sets a counter of the stack, without an announcement (/veldar memory, 0.1.11; the command marks the holder's
 	 * loadout stale). Negative values become 0. Returns the tier of the primary counter afterwards.
 	 */
 	public static int set(ItemStack stack, String counter, int value) {

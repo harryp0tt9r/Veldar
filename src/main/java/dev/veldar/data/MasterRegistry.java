@@ -94,7 +94,7 @@ public final class MasterRegistry extends SavedData {
 		return out;
 	}
 
-	// Masters this player may use: owned or allowed (/veldar-access)
+	// Masters this player may use: owned or allowed (/veldar access)
 	public List<Identifier> mastersOf(UUID player) {
 		List<Identifier> out = new ArrayList<>();
 		entries.forEach((id, e) -> {

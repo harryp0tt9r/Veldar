@@ -20,7 +20,9 @@
 			"dev.veldar.test.CooldownGameTest",
 			"dev.veldar.test.MemoryGameTest",
 			"dev.veldar.test.DispatchGameTest",
-			"dev.veldar.test.VersionGameTest"
+			"dev.veldar.test.VersionGameTest",
+			"dev.veldar.test.CommandsGameTest",
+			"dev.veldar.test.AliasesGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"

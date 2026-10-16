@@ -18,6 +18,7 @@
 			"dev.veldar.client.VeldarClient"
 		]
 	},
+	"accessWidener": "veldar.classtweaker",
 	"mixins": [
 		{
 			"config": "veldar.client.mixins.json",

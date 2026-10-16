@@ -728,8 +728,15 @@ public class DispatchGameTest {
 				List<Object> first = admin.sent();
 				String name = a.getPlainTextName();
 				helper.assertValueEqual(overlays(first), List.of("[Наследие] Полоз не признаёт вас: нужен допуск."), Component.literal("deny"));
-				helper.assertValueEqual(chats(first), List.of("[Наследие] Допустить себя: /veldar-allow veldar:great_serpent " + name
-					+ ", ко всем сразу: /veldar-allow all " + name), Component.literal("hint"));
+				helper.assertValueEqual(chats(first), List.of("[Наследие] Допустить себя: /veldar allow great_serpent " + name
+					+ ", ко всем сразу: /veldar allow all " + name), Component.literal("hint"));
+				// A click puts each command into the chat box, and both are commands of the tree (A61)
+				Component hint = TestUtil.Connected.only(first, ClientboundSystemChatPacket.class).stream().filter(packet -> !packet.overlay())
+					.findFirst().orElseThrow().content();
+				List<String> clicks = TestUtil.clickCommands(hint);
+				helper.assertValueEqual(clicks, List.of("/veldar allow great_serpent " + name, "/veldar allow all " + name),
+					Component.literal("hint clicks"));
+				for (String click : clicks) helper.assertTrue(TestUtil.parses(server, server.createCommandSourceStack(), click), click + " parses");
 				press(helper, a, PowerKey.X);
 				List<Object> second = admin.sent();
 				helper.assertValueEqual(overlays(second), List.of("[Наследие] Полоз не признаёт вас: нужен допуск."), Component.literal("deny again"));
@@ -745,7 +752,7 @@ public class DispatchGameTest {
 				helper.assertValueEqual(chats(plain), List.of(), Component.literal("no hint for a player"));
 				TestUtil.op(server, b.nameAndId(), LevelBasedPermissionSet.GAMEMASTER);
 				press(helper, b, PowerKey.X);
-				helper.assertValueEqual(chats(other.sent()), List.of("[Наследие] Допустить себя: /veldar-allow hand " + b.getPlainTextName()),
+				helper.assertValueEqual(chats(other.sent()), List.of("[Наследие] Допустить себя: /veldar allow hand " + b.getPlainTextName()),
 					Component.literal("hand hint"));
 			}, "great_serpent");
 		} finally {

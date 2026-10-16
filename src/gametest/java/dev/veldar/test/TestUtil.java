@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.ParseResults;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DynamicOps;
 
@@ -20,6 +21,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -27,7 +29,9 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.Identifier;
@@ -193,12 +197,18 @@ public final class TestUtil {
 	}
 
 	public static Reply command(MinecraftServer server, CommandSourceStack source, String command) {
+		return command(server, source, command, new ArrayList<>());
+	}
+
+	// As command, also collecting the components the command sent back (keybinds, click events)
+	public static Reply command(MinecraftServer server, CommandSourceStack source, String command, List<Component> components) {
 		List<String> lines = new ArrayList<>();
 		boolean[] succeeded = {false};
 		CommandSource sink = new CommandSource() {
 			@Override
 			public void sendSystemMessage(Component message) {
 				lines.add(message.getString());
+				components.add(message);
 			}
 
 			@Override
@@ -218,6 +228,36 @@ public final class TestUtil {
 		};
 		server.getCommands().performPrefixedCommand(source.withSource(sink).withCallback((ok, result) -> succeeded[0] = ok && result > 0), command);
 		return new Reply(succeeded[0], lines);
+	}
+
+	// Whether the command parses to its end in the server's tree, for this source, and ends on a node that runs
+	public static boolean parses(MinecraftServer server, CommandSourceStack source, String command) {
+		ParseResults<CommandSourceStack> parse = server.getCommands().getDispatcher().parse(Commands.trimOptionalPrefix(command), source);
+		return parse.getExceptions().isEmpty() && !parse.getReader().canRead() && parse.getContext().getCommand() != null;
+	}
+
+	// The commands a click on the component puts into the chat box (ClickEvent.SuggestCommand), arguments included, in order
+	public static List<String> clickCommands(Component component) {
+		List<String> out = new ArrayList<>();
+		collectClicks(component, out);
+		return out;
+	}
+
+	private static void collectClicks(Component component, List<String> out) {
+		if (component.getStyle().getClickEvent() instanceof ClickEvent.SuggestCommand(String command) && !out.contains(command)) out.add(command);
+		if (component.getContents() instanceof TranslatableContents translatable) {
+			for (Object arg : translatable.getArgs()) {
+				if (arg instanceof Component part) collectClicks(part, out);
+			}
+		}
+		for (Component sibling : component.getSiblings()) collectClicks(sibling, out);
+	}
+
+	// A profile known to the server's name cache, as GameProfileArgument resolves names (no lookup outside)
+	public static NameAndId known(MinecraftServer server) {
+		NameAndId who = player();
+		server.services().nameToIdCache().add(who);
+		return who;
 	}
 
 	/**

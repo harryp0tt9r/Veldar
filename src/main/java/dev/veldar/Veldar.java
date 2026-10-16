@@ -10,9 +10,9 @@ import org.slf4j.LoggerFactory;
 
 import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
+import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
-import dev.veldar.dev.DevCommands;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarCreativeTab;
@@ -54,8 +54,8 @@ public class Veldar implements ModInitializer {
 		Powers.init();
 		PowerEffects.init();
 		LoadoutService.init();
-		// Looking at the mod in runClient before the real commands (0.1.11); never in a release jar
-		if (FabricLoader.getInstance().isDevelopmentEnvironment()) DevCommands.init();
+		// Last: the argument types, the tree (with the dev helper in a development environment) and the admin watch
+		VeldarCommands.init();
 		LOGGER.info("Veldar {} loaded", version());
 	}
 

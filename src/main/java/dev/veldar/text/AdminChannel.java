@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,9 +33,14 @@ public final class AdminChannel {
 	}
 
 	public static void send(MinecraftServer server, Component message) {
+		send(server, message, null);
+	}
+
+	// As send, but not to except: the admin the command's reply already reached (VeldarCommands.report)
+	public static void send(MinecraftServer server, Component message, @Nullable ServerPlayer except) {
 		Component line = Texts.prefixed(message);
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			if (VeldarPermissions.isAdmin(player)) player.sendSystemMessage(line);
+			if (player != except && VeldarPermissions.isAdmin(player)) player.sendSystemMessage(line);
 		}
 		String text = message.getString();
 		Veldar.LOGGER.info("[Veldar] {}", text);

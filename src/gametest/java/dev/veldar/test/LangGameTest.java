@@ -26,6 +26,7 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactGroup;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.SocketState;
+import dev.veldar.command.CommandTexts;
 import dev.veldar.item.HearthBlockItem;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarCreativeTab;
@@ -77,6 +78,8 @@ public class LangGameTest {
 			// The name is the registered item's own lang key; the old per-stack key is gone
 			helper.assertValueEqual(def.nameKey(), "item.veldar." + def.path(), Component.literal("name key of " + def.id()));
 			helper.assertValueEqual(ru.getOrDefault(def.nameKey(), "(none)"), MASTER_NAMES.get(i), Component.literal("name of " + def.id()));
+			// The table's own name, which commands take and suggest, is the lang file's
+			helper.assertValueEqual(def.name(), MASTER_NAMES.get(i), Component.literal("table name of " + def.id()));
 			helper.assertValueEqual(Component.translatable(def.item().getDescriptionId()).getString(), MASTER_NAMES.get(i),
 				Component.literal("server-side item name of " + def.id()));
 			helper.assertFalse(ru.containsKey(def.textKey()), "old name key " + def.textKey() + " still in the lang file");
@@ -149,6 +152,8 @@ public class LangGameTest {
 		keys.add(VeldarTags.REPAIRS_MASTER.getTranslationKey());
 		// Notices and admin reports of the registry and the access rules (0.1.8); powers, cooldowns, memory (0.1.9)
 		keys.addAll(Texts.KEYS);
+		// Commands and help (0.1.11)
+		keys.addAll(CommandTexts.KEYS);
 		for (PowerDef def : Powers.all()) keys.add(PowerDef.nameKey(def.id()));
 		return keys;
 	}

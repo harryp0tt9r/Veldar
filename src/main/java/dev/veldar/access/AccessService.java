@@ -64,7 +64,7 @@ public final class AccessService {
 		return data.isOwner(player) || data.isAllowed(player) ? AccessResult.GRANTED : AccessResult.DENIED;
 	}
 
-	// By id, wherever the genuine stack is (/veldar-access): an unissued or unknown master answers to nobody
+	// By id, wherever the genuine stack is (/veldar access): an unissued or unknown master answers to nobody
 	public static AccessResult canUse(UUID player, Identifier master, MasterRegistry registry) {
 		MasterEntry entry = registry.entry(master);
 		if (Masters.byId(master).isEmpty() || entry == null) return AccessResult.TWIN;
