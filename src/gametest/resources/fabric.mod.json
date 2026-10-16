@@ -22,7 +22,8 @@
 			"dev.veldar.test.DispatchGameTest",
 			"dev.veldar.test.VersionGameTest",
 			"dev.veldar.test.CommandsGameTest",
-			"dev.veldar.test.AliasesGameTest"
+			"dev.veldar.test.AliasesGameTest",
+			"dev.veldar.test.ProtectionGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"

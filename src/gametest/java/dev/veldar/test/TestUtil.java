@@ -261,6 +261,16 @@ public final class TestUtil {
 	}
 
 	/**
+	 * A profile under a given name with a random UUID, known to the name cache: replies that name players read as the
+	 * user's examples («Аня», «Боря»). The cache keeps the last profile of a name, so resolve it in the same step.
+	 */
+	public static NameAndId known(MinecraftServer server, String name) {
+		NameAndId who = new NameAndId(UUID.randomUUID(), name);
+		server.services().nameToIdCache().add(who);
+		return who;
+	}
+
+	/**
 	 * A distinct player in the player list over an in-memory channel, placed in the test area, so what the server sends
 	 * it can be read back. Leave it in the same step (leave), also when an assertion fails.
 	 */
@@ -284,8 +294,13 @@ public final class TestUtil {
 	}
 
 	public static Connected connect(GameTestHelper helper) {
+		return connect(helper, player().name());
+	}
+
+	// As connect, under a given name (online targets are still addressed by UUID in commands)
+	public static Connected connect(GameTestHelper helper, String name) {
 		MinecraftServer server = helper.getLevel().getServer();
-		NameAndId who = player();
+		NameAndId who = new NameAndId(UUID.randomUUID(), name);
 		GameProfile profile = new GameProfile(who.id(), who.name());
 		CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
 		ServerPlayer player = new ServerPlayer(server, helper.getLevel(), profile, cookie.clientInformation());

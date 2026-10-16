@@ -55,6 +55,16 @@ public final class Texts {
 	public static final String DENY_HINT = "veldar.msg.deny_hint";
 	public static final String DENY_HINT_HAND = "veldar.msg.deny_hint_hand";
 
+	// Protections (0.1.12): refusal notices to the player who clicked (ProtectionNotice), the Hearth item named itself, and
+	// the admin report of a protected stack brought back from the void (VoidRescue)
+	public static final String PROTECT_CONTAINER = "veldar.protect.container";
+	public static final String PROTECT_CONTAINER_HEARTH = "veldar.protect.container_hearth";
+	public static final String PROTECT_MODIFY = "veldar.protect.modify";
+	public static final String PROTECT_MODIFY_HEARTH = "veldar.protect.modify_hearth";
+	public static final String PROTECT_MERGE = "veldar.protect.merge";
+	public static final String ADMIN_VOID_RESCUE = "veldar.admin.void_rescue";
+	public static final String ADMIN_VOID_RESCUE_HEARTH = "veldar.admin.void_rescue_hearth";
+
 	// Disconnect reasons of the version handshake (VersionCheck)
 	public static final String VERSION_MISSING = "veldar.version.missing";
 	public static final String VERSION_MISMATCH = "veldar.version.mismatch";
@@ -95,7 +105,8 @@ public final class Texts {
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(PREFIX, DENY, TWIN, BLANK, ARMOR_OFF_DENY, ARMOR_OFF_SILENT, ARMOR_DROP_DENY,
 		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, STUB, COOLDOWN,
-		MEMORY_TIER, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, VERSION_MISSING, VERSION_MISMATCH,
+		MEMORY_TIER, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
+		PROTECT_MODIFY, PROTECT_MODIFY_HEARTH, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, VERSION_MISSING, VERSION_MISMATCH,
 		TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_RESERVE_1, KEY_RESERVE_2, KEY_RESERVE_3);
 
 	private Texts() {

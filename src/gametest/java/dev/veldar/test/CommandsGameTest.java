@@ -133,17 +133,17 @@ public class CommandsGameTest {
 			TestUtil.withMasters(helper, () -> {
 				TestUtil.registry(helper).restore(TestUtil.id("great_serpent"), null);
 				String name = a.player().getPlainTextName();
-				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Вещь мастера Полоз вручена игроку " + name + ".");
+				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Полоз: владелец - " + name + ", ступень 2.");
 				MasterEntry entry = TestUtil.registry(helper).entry(TestUtil.id("great_serpent"));
 				helper.assertTrue(entry != null && entry.isOwner(a.player().getUUID()) && entry.stage() == MasterRegistry.ISSUED_STAGE,
 					"issued at stage 2 to the target: " + entry);
 				List<ItemStack> given = stacksOf(a.player(), VeldarItems.GREAT_SERPENT);
 				helper.assertTrue(given.size() == 1 && Artifacts.data(given.getFirst()).instance().equals(entry.instance()),
 					"the genuine instance in the inventory: " + given);
-				helper.assertTrue(AdminChannel.recent().contains("Вещь мастера Полоз вручена игроку " + name + "."), "reported to admins and the log");
+				helper.assertTrue(AdminChannel.recent().contains("Полоз: владелец - " + name + ", ступень 2."), "reported to admins and the log");
 
 				expectFailure(helper, server, console(server), "veldar give полоз " + name,
-					"Вещь мастера Полоз уже выдана, владелец " + name + ". Выдать новую: /veldar give great_serpent " + name + " reissue");
+					"Полоз: уже есть владелец - " + name + ". Выдать новую: /veldar give great_serpent " + name + " reissue");
 				helper.assertValueEqual(TestUtil.registry(helper).entry(TestUtil.id("great_serpent")), entry, Component.literal("entry unchanged"));
 				helper.assertValueEqual(stacksOf(a.player(), VeldarItems.GREAT_SERPENT).size(), 1, Component.literal("no second stack"));
 			}, "great_serpent");
@@ -166,7 +166,7 @@ public class CommandsGameTest {
 				ItemStack old = TestUtil.master(helper, "great_serpent", a.player().nameAndId());
 				a.player().getInventory().setItem(9, old);
 				expect(helper, server, console(server), "veldar give great_serpent " + name + " reissue",
-					"[Наследие] Вещь мастера Полоз вручена игроку " + name + ". Прежняя замолчала.");
+					"[Наследие] Полоз: владелец - " + name + ", ступень 2. Прежняя копия замолчала.");
 				MasterEntry entry = registry.entry(TestUtil.id("great_serpent"));
 				helper.assertFalse(entry.instance().equals(Artifacts.data(old).instance()), "a new instance");
 				helper.assertValueEqual(AccessService.check(a.player().getUUID(), old, registry), AccessResult.TWIN, Component.literal("the old one"));
@@ -175,11 +175,11 @@ public class CommandsGameTest {
 					"the old and the new stack: " + serpents);
 
 				registry.restore(TestUtil.id("dry_wind"), null);
-				expect(helper, server, console(server), "veldar give Суховей " + name + " reissue", "[Наследие] Вещь мастера Суховей вручена игроку " + name + ".",
+				expect(helper, server, console(server), "veldar give Суховей " + name + " reissue", "[Наследие] Суховей: владелец - " + name + ", ступень 2.",
 					"[Наследие] У игрока " + name + " уже есть вещь мастера: Полоз.");
 				// The sender is the default target; reissue right after the master
 				expect(helper, server, admin(self), "veldar give Суховей reissue",
-					"[Наследие] Вещь мастера Суховей вручена игроку " + self.getPlainTextName() + ". Прежняя замолчала.");
+					"[Наследие] Суховей: владелец - " + self.getPlainTextName() + ", ступень 2. Прежняя копия замолчала.");
 				helper.assertTrue(registry.entry(TestUtil.id("dry_wind")).isOwner(self.getUUID()), "the sender got it");
 				helper.assertValueEqual(stacksOf(self, VeldarItems.DRY_WIND).size(), 1, Component.literal("in the sender's inventory"));
 			}, "great_serpent", "dry_wind");
@@ -200,14 +200,14 @@ public class CommandsGameTest {
 				String name = a.player().getPlainTextName();
 				TestUtil.master(helper, "night_hag", a.player().nameAndId());
 				TestUtil.registry(helper).restore(TestUtil.id("great_serpent"), null);
-				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Вещь мастера Полоз вручена игроку " + name + ".",
+				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Полоз: владелец - " + name + ", ступень 2.",
 					"[Наследие] У игрока " + name + " уже есть вещь мастера: Ночница.");
 				helper.assertTrue(TestUtil.registry(helper).entry(TestUtil.id("great_serpent")).isOwner(a.player().getUUID()), "issued anyway");
 				expect(helper, server, console(server), "veldar give Полоз " + name + " reissue",
-					"[Наследие] Вещь мастера Полоз вручена игроку " + name + ". Прежняя замолчала.", "[Наследие] У игрока " + name + " уже есть вещь мастера: Ночница.");
+					"[Наследие] Полоз: владелец - " + name + ", ступень 2. Прежняя копия замолчала.", "[Наследие] У игрока " + name + " уже есть вещь мастера: Ночница.");
 				TestUtil.registry(helper).restore(TestUtil.id("night_hag"), null);
 				expect(helper, server, console(server), "veldar give Полоз " + name + " reissue",
-					"[Наследие] Вещь мастера Полоз вручена игроку " + name + ". Прежняя замолчала.");
+					"[Наследие] Полоз: владелец - " + name + ", ступень 2. Прежняя копия замолчала.");
 			}, "great_serpent", "night_hag");
 		} finally {
 			a.leave();
@@ -230,7 +230,7 @@ public class CommandsGameTest {
 				TestUtil.registry(helper).restore(TestUtil.id("great_serpent"), null);
 				a.sent();
 				String name = target.getPlainTextName();
-				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Вещь мастера Полоз вручена игроку " + name + ".");
+				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Полоз: владелец - " + name + ", ступень 2.");
 				drops.addAll(serpentsNear(helper));
 				helper.assertValueEqual(drops.size(), 1, Component.literal("one master at the feet"));
 				ItemEntity drop = drops.getFirst();
@@ -280,7 +280,7 @@ public class CommandsGameTest {
 				}
 
 				target.setHealth(target.getMaxHealth());
-				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Вещь мастера Полоз вручена игроку " + name + ".");
+				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Полоз: владелец - " + name + ", ступень 2.");
 				MasterEntry entry = registry.entry(TestUtil.id("great_serpent"));
 				target.setHealth(0);
 				expectFailure(helper, server, console(server), "veldar give Полоз " + name + " reissue", dead);
@@ -340,7 +340,7 @@ public class CommandsGameTest {
 			p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
 			LoadoutService.get(p);
 			helper.assertFalse(LoadoutService.isDirty(p), "fresh loadout");
-			expect(helper, server, admin(p), "veldar frame", "[Наследие] " + sword + ": теперь артефакт игрока " + p.getPlainTextName() + ", гнёзд 2.");
+			expect(helper, server, admin(p), "veldar frame", "[Наследие] " + sword + ": теперь артефакт, владелец - " + p.getPlainTextName() + ", гнёзд 2.");
 			ArtifactData data = Artifacts.data(p.getMainHandItem());
 			helper.assertTrue(data != null && data.isOwner(p.getUUID()) && data.master().isEmpty() && data.sockets().size() == 2, "framed: " + data);
 			helper.assertTrue(LoadoutService.isDirty(p), "the loadout is stale after frame");
@@ -356,7 +356,7 @@ public class CommandsGameTest {
 				"У игрока " + other.getPlainTextName() + " в основной руке ничего нет.");
 			other.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_PICKAXE));
 			expect(helper, server, console(server), "veldar frame " + other.getPlainTextName(),
-				"[Наследие] " + pickaxe + ": теперь артефакт игрока " + other.getPlainTextName() + ", гнёзд 3.");
+				"[Наследие] " + pickaxe + ": теперь артефакт, владелец - " + other.getPlainTextName() + ", гнёзд 3.");
 			helper.assertTrue(Artifacts.data(other.getMainHandItem()).isOwner(other.getUUID()), "owned by its holder");
 		} finally {
 			p.getInventory().clearContent();
@@ -380,31 +380,33 @@ public class CommandsGameTest {
 			TestUtil.master(helper, "night_hag", x);
 			CommandSourceStack console = console(server);
 
-			expect(helper, server, console, "veldar owner Полоз " + y.name(), "[Наследие] Владелец вещи мастера Полоз: " + y.name() + ". Ступень: 1 «очнулась».");
+			expect(helper, server, console, "veldar owner Полоз " + y.name(), "[Наследие] Полоз: владелец - " + y.name() + ", ступень 1.");
 			helper.assertTrue(registry.entry(serpent).isOwner(y.id()) && !registry.entry(serpent).grants(x.id()), "the new owner alone");
-			expectFailure(helper, server, console, "veldar owner great_serpent " + y.name(), "Полоз уже принадлежит игроку " + y.name() + ".");
-			expect(helper, server, console, "veldar allow great_serpent " + z.name(), "[Наследие] Игрок " + z.name() + " допущен к вещи мастера Полоз.");
+			expectFailure(helper, server, console, "veldar owner great_serpent " + y.name(), "Полоз: " + y.name() + " уже владелец.");
+			expect(helper, server, console, "veldar allow great_serpent " + z.name(), "[Наследие] Полоз: допуск - " + z.name() + ".");
 			helper.assertTrue(registry.entry(serpent).isAllowed(z.id()), "allowed");
-			expectFailure(helper, server, console, "veldar allow dyrnir " + z.name(), "Игрок " + z.name() + " уже допущен к вещи мастера Полоз.");
-			expect(helper, server, console, "veldar deny полоз " + y.name(), "[Наследие] У игрока " + y.name() + " забран допуск к вещи мастера Полоз.");
+			expectFailure(helper, server, console, "veldar allow dyrnir " + z.name(), "Полоз: " + z.name() + " уже в допуске.");
+			expect(helper, server, console, "veldar deny полоз " + y.name(), "[Наследие] Полоз: владелец - никто, допуск - " + z.name() + ".");
 			helper.assertTrue(registry.entry(serpent).owner().isEmpty(), "deny takes the ownership too");
-			expectFailure(helper, server, console, "veldar deny полоз " + y.name(), "У игрока " + y.name() + " нет допуска к вещи мастера Полоз.");
+			expectFailure(helper, server, console, "veldar deny полоз " + y.name(), "Полоз: " + y.name() + " не в допуске.");
 
 			// all: every issued master, in table order
-			expect(helper, server, console, "veldar allow все " + y.name(), "[Наследие] Игрок " + y.name() + " допущен к вещам мастеров Ночница, Полоз.");
+			expect(helper, server, console, "veldar allow все " + y.name(), "[Наследие] Ночница: допуск - " + y.name() + ".",
+				"[Наследие] Полоз: допуск - " + z.name() + ", " + y.name() + ".");
 			helper.assertTrue(registry.entry(serpent).isAllowed(y.id()) && registry.entry(TestUtil.id("night_hag")).isAllowed(y.id()), "both");
-			expectFailure(helper, server, console, "veldar allow all " + y.name(), "Игрок " + y.name() + " уже допущен к вещам мастеров Ночница, Полоз.");
-			expect(helper, server, console, "veldar deny all " + y.name(), "[Наследие] У игрока " + y.name() + " забран допуск к вещам мастеров Ночница, Полоз.");
-			expectFailure(helper, server, console, "veldar deny all " + y.name(), "У игрока " + y.name() + " нет допуска к вещам мастеров Ночница, Полоз.");
+			expectFailure(helper, server, console, "veldar allow all " + y.name(), y.name() + ": уже в допуске ко всем выданным вещам мастеров.");
+			expect(helper, server, console, "veldar deny all " + y.name(), "[Наследие] Ночница: допуск - никто.",
+				"[Наследие] Полоз: допуск - " + z.name() + ".");
+			expectFailure(helper, server, console, "veldar deny all " + y.name(), y.name() + ": допуска к выданным вещам мастеров нет.");
 			expectFailure(helper, server, console, "veldar allow Суховей " + z.name(), "Вещь мастера Суховей ещё не выдана. Выдать: /veldar give dry_wind <ник>");
 
 			// The allowed list holds 16 players
 			for (int i = registry.entry(serpent).allowed().size(); i < ArtifactData.MAX_ALLOWED; i++) MasterService.allow(server, serpent, TestUtil.player());
-			expectFailure(helper, server, console, "veldar allow great_serpent " + y.name(), "Допуск к вещи мастера Полоз полон: не больше 16 игроков.");
+			expectFailure(helper, server, console, "veldar allow great_serpent " + y.name(), "Полоз: допуск полон, не больше 16 игроков.");
 			helper.assertFalse(registry.entry(serpent).grants(y.id()), "not added past the cap");
 			// all with one list full: that one is named, the others still change
-			expect(helper, server, console, "veldar allow all " + y.name(), "Допуск к вещи мастера Полоз полон: не больше 16 игроков.",
-				"[Наследие] Игрок " + y.name() + " допущен к вещи мастера Ночница.");
+			expect(helper, server, console, "veldar allow all " + y.name(), "Полоз: допуск полон, не больше 16 игроков.",
+				"[Наследие] Ночница: допуск - " + y.name() + ".");
 			helper.assertTrue(registry.entry(TestUtil.id("night_hag")).isAllowed(y.id()) && !registry.entry(serpent).grants(y.id()),
 				"allowed where there was room");
 			// Every list full: the refusal, once
@@ -412,7 +414,7 @@ public class CommandsGameTest {
 			for (int i = registry.entry(hag).allowed().size(); i < ArtifactData.MAX_ALLOWED; i++) MasterService.allow(server, hag, TestUtil.player());
 			NameAndId w = TestUtil.known(server);
 			helper.assertValueEqual(TestUtil.command(server, console, "veldar allow all " + w.name()),
-				new TestUtil.Reply(false, List.of("Допуск к вещам мастеров Ночница, Полоз полон: не больше 16 игроков.")), Component.literal("all lists full"));
+				new TestUtil.Reply(false, List.of("Ночница, Полоз: допуск полон, не больше 16 игроков.")), Component.literal("all lists full"));
 			helper.assertFalse(registry.entry(hag).grants(w.id()) || registry.entry(serpent).grants(w.id()), "nobody added past the cap");
 
 			for (MasterDef def : Masters.all()) registry.restore(def.id(), null);
@@ -432,7 +434,7 @@ public class CommandsGameTest {
 			stack.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.ORES_MINED, 1000));
 			MasterService.setStage(server, serpent, 3);
 			NameAndId y = TestUtil.known(server);
-			expect(helper, server, console(server), "veldar owner Полоз " + y.name(), "[Наследие] Владелец вещи мастера Полоз: " + y.name() + ". Ступень: 1 «очнулась».");
+			expect(helper, server, console(server), "veldar owner Полоз " + y.name(), "[Наследие] Полоз: владелец - " + y.name() + ", ступень 1.");
 			helper.assertValueEqual(registry.entry(serpent).stage(), 1, Component.literal("stage capped"));
 			Reconciler.reconcile(stack, null, registry);
 			ArtifactData data = Artifacts.data(stack);
@@ -441,7 +443,7 @@ public class CommandsGameTest {
 
 			MasterService.setStage(server, serpent, 0);
 			NameAndId z = TestUtil.known(server);
-			expect(helper, server, console(server), "veldar owner Полоз " + z.name(), "[Наследие] Владелец вещи мастера Полоз: " + z.name() + ". Ступень: 0 «спит».");
+			expect(helper, server, console(server), "veldar owner Полоз " + z.name(), "[Наследие] Полоз: владелец - " + z.name() + ", ступень 0.");
 			helper.assertValueEqual(registry.entry(serpent).stage(), 0, Component.literal("a lower stage stays"));
 		}, "great_serpent");
 		helper.succeed();
@@ -464,16 +466,16 @@ public class CommandsGameTest {
 				NameAndId z = TestUtil.known(server);
 				LoadoutService.get(p);
 
-				expect(helper, server, admin(p), "veldar owner hand " + y.name(), "[Наследие] Владелец вещи мастера Полоз: " + y.name() + ". Ступень: 1 «очнулась».");
+				expect(helper, server, admin(p), "veldar owner hand " + y.name(), "[Наследие] Полоз: владелец - " + y.name() + ", ступень 1.");
 				helper.assertTrue(registry.entry(serpent).isOwner(y.id()) && registry.entry(serpent).stage() == 1, "owner and stage by id");
 				helper.assertValueEqual(Artifacts.memory(p.getMainHandItem()).get(MemoryCounter.ORES_MINED), 1000, Component.literal("memory kept"));
 				helper.assertTrue(LoadoutService.isDirty(p), "the loadout is stale after owner hand");
-				expect(helper, server, admin(p), "veldar allow hand " + z.name(), "[Наследие] Игрок " + z.name() + " допущен к вещи мастера Полоз.");
+				expect(helper, server, admin(p), "veldar allow hand " + z.name(), "[Наследие] Полоз: допуск - " + z.name() + ".");
 				helper.assertTrue(registry.entry(serpent).isAllowed(z.id()), "allowed in the registry");
-				expectFailure(helper, server, admin(p), "veldar allow рука " + z.name(), "Игрок " + z.name() + " уже допущен к вещи мастера Полоз.");
-				expect(helper, server, admin(p), "veldar deny hand " + z.name(), "[Наследие] У игрока " + z.name() + " забран допуск к вещи мастера Полоз.");
-				expectFailure(helper, server, admin(p), "veldar deny hand " + z.name(), "У игрока " + z.name() + " нет допуска к вещи мастера Полоз.");
-				expect(helper, server, admin(p), "veldar deny hand " + y.name(), "[Наследие] У игрока " + y.name() + " забран допуск к вещи мастера Полоз.");
+				expectFailure(helper, server, admin(p), "veldar allow рука " + z.name(), "Полоз: " + z.name() + " уже в допуске.");
+				expect(helper, server, admin(p), "veldar deny hand " + z.name(), "[Наследие] Полоз: допуск - никто.");
+				expectFailure(helper, server, admin(p), "veldar deny hand " + z.name(), "Полоз: " + z.name() + " не в допуске.");
+				expect(helper, server, admin(p), "veldar deny hand " + y.name(), "[Наследие] Полоз: владелец - никто, допуск - никто.");
 				helper.assertTrue(registry.entry(serpent).owner().isEmpty() && registry.entry(serpent).allowed().isEmpty(), "nobody left");
 			}, "great_serpent");
 		} finally {
@@ -498,25 +500,25 @@ public class CommandsGameTest {
 			int revision = Artifacts.data(sword).accessRevision();
 			LoadoutService.get(p);
 
-			expect(helper, server, admin(p), "veldar owner hand " + y.name(), "[Наследие] Владелец артефакта " + name + ": " + y.name() + ". Ступень: 0 «спит».");
+			expect(helper, server, admin(p), "veldar owner hand " + y.name(), "[Наследие] " + name + ": владелец - " + y.name() + ", ступень 0.");
 			ArtifactData data = Artifacts.data(p.getMainHandItem());
 			helper.assertTrue(data.isOwner(y.id()) && !data.isAllowed(y.id()) && data.accessRevision() == revision + 1, "new owner: " + data);
 			helper.assertTrue(LoadoutService.isDirty(p), "the loadout is stale after owner hand");
-			expectFailure(helper, server, admin(p), "veldar owner hand " + y.name(), name + " уже принадлежит игроку " + y.name() + ".");
+			expectFailure(helper, server, admin(p), "veldar owner hand " + y.name(), name + ": " + y.name() + " уже владелец.");
 
-			expect(helper, server, admin(p), "veldar allow рука " + z.name(), "[Наследие] Игрок " + z.name() + " допущен к артефакту " + name + ".");
+			expect(helper, server, admin(p), "veldar allow рука " + z.name(), "[Наследие] " + name + ": допуск - " + z.name() + ".");
 			helper.assertTrue(Artifacts.data(p.getMainHandItem()).isAllowed(z.id()), "allowed in the component");
-			expect(helper, server, admin(p), "veldar deny hand " + y.name(), "[Наследие] У игрока " + y.name() + " забран допуск к артефакту " + name + ".");
+			expect(helper, server, admin(p), "veldar deny hand " + y.name(), "[Наследие] " + name + ": владелец - никто, допуск - " + z.name() + ".");
 			data = Artifacts.data(p.getMainHandItem());
 			helper.assertTrue(data.owner().isEmpty() && data.isAllowed(z.id()) && data.accessRevision() == revision + 3, "owner gone: " + data);
-			expectFailure(helper, server, admin(p), "veldar deny hand " + y.name(), "У игрока " + y.name() + " нет допуска к артефакту " + name + ".");
+			expectFailure(helper, server, admin(p), "veldar deny hand " + y.name(), name + ": " + y.name() + " не в допуске.");
 
 			// A player artifact's allowed list holds 16 players too
 			data = Artifacts.data(p.getMainHandItem());
 			List<Grant> sixteen = new ArrayList<>(data.allowed());
 			while (sixteen.size() < ArtifactData.MAX_ALLOWED) sixteen.add(Grant.of(TestUtil.player()));
 			p.getMainHandItem().set(VeldarComponents.ARTIFACT, data.withAccess(data.owner(), sixteen, data.accessRevision()));
-			expectFailure(helper, server, admin(p), "veldar allow hand " + y.name(), "Допуск к артефакту " + name + " полон: не больше 16 игроков.");
+			expectFailure(helper, server, admin(p), "veldar allow hand " + y.name(), name + ": допуск полон, не больше 16 игроков.");
 			helper.assertValueEqual(Artifacts.data(p.getMainHandItem()).allowed(), sixteen, Component.literal("not added past the cap"));
 
 			p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
@@ -545,7 +547,7 @@ public class CommandsGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, lost);
 				expectFailure(helper, server, admin(p), "veldar allow hand " + y.name(),
 					"Вещь мастера Бурелом в руке ещё ничья. Назначь владельца: /veldar owner hand <ник>");
-				expect(helper, server, admin(p), "veldar owner hand " + y.name(), "[Наследие] Вещь мастера Бурелом признана настоящей, владелец " + y.name() + ".");
+				expect(helper, server, admin(p), "veldar owner hand " + y.name(), "[Наследие] Бурелом: ничья копия стала настоящей, владелец - " + y.name() + ".");
 				helper.assertTrue(registry.entry(windfall).instance().equals(Artifacts.data(lost).instance()) && registry.entry(windfall).isOwner(y.id()),
 					"the stack is the genuine instance now");
 
@@ -557,7 +559,7 @@ public class CommandsGameTest {
 				// Blank: the master's item without veldar:artifact
 				registry.restore(windfall, null);
 				p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(VeldarItems.WINDFALL));
-				expect(helper, server, admin(p), "veldar owner hand " + y.name(), "[Наследие] Вещь мастера Бурелом признана настоящей, владелец " + y.name() + ".");
+				expect(helper, server, admin(p), "veldar owner hand " + y.name(), "[Наследие] Бурелом: пустая копия стала настоящей, владелец - " + y.name() + ".");
 				ArtifactData data = Artifacts.data(p.getMainHandItem());
 				helper.assertTrue(data != null && data.master().equals(Optional.of(windfall)) && data.instance().equals(registry.entry(windfall).instance())
 					&& registry.entry(windfall).stage() == MasterRegistry.OWNER_CHANGE_STAGE, "the blank became genuine: " + data);
@@ -593,7 +595,7 @@ public class CommandsGameTest {
 			String name = sword.getHoverName().getString();
 			expectFailure(helper, server, console(server), "veldar owner hand " + y.name(), "Команда только для игрока.");
 			expect(helper, server, console(server), "execute as " + holder.getUUID() + " run veldar owner hand " + y.name(),
-				"[Наследие] Владелец артефакта " + name + ": " + y.name() + ". Ступень: 0 «спит».");
+				"[Наследие] " + name + ": владелец - " + y.name() + ", ступень 0.");
 			helper.assertTrue(Artifacts.data(holder.getMainHandItem()).isOwner(y.id()), "the other player's stack changed");
 		} finally {
 			b.leave();
@@ -647,7 +649,7 @@ public class CommandsGameTest {
 			helper.assertFalse(TestUtil.command(server, console(server), "veldar stage Полоз 16").succeeded(), "16 is out of the argument range");
 			helper.assertFalse(TestUtil.parses(server, console(server), "veldar stage Полоз 16"), "16 does not parse");
 			expect(helper, server, console(server), "veldar stage Полоз 3", "[Наследие] Полоз: ступень 3 «помнит».");
-			expectFailure(helper, server, console(server), "veldar stage Полоз 3", "Полоз уже на ступени 3 «помнит».");
+			expectFailure(helper, server, console(server), "veldar stage Полоз 3", "Полоз: ступень уже 3 «помнит».");
 			registry.restore(TestUtil.id("dry_wind"), null);
 			expectFailure(helper, server, console(server), "veldar stage Суховей 1", "Вещь мастера Суховей ещё не выдана. Выдать: /veldar give dry_wind <ник>");
 		}, "great_serpent", "dry_wind");
@@ -690,9 +692,9 @@ public class CommandsGameTest {
 				MasterService.allow(server, TestUtil.id("great_serpent"), y);
 				CommandSourceStack console = console(server);
 
-				expect(helper, server, console, "veldar access " + y.name(), "[Наследие] " + y.name() + " допущен к: Ночница (владелец), Полоз");
-				expect(helper, server, console, "veldar access " + nobody.name(), "[Наследие] " + nobody.name() + " ни к чему не допущен.");
-				expect(helper, server, admin(p), "veldar access", "[Наследие] " + p.getPlainTextName() + " ни к чему не допущен.");
+				expect(helper, server, console, "veldar access " + y.name(), "[Наследие] " + y.name() + ": допуск - Ночница (владелец), Полоз.");
+				expect(helper, server, console, "veldar access " + nobody.name(), "[Наследие] " + nobody.name() + ": допуска нет.");
+				expect(helper, server, admin(p), "veldar access", "[Наследие] " + p.getPlainTextName() + ": допуска нет.");
 
 				MasterEntry entry = registry.entry(TestUtil.id("great_serpent"));
 				expect(helper, server, console, "veldar info Полоз", "[Наследие] Сведения: Полоз", "  Вид: вещь мастера",
@@ -705,7 +707,7 @@ public class CommandsGameTest {
 				expect(helper, server, admin(p), "veldar info", "[Наследие] Сведения: Полоз", "  Вид: вещь мастера",
 					"  Код: veldar:great_serpent, прежний код: dyrnir", "  Ступень: 2 «узнала руку»", "  Гнёзда: нет", "  Владелец: " + x.name(),
 					"  Допуск: " + y.name(), "  Память: нет", "  Зарубок: 1", "  Сезон: 1, схема: 1", "  Экземпляр: " + entry.instance(),
-					"  Последним держал: " + p.getPlainTextName());
+					"  Последний держатель: " + p.getPlainTextName());
 				ItemStack twin = serpent.copy();
 				ArtifactData twinData = Artifacts.data(serpent);
 				twin.set(VeldarComponents.ARTIFACT, new ArtifactData(twinData.schema(), UUID.randomUUID(), twinData.master(), twinData.stage(),
@@ -748,11 +750,11 @@ public class CommandsGameTest {
 				expectFailure(helper, server, console, "veldar info", "Команда только для игрока.");
 
 				registry.restore(unknown, new MasterEntry(UUID.randomUUID(), Optional.empty(), List.of(), 0, 1, 0L, Optional.empty()));
-				expect(helper, server, console, "veldar list", "[Наследие] Вещи мастеров:", "  Железное Сердце: не выдана",
-					"  Ночница: владелец " + y.name() + ", допуск никто, ступень 2 «узнала руку»", "  Буревестник: не выдана", "  Звездопад: не выдана",
-					"  Суховей: не выдана", "  Змееуст: не выдана",
-					"  Полоз: владелец " + x.name() + ", допуск " + y.name() + ", ступень 2 «узнала руку», последним держал " + p.getPlainTextName(),
-					"  Бурелом: не выдана", "  Гул Земли: не выдана", "  Путеводная Звезда: не выдана",
+				expect(helper, server, console, "veldar list", "[Наследие] Вещи мастеров:", "  Железное Сердце: ещё не выдавали",
+					"  Ночница: владелец - " + y.name() + ", допуск - никто, ступень 2 «узнала руку»", "  Буревестник: ещё не выдавали", "  Звездопад: ещё не выдавали",
+					"  Суховей: ещё не выдавали", "  Змееуст: ещё не выдавали",
+					"  Полоз: владелец - " + x.name() + ", допуск - " + y.name() + ", ступень 2 «узнала руку», последний держатель - " + p.getPlainTextName(),
+					"  Бурелом: ещё не выдавали", "  Гул Земли: ещё не выдавали", "  Путеводная Звезда: ещё не выдавали",
 					"  veldar:not_in_table: нет в таблице вещей мастеров, молчит.");
 			}, allPaths());
 		} finally {
@@ -772,11 +774,11 @@ public class CommandsGameTest {
 				ItemStack serpent = TestUtil.master(helper, "great_serpent", p.nameAndId());
 				p.setItemSlot(EquipmentSlot.MAINHAND, serpent);
 				LoadoutService.get(p);
-				expect(helper, server, admin(p), "veldar memory 1000", "[Наследие] Память вещи мастера Полоз: 1000 (уровень 2)");
+				expect(helper, server, admin(p), "veldar memory 1000", "[Наследие] Полоз: память 1000, уровень 2.");
 				helper.assertValueEqual(Artifacts.memory(p.getMainHandItem()).get(MemoryCounter.ORES_MINED), 1000, Component.literal("primary counter"));
 				helper.assertTrue(LoadoutService.isDirty(p), "the loadout is stale after memory");
 				LoadoutService.get(p);
-				expect(helper, server, admin(p), "veldar memory 7 kills", "[Наследие] Память вещи мастера Полоз, счётчик kills: 7");
+				expect(helper, server, admin(p), "veldar memory 7 kills", "[Наследие] Полоз: счётчик памяти kills - 7.");
 				helper.assertValueEqual(Artifacts.memory(p.getMainHandItem()).get(MemoryCounter.KILLS), 7, Component.literal("a named counter"));
 				helper.assertTrue(LoadoutService.isDirty(p), "stale again");
 				// Suggestions: the definition's counter and those on the stack (Brigadier sorts them)
@@ -787,7 +789,7 @@ public class CommandsGameTest {
 
 				ItemStack sword = TestUtil.framed(helper, Items.DIAMOND_SWORD, p.nameAndId());
 				p.setItemSlot(EquipmentSlot.MAINHAND, sword);
-				expect(helper, server, admin(p), "veldar memory 51", "[Наследие] Память артефакта " + sword.getHoverName().getString() + ": 51 (уровень 1)");
+				expect(helper, server, admin(p), "veldar memory 51", "[Наследие] " + sword.getHoverName().getString() + ": память 51, уровень 1.");
 				// Sixteen counters: a seventeenth is refused, the stack keeps what it had
 				ArtifactMemory full = ArtifactMemory.EMPTY;
 				for (int i = 0; i < ArtifactMemory.MAX_COUNTERS; i++) full = full.set("counter_" + i, i);
@@ -817,7 +819,7 @@ public class CommandsGameTest {
 			helper.assertFalse(TestUtil.command(server, admin(p), "veldar memory -5").succeeded(), "-5 refused");
 			helper.assertFalse(TestUtil.parses(server, admin(p), "veldar memory -5"), "-5 does not parse");
 			helper.assertValueEqual(Artifacts.memory(p.getMainHandItem()).get(MemoryCounter.KILLS), 5, Component.literal("unchanged"));
-			expect(helper, server, admin(p), "veldar memory 0", "[Наследие] Память артефакта " + sword.getHoverName().getString() + ": 0 (уровень 0)");
+			expect(helper, server, admin(p), "veldar memory 0", "[Наследие] " + sword.getHoverName().getString() + ": память 0, уровень 0.");
 			helper.assertValueEqual(Artifacts.memory(p.getMainHandItem()).get(MemoryCounter.KILLS), 0, Component.literal("zero"));
 		} finally {
 			p.getInventory().clearContent();
@@ -838,12 +840,12 @@ public class CommandsGameTest {
 				CooldownService.start(PowerContext.of(p, mine, grant));
 				CooldownService.start(PowerContext.of(b.player(), mine, grant));
 				helper.assertFalse(CooldownService.ready(p, FRENZY) || CooldownService.ready(b.player(), FRENZY), "both cooling down");
-				expect(helper, server, admin(p), "veldar cooldown-reset", "[Наследие] Перезарядки игрока " + p.getPlainTextName() + " сброшены.");
+				expect(helper, server, admin(p), "veldar cooldown-reset", "[Наследие] " + p.getPlainTextName() + ": перезарядки сброшены.");
 				helper.assertTrue(CooldownService.ready(p, FRENZY), "the sender's cooldowns are over");
 				helper.assertFalse(p.getCooldowns().isOnCooldown(CooldownService.probe(FRENZY)), "the display group is gone too");
 				helper.assertFalse(CooldownService.ready(b.player(), FRENZY), "the other player's still runs");
 				expect(helper, server, console(server), "veldar cooldown-reset " + b.player().getPlainTextName(),
-					"[Наследие] Перезарядки игрока " + b.player().getPlainTextName() + " сброшены.");
+					"[Наследие] " + b.player().getPlainTextName() + ": перезарядки сброшены.");
 				helper.assertTrue(CooldownService.ready(b.player(), FRENZY), "the named player's cooldowns are over");
 			}, "great_serpent");
 		} finally {
@@ -1022,11 +1024,11 @@ public class CommandsGameTest {
 				NameAndId z = TestUtil.known(server);
 				String otherName = other.getPlainTextName();
 				List<List<String>> runs = List.of(
-					List.of("veldar owner Полоз " + y.name(), "[Наследие] Владелец вещи мастера Полоз: " + y.name() + ". Ступень: 1 «очнулась»."),
-					List.of("veldar allow Полоз " + z.name(), "[Наследие] Игрок " + z.name() + " допущен к вещи мастера Полоз."),
-					List.of("veldar deny Полоз " + z.name(), "[Наследие] У игрока " + z.name() + " забран допуск к вещи мастера Полоз."),
+					List.of("veldar owner Полоз " + y.name(), "[Наследие] Полоз: владелец - " + y.name() + ", ступень 1."),
+					List.of("veldar allow Полоз " + z.name(), "[Наследие] Полоз: допуск - " + z.name() + "."),
+					List.of("veldar deny Полоз " + z.name(), "[Наследие] Полоз: допуск - никто."),
 					List.of("veldar stage Полоз 3", "[Наследие] Полоз: ступень 3 «помнит»."),
-					List.of("veldar cooldown-reset " + otherName, "[Наследие] Перезарядки игрока " + otherName + " сброшены."));
+					List.of("veldar cooldown-reset " + otherName, "[Наследие] " + otherName + ": перезарядки сброшены."));
 				a.sent();
 				b.sent();
 				for (List<String> run : runs) {
@@ -1039,7 +1041,7 @@ public class CommandsGameTest {
 				String name = sword.getHoverName().getString();
 				String command = "execute as " + other.getUUID() + " run veldar owner hand " + y.name();
 				server.getCommands().performPrefixedCommand(sender.createCommandSourceStack(), command);
-				heardOnce(helper, a, b, command, "[Наследие] Владелец артефакта " + name + ": " + y.name() + ". Ступень: 0 «спит».");
+				heardOnce(helper, a, b, command, "[Наследие] " + name + ": владелец - " + y.name() + ", ступень 0.");
 				helper.assertTrue(Artifacts.data(other.getMainHandItem()).isOwner(y.id()), "the stack of the player it ran as");
 				// From the console every online admin hears it, the player it ran as included
 				command = "execute as " + other.getUUID() + " run veldar stage hand 1";
@@ -1080,7 +1082,7 @@ public class CommandsGameTest {
 				expectFailure(helper, server, console(server), "veldar allow great_serpent @a", "Нужен ровно один игрок, а нашлось: " + online + ".");
 				helper.assertValueEqual(TestUtil.registry(helper).entry(TestUtil.id("great_serpent")), before, Component.literal("nobody allowed"));
 				expect(helper, server, console(server), "veldar allow great_serpent @p[name=" + a.player().getPlainTextName() + "]",
-					"[Наследие] Игрок " + a.player().getPlainTextName() + " допущен к вещи мастера Полоз.");
+					"[Наследие] Полоз: допуск - " + a.player().getPlainTextName() + ".");
 
 				var dispatcher = server.getCommands().getDispatcher();
 				List<String> names = dispatcher.getCompletionSuggestions(dispatcher.parse("veldar owner Полоз ", console(server))).join().getList()
@@ -1091,6 +1093,67 @@ public class CommandsGameTest {
 		} finally {
 			a.leave();
 			b.leave();
+		}
+		helper.succeed();
+	}
+
+	/**
+	 * The reply format the user approved on 16.10: a reply that names a master reads «Имя: поле - значение», so no word
+	 * has to agree with the name. Every approved example, by its exact text, with the example names.
+	 */
+	@GameTest
+	public void replyFormat(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		TestUtil.Connected anya = TestUtil.connect(helper, "Аня");
+		FakePlayer admin = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		try {
+			TestUtil.withMasters(helper, () -> {
+				MasterRegistry registry = TestUtil.registry(helper);
+				registry.restore(TestUtil.id("great_serpent"), null);
+				registry.restore(TestUtil.id("night_hag"), null);
+				CommandSourceStack console = console(server);
+				// A Cyrillic nickname reaches the player argument quoted
+				String target = "\"Аня\"";
+				expect(helper, server, console, "veldar give Полоз " + target, "[Наследие] Полоз: владелец - Аня, ступень 2.");
+				expectFailure(helper, server, console, "veldar give Полоз " + target,
+					"Полоз: уже есть владелец - Аня. Выдать новую: /veldar give great_serpent Аня reissue");
+				expect(helper, server, console, "veldar give Полоз " + target + " reissue",
+					"[Наследие] Полоз: владелец - Аня, ступень 2. Прежняя копия замолчала.");
+
+				TestUtil.known(server, "Боря");
+				TestUtil.known(server, "Вера");
+				expect(helper, server, console, "veldar owner Полоз Боря", "[Наследие] Полоз: владелец - Боря, ступень 1.");
+				expect(helper, server, console, "veldar owner Полоз Аня", "[Наследие] Полоз: владелец - Аня, ступень 1.");
+				expect(helper, server, console, "veldar owner Полоз Вера", "[Наследие] Полоз: владелец - Вера, ступень 1.");
+				expect(helper, server, console, "veldar allow Полоз Аня", "[Наследие] Полоз: допуск - Аня.");
+				expect(helper, server, console, "veldar allow Полоз Боря", "[Наследие] Полоз: допуск - Аня, Боря.");
+				expect(helper, server, console, "veldar deny Полоз Аня", "[Наследие] Полоз: допуск - Боря.");
+				expect(helper, server, console, "veldar deny Полоз Боря", "[Наследие] Полоз: допуск - никто.");
+				expect(helper, server, console, "veldar stage Полоз 3", "[Наследие] Полоз: ступень 3 «помнит».");
+				// Deny takes the ownership too; an issued master with no owner left
+				expect(helper, server, console, "veldar deny Полоз Вера", "[Наследие] Полоз: владелец - никто, допуск - никто.");
+				expectFailure(helper, server, console, "veldar give Полоз " + target,
+					"Полоз: копия уже выдана, владельца нет. Выдать новую: /veldar give great_serpent Аня reissue");
+
+				// access: owned first, marked, then the masters the player is only allowed to
+				expect(helper, server, console, "veldar owner Полоз Аня", "[Наследие] Полоз: владелец - Аня, ступень 1.");
+				expectFailure(helper, server, console, "veldar allow Полоз Аня", "Полоз: владелец - Аня, допуск не нужен.");
+				TestUtil.master(helper, "night_hag", TestUtil.known(server, "Вера"));
+				expect(helper, server, console, "veldar allow Ночница Аня", "[Наследие] Ночница: допуск - Аня.");
+				expect(helper, server, console, "veldar access Аня", "[Наследие] Аня: допуск - Полоз (владелец), Ночница.");
+				expect(helper, server, console, "veldar access Боря", "[Наследие] Боря: допуска нет.");
+				expect(helper, server, console, "veldar cooldown-reset " + target, "[Наследие] Аня: перезарядки сброшены.");
+
+				// memory and adopt work on the held stack of the sender
+				admin.setItemSlot(EquipmentSlot.MAINHAND, stacksOf(anya.player(), VeldarItems.GREAT_SERPENT).getFirst().copy());
+				expect(helper, server, admin(admin), "veldar memory 120", "[Наследие] Полоз: память 120, уровень 1.");
+				registry.restore(TestUtil.id("great_serpent"), null);
+				admin.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(VeldarItems.GREAT_SERPENT));
+				expect(helper, server, admin(admin), "veldar owner hand Аня", "[Наследие] Полоз: пустая копия стала настоящей, владелец - Аня.");
+			}, "great_serpent", "night_hag");
+		} finally {
+			anya.leave();
+			admin.getInventory().clearContent();
 		}
 		helper.succeed();
 	}

@@ -459,7 +459,7 @@ public class CooldownGameTest {
 		}
 
 		// The real reset ends the cooldown the helper started
-		expectReply(helper, server, admin, "veldar cooldown-reset", true, "[Наследие] Перезарядки игрока " + p.getPlainTextName() + " сброшены.");
+		expectReply(helper, server, admin, "veldar cooldown-reset", true, "[Наследие] " + p.getPlainTextName() + ": перезарядки сброшены.");
 		helper.assertTrue(CooldownService.ready(p, FRENZY), "reset");
 	}
 

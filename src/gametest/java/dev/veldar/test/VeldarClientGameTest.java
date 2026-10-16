@@ -28,6 +28,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.ClientSuggestionProvider;
 import net.minecraft.client.player.FirstPersonHandsAndItems;
@@ -67,6 +68,8 @@ import net.minecraft.world.item.component.LodestoneTracker;
 import net.minecraft.world.item.equipment.EquipmentAssets;
 import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -124,6 +127,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static final int SWORD_SLOT = 0;
 	private static final int PLAIN_SLOT = 1;
 	private static final int HOTBAR_MENU_START = 36;
+	// 0.1.12: the shulker box screen has the box's 27 slots, then the main inventory, then the hotbar
+	private static final int SHULKER_HOTBAR_START = 54;
+	private static final int SHULKER_TEST_SLOT = 7;
+	private static final String SHULKER_NOTICE = "[Наследие] Вещь мастера нельзя спрятать в шалкер или мешочек.";
 	private static final List<String> KEEPERS = List.of("Аня", "Миша", "Олег", "Катя");
 
 	// 0.1.7 inventory layout: held masters in the hotbar, armor masters in the first row, then arrows for the bow
@@ -204,6 +211,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			reopenedCooldowns(context, singleplayer);
 			keys(context, singleplayer);
 			commands(context, singleplayer);
+			shulkerRefused(context, singleplayer);
+			commandReplies(context, singleplayer);
 		}
 	}
 
@@ -889,6 +898,132 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.setScreen(() -> new ChatScreen("", false));
 		context.waitTicks(3);
 		context.takeScreenshot("help_admin");
+		context.setScreen(() -> null);
+	}
+
+	/**
+	 * 0.1.12: a master clicked into an open shulker box through the real mouse stays out of it. The client predicts the
+	 * refusal (the slot mixins run on both sides, so no ghost item shows), the server refuses it too and tells the player
+	 * in the action bar; put back, the master is in the same hotbar slot on both sides and the box is empty.
+	 */
+	private static void shulkerRefused(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// A genuine master of this player into the last hotbar slot but one (no new twin: no admin report in the chat)
+		UUID instance = singleplayer.getServer().computeOnServer(server -> {
+			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
+			MasterRegistry registry = MasterRegistry.get(server);
+			for (int i = 0; i < inventory.getContainerSize(); i++) {
+				ArtifactData data = Artifacts.data(inventory.getItem(i));
+				if (data == null || data.master().isEmpty()) continue;
+				MasterEntry entry = registry.entry(data.master().get());
+				if (entry == null || !entry.instance().equals(data.instance())) continue;
+				ItemStack master = inventory.getItem(i);
+				inventory.setItem(i, inventory.getItem(SHULKER_TEST_SLOT));
+				inventory.setItem(SHULKER_TEST_SLOT, master);
+				return data.instance();
+			}
+			return null;
+		});
+		check(instance != null, "a genuine master in the inventory");
+		BlockPos box = context.computeOnClient(mc -> mc.player.blockPosition().east(2));
+		singleplayer.getServer().runOnServer(server ->
+			singleplayer.getConnection().getServerPlayer().level().setBlockAndUpdate(box, Blocks.SHULKER_BOX.defaultBlockState()));
+		context.waitFor(mc -> mc.level.getBlockState(box).is(Blocks.SHULKER_BOX));
+		selectHotbar(context, SHULKER_TEST_SLOT);
+		context.waitFor(mc -> instance.equals(instanceIn(mc.player.getInventory().getItem(SHULKER_TEST_SLOT))));
+		context.getInput().lookAt(box);
+		// The help of the step before would cover the action bar in the shot
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
+		OVERLAY.clear();
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitForScreen(ShulkerBoxScreen.class);
+
+		int masterSlot = SHULKER_HOTBAR_START + SHULKER_TEST_SLOT;
+		hover(context, masterSlot);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitFor(mc -> instance.equals(instanceIn(mc.player.containerMenu.getCarried())));
+		hover(context, 0);
+		// Press and release with no tick between: the server has not seen the click yet, so this is the client's own guess
+		context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		check(context.computeOnClient(mc -> !mc.player.containerMenu.getSlot(0).hasItem()
+			&& instance.equals(instanceIn(mc.player.containerMenu.getCarried()))), "the client predicted the master into the box");
+		context.waitFor(mc -> OVERLAY.contains(SHULKER_NOTICE), 40);
+		check(context.computeOnClient(mc -> !mc.player.containerMenu.getSlot(0).hasItem()
+			&& instance.equals(instanceIn(mc.player.containerMenu.getCarried()))), "the client shows the master in the box");
+		hover(context, masterSlot);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitFor(mc -> mc.player.containerMenu.getCarried().isEmpty());
+		singleplayer.getConnection().waitForServerboundPackets();
+		check(context.computeOnClient(mc -> instance.equals(instanceIn(mc.player.getInventory().getItem(SHULKER_TEST_SLOT)))),
+			"the client's hotbar lost the master");
+		String server = singleplayer.getServer().computeOnServer(s -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			boolean held = instance.equals(instanceIn(player.getInventory().getItem(SHULKER_TEST_SLOT))) && player.containerMenu.getCarried().isEmpty();
+			boolean empty = player.level().getBlockEntity(box) instanceof ShulkerBoxBlockEntity shulker && shulker.isEmpty();
+			return held && empty ? "ok" : "held " + held + ", box empty " + empty;
+		});
+		check(server.equals("ok"), "the server: " + server);
+		check(OVERLAY.stream().filter(SHULKER_NOTICE::equals).count() == 1, "one notice for the refused click: " + OVERLAY);
+		context.setScreen(() -> null);
+		context.waitTicks(3);
+		context.takeScreenshot("shulker_refused");
+		singleplayer.getServer().runOnServer(s ->
+			singleplayer.getConnection().getServerPlayer().level().setBlockAndUpdate(box, Blocks.AIR.defaultBlockState()));
+	}
+
+	// The instance UUID a stack carries, or null
+	private static @Nullable UUID instanceIn(ItemStack stack) {
+		ArtifactData data = Artifacts.data(stack);
+		return data == null ? null : data.instance();
+	}
+
+	/**
+	 * 0.1.12: replies that name a master read «Имя: поле - значение» (user decision of 16.10). Бурелом is issued anew to
+	 * Аня for this (the host's old one taken away first), then edited by the host; nobody else hears the replies (they
+	 * reach the sender, the admins but him, and players offline get no notices).
+	 */
+	private static void commandReplies(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		NameAndId vera = new NameAndId(UUID.fromString("3a7c5e21-9d4b-4f80-8c62-1b5e7f9a0d03"), "Вера");
+		singleplayer.getServer().runOnServer(server -> {
+			server.services().nameToIdCache().add(ANYA);
+			server.services().nameToIdCache().add(MISHA);
+			server.services().nameToIdCache().add(vera);
+			// The host's own Бурелом would be a twin of the new instance, and the sweep would report it to the admins
+			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
+			for (int i = 0; i < inventory.getContainerSize(); i++) {
+				if (inventory.getItem(i).is(VeldarItems.WINDFALL)) inventory.setItem(i, ItemStack.EMPTY);
+			}
+			MasterRegistry.get(server).restore(Veldar.id("windfall"), null);
+			MasterService.issue(server, Masters.byId(Veldar.id("windfall")).orElseThrow(), ANYA);
+		});
+		String name = playerName(context);
+		// The name of the held master, shown when it came back to the hotbar in the step before, fades after 40 ticks
+		context.waitTicks(45);
+		// The shulker notice of the step before still shows in the action bar
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
+		CHAT.clear();
+		List<String> expected = List.of(
+			"[Наследие] Бурелом: владелец - Миша, ступень 1.",
+			"[Наследие] Бурелом: допуск - Вера.",
+			"[Наследие] Бурелом: ступень 3 «помнит».",
+			"[Наследие] Вера: допуск - Бурелом.",
+			"[Наследие] " + name + ": перезарядки сброшены.");
+		for (String command : List.of("veldar owner Бурелом Миша", "veldar allow Бурелом Вера", "veldar stage Бурелом 3", "veldar access Вера",
+				"veldar cooldown-reset")) {
+			int before = CHAT.size();
+			context.runOnClient(mc -> mc.player.connection.sendCommand(command));
+			context.waitFor(mc -> CHAT.size() > before, 40);
+		}
+		check(CHAT.equals(expected), "the replies: " + CHAT);
+		context.setScreen(() -> new ChatScreen("", false));
+		context.waitTicks(3);
+		context.takeScreenshot("command_replies");
 		context.setScreen(() -> null);
 	}
 

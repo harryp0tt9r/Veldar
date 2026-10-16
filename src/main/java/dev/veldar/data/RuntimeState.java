@@ -4,12 +4,14 @@ import org.jspecify.annotations.Nullable;
 
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.Loadout;
+import dev.veldar.protect.ProtectionNotice;
 
 /**
  * Per-player state that lives as long as the player entity and its respawns (attachment veldar:runtime: not saved,
  * copied on death, gone on relog). Mutable and server thread only: the cached loadout (0.1.9), the key press throttle,
- * the admin deny hint timer and the last dispatch (0.1.10). Times are server tick counts, which start over from 0 when
- * an integrated server is reopened in the same JVM, so a time in the future counts as long past.
+ * the admin deny hint timer and the last dispatch (0.1.10), the protection notice throttle (0.1.12). Times are server
+ * tick counts, which start over from 0 when an integrated server is reopened in the same JVM, so a time in the future
+ * counts as long past.
  */
 public final class RuntimeState {
 	private @Nullable Loadout loadout;
@@ -25,6 +27,10 @@ public final class RuntimeState {
 	// When the admin deny hint went out last, -1 before the first
 	private long denyHintTick = -1;
 	private @Nullable DispatchReport lastReport;
+	// Protection notices: when the last one went out (-1 before the first), its kind and how many went out (tests)
+	private long noticeTick = -1;
+	private ProtectionNotice.@Nullable Kind lastNotice;
+	private int noticesSent;
 
 	public @Nullable Loadout loadout() {
 		return loadout;
@@ -82,5 +88,22 @@ public final class RuntimeState {
 
 	public void setLastReport(DispatchReport report) {
 		this.lastReport = report;
+	}
+
+	// True (and the notice recorded) when no protection notice went out in the last window ticks
+	public boolean takeNotice(long now, int window, ProtectionNotice.Kind kind) {
+		if (noticeTick >= 0 && now >= noticeTick && now - noticeTick < window) return false;
+		noticeTick = now;
+		lastNotice = kind;
+		noticesSent++;
+		return true;
+	}
+
+	public ProtectionNotice.@Nullable Kind lastNotice() {
+		return lastNotice;
+	}
+
+	public int noticesSent() {
+		return noticesSent;
 	}
 }

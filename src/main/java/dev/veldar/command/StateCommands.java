@@ -125,12 +125,11 @@ public final class StateCommands {
 		if (Artifacts.memory(stack).get(counter) != value) throw VeldarCommands.failure(CommandTexts.MEMORY_FULL, counter);
 		LoadoutService.markDirty(player);
 		Veldar.LOGGER.info("[Veldar] память {} у {}: {} = {}", Artifacts.label(stack).getString(), player.getPlainTextName(), counter, value);
-		// «Память вещи мастера Полоз», «Память артефакта Меч»
+		// «Полоз: память 120, уровень 1.», «Полоз: счётчик памяти kills - 7.»
 		Component label = Artifacts.label(stack);
-		Component of = Artifacts.masterId(stack).isPresent() ? CommandTexts.ofMaster(label) : CommandTexts.ofArtifact(label);
 		VeldarCommands.reply(ctx.getSource(), counter.equals(def.get().counter())
-			? Component.translatable(CommandTexts.MEMORY_DONE, of, value, tier)
-			: Component.translatable(CommandTexts.MEMORY_COUNTER, of, counter, value));
+			? Component.translatable(CommandTexts.MEMORY_DONE, label, value, tier)
+			: Component.translatable(CommandTexts.MEMORY_COUNTER, label, counter, value));
 		return 1;
 	}
 

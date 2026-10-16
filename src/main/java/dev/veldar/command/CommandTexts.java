@@ -9,7 +9,8 @@ import dev.veldar.text.Texts;
 
 /**
  * Lang keys of the commands (veldar.cmd.*) and of the help (veldar.help.*), and the placeholders a command line shows
- * for its arguments («<вещь>», «[ник]»). Command words come from Texts, so the lines follow the tree.
+ * for its arguments («<вещь>», «[ник]»). Command words come from Texts, so the lines follow the tree. A reply that names
+ * a master or an artifact reads «Имя: поле - значение» (user decision of 16.10): no word has to agree with the name.
  */
 public final class CommandTexts {
 	// Shared refusals and argument errors
@@ -22,12 +23,7 @@ public final class CommandTexts {
 	public static final String NOT_ISSUED = "veldar.cmd.not_issued";
 	public static final String NOBODY = "veldar.cmd.nobody";
 	public static final String NONE = "veldar.cmd.none";
-	// A master or a player artifact inside a sentence, in the case it needs («вещи мастера» is genitive and dative alike),
-	// and a stage with its name
-	public static final String CASE_MASTER = "veldar.cmd.case.master";
-	public static final String CASE_MASTERS_DATIVE = "veldar.cmd.case.masters_dative";
-	public static final String CASE_ARTIFACT_GENITIVE = "veldar.cmd.case.artifact_genitive";
-	public static final String CASE_ARTIFACT_DATIVE = "veldar.cmd.case.artifact_dative";
+	// A stage with its name: 2 «узнала руку»
 	public static final String STAGE_NAMED = "veldar.cmd.stage_named";
 	public static final String SUGGEST_HAND = "veldar.cmd.suggest.hand";
 	public static final String SUGGEST_ALL = "veldar.cmd.suggest.all";
@@ -43,6 +39,7 @@ public final class CommandTexts {
 	public static final String GIVE_DONE = "veldar.cmd.give.done";
 	public static final String GIVE_REISSUED = "veldar.cmd.give.reissued";
 	public static final String GIVE_ISSUED = "veldar.cmd.give.issued";
+	public static final String GIVE_ISSUED_UNOWNED = "veldar.cmd.give.issued_unowned";
 	public static final String GIVE_OWNS = "veldar.cmd.give.owns";
 	public static final String GIVE_HAND = "veldar.cmd.give.hand";
 	public static final String GIVE_FULL = "veldar.cmd.give.full";
@@ -55,13 +52,18 @@ public final class CommandTexts {
 
 	public static final String OWNER_DONE = "veldar.cmd.owner.done";
 	public static final String OWNER_ADOPTED = "veldar.cmd.owner.adopted";
+	public static final String OWNER_ADOPTED_UNISSUED = "veldar.cmd.owner.adopted_unissued";
 	public static final String OWNER_SAME = "veldar.cmd.owner.same";
 	public static final String ALLOW_DONE = "veldar.cmd.allow.done";
 	public static final String ALLOW_SAME = "veldar.cmd.allow.same";
+	public static final String ALLOW_OWNER = "veldar.cmd.allow.owner";
+	public static final String ALLOW_ALL_SAME = "veldar.cmd.allow.all_same";
 	public static final String ALLOW_FULL = "veldar.cmd.allow.full";
 	public static final String NONE_ISSUED = "veldar.cmd.none_issued";
 	public static final String DENY_DONE = "veldar.cmd.deny.done";
+	public static final String DENY_OWNER_GONE = "veldar.cmd.deny.owner_gone";
 	public static final String DENY_SAME = "veldar.cmd.deny.same";
+	public static final String DENY_ALL_SAME = "veldar.cmd.deny.all_same";
 	public static final String ACCESS_LIST = "veldar.cmd.access.list";
 	public static final String ACCESS_NONE = "veldar.cmd.access.none";
 	public static final String ACCESS_OWNER = "veldar.cmd.access.owner";
@@ -134,10 +136,10 @@ public final class CommandTexts {
 
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(CONSOLE_NICK, PLAYER_ONLY, ONE_PLAYER, UNKNOWN_MASTER, ONE_TARGET, HEARTH, NOT_ISSUED,
-		NOBODY, NONE, CASE_MASTER, CASE_MASTERS_DATIVE, CASE_ARTIFACT_GENITIVE, CASE_ARTIFACT_DATIVE, STAGE_NAMED, SUGGEST_HAND,
-		SUGGEST_ALL, HAND_EMPTY, HAND_PLAIN, HAND_TWIN, HAND_UNKNOWN, HAND_UNISSUED, HAND_BLANK_ISSUED, GIVE_DONE, GIVE_REISSUED,
-		GIVE_ISSUED, GIVE_OWNS, GIVE_HAND, GIVE_FULL, GIVE_DEAD, FRAME_DONE, FRAME_NOT_FRAMEABLE, FRAME_ALREADY, FRAME_EMPTY_OTHER,
-		OWNER_DONE, OWNER_ADOPTED, OWNER_SAME, ALLOW_DONE, ALLOW_SAME, ALLOW_FULL, NONE_ISSUED, DENY_DONE, DENY_SAME, ACCESS_LIST,
+		NOBODY, NONE, STAGE_NAMED, SUGGEST_HAND, SUGGEST_ALL, HAND_EMPTY, HAND_PLAIN, HAND_TWIN, HAND_UNKNOWN, HAND_UNISSUED,
+		HAND_BLANK_ISSUED, GIVE_DONE, GIVE_REISSUED, GIVE_ISSUED, GIVE_ISSUED_UNOWNED, GIVE_OWNS, GIVE_HAND, GIVE_FULL, GIVE_DEAD, FRAME_DONE,
+		FRAME_NOT_FRAMEABLE, FRAME_ALREADY, FRAME_EMPTY_OTHER, OWNER_DONE, OWNER_ADOPTED, OWNER_ADOPTED_UNISSUED, OWNER_SAME, ALLOW_DONE,
+		ALLOW_SAME, ALLOW_OWNER, ALLOW_ALL_SAME, ALLOW_FULL, NONE_ISSUED, DENY_DONE, DENY_OWNER_GONE, DENY_SAME, DENY_ALL_SAME, ACCESS_LIST,
 		ACCESS_NONE, ACCESS_OWNER, STAGE_DONE, STAGE_RANGE, STAGE_SAME, MEMORY_DONE, MEMORY_COUNTER, MEMORY_NO_ARTIFACT, MEMORY_BAD_COUNTER,
 		MEMORY_FULL, COOLDOWN_RESET_DONE, INFO_HEADER, INFO_KIND, INFO_IDS, INFO_ID, INFO_STAGE, INFO_SOCKETS, INFO_OWNER, INFO_ALLOWED,
 		INFO_MEMORY, INFO_NOTCHES, INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED,
@@ -147,26 +149,6 @@ public final class CommandTexts {
 		ARG_COUNTER_OPT, ARG_OPTIONAL);
 
 	private CommandTexts() {
-	}
-
-	// «вещи мастера Полоз»: «Владелец вещи мастера Полоз», «допущен к вещи мастера Полоз»
-	public static Component ofMaster(Component name) {
-		return Component.translatable(CASE_MASTER, name);
-	}
-
-	// Masters after «к»: one is «вещи мастера Полоз», several «вещам мастеров Ночница, Полоз»
-	public static Component toMasters(List<Component> names) {
-		if (names.size() == 1) return ofMaster(names.getFirst());
-		return Component.translatable(CASE_MASTERS_DATIVE, VeldarCommands.joined(names));
-	}
-
-	// A player artifact by its name: «Владелец артефакта Меч», «допущен к артефакту Меч»
-	public static Component ofArtifact(Component label) {
-		return Component.translatable(CASE_ARTIFACT_GENITIVE, label);
-	}
-
-	public static Component toArtifact(Component label) {
-		return Component.translatable(CASE_ARTIFACT_DATIVE, label);
 	}
 
 	// The one stage format of the replies, a number and its name: 2 «узнала руку»; a player artifact's stage above the

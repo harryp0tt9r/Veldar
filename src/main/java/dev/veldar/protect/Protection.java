@@ -1,8 +1,12 @@
 package dev.veldar.protect;
 
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.item.v1.EnchantmentEvents;
 import net.fabricmc.fabric.api.util.TriState;
 
@@ -17,6 +21,8 @@ import dev.veldar.item.VeldarItems;
  * so client-predicted slot checks agree with the server. Player artifacts are otherwise ordinary items.
  */
 public final class Protection {
+	private static final int FAKE_ITEM_AGE = 5999;
+
 	private Protection() {
 	}
 
@@ -39,12 +45,46 @@ public final class Protection {
 	}
 
 	/**
+	 * Why an anvil or a grindstone gives no result (§9.2, §9.3): MODIFY when either input is protected, MERGE when an
+	 * artifact is the second of two inputs and the merge would swallow it (vanilla builds the result from the first).
+	 * Null when vanilla may go on: one input alone, or an artifact first, keeps its patch.
+	 */
+	public static ProtectionNotice.@Nullable Kind combineRefusal(ItemStack first, ItemStack second) {
+		if (isProtected(first) || isProtected(second)) return ProtectionNotice.Kind.MODIFY;
+		if (!first.isEmpty() && isArtifact(second)) return ProtectionNotice.Kind.MERGE;
+		return null;
+	}
+
+	/**
+	 * A dropped protected stack never despawns and takes no damage (P7, P10); fire, lava, cactus, explosions and
+	 * lightning are kept off by the item's DAMAGE_RESISTANT already. Idempotent: ENTITY_LOAD fires for every new item
+	 * entity and again for every one loaded with its chunk. False for any other stack, and for the copy a vanilla /give
+	 * shows at the receiver's feet (makeFakeItem: never picked up, one tick to live), which must go as usual.
+	 */
+	public static boolean protect(ItemEntity item) {
+		if (!isProtected(item.getItem()) || isFake(item)) return false;
+		item.setUnlimitedLifetime();
+		item.setPermanentlyInvulnerable(true);
+		return true;
+	}
+
+	// ItemEntity.makeFakeItem sets the age to 5999 and the pickup delay to never; a real drop starts at age 0
+	private static boolean isFake(ItemEntity item) {
+		return item.getAge() == FAKE_ITEM_AGE && item.hasPickUpDelay();
+	}
+
+	/**
 	 * Anvil books, /enchant, enchant_randomly and enchanting-table primary items go through ALLOW_ENCHANTING. The master
 	 * items are in no enchantable tag, so vanilla refuses them already; this is the second gate, and the only one for a
-	 * master id on a vanilla item. Framed player artifacts stay enchantable.
+	 * master id on a vanilla item. Framed player artifacts stay enchantable. Then the dropped stacks (0.1.12) and the
+	 * mobs that carry one (A51).
 	 */
 	public static void init() {
 		EnchantmentEvents.ALLOW_ENCHANTING.register((enchantment, target, context) ->
 			isProtected(target) ? TriState.FALSE : TriState.DEFAULT);
+		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+			if (entity instanceof ItemEntity item) protect(item);
+		});
+		MobCarriers.init();
 	}
 }

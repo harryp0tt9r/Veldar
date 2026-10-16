@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -16,6 +18,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
+import dev.veldar.artifact.Grant;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.master.MasterDef;
@@ -68,10 +71,7 @@ public final class GiveCommand {
 		MinecraftServer server = source.getServer();
 		MasterRegistry registry = MasterRegistry.get(server);
 		MasterEntry before = registry.entry(def.id());
-		if (before != null && !reissue) {
-			throw VeldarCommands.failure(CommandTexts.GIVE_ISSUED, Texts.master(def.id()), VeldarCommands.owner(before.owner().orElse(null)),
-				Texts.cmd(Texts.CMD_GIVE, def.path(), target.getPlainTextName(), Texts.REISSUE));
-		}
+		if (before != null && !reissue) throw issuedAlready(def, before.owner().orElse(null), target);
 		// Other masters the target owns already: one per player is the shrines' rule (0.4); here only a warning
 		List<Component> owned = new ArrayList<>();
 		for (Identifier id : registry.ownedBy(target.getUUID())) {
@@ -80,15 +80,22 @@ public final class GiveCommand {
 		Optional<MasterService.Issued> issued = before == null
 			? MasterService.issue(server, def, target.nameAndId())
 			: Optional.of(MasterService.reissue(server, def, target.nameAndId()));
-		if (issued.isEmpty()) {
-			throw VeldarCommands.failure(CommandTexts.GIVE_ISSUED, Texts.master(def.id()), Component.translatable(CommandTexts.NOBODY),
-				Texts.cmd(Texts.CMD_GIVE, def.path(), target.getPlainTextName(), Texts.REISSUE));
-		}
+		if (issued.isEmpty()) throw issuedAlready(def, null, target);
 		Delivery.giveOrDrop(target, issued.get().stack());
+		// «Полоз: владелец - Аня, ступень 2.»
 		VeldarCommands.report(source, Component.translatable(before == null ? CommandTexts.GIVE_DONE : CommandTexts.GIVE_REISSUED,
-			Texts.master(def.id()), target.getPlainTextName()));
+			Texts.master(def.id()), target.getPlainTextName(), issued.get().entry().stage()));
 		if (!owned.isEmpty()) VeldarCommands.reply(source, Component.translatable(CommandTexts.GIVE_OWNS, target.getPlainTextName(),
 			VeldarCommands.joined(owned)));
 		return 1;
+	}
+
+	// «Полоз: уже есть владелец - Аня. Выдать новую: /veldar give great_serpent Аня reissue»; an issued master can have no
+	// owner left (deny takes the ownership too)
+	private static CommandSyntaxException issuedAlready(MasterDef def, @Nullable Grant owner, ServerPlayer target) {
+		Component again = Texts.cmd(Texts.CMD_GIVE, def.path(), target.getPlainTextName(), Texts.REISSUE);
+		return owner == null
+			? VeldarCommands.failure(CommandTexts.GIVE_ISSUED_UNOWNED, Texts.master(def.id()), again)
+			: VeldarCommands.failure(CommandTexts.GIVE_ISSUED, Texts.master(def.id()), Texts.player(owner), again);
 	}
 }

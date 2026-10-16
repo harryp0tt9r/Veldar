@@ -20,6 +20,7 @@
 	},
 	"accessWidener": "veldar.classtweaker",
 	"mixins": [
+		"veldar.mixins.json",
 		{
 			"config": "veldar.client.mixins.json",
 			"environment": "client"
