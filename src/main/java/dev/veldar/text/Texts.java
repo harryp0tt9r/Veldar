@@ -7,6 +7,8 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 
 import dev.veldar.artifact.Grant;
 import dev.veldar.master.Masters;
@@ -65,6 +67,22 @@ public final class Texts {
 	public static final String ADMIN_VOID_RESCUE = "veldar.admin.void_rescue";
 	public static final String ADMIN_VOID_RESCUE_HEARTH = "veldar.admin.void_rescue_hearth";
 
+	// Последний Очаг (0.1.13), chat: to the player who lit it, was refused a second one, could not put out another's, put it
+	// out; to the keeper when someone else put it out. Admin reports of lighting and putting out. Dimension names: the
+	// three vanilla ones (any other dimension shows its id)
+	public static final String HEARTH_LIT = "veldar.hearth.lit";
+	public static final String HEARTH_BURNING = "veldar.hearth.burning";
+	public static final String HEARTH_FOREIGN = "veldar.hearth.foreign";
+	public static final String HEARTH_UNLIT = "veldar.hearth.unlit";
+	public static final String HEARTH_END = "veldar.hearth.end";
+	public static final String HEARTH_OUT = "veldar.hearth.out";
+	public static final String HEARTH_OUT_KEEPER = "veldar.hearth.out_keeper";
+	public static final String ADMIN_HEARTH_LIT = "veldar.admin.hearth_lit";
+	public static final String ADMIN_HEARTH_OUT = "veldar.admin.hearth_out";
+	public static final String DIMENSION = "veldar.dimension";
+	public static final List<String> DIMENSION_KEYS = List.of(dimensionKey(Level.OVERWORLD), dimensionKey(Level.NETHER),
+		dimensionKey(Level.END));
+
 	// Disconnect reasons of the version handshake (VersionCheck)
 	public static final String VERSION_MISSING = "veldar.version.missing";
 	public static final String VERSION_MISMATCH = "veldar.version.mismatch";
@@ -95,8 +113,9 @@ public final class Texts {
 	public static final String CMD_LIST = "list";
 	public static final String CMD_MEMORY = "memory";
 	public static final String CMD_COOLDOWN_RESET = "cooldown-reset";
-	// The Hearth's own subcommand arrives in 0.1.13; the hint for its aliases names it already
+	// The Hearth's subcommand and its clear (0.1.13); give is the give above
 	public static final String CMD_HEARTH = "hearth";
+	public static final String CMD_CLEAR = "clear";
 	public static final String CMD_DEV = "dev";
 	public static final String REISSUE = "reissue";
 	public static final String TARGET_ALL = "all";
@@ -106,8 +125,9 @@ public final class Texts {
 	public static final List<String> KEYS = List.of(PREFIX, DENY, TWIN, BLANK, ARMOR_OFF_DENY, ARMOR_OFF_SILENT, ARMOR_DROP_DENY,
 		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, STUB, COOLDOWN,
 		MEMORY_TIER, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
-		PROTECT_MODIFY, PROTECT_MODIFY_HEARTH, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, VERSION_MISSING, VERSION_MISMATCH,
-		TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_RESERVE_1, KEY_RESERVE_2, KEY_RESERVE_3);
+		PROTECT_MODIFY, PROTECT_MODIFY_HEARTH, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, HEARTH_LIT, HEARTH_BURNING,
+		HEARTH_FOREIGN, HEARTH_UNLIT, HEARTH_END, HEARTH_OUT, HEARTH_OUT_KEEPER, ADMIN_HEARTH_LIT, ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS,
+		TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_RESERVE_1, KEY_RESERVE_2, KEY_RESERVE_3);
 
 	private Texts() {
 	}
@@ -155,6 +175,15 @@ public final class Texts {
 
 	public static Component player(Grant grant) {
 		return Component.literal(grant.name());
+	}
+
+	// A dimension by name: «Верхний мир», «Нижний мир», «Край»; a dimension of a data pack or a mod by its id
+	public static Component dimension(ResourceKey<Level> dimension) {
+		return Component.translatableWithFallback(dimensionKey(dimension), dimension.identifier().toString());
+	}
+
+	public static String dimensionKey(ResourceKey<Level> dimension) {
+		return dimension.identifier().toLanguageKey(DIMENSION);
 	}
 
 	public static Component stage(int stage) {

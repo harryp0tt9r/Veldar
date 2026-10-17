@@ -152,8 +152,9 @@ public class LangGameTest {
 		keys.add(VeldarTags.REPAIRS_MASTER.getTranslationKey());
 		// Notices and admin reports of the registry and the access rules (0.1.8); powers, cooldowns, memory (0.1.9)
 		keys.addAll(Texts.KEYS);
-		// Commands and help (0.1.11)
+		// Commands and help (0.1.11); the Hearth's lines are in Texts.KEYS, the dimension names it shows here (0.1.13)
 		keys.addAll(CommandTexts.KEYS);
+		keys.addAll(Texts.DIMENSION_KEYS);
 		for (PowerDef def : Powers.all()) keys.add(PowerDef.nameKey(def.id()));
 		return keys;
 	}

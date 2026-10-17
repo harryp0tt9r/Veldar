@@ -23,6 +23,7 @@ import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.NbtOps;
@@ -51,9 +52,12 @@ import net.fabricmc.fabric.api.entity.FakePlayer;
 
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactFactory;
+import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
+import dev.veldar.data.HearthData;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
@@ -166,6 +170,24 @@ public final class TestUtil {
 			body.run();
 		} finally {
 			saved.forEach((id, entry) -> registry.restore(id, entry.orElse(null)));
+		}
+	}
+
+	/**
+	 * Runs body with the Hearth's point and keeper saved before and put back after, also when an assertion fails, then
+	 * aims the online lodestars again: the Hearth data is shared by every test (R10), so a test mutates, asserts and
+	 * restores it in one synchronous step.
+	 */
+	public static void withHearth(GameTestHelper helper, Runnable body) {
+		MinecraftServer server = helper.getLevel().getServer();
+		HearthData data = HearthData.get(server);
+		Optional<GlobalPos> point = data.point();
+		Optional<Grant> keeper = data.keeper();
+		try {
+			body.run();
+		} finally {
+			data.restore(point, keeper);
+			HearthService.refreshPointers(server);
 		}
 	}
 

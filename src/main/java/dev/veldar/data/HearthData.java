@@ -14,8 +14,8 @@ import dev.veldar.Veldar;
 import dev.veldar.artifact.Grant;
 
 /**
- * World data veldar:hearth: where the one lit Последний Очаг stands and who keeps it. Fields only; the placement and
- * break rules arrive with HearthService (0.1.13).
+ * World data veldar:hearth: where the one lit Последний Очаг stands and who keeps it. The rules that change it are in
+ * HearthService (0.1.13).
  */
 public final class HearthData extends SavedData {
 	public static final Codec<HearthData> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -57,6 +57,13 @@ public final class HearthData extends SavedData {
 	public void clear() {
 		point = Optional.empty();
 		keeper = Optional.empty();
+		setDirty();
+	}
+
+	// Puts back what a test saved before its mutation, in the same step (R10)
+	public void restore(Optional<GlobalPos> point, Optional<Grant> keeper) {
+		this.point = point;
+		this.keeper = keeper;
 		setDirty();
 	}
 }

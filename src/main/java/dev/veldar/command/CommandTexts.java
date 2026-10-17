@@ -78,6 +78,13 @@ public final class CommandTexts {
 	public static final String MEMORY_FULL = "veldar.cmd.memory.full";
 	public static final String COOLDOWN_RESET_DONE = "veldar.cmd.cooldown_reset.done";
 
+	// /veldar hearth (0.1.13): where it burns, the item given, the point forgotten
+	public static final String HEARTH_STATUS = "veldar.cmd.hearth.status";
+	public static final String HEARTH_MISSING = "veldar.cmd.hearth.missing";
+	public static final String HEARTH_NONE = "veldar.cmd.hearth.none";
+	public static final String HEARTH_GIVEN = "veldar.cmd.hearth.given";
+	public static final String HEARTH_CLEARED = "veldar.cmd.hearth.cleared";
+
 	public static final String INFO_HEADER = "veldar.cmd.info.header";
 	public static final String INFO_KIND = "veldar.cmd.info.kind";
 	public static final String INFO_IDS = "veldar.cmd.info.ids";
@@ -122,6 +129,7 @@ public final class CommandTexts {
 	public static final String HELP_INFO = "veldar.help.info";
 	public static final String HELP_MEMORY = "veldar.help.memory";
 	public static final String HELP_COOLDOWN_RESET = "veldar.help.cooldown_reset";
+	public static final String HELP_HEARTH = "veldar.help.hearth";
 
 	// Placeholders of command lines
 	public static final String ARG_MASTER = "veldar.help.arg.master";
@@ -133,20 +141,22 @@ public final class CommandTexts {
 	public static final String ARG_NUMBER = "veldar.help.arg.number";
 	public static final String ARG_COUNTER_OPT = "veldar.help.arg.counter_opt";
 	public static final String ARG_OPTIONAL = "veldar.help.arg.optional";
+	public static final String ARG_HEARTH = "veldar.help.arg.hearth";
 
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(CONSOLE_NICK, PLAYER_ONLY, ONE_PLAYER, UNKNOWN_MASTER, ONE_TARGET, HEARTH, NOT_ISSUED,
 		NOBODY, NONE, STAGE_NAMED, SUGGEST_HAND, SUGGEST_ALL, HAND_EMPTY, HAND_PLAIN, HAND_TWIN, HAND_UNKNOWN, HAND_UNISSUED,
-		HAND_BLANK_ISSUED, GIVE_DONE, GIVE_REISSUED, GIVE_ISSUED, GIVE_ISSUED_UNOWNED, GIVE_OWNS, GIVE_HAND, GIVE_FULL, GIVE_DEAD, FRAME_DONE,
-		FRAME_NOT_FRAMEABLE, FRAME_ALREADY, FRAME_EMPTY_OTHER, OWNER_DONE, OWNER_ADOPTED, OWNER_ADOPTED_UNISSUED, OWNER_SAME, ALLOW_DONE,
-		ALLOW_SAME, ALLOW_OWNER, ALLOW_ALL_SAME, ALLOW_FULL, NONE_ISSUED, DENY_DONE, DENY_OWNER_GONE, DENY_SAME, DENY_ALL_SAME, ACCESS_LIST,
-		ACCESS_NONE, ACCESS_OWNER, STAGE_DONE, STAGE_RANGE, STAGE_SAME, MEMORY_DONE, MEMORY_COUNTER, MEMORY_NO_ARTIFACT, MEMORY_BAD_COUNTER,
-		MEMORY_FULL, COOLDOWN_RESET_DONE, INFO_HEADER, INFO_KIND, INFO_IDS, INFO_ID, INFO_STAGE, INFO_SOCKETS, INFO_OWNER, INFO_ALLOWED,
-		INFO_MEMORY, INFO_NOTCHES, INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED,
-		LIST_UNKNOWN, KIND_MASTER, KIND_ARTIFACT, KIND_TWIN, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z,
-		HELP_TOOLTIP, HELP_HELP, HELP_ADMIN, HELP_GIVE, HELP_FRAME, HELP_OWNER, HELP_ALLOW, HELP_DENY, HELP_STAGE, HELP_ACCESS, HELP_INFO,
-		HELP_MEMORY, HELP_COOLDOWN_RESET, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_NUMBER,
-		ARG_COUNTER_OPT, ARG_OPTIONAL);
+		HAND_BLANK_ISSUED, GIVE_DONE, GIVE_REISSUED, GIVE_ISSUED, GIVE_ISSUED_UNOWNED, GIVE_OWNS, GIVE_HAND, GIVE_FULL, GIVE_DEAD,
+		FRAME_DONE, FRAME_NOT_FRAMEABLE, FRAME_ALREADY, FRAME_EMPTY_OTHER, OWNER_DONE, OWNER_ADOPTED, OWNER_ADOPTED_UNISSUED, OWNER_SAME,
+		ALLOW_DONE, ALLOW_SAME, ALLOW_OWNER, ALLOW_ALL_SAME, ALLOW_FULL, NONE_ISSUED, DENY_DONE, DENY_OWNER_GONE, DENY_SAME, DENY_ALL_SAME,
+		ACCESS_LIST, ACCESS_NONE, ACCESS_OWNER, STAGE_DONE, STAGE_RANGE, STAGE_SAME, MEMORY_DONE, MEMORY_COUNTER, MEMORY_NO_ARTIFACT,
+		MEMORY_BAD_COUNTER, MEMORY_FULL, COOLDOWN_RESET_DONE, HEARTH_STATUS, HEARTH_MISSING, HEARTH_NONE, HEARTH_GIVEN, HEARTH_CLEARED,
+		INFO_HEADER, INFO_KIND, INFO_IDS, INFO_ID, INFO_STAGE, INFO_SOCKETS, INFO_OWNER, INFO_ALLOWED, INFO_MEMORY, INFO_NOTCHES,
+		INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED, LIST_UNKNOWN, KIND_MASTER,
+		KIND_ARTIFACT, KIND_TWIN, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_TOOLTIP, HELP_HELP,
+		HELP_ADMIN, HELP_GIVE, HELP_FRAME, HELP_OWNER, HELP_ALLOW, HELP_DENY, HELP_STAGE, HELP_ACCESS, HELP_INFO, HELP_MEMORY,
+		HELP_COOLDOWN_RESET, HELP_HEARTH, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_NUMBER,
+		ARG_COUNTER_OPT, ARG_OPTIONAL, ARG_HEARTH);
 
 	private CommandTexts() {
 	}
@@ -193,5 +203,10 @@ public final class CommandTexts {
 	// «[reissue]»: an optional command word
 	public static Component optional(String word) {
 		return Component.translatable(ARG_OPTIONAL, word);
+	}
+
+	// «[give [ник]|clear]»: what /veldar hearth takes
+	public static Component hearth() {
+		return Component.translatable(ARG_HEARTH, Texts.CMD_GIVE, playerOptional(), Texts.CMD_CLEAR);
 	}
 }

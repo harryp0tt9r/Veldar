@@ -108,7 +108,8 @@ public final class VeldarCommands {
 			.then(admin(InfoCommands.info()))
 			.then(admin(InfoCommands.list()))
 			.then(admin(StateCommands.memory()))
-			.then(admin(StateCommands.cooldownReset()));
+			.then(admin(StateCommands.cooldownReset()))
+			.then(admin(HearthCommand.node()));
 		// Looking at the mod in runClient; never in a release jar, and open only to admins and the singleplayer host
 		if (FabricLoader.getInstance().isDevelopmentEnvironment()) root.then(DevCommands.node());
 		dispatcher.register(root);

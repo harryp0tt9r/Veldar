@@ -13,6 +13,7 @@ import dev.veldar.access.StrangerGuard;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarCreativeTab;
@@ -54,6 +55,8 @@ public class Veldar implements ModInitializer {
 		Powers.init();
 		PowerEffects.init();
 		LoadoutService.init();
+		// The Hearth's break gate (its own phase ahead of the default one) and the drop of its item
+		HearthService.init();
 		// Last: the argument types, the tree (with the dev helper in a development environment) and the admin watch
 		VeldarCommands.init();
 		LOGGER.info("Veldar {} loaded", version());

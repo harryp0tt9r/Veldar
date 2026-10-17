@@ -15,14 +15,11 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.core.GlobalPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.LodestoneTracker;
 
 import dev.veldar.Veldar;
 import dev.veldar.VeldarPermissions;
@@ -41,10 +38,11 @@ import dev.veldar.text.Texts;
 
 /**
  * Development-only helpers under /veldar dev, for looking at the mod in `runClient`: what the real commands (0.1.11)
- * do not cover. all gives every master, stranger makes the caller a stranger to a master, point aims the held lodestar,
- * cooldown starts a power's cooldown. Attached only when FabricLoader reports a development environment, so a release
- * jar never has them, and open only to admins and the host of a singleplayer world: `runServer` and LAN worlds count
- * as development too, and a guest must not reissue masters.
+ * do not cover. all gives every master, stranger makes the caller a stranger to a master, cooldown starts a power's
+ * cooldown (the lodestar's pointer comes from the lit Hearth since 0.1.13, so the old point helper is gone). Attached
+ * only when FabricLoader reports a development environment, so a release jar never has them, and open only to admins
+ * and the host of a singleplayer world: `runServer` and LAN worlds count as development too, and a guest must not
+ * reissue masters.
  */
 public final class DevCommands {
 	// A made-up owner, so the caller becomes a stranger to the master
@@ -61,7 +59,6 @@ public final class DevCommands {
 			.then(Commands.literal("stranger").then(Commands.argument("master", StringArgumentType.word())
 				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(Masters.all().stream().map(MasterDef::path), b))
 				.executes(ctx -> stranger(ctx, master(ctx)))))
-			.then(Commands.literal("point").executes(DevCommands::point))
 			.then(Commands.literal("cooldown").then(Commands.argument("power", StringArgumentType.word())
 				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(Powers.withCooldown().stream().map(Identifier::getPath), b))
 				.executes(ctx -> cooldown(ctx, Identifier.tryBuild(Veldar.MOD_ID, StringArgumentType.getString(ctx, "power"))))));
@@ -103,14 +100,6 @@ public final class DevCommands {
 			case FULL -> "Список допуска полон.";
 			case OUT_OF_RANGE -> "Такой ступени у этой вещи нет.";
 		};
-	}
-
-	// Points the held stack (the lodestar) at the caller's current position, as the Hearth will in 0.1.13
-	private static int point(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-		ServerPlayer player = ctx.getSource().getPlayerOrException();
-		player.getMainHandItem().set(DataComponents.LODESTONE_TRACKER,
-			new LodestoneTracker(Optional.of(GlobalPos.of(player.level().dimension(), player.blockPosition())), false));
-		return ok(ctx, "Звезда смотрит сюда. Отойдите и повернитесь.");
 	}
 
 	/**

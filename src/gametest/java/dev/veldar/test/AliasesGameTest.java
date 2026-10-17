@@ -92,12 +92,12 @@ public class AliasesGameTest {
 			helper.assertValueEqual(error(all, false), "Здесь нужна одна вещь, а не " + all + ".", Component.literal(all + " where one is needed"));
 		}
 
-		// The Hearth is no master: its keys name its own command (0.1.13), when the command runs
+		// The Hearth is no master: its keys name its own command with its real syntax, when the command runs
 		List<String> hearth = new ArrayList<>(HEARTH_KEYS);
 		hearth.addAll(List.of("tvedir2", "last_hearth", "veldar:last_hearth", "\"Последний Очаг\"", "Очаг"));
 		for (String key : hearth) {
-			helper.assertValueEqual(whenRun(key, false), "Последний Очаг выдаётся командой /veldar hearth give.", Component.literal(key));
-			helper.assertValueEqual(whenRun(key, true), "Последний Очаг выдаётся командой /veldar hearth give.", Component.literal(key + " (or all)"));
+			helper.assertValueEqual(whenRun(key, false), "Последний Очаг выдаётся командой /veldar hearth give [ник].", Component.literal(key));
+			helper.assertValueEqual(whenRun(key, true), "Последний Очаг выдаётся командой /veldar hearth give [ник].", Component.literal(key + " (or all)"));
 		}
 
 		// Anything else parses, and the command answers with what there is
@@ -131,7 +131,7 @@ public class AliasesGameTest {
 		helper.assertTrue(quoted.succeeded() && quoted.lines().getFirst().equals("[Наследие] Сведения: Путеводная Звезда"), "quoted: " + quoted);
 		// Answered when the command runs: one line, no parse context after it
 		helper.assertValueEqual(TestUtil.command(server, console, "veldar info очаг"),
-			new TestUtil.Reply(false, List.of("Последний Очаг выдаётся командой /veldar hearth give.")), Component.literal("hearth"));
+			new TestUtil.Reply(false, List.of("Последний Очаг выдаётся командой /veldar hearth give [ник].")), Component.literal("hearth"));
 		helper.assertTrue(TestUtil.parses(server, console, "veldar info Меч"), "an unknown word parses");
 		helper.assertValueEqual(TestUtil.command(server, console, "veldar info Меч"),
 			new TestUtil.Reply(false, List.of("Неизвестная вещь мастера: Меч. Доступны: " + ids + ", а также hand.")), Component.literal("unknown"));

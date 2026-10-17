@@ -25,6 +25,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -36,7 +37,9 @@ import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState.HandRenderSelection;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
@@ -70,6 +73,8 @@ import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -104,6 +109,8 @@ import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.hearth.HearthService;
+import dev.veldar.hearth.HearthStatus;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
@@ -273,7 +280,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		return snapshot;
 	}
 
-	// 0.1.7: the 10 masters built with MasterItems.create, in the inventory, worn, held, drawn and raised; the Hearth placed
+	// 0.1.7: the 10 masters built with MasterItems.create, in the inventory, worn, held, drawn and raised; then the Hearth
 	private static void masters(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
@@ -377,17 +384,84 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> mc.level.getEntitiesOfClass(AbstractArrow.class, mc.player.getBoundingBox().inflate(128)).isEmpty());
 
 		lodestar(context, singleplayer);
+		hearth(context, singleplayer);
+	}
 
-		// The Hearth as a block (no placement rules yet: placed by the server)
+	/**
+	 * 0.1.13: the Hearth lit through the real input, a right click on the ground with the item selected: none burns, so
+	 * the gate lets it through, the point and the keeper are bound, the line comes in chat and the item is used up. Then
+	 * the lodestar points home: bright when facing the lit Hearth.
+	 */
+	private static void hearth(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		check(singleplayer.getServer().computeOnServer(HearthService::status) == HearthStatus.NONE, "no Hearth burns yet");
 		BlockPos at = context.computeOnClient(mc -> mc.player.blockPosition().north(3).east());
-		singleplayer.getServer().runOnServer(server ->
-			singleplayer.getConnection().getServerPlayer().level().setBlockAndUpdate(at, VeldarBlocks.LAST_HEARTH.defaultBlockState()));
-		context.waitFor(mc -> mc.level.getBlockState(at).is(VeldarBlocks.LAST_HEARTH));
 		selectHotbar(context, HEARTH_SLOT);
+		// The middle of the ground's top face under `at`: the click puts the block exactly there
+		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(at)));
+		context.waitTicks(2);
+		BlockHitResult aimed = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult hit ? hit : null);
+		check(aimed != null && aimed.getBlockPos().equals(at.below()) && aimed.getDirection() == Direction.UP,
+			"aimed at the ground under the Hearth: " + (aimed == null ? null : aimed.getBlockPos() + " " + aimed.getDirection()));
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitFor(mc -> mc.level.getBlockState(at).is(VeldarBlocks.LAST_HEARTH), 40);
+		context.waitFor(mc -> CHAT.contains("[Наследие] Последний Очаг разожжён. Здесь теперь ваш дом."), 20);
+		String bound = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			GlobalPos expected = GlobalPos.of(player.level().dimension(), at);
+			if (!(HearthService.status(server) instanceof HearthStatus.Valid(GlobalPos point)) || !point.equals(expected)) {
+				return "status " + HearthService.status(server) + ", expected " + expected;
+			}
+			return HearthService.keeper(server).equals(Optional.of(Grant.of(player))) ? "" : "keeper " + HearthService.keeper(server);
+		});
+		check(bound.isEmpty(), "the Hearth is bound where it was placed: " + bound);
+		check(context.computeOnClient(mc -> mc.player.getInventory().getItem(HEARTH_SLOT).isEmpty()), "the item is used up");
 		context.getInput().lookAt(at);
 		singleplayer.getConnection().waitForChunksRender();
 		context.waitTicks(10);
 		context.takeScreenshot("hearth_placed");
+
+		// Every lodestar of the player was aimed at once; facing the Hearth the held one shows the bright frame
+		selectHotbar(context, MASTER_SLOTS.get("lodestar"));
+		context.waitFor(mc -> new LodestoneTracker(Optional.of(GlobalPos.of(mc.level.dimension(), at)), false)
+			.equals(mc.player.getMainHandItem().get(DataComponents.LODESTONE_TRACKER)), 40);
+		context.getInput().lookAt(at);
+		context.waitFor(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND).equals("veldar:item/lodestar_bright"), 100);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)).equals("veldar:item/lodestar_bright"),
+			"bright when facing the lit Hearth");
+		context.takeScreenshot("lodestar_points_home");
+
+		// A second item while this Hearth burns (it also takes the used slot back, so the later layout stays: the helmet
+		// that slips off lands in slot 9). The client places the block ahead of the server, the server refuses: the block
+		// goes, the item comes back to the slot (the slots are sent again), the chat says where the first one burns
+		singleplayer.getServer().runOnServer(server ->
+			singleplayer.getConnection().getServerPlayer().getInventory().setItem(HEARTH_SLOT, new ItemStack(VeldarItems.LAST_HEARTH)));
+		context.waitFor(mc -> mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH));
+		BlockPos second = at.west(2);
+		selectHotbar(context, HEARTH_SLOT);
+		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(second)));
+		context.waitTicks(2);
+		BlockHitResult aimedSecond = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult hit ? hit : null);
+		check(aimedSecond != null && aimedSecond.getBlockPos().equals(second.below()), "aimed at the ground under the second place");
+		String burning = singleplayer.getServer().computeOnServer(server ->
+			HearthService.where(GlobalPos.of(singleplayer.getConnection().getServerPlayer().level().dimension(), at)).getString());
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitFor(mc -> CHAT.contains("[Наследие] Последний Очаг уже горит: " + burning + "."), 40);
+		context.waitFor(mc -> mc.level.getBlockState(second).isAir()
+			&& mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH), 20);
+		String refused = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			if (!player.level().getBlockState(second).isAir()) return "a second block on the server";
+			if (!player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH)) return "the server took the item";
+			HearthStatus status = HearthService.status(server);
+			return status.equals(new HearthStatus.Valid(GlobalPos.of(player.level().dimension(), at))) ? "" : "the point moved: " + status;
+		});
+		check(refused.isEmpty(), "the second Hearth refused: " + refused);
+		context.getInput().lookAt(at);
+		context.waitTicks(5);
+		context.takeScreenshot("hearth_refused");
+		// The two Hearth lines would cover the action bar of the later shots
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
 	}
 
 	/**
@@ -417,12 +491,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> !mc.player.isUsingItem());
 		context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 
-		// The pointer: a lodestone tracker 20 blocks to the south (yaw 0), not tracked, as the Hearth writes it from 0.1.13
+		// The pointer: a Hearth point 20 blocks to the south (yaw 0), with no block there (Missing): the lodestar points at a
+		// kept point; the sweep would take a tracker written by hand away again, as there is no point
 		BlockPos ahead = context.computeOnClient(mc -> mc.player.blockPosition().south(20));
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			player.getMainHandItem().set(DataComponents.LODESTONE_TRACKER,
-				new LodestoneTracker(Optional.of(GlobalPos.of(player.level().dimension(), ahead)), false));
+			HearthService.bind(server, GlobalPos.of(player.level().dimension(), ahead), Grant.of(player));
 		});
 		context.waitFor(mc -> mc.player.getMainHandItem().has(DataComponents.LODESTONE_TRACKER));
 		context.getInput().lookAt(0F, 10F);
@@ -436,6 +510,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.takeScreenshot("lodestar_away");
 		context.getInput().lookAt(90F, 10F);
 		context.waitFor(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND).equals("veldar:item/lodestar_mid"), 100);
+		// Forgotten: the pointer goes at once, and no Hearth burns when the real one is lit next
+		singleplayer.getServer().runOnServer(HearthService::clear);
+		context.waitFor(mc -> !mc.player.getMainHandItem().has(DataComponents.LODESTONE_TRACKER), 20);
+		context.waitFor(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND).equals("veldar:item/lodestar_dim"), 100);
 	}
 
 	/**
@@ -890,13 +968,16 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		String z = context.computeOnClient(mc -> VeldarKeys.ARMOR.getTranslatedKeyMessage().getString());
 		CHAT.clear();
 		context.runOnClient(mc -> mc.player.connection.sendCommand("veldar help"));
-		context.waitFor(mc -> CHAT.contains("  /veldar cooldown-reset [ник] - сбросить перезарядки."), 40);
+		context.waitFor(mc -> CHAT.contains("  /veldar hearth [give [ник]|clear] - Последний Очаг."), 40);
 		check(CHAT.contains("[Наследие] Наследие Велдаров: клавиши и команды"), "help header: " + CHAT);
 		check(CHAT.contains("  " + x + " - сила вещи в основной руке, а если у неё нет такой силы - сила брони."), "X line: " + CHAT);
 		check(CHAT.contains("  " + z + " - силы надетой брони, не больше двух за нажатие."), "Z line: " + CHAT);
 		check(CHAT.stream().noneMatch(line -> line.contains("key.veldar")), "no raw key ids: " + CHAT);
 		context.setScreen(() -> new ChatScreen("", false));
 		context.waitTicks(3);
+		// The whole admin help, wrapped as the chat draws it, fits the open chat: the header is on screen, not scrolled off
+		int[] rows = context.computeOnClient(mc -> new int[] {chatRows(mc.gui.hud.getChat()), mc.gui.hud.getChat().getLinesPerPage()});
+		check(rows[0] <= rows[1], "the help takes " + rows[0] + " chat rows, the open chat shows " + rows[1]);
 		context.takeScreenshot("help_admin");
 		context.setScreen(() -> null);
 	}
@@ -1198,6 +1279,17 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		});
 		context.getInput().setCursorPos(at[0], at[1]);
 		context.waitTicks(2);
+	}
+
+	// The chat's rows as drawn (every message wrapped to the chat's width), read from its private list
+	private static int chatRows(ChatComponent chat) {
+		try {
+			Field field = ChatComponent.class.getDeclaredField("trimmedMessages");
+			field.setAccessible(true);
+			return ((List<?>) field.get(chat)).size();
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError("no field trimmedMessages", e);
+		}
 	}
 
 	private static int intField(AbstractContainerScreen<?> screen, String name) {

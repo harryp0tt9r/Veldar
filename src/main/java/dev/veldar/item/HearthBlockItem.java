@@ -5,13 +5,18 @@ import java.util.List;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Block;
 
+import dev.veldar.hearth.HearthService;
+
 /**
- * The item of Последний Очаг: one per stack, never inside a shulker box or bundle. Placement rules (one lit Hearth per
- * server, the keeper) come with HearthService in 0.1.13.
+ * The item of Последний Очаг: one per stack, never inside a shulker box or bundle. Anyone holding it may light the
+ * Hearth where none burns (A54); while one is lit elsewhere the server refuses the placement (HearthService).
  */
 public class HearthBlockItem extends BlockItem {
 	public static final int DESC_LINES = 2;
@@ -31,6 +36,15 @@ public class HearthBlockItem extends BlockItem {
 			lines.add(Component.translatable(descKey(n)).withStyle(style -> style.withColor(ChatFormatting.GRAY).withItalic(false)));
 		}
 		return new ItemLore(lines);
+	}
+
+	// One lit Hearth per server: the server refuses; the client cannot know and predicts, the server sends the slots again
+	@Override
+	public InteractionResult place(BlockPlaceContext context) {
+		if (context.getLevel() instanceof ServerLevel level && HearthService.refusesPlacement(level, context.getPlayer())) {
+			return InteractionResult.FAIL;
+		}
+		return super.place(context);
 	}
 
 	@Override

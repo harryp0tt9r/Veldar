@@ -24,6 +24,7 @@ import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.SocketRules;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterItems;
@@ -36,9 +37,9 @@ import dev.veldar.text.Texts;
 
 /**
  * Brings a stack up to date when it is touched (§2.9): schema upgrade, the genuine master's snapshot from the
- * registry, the player artifact's sockets and the holder's name, the master's look. Writes only on a real change,
- * because a component write on a held tool resets mining. Touched means: the sweep of every online player once a
- * second, a full sweep on join and respawn, and every access check.
+ * registry, the player artifact's sockets and the holder's name, the master's look, and the lodestar's pointer to the
+ * Hearth (R2). Writes only on a real change, because a component write on a held tool resets mining. Touched means:
+ * the sweep of every online player once a second, a full sweep on join and respawn, and every access check.
  */
 public final class Reconciler {
 	public static final int SWEEP_PERIOD = 20;
@@ -59,10 +60,12 @@ public final class Reconciler {
 
 	// True when the stack changed; holder is null for a stack in no one's hands (adopt)
 	public static boolean reconcile(ItemStack stack, @Nullable ServerPlayer holder, MasterRegistry registry) {
+		// Every lodestar stack points at the Hearth, a blank or a twin too: the pointer is a look, not a power
+		boolean aimed = holder != null && HearthService.aim(stack, holder.level().getServer());
 		ArtifactData d = stack.get(VeldarComponents.ARTIFACT);
-		if (d == null) return false;
+		if (d == null) return aimed;
 		// Data written by a newer version of the mod is read, never rewritten: this codec would drop what it does not know
-		if (d.schema() > ArtifactSchema.CURRENT) return false;
+		if (d.schema() > ArtifactSchema.CURRENT) return aimed;
 		ArtifactData n = ArtifactSchema.upgrade(d);
 		Optional<MasterDef> def = n.master().flatMap(Masters::byId);
 		if (n.master().isEmpty()) {
@@ -83,7 +86,7 @@ public final class Reconciler {
 		if (def.isPresent()) changed |= MasterItems.applyLook(stack, def.get(), n.stage());
 		// The holder's loadout reads access and stage from the stacks: rebuilt on the next use, not at the next tick
 		if (changed && holder != null) LoadoutService.markDirty(holder);
-		return changed;
+		return changed || aimed;
 	}
 
 	private static boolean matches(ArtifactData d, MasterEntry e) {

@@ -34,7 +34,7 @@ public final class MasterAliases {
 	private static final String NAMESPACE = Veldar.MOD_ID + ":";
 	private static final List<String> HAND = List.of(Texts.TARGET_HAND, "рука", "вруке");
 	private static final List<String> ALL = List.of(Texts.TARGET_ALL, "все");
-	// Последний Очаг: its id, its Skript id and Skript keys. It is a block with a command of its own (0.1.13)
+	// Последний Очаг: its id, its Skript id and Skript keys. It is a block with a command of its own (/veldar hearth)
 	private static final List<String> HEARTH = List.of("last_hearth", "tvedir2", "последнийочаг", "очаг", "tvedirii", "тведир2",
 		"тведирii");
 
@@ -101,7 +101,7 @@ public final class MasterAliases {
 	// Why a word names no master: the Hearth has a command of its own; anything else gets the list of what there is
 	public static CommandSyntaxException unknown(ParsedTarget.Unknown unknown) {
 		if (matches(HEARTH, normalise(unknown.raw()))) {
-			return ERROR.create(Component.translatable(CommandTexts.HEARTH, Texts.cmd(Texts.CMD_HEARTH, Texts.CMD_GIVE)));
+			return ERROR.create(Component.translatable(CommandTexts.HEARTH, HearthCommand.giveSyntax(false)));
 		}
 		List<String> ids = Masters.all().stream().map(MasterDef::path).toList();
 		String also = unknown.allowAll() ? Texts.TARGET_HAND + ", " + Texts.TARGET_ALL : Texts.TARGET_HAND;

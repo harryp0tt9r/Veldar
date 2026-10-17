@@ -431,15 +431,15 @@ public class CooldownGameTest {
 		expectReply(helper, server, admin, "veldar dev cooldown Frenzy", false, "Нет такой силы.");
 		expectReply(helper, server, admin, "veldar dev cooldown nothing", false, "Нет такой силы.");
 		expectReply(helper, server, admin, "veldar dev stranger Great_serpent", false, "Нет такой вещи мастера.");
-		// The real commands do these now; the old root is gone. Absent from the tree, not merely failing: the old frame and
-		// stage would fail here too (nothing in the hand, the stage already 2)
+		// The real commands do these now (point: the lit Hearth aims the lodestar, 0.1.13); the old root is gone. Absent from
+		// the tree, not merely failing: the old frame and stage would fail here too (nothing in the hand, the stage already 2)
 		for (String gone : List.of("veldar dev give storm_petrel", "veldar dev frame", "veldar dev stage great_serpent 2", "veldar dev reset",
-				"veldar-dev cooldown frenzy")) {
+				"veldar-dev cooldown frenzy", "veldar dev point")) {
 			helper.assertFalse(TestUtil.parses(server, admin, gone), gone + " is gone");
 			helper.assertFalse(TestUtil.command(server, admin, gone).succeeded(), gone + " is refused");
 		}
 		CommandNode<CommandSourceStack> dev = server.getCommands().getDispatcher().getRoot().getChild(Texts.CMD_ROOT).getChild(Texts.CMD_DEV);
-		helper.assertValueEqual(dev.getChildren().stream().map(CommandNode::getName).sorted().toList(), List.of("all", "cooldown", "point", "stranger"),
+		helper.assertValueEqual(dev.getChildren().stream().map(CommandNode::getName).sorted().toList(), List.of("all", "cooldown", "stranger"),
 			Component.literal("what the helper keeps"));
 		helper.assertTrue(server.getCommands().getDispatcher().getRoot().getChild("veldar-dev") == null, "no old root");
 		helper.assertValueEqual(CooldownService.remainingTicks(p, FRENZY), 1800, Component.literal("the gone reset did nothing"));
