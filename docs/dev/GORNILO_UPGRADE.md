@@ -1,0 +1,20 @@
+# Development notes: Gornilo upgrade of master items
+
+Implementation notes for Claude and developers, split from [GORNILO_UPGRADE.md](../GORNILO_UPGRADE.md). The Russian document holds the rules and numbers; this file holds hooks, state, tests, sizes and JSON keys.
+
+**Data and service.**
+- `MasterEntry` gains optional fields `tuning` (a set of tunings) and `peak` (the highest stage, the current one by default); old worlds are still read. Every change bumps the revision. `ArtifactData` gains `tuning` for the tooltip; `ArtifactSchema.CURRENT` is not bumped (check with an old-world test).
+- `MasterRegistry.ISSUED_STAGE` is currently 2 and must be 1; `give` takes an optional stage argument. Not needed: `stage_gate`, deeds, ascent during sleep, `StageService`, `MasterEntry.deeds`, `veldar:progress`.
+- Every step (a stage or a tuning) has a list of additions `adds` in `data/veldar/upgrade/<master>.json`; a power reads the union of the additions of the steps obtained (lists are concatenated, for numbers the value from the last unlocked step is taken).
+- `MasterService.promote(server, id, step, source)` checks that the step is available, calls `setStage` or adds a tuning, writes a Зарубка (`Artifacts.addNotch`), updates `peak`. `/veldar stage` and `/veldar tune <master> <tuning|all>` go through the same path; `force` bypasses the gates and the payment.
+- Tags of the «Память» pot: `veldar:ritual_memory/tier1` (6 items), `tier2` (2 or 4), `tier3` (1). Until 0.7 the same tag is read from the personal stock.
+
+**Block and block entity.**
+- Block `veldar:crucible` (working id): an item slot; a personal stock `Map<UUID, EnumMap<kind, int>>` (codec); heat (level, remaining ticks); the ritual in progress is kept in memory only. The layout of the Сверка is a function of the owner's UUID, the entry id and the season salt. The risen (Вставшие): table `veldar:altar_risen` in [MANA_MOBS.md](../MANA_MOBS.md).
+- Ritual data `data/veldar/ritual/<master>_stage_2.json`, `_stage_3.json` and a template for tunings; fields `master`, `step`, `heat`, `reserve_gate` (gates 30 and 60), `mana_percent`, `shards`, `pots`, `vague`, `risen`.
+- `BlockEvents.USE_ITEM_ON` and `USE_WITHOUT_ITEM`. Protection: `PlayerBlockBreakEvents.BEFORE` in the phase `veldar:gate`, a drop with `ItemEntity.setTarget(owner)`, `Reconciler.touch`. All debits go through one function at the end of the tick: a repeated check, then the debit and `promote`.
+- Texts: 10 vague entries, 10 clear ones, 20 tuning lines, pot captions. In 0.3 `vague` is off; `shards_enabled` turns shards on in 0.4.
+
+**Not verified (spike in step 0.3.3, before the Горнило code).** Registration and saving of the block entity; reading a decorated pot and its placement; the `written_book_content` component and the author field; the title and subtitle packets (`ClientboundSetTitleTextPacket` and its neighbours); rendering an item above the embers (`BlockEntityRenderer`, 26.3 moved to `extractRenderState`); the binding period of dropped shards; the availability of each gift in 26.3 (by the jar); the JSON data loader in Fabric API 0.162.0.
+
+**Tests.** Server game tests: both rituals under all conditions (debit, Зарубка, revision, 60 s without penalties), order of the stages; refusal on each condition without a debit; another player's item, a copy, a blank, an allowed player and helpers (rounding up); abort (half; 18 shards at stage 3) and a server crash; Сверка (pot answers, cost of a move, stable layout); broken Горнило (with the item, without it, during a ritual); owner change (`peak`, `tuning`, half the cost); tunings (conditions, once each, union of additions); admin commands and `force`; persistence across a restart, an old world is read; no vanilla effects; data (80 shards per master, 128 of each kind across the ten masters, all gifts exist in 26.3); the risen (3-6 at stage 3, at stage 2 in a third of the attempts); two players at one Горнило. Screenshots: Горнило with an item and pots (heat II); refusal on reserve; tooltip with Shift; the item after stage 2.
