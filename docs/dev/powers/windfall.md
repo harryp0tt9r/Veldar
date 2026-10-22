@@ -4,11 +4,11 @@ Implementation notes for Claude and developers, split from [powers/windfall.md](
 
 ### How to build
 
-**Подруб** (step 0.2.11 together with Сухота, step weight 1.2; size M, no signs)
+**Подруб** (step 0.2.11 together with Сухота, step weight 1.25; size M, no signs)
 - Event `PlayerBlockBreakEvents.AFTER` with the toggle on and `!isShiftKeyDown()`. The toggle is on H: check that the shared node `Toggles` accepts the H key (the H key is introduced in 0.2).
 - The tree checks are the same as in the Skript version: a natural log, a crown of at least 8 leaves, a height of at least 4, natural ground, at most 2 foreign blocks nearby.
 - The trunk is laid out as blocks (log axis along the line) on the first free cell above the ground along the line; if there is no room, the log drops as an item. The logs land one at a time, every 2 ticks, ordinary ones, matching the number of logs in the trunk.
-- Damage along the line (6): shared node `CanAffect`. If a non-enemy stands in the way, the power refuses with no cooldown and no fuse spent.
+- Damage along the line (6): shared node `CanAffect`. If a non-enemy stands in the way, the power refuses with no cooldown and no Эфир spent.
 - Speed-up: transient modifier `veldar:windfall_chop` on the `BLOCK_BREAK_SPEED` attribute (+50%); the attribute exists, verified from the bytecode; this is not a potion effect. Applied while the player's gaze is on the logs of this trunk (checked once every 2 ticks), removed after 10 ticks.
 - Add-on (L, not in the plan): `FallingBlockEntity.fall(...)` with horizontal velocity.
 
@@ -20,14 +20,14 @@ Implementation notes for Claude and developers, split from [powers/windfall.md](
 - Game test: repeated cures do not stack discounts beyond the vanilla gossip cap.
 
 **Был человек** (step 0.6.5 «Милость и Вернуть», size M, 1 sign «Души»)
-- `AFTER_KILLED` with a check of the axe instance and the tag `#veldar:risen`; `RuntimeState` (souls per player); a pass once every 10 ticks over `PlayerLookup.around`; `LivingEntity.heal`; `sendParticles`; the apple counter (real-time days); the mob's `tickCount < 100` at death (the filter "younger than 5 s").
+- `AFTER_KILLED` with a check of the axe instance and the tag `#veldar:risen`; `RuntimeState` (souls per player); a pass once every 10 ticks over `PlayerLookup.around`; `LivingEntity.heal`; `sendParticles`; the apple counter (real-time days); the mob's `tickCount < 100` at death (the filter "younger than 5 s"). Risen with the mark «обряд» (raised at the Горнило) give no souls and no drops.
 - «Вернуть» is the second consumer of the shared death-rescue node (`ALLOW_DEATH`; order: Порука, then «Вернуть»; one rescue per death). The node is built in step 0.2.6 together with Набат.
 - Велдар is an ordinary zombie by type, but a boss by tag: `CanAffect` and the risen condition look at the tag, not at the type. Test: no apple drops from Велдар.
-- Sensitivity test: Милость does not lower the fuse below 10%, «Вернуть» does.
+- Sensitivity test: Милость does not lower Эфир below 10%, «Вернуть» does.
 
 ### Settings
 
-Common switches: [../MANA_CORE.md](../../MANA_CORE.md), «Общие настройки в JSON». Бурелом keys:
+Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in JSON". Бурелом keys:
 
 | Key or flag | What it configures |
 |---|---|

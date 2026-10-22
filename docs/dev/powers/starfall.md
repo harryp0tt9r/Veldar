@@ -12,14 +12,15 @@ Implementation notes for Claude and developers, split from [powers/starfall.md](
 - Tooltip budget: at most 3 lines and 4 numbers per power; Подхват with its six rules does not fit yet.
 - Signs: Подхват has one («Падучих: N»), Скок has none, Звёздная дорога shares one with Подхват; at most 6 signs in a row.
 
-**Подхват** (step 0.2.8 «След и Подхват», 1.5 steps for both; size M; one of the four 0.2 hooks with an error cost of "death or loss of items", done in the first half).
-- `ALLOW_DAMAGE` cancels `FALL` and `STALAGMITE`; `fallDistance` is measured on the owner every tick; the Падучие are stored in trail memory.
+**Подхват** (step 0.2.8 «След и Подхват», 1.55 steps for both; size M, the star drop is +0.05; one of the four 0.2 hooks with an error cost of "death or loss of items", done in the first half).
+- `ALLOW_DAMAGE` cancels `FALL` and `STALAGMITE`; `fallDistance` is measured on the owner every tick; the Падучие are stored in trail memory. The landing is always painless, whatever the flask holds.
+- Drop for the ring and the Падучая in the landing handler through the core ([dev/MANA_CORE.md](../MANA_CORE.md)): triggers `landing_small` (5% of the full reserve) and `landing_big` (9%). Below the line the handler cancels the damage only: no ring, no Падучая. The drop is skipped for Скок landings (the star is inside Скок's 6 Эфир) and for bounces on any Падучая (free for everyone). Амулет накопления does not pay it.
 - For a player above a Падучая the server resets the fall in advance (`resetFallDistance`) and sets the velocity (`setDeltaMovement`, `syncVelocity`), so ping cannot get the friend smashed. While the "tossed up" mark is alive, `fallDistance` is zeroed every tick.
 - Mace cap: damage mixin M3 (`hurtServer`, type `mace_smash`, the target is a player); the mace formula was verified from the bytecode of `MaceItem.getAttackDamageBonus`. The ring target goes through `CanAffect`.
-- Autotests: a mace hit on a player deals at most 10; the bounce chain breaks at 2.34; a bounce on a lagging client; Подхват on Велдар is refused (boss by tag).
+- Autotests: a mace hit on a player deals at most 10; the bounce chain breaks at 2.34; a bounce on a lagging client; Подхват on Велдар is refused (boss by tag). Drop: a small landing pays 5% and a big one 9%; below the line no ring and no Падучая, the landing stays painless (also with an empty flask); a Скок landing pays no extra drop; a bounce is free.
 
 **Скок** (step 0.3.11 «Вешки и Скок», 0.85 for both; size S).
-- Z, `setDeltaMovement` + `syncVelocity`, fuse via `ManaService`, `setIgnoreFallDamageFromCurrentImpulse`, combat clock.
+- Z, `setDeltaMovement` + `syncVelocity`, Эфир via `ManaService`, `setIgnoreFallDamageFromCurrentImpulse`, combat clock.
 - Calculation of an unobstructed vanilla flight: speed 1.5 forward and 1.0 up give 15.09 blocks over 25 ticks, apex 5.92 at the 12th tick.
 - Only in live play: whether Скок is too cheap.
 
@@ -27,7 +28,7 @@ Implementation notes for Claude and developers, split from [powers/starfall.md](
 - Storage of the Падучие from Подхват (owner field, duration), the arc solver is the same as for Скок (apex no higher than 8 blocks above the upper node), `setDeltaMovement` and `syncVelocity`.
 - Tests: the chain breaks at 3 jumps; a mace on the chain deals at most 10; a player on the combat clock and another player get one bounce; pinned Падучие are not displaced by landings; the end point is not lava; the arc on lag.
 
-**Fuse balance.** Скок over a greedy 10 minutes: 28 jumps for an average player, 57 for a late-game player. «Заронить» (11, lock 10 s) for a late-game player: 8 in a row, then once every 27 s. By time Звездопад is second after Путеводная Звезда; it enriches no one with items.
+**Эфир balance.** Скок over a greedy 10 minutes: 28 jumps for an average player, 57 for a late-game player. «Заронить» (11, lock 10 s) for a late-game player: 8 in a row, then once every 27 s. By time Звездопад is second after Путеводная Звезда; it enriches no one with items.
 
 **Зарница:** sound volume 12 (about 192 blocks), as for Сполох; the other master powers are not audible beyond 48 blocks.
 
@@ -35,15 +36,16 @@ Implementation notes for Claude and developers, split from [powers/starfall.md](
 
 ### Settings
 
-Key names are defined only for a few flags; the rest are numbers in the JSON. Common switches: [../MANA_CORE.md](../../MANA_CORE.md), «Общие настройки в JSON».
+Key names are defined only for a few flags; the rest are numbers in the JSON. Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in JSON".
 
 | What | Now |
 |---|---|
 | Подхват: landing from, blocks | 5 (small Падучая), 10 (large) |
 | Ring | radius 1.0 + 0.2 per block (up to 5); knockback 0.4; damage 0.4 per block above 4 (up to 6) |
 | Падучая | 2 min small, 4 min large, 10 min at stage 3; 3 ordinary, 3 pinned |
+| Подхват drop | `landing_small` share 0.05, `landing_big` share 0.09 of the full reserve (1.2 and 2.2 at reserve 24) |
 | Bounce | threshold 3 blocks; 0.5 + 0.03 per block (up to 1.1); once per 1 s; the "tossed up" mark +1 s (up to 6 s) |
 | Mace on a player | at most 10 damage |
-| Скок | speeds 1.5 and 1.0; fuse 6; lock 6 s; the flag `skok.xp_cost` brings back 8 experience points (there is no experience at present) |
-| Звёздная дорога | arc 24 blocks, chain 3 (one link in 0.6); «Заронить» up to 24 blocks, large Падучая 10 min; fuse 11; lock 10 s |
+| Скок | speeds 1.5 and 1.0; Эфир 6; lock 6 s; the flag `skok.xp_cost` brings back 8 experience points (there is no experience at present) |
+| Звёздная дорога | arc 24 blocks, chain 3 (one link in 0.6); «Заронить» up to 24 blocks, large Падучая 10 min; Эфир 11; lock 10 s |
 | Combat clock | 10 s after a hit on a player |
