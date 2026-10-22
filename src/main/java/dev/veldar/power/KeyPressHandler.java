@@ -1,0 +1,36 @@
+package dev.veldar.power;
+
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.server.level.ServerPlayer;
+
+import dev.veldar.Veldar;
+import dev.veldar.data.RuntimeState;
+import dev.veldar.data.VeldarAttachments;
+
+/**
+ * A key press from a client (KeyPressPayload, on the server thread): only X and Z are dispatched; spectators and dead
+ * players are ignored; at most MAX_PRESSES per WINDOW ticks per player go through, the rest are dropped silently (the
+ * client already sends one press per down-edge, so this only stops a modified client).
+ */
+public final class KeyPressHandler {
+	public static final int WINDOW = 20;
+	public static final int MAX_PRESSES = 10;
+
+	private KeyPressHandler() {
+	}
+
+	// The report of the dispatched press; null when the press was rejected, ignored or dropped
+	public static @Nullable DispatchReport handle(ServerPlayer player, PowerKey key) {
+		if (key != PowerKey.X && key != PowerKey.Z) {
+			Veldar.LOGGER.debug("[Veldar] {}: клавиша {} отклонена", player.getPlainTextName(), key);
+			return null;
+		}
+		if (player.isSpectator() || !player.isAlive()) return null;
+		RuntimeState state = VeldarAttachments.runtime(player);
+		if (!state.admitPress(player.level().getServer().getTickCount(), WINDOW, MAX_PRESSES)) return null;
+		DispatchReport report = PowerDispatcher.dispatch(player, key, LoadoutService.get(player));
+		state.setLastReport(report);
+		return report;
+	}
+}

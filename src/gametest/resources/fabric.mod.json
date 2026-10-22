@@ -1,0 +1,36 @@
+{
+	"schemaVersion": 1,
+	"id": "veldar-test",
+	"version": "0.0.0",
+	"name": "Veldar tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": [
+			"dev.veldar.test.VeldarGameTest",
+			"dev.veldar.test.ComponentsGameTest",
+			"dev.veldar.test.PersistenceGameTest",
+			"dev.veldar.test.FrameGameTest",
+			"dev.veldar.test.LangGameTest",
+			"dev.veldar.test.MasterItemsGameTest",
+			"dev.veldar.test.RegistryGameTest",
+			"dev.veldar.test.AccessGameTest",
+			"dev.veldar.test.ReconcileGameTest",
+			"dev.veldar.test.PowersGameTest",
+			"dev.veldar.test.LoadoutGameTest",
+			"dev.veldar.test.CooldownGameTest",
+			"dev.veldar.test.MemoryGameTest",
+			"dev.veldar.test.DispatchGameTest",
+			"dev.veldar.test.VersionGameTest",
+			"dev.veldar.test.CommandsGameTest",
+			"dev.veldar.test.AliasesGameTest",
+			"dev.veldar.test.ProtectionGameTest",
+			"dev.veldar.test.HearthGameTest"
+		],
+		"fabric-client-gametest": [
+			"dev.veldar.test.VeldarClientGameTest"
+		]
+	},
+	"depends": {
+		"veldar": "*"
+	}
+}
