@@ -34,6 +34,8 @@ import dev.veldar.rescue.DeathSaves;
 import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Tocsin;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.starfall.CatchFall;
+import dev.veldar.trail.TrailMemory;
 
 public class Veldar implements ModInitializer {
 	public static final String MOD_ID = "veldar";
@@ -69,6 +71,10 @@ public class Veldar implements ModInitializer {
 		DeathSaves.init();
 		Tocsin.init();
 		LodgeDebt.init();
+		// The short marks of the powers (server memory, drawn every 10 ticks) and the first power that places them: the
+		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
+		TrailMemory.init();
+		CatchFall.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload

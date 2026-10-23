@@ -130,7 +130,12 @@ public class PowerTableGameTest {
 			.dripping(new DripEntry.PerSecond(0.007, 0.2)),
 		row("storm_petrel", "waymarks", "Вешки", PowerKind.ACTIVE, PowerKey.Z, 2, 3600, 18, ManaClass.EVENT, List.of(), Map.of()),
 		row("storm_petrel", "relay", "Перекладные", PowerKind.ACTIVE, PowerKey.H, 3, 2400, 17, ManaClass.EVENT, List.of(), Map.of()),
-		row("starfall", "catch_fall", "Подхват", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(), Map.of())
+		row("starfall", "catch_fall", "Подхват", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
+			Map.ofEntries(Map.entry("landing_small", 5F), Map.entry("landing_big", 10F), Map.entry("ring_base", 1F), Map.entry("ring_per_block", 0.2F),
+				Map.entry("ring_max", 5F), Map.entry("ring_knockback", 0.4F), Map.entry("ring_damage_over", 4F), Map.entry("ring_damage_per_block", 0.4F),
+				Map.entry("ring_damage_max", 6F), Map.entry("small_ticks", 2400F), Map.entry("big_ticks", 4800F), Map.entry("max_marks", 3F),
+				Map.entry("pad_radius", 1F), Map.entry("bounce_min", 3F), Map.entry("bounce_base", 0.5F), Map.entry("bounce_per_block", 0.03F),
+				Map.entry("bounce_max", 1.1F), Map.entry("bounce_pause", 20F), Map.entry("toss_extra", 20F), Map.entry("toss_max", 120F)))
 			.dripping(per("landing_small", 0.05), per("landing_big", 0.09)),
 		row("starfall", "leap", "Скок", PowerKind.ACTIVE, PowerKey.Z, 2, 120, 6, ManaClass.WORK, List.of(), Map.of()),
 		row("starfall", "star_road", "Звёздная дорога", PowerKind.ACTIVE, PowerKey.H, 3, 200, 11, ManaClass.WORK, List.of(), Map.of()),
@@ -187,7 +192,10 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(table.masters().size(), Masters.all().size(), Component.literal("master files"));
 		helper.assertValueEqual(table.allGrants().size(), TABLE.size(), Component.literal("grants"));
 		helper.assertTrue(table.revision() > 0, "published");
-		helper.assertValueEqual(table.rules(), new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, true, 10.0F), Component.literal("rules"));
+		helper.assertValueEqual(table.rules(), new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, true, 10.0F, 64, 256, 6), Component.literal("rules"));
+		helper.assertValueEqual(table.rules().marksPerPlayer(), 64, Component.literal("marks per player (docs/MASTER_POWERS.md «Следы в мире»)"));
+		helper.assertValueEqual(table.rules().marksPerServer(), 256, Component.literal("marks per server"));
+		helper.assertValueEqual(table.rules().marksCrowd(), 6, Component.literal("players near a mark before it thins its particles"));
 		helper.assertValueEqual(table.rules().macePlayerCap(), 10.0F, Component.literal("the mace ceiling of docs/MASTER_POWERS.md «PvP»"));
 		for (MasterDef master : Masters.all()) {
 			List<Row> expected = rowsOf(master.path());
@@ -274,8 +282,16 @@ public class PowerTableGameTest {
 		PowerRules capped = PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"mace_player_cap\":6.5}")).getOrThrow();
 		helper.assertValueEqual(capped.macePlayerCap(), 6.5F, Component.literal("the mace ceiling alone"));
 		helper.assertValueEqual(capped.memoryTier(), 2, Component.literal("and the rest at the defaults"));
+		// 0.2.8: the limits of the short marks, each alone
+		PowerRules marks = PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"marks.per_player\":8,\"marks.per_server\":20,\"marks.crowd\":0}")).getOrThrow();
+		helper.assertValueEqual(marks.marksPerPlayer(), 8, Component.literal("marks per player"));
+		helper.assertValueEqual(marks.marksPerServer(), 20, Component.literal("marks per server"));
+		helper.assertValueEqual(marks.marksCrowd(), 0, Component.literal("crowd of 0: every mark thins"));
+		helper.assertValueEqual(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"marks.crowd\":3}")).getOrThrow().marksPerServer(), 256,
+			Component.literal("the other limits stay at the defaults"));
 		for (String bad : List.of("{\"memory_tier\":0}", "{\"memory_factor\":1.5}", "{\"cooldown_floor\":-0.1}", "{\"combat_ticks\":0}",
-				"{\"mace_player_cap\":0}", "{\"mace_player_cap\":-3}", "{\"mace_player_cap\":\"ten\"}")) {
+				"{\"mace_player_cap\":0}", "{\"mace_player_cap\":-3}", "{\"mace_player_cap\":\"ten\"}", "{\"marks.per_player\":0}",
+				"{\"marks.per_server\":-5}", "{\"marks.crowd\":-1}")) {
 			helper.assertTrue(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(bad)).isError(), "refused: " + bad);
 		}
 		JsonElement written = PowerRules.CODEC.encodeStart(JsonOps.INSTANCE, PowerRules.DEFAULT).getOrThrow();

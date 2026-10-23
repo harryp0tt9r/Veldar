@@ -389,6 +389,16 @@ public final class TestUtil {
 		return new PowerTable(defs, base.masters(), base.rules(), base.revision());
 	}
 
+	// The table with some params of one power replaced, the others kept
+	public static PowerTable withParams(PowerTable base, String power, Map<String, Float> params) {
+		Map<Identifier, PowerDef> defs = new LinkedHashMap<>(base.defs());
+		PowerDef def = defs.get(Veldar.id(power));
+		Map<String, Float> merged = new LinkedHashMap<>(def.params());
+		merged.putAll(params);
+		defs.put(def.id(), new PowerDef(def.id(), def.kind(), merged, def.property(), def.strength(), def.silentInCombat(), def.drip(), def.defaultOn()));
+		return new PowerTable(defs, base.masters(), base.rules(), base.revision());
+	}
+
 	// The table with one master's grants replaced by edit(its grants)
 	public static PowerTable withMasterGrants(PowerTable base, String master, UnaryOperator<List<PowerGrant>> edit) {
 		Map<Identifier, List<PowerGrant>> masters = new LinkedHashMap<>(base.masters());

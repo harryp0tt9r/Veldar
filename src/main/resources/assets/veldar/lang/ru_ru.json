@@ -102,6 +102,8 @@
 	"death.attack.veldar.debt.player": "%1$s не расплатился с Ложем после схватки с %2$s",
 	"death.attack.veldar.oath": "%1$s отдал последние сердца за друзей",
 	"death.attack.veldar.oath.player": "%1$s отдал последние сердца за друзей в схватке с %2$s",
+	"veldar.catch_fall.marks": "Падучих: %s",
+	"death.attack.veldar.star_ring": "%1$s - жертва золотого кольца игрока %2$s",
 	"veldar.version.missing": "Для входа нужен мод «Наследие Велдаров» версии %s.",
 	"veldar.version.mismatch": "Версия мода «Наследие Велдаров» не совпадает: на сервере %s, у вас %s. Поставьте версию сервера.",
 	"veldar.time.seconds": "%s с",

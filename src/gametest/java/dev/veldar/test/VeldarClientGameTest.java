@@ -144,7 +144,10 @@ import dev.veldar.power.table.PowerTable;
 import dev.veldar.power.table.PowerTables;
 import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Tocsin;
+import dev.veldar.starfall.CatchFall;
 import dev.veldar.text.Texts;
+import dev.veldar.trail.Mark;
+import dev.veldar.trail.TrailMemory;
 
 // Client game tests: `./gradlew runClientGameTest` (locally, and in CI under xvfb-run, see
 // .github/workflows/build.yml). Screenshots: build/run/clientGameTest/screenshots/
@@ -188,6 +191,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static final Identifier TOCSIN = Veldar.id("tocsin");
 	// 0.2.4: Подруб, the toggle of Бурелом on H (stage 1)
 	private static final Identifier UNDERCUT = Veldar.id("undercut");
+	private static final Identifier CATCH_FALL = Veldar.id("catch_fall");
+	// 0.2.8: an id that is no player on any list, so only the stop and start hooks can take a fall of it away
+	private static final UUID LIFECYCLE_ID = UUID.fromString("3b2a7c10-6d4e-4f58-9a13-5c0e8b7d2f04");
 	// The color vanilla's itemCooldown fills the swept part of a slot with
 	private static final int COOLDOWN_FILL = 0x7FFFFFFF;
 	// Where the 0.1.9 bindweed cooldown ends in game time, checked against the reopened world
@@ -233,9 +239,21 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			cooldowns(context, singleplayer);
 			check(singleplayer.getServer().computeOnServer(server -> CooldownService.snapshot().containsKey(
 				singleplayer.getConnection().getServerPlayer().getUUID())), "bindweed still in the store when the world closes");
+			// 0.2.8: a Падучая and a fall measured that must not outlive this run
+			check(singleplayer.getServer().computeOnServer(server -> {
+				TrailMemory.place(server.overworld(), LIFECYCLE_ID, CATCH_FALL, "small", Vec3.ZERO, 2400);
+				CatchFall.remember(LIFECYCLE_ID, Level.OVERWORLD, 64.0);
+				return !TrailMemory.isEmpty() && CatchFall.known(LIFECYCLE_ID);
+			}), "a Падучая and a fall are there while the world is open");
 		}
 		// A57: the server stopped with the world and its stop hook emptied the store (the server thread is done by now)
 		check(CooldownService.snapshot().isEmpty(), "cooldowns kept past the server stop: " + CooldownService.snapshot());
+		// 0.2.8: the stop emptied the short marks and forgot the falls measured; then a stale mark and fall are planted for the
+		// next start to find (the server thread is done, so the test thread may touch the stores)
+		check(TrailMemory.isEmpty(), "marks kept past the server stop: " + TrailMemory.snapshot());
+		check(!CatchFall.known(LIFECYCLE_ID), "a fall measured kept past the server stop");
+		TrailMemory.restore(List.of(new Mark(1_000_000L, LIFECYCLE_ID, CATCH_FALL, "small", Level.OVERWORLD, Vec3.ZERO, 0L, Long.MAX_VALUE / 4)));
+		CatchFall.remember(LIFECYCLE_ID, Level.OVERWORLD, 64.0);
 		// 0.2.1: the stop also cleared the server's power table (the next world loads its own); the client's copy goes with
 		// the disconnect
 		check(PowerTables.server() == PowerTable.EMPTY, "the server's power table kept past the server stop: revision " + PowerTables.server().revision());
@@ -247,6 +265,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 		UUID reopenedPlayer;
 		try (TestSingleplayerContext singleplayer = save.open()) {
+			// 0.2.8: a server starts with no marks and no falls of a run before (its start hook)
+			check(TrailMemory.isEmpty(), "marks kept past the server start: " + TrailMemory.snapshot());
+			check(!CatchFall.known(LIFECYCLE_ID), "a fall measured kept past the server start");
 			singleplayer.getConnection().waitForChunksRender();
 			reopenedPlayer = singleplayer.getServer().computeOnServer(server -> singleplayer.getConnection().getServerPlayer().getUUID());
 			// The second server loaded its own table and the new connection got it again
@@ -266,6 +287,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			tocsinEdge(context, singleplayer);
 			combatSilence(context, singleplayer);
 			keyH(context, singleplayer);
+			catchFall(context, singleplayer);
 			// 0.2.2: the accounting of the Ether is there while the server runs
 			check(ManaStats.spentCenti(reopenedPlayer, BINDWEED) > 0, "the press of Вьюн was counted: " + ManaStats.spentBy(reopenedPlayer));
 		}
@@ -332,6 +354,126 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> mc.player.getHealth() >= mc.player.getMaxHealth() && !mc.player.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Veldar.id("tocsin_edge")), 20);
 		// The dust of the last bell would hang in the next shots
 		context.runOnClient(mc -> {
+			mc.particleEngine.clearParticles();
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
+	}
+
+	/**
+	 * 0.2.8: the Подхват as the player sees it. In survival, in the Звездопад boots only (genuine, with access) and with a full
+	 * flask, the player is put 12 blocks over the ground and falls in the real physics of the integrated server: his health does
+	 * not change, the server takes the big drop (0.90 of the flask), the action bar reads «Падучих: 1» and a gold Падучая stands
+	 * where he landed (the screenshot shows the ring and the star). Put 12 blocks over the same spot again he is thrown up before
+	 * the ground: the client's own y rises well over the ground again, the health is still full, nothing more is taken and no
+	 * second Падучая or line comes (the screenshot at the top of the throw). Put back after: armor, marks, flask, place.
+	 */
+	private static void catchFall(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// The numbers below are exact: regeneration stands still for the scene
+		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
+		try {
+			catchFallSteps(context, singleplayer);
+		} finally {
+			ManaHooks.setRegenPause(realPause);
+		}
+	}
+
+	private static void catchFallSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		record Start(double x, double y, double z, List<ItemStack> worn) {
+		}
+		Start start = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(player.getItemBySlot(EquipmentSlot.FEET).is(VeldarItems.STARFALL), "Звездопад on the feet: " + player.getItemBySlot(EquipmentSlot.FEET));
+			List<ItemStack> saved = List.of(player.getItemBySlot(EquipmentSlot.HEAD).copy(), player.getItemBySlot(EquipmentSlot.CHEST).copy(),
+				player.getItemBySlot(EquipmentSlot.LEGS).copy());
+			player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+			player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+			player.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
+			CooldownService.resetAll(player);
+			CombatClock.clear(player);
+			TrailMemory.clear();
+			CatchFall.forget(player);
+			ManaService.fill(player);
+			player.setHealth(player.getMaxHealth());
+			check(LoadoutService.sounding(player, CATCH_FALL) != null, "the boots sound");
+			return new Start(player.getX(), player.getY(), player.getZ(), saved);
+		});
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && mc.player.getItemBySlot(EquipmentSlot.CHEST).isEmpty()
+			&& mc.player.getItemBySlot(EquipmentSlot.LEGS).isEmpty() && mc.player.getItemBySlot(EquipmentSlot.FEET).is(VeldarItems.STARFALL), 20);
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+			mc.player.setXRot(28F);
+		});
+		OVERLAY.clear();
+		int full = singleplayer.getServer().computeOnServer(server -> ManaService.centi(singleplayer.getConnection().getServerPlayer()));
+
+		// The first fall: 12 blocks, a big landing
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().teleportTo(start.x(), start.y() + 12.0, start.z()));
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Падучих: 1"), 200);
+		context.waitFor(mc -> mc.player.onGround() && mc.player.getY() < start.y() + 0.5, 40);
+		context.waitTicks(4);
+		long landed = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(player.getHealth() >= player.getMaxHealth(), "the fall of 12 blocks hurt nothing: " + player.getHealth());
+			check(ManaService.centi(player) == full - 90, "the big drop was paid: " + ManaService.centi(player) + " of " + full);
+			check(player.getActiveEffects().isEmpty(), "no vanilla effect");
+			List<Mark> marks = CatchFall.marksOf(player);
+			check(marks.size() == 1 && marks.getFirst().kind().equals("big"), "one big Падучая: " + marks);
+			check(Math.abs(marks.getFirst().pos().x - start.x()) < 0.7 && Math.abs(marks.getFirst().pos().y - start.y()) < 0.1,
+				"where he landed: " + marks.getFirst().pos() + ", he stood at " + start.x() + " " + start.y() + " " + start.z() + ", he is at " + player.position());
+			return marks.getFirst().id();
+		});
+		check(context.computeOnClient(mc -> mc.player.getHealth() >= mc.player.getMaxHealth()), "the client agrees: not hurt");
+		String particles = context.computeOnClient(mc -> mc.particleEngine.countParticles());
+		Veldar.LOGGER.info("[Veldar] частиц у клиента после посадки Подхвата: {}", particles);
+		check(Integer.parseInt(particles.substring(particles.indexOf("T ") + 2).trim()) >= 30, "the ring and the star are in the air: " + particles);
+		context.takeScreenshot("catch_fall_landing");
+
+		// The second fall onto the star: thrown before the ground
+		context.runOnClient(mc -> mc.particleEngine.clearParticles());
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().teleportTo(start.x(), start.y() + 12.0, start.z()));
+		boolean thrown = false;
+		for (int i = 0; i < 80 && !thrown; i++) {
+			context.waitTicks(1);
+			thrown = singleplayer.getServer().computeOnServer(server -> CatchFall.tossed(singleplayer.getConnection().getServerPlayer()));
+		}
+		check(thrown, "the server threw him up off the Падучая");
+		context.waitFor(mc -> mc.player.getY() > start.y() + 3.0, 80);
+		context.runOnClient(mc -> mc.player.setXRot(55F));
+		context.waitTicks(1);
+		context.takeScreenshot("catch_fall_bounce");
+		String after = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			List<Mark> marks = CatchFall.marksOf(player);
+			boolean fine = player.getHealth() >= player.getMaxHealth() && ManaService.centi(player) == full - 90 && marks.size() == 1 && marks.getFirst().id() == landed
+				&& player.getActiveEffects().isEmpty();
+			return fine ? "" : "health " + player.getHealth() + ", Ether " + ManaService.centi(player) + " of " + full + ", marks " + marks + ", effects " + player.getActiveEffects();
+		});
+		check(after.isEmpty(), "the throw cost nothing, made no second Падучая, and hurt nothing: " + after);
+		check(!OVERLAY.contains("[Наследие] Падучих: 2"), "no second line: " + OVERLAY);
+		// Let the chain settle on the star
+		context.waitTicks(100);
+		check(singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			return player.getHealth() >= player.getMaxHealth() && ManaService.centi(player) == full - 90 && CatchFall.marksOf(player).size() == 1;
+		}), "unharmed and unpaid to the end of the chain");
+
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.setItemSlot(EquipmentSlot.HEAD, start.worn().get(0));
+			player.setItemSlot(EquipmentSlot.CHEST, start.worn().get(1));
+			player.setItemSlot(EquipmentSlot.LEGS, start.worn().get(2));
+			TrailMemory.clear();
+			CatchFall.forget(player);
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+			player.setHealth(player.getMaxHealth());
+			player.teleportTo(start.x(), start.y(), start.z());
+		});
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).is(VeldarItems.NIGHT_HAG), 20);
+		context.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
 			mc.particleEngine.clearParticles();
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
 		});

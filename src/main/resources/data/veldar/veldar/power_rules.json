@@ -7,5 +7,8 @@
 	"drip.wake_share": 0.1,
 	"drip.enabled": true,
 	"event_reserve": true,
-	"mace_player_cap": 10
+	"mace_player_cap": 10,
+	"marks.per_player": 64,
+	"marks.per_server": 256,
+	"marks.crowd": 6
 }

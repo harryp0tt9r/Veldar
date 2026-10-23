@@ -80,6 +80,11 @@ public final class Texts {
 	public static final String DEATH_OATH = "death.attack.veldar.oath";
 	public static final String DEATH_OATH_PLAYER = "death.attack.veldar.oath.player";
 
+	// Подхват (0.2.8), action bar until the signs row is drawn: how many ordinary Падучие the owner has; and the death message of
+	// the ring's damage type (it names the owner as its cause, so vanilla fills %2$s with him and never asks for a .player form)
+	public static final String CATCH_FALL_MARKS = "veldar.catch_fall.marks";
+	public static final String DEATH_STAR_RING = "death.attack.veldar.star_ring";
+
 	// Key presses (0.1.10), action bar: a stage too low for the power, a held artifact without a power on the key, no worn
 	// armor with a power on Z, a toggle flipped; chat: the admin's hint after a refusal (master, player artifact)
 	public static final String STAGE = "veldar.msg.stage";
@@ -166,7 +171,7 @@ public final class Texts {
 	public static final List<String> KEYS = List.of(PREFIX, DENY, TWIN, BLANK, ARMOR_OFF_DENY, ARMOR_OFF_SILENT, ARMOR_DROP_DENY,
 		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS, STUB, COOLDOWN,
 		MEMORY_TIER, SILENT_IN_COMBAT, TOCSIN_EDGE, TOCSIN_RESCUING, TOCSIN_RESCUED, TOCSIN_RESCUED_BY, TOCSIN_RECOVERED, TOCSIN_EXPIRED, LODGE_APPLIED,
-		LODGE_PAID, DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, NO_MANA, NO_MANA_SHORT, NO_MANA_FOLDED, REMAINDER, REMAINDER_SHORT, DRIP_WEAK, MANA_LINE, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
+		LODGE_PAID, DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, CATCH_FALL_MARKS, DEATH_STAR_RING, NO_MANA, NO_MANA_SHORT, NO_MANA_FOLDED, REMAINDER, REMAINDER_SHORT, DRIP_WEAK, MANA_LINE, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
 		PROTECT_MODIFY, PROTECT_MODIFY_HEARTH, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, HEARTH_LIT, HEARTH_BURNING,
 		HEARTH_FOREIGN, HEARTH_UNLIT, HEARTH_END, HEARTH_OUT, HEARTH_OUT_KEEPER, ADMIN_HEARTH_LIT, ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS,
 		TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD, KEY_RESERVE_2, KEY_RESERVE_3);

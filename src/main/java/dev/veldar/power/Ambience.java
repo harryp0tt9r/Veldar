@@ -17,7 +17,7 @@ import dev.veldar.Veldar;
 
 /**
  * The sounds of the powers, by vanilla sound id: play to one player, or playAt for everyone near a point. MEMORY and
- * HEARTH_BIND are in use, and the sounds of the Железное Сердце (0.2.6); HEARTH_PATH waits for the К огню effect. The
+ * HEARTH_BIND are in use, and the sounds of the Железное Сердце (0.2.6) and of the Подхват (0.2.8); HEARTH_PATH waits for the К огню effect. The
  * sounds named after the 22 Skript powers went with them in 0.2.1: the masters' signature sounds (docs/MASTER_POWERS.md)
  * come with their powers.
  */
@@ -31,7 +31,12 @@ public enum Ambience {
 	// (volume 0.5: about 8 blocks)
 	TOCSIN_BELL(sound("block.bell.use", 3.0F, 1.0F)),
 	RESCUE(sound("block.anvil.use", 1.0F, 1.25F)),
-	HEAVY_HIT(sound("block.chain.hit", 0.5F, 1.0F));
+	HEAVY_HIT(sound("block.chain.hit", 0.5F, 1.0F)),
+	// The Подхват (0.2.8): the ground smash of a landing (the heavy one from ten blocks), louder with height through the
+	// volume scale of playAt; the amethyst chime of a bounce, higher with height through the pitch scale
+	CATCH_FALL_LAND(sound("item.mace.smash_ground", 1.0F, 1.0F)),
+	CATCH_FALL_LAND_HEAVY(sound("item.mace.smash_ground_heavy", 1.0F, 1.0F)),
+	CATCH_FALL_CHIME(sound("block.amethyst_block.chime", 1.0F, 1.0F));
 
 	public record Sound(Identifier id, float volume, float pitch) {
 	}
@@ -63,6 +68,14 @@ public enum Ambience {
 		for (Sound sound : sounds) {
 			resolve(sound.id()).ifPresent(holder -> level.playSound(null, at.x, at.y, at.z, holder, SoundSource.PLAYERS, sound.volume(),
 				sound.pitch()));
+		}
+	}
+
+	// As playAt, the volume and the pitch of each sound multiplied by the scales
+	public void playAt(ServerLevel level, Vec3 at, float volumeScale, float pitchScale) {
+		for (Sound sound : sounds) {
+			resolve(sound.id()).ifPresent(holder -> level.playSound(null, at.x, at.y, at.z, holder, SoundSource.PLAYERS, sound.volume() * volumeScale,
+				sound.pitch() * pitchScale));
 		}
 	}
 

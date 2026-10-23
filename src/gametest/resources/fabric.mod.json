@@ -33,7 +33,9 @@
 			"dev.veldar.test.DamageGameTest",
 			"dev.veldar.test.KeyHGameTest",
 			"dev.veldar.test.TocsinGameTest",
-			"dev.veldar.test.HeavyHitGameTest"
+			"dev.veldar.test.HeavyHitGameTest",
+			"dev.veldar.test.TrailMemoryGameTest",
+			"dev.veldar.test.CatchFallGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"
