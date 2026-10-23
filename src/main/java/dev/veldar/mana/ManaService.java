@@ -1,0 +1,323 @@
+package dev.veldar.mana;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.ToLongFunction;
+
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.Event;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+
+import dev.veldar.Veldar;
+import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.ManaState;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.power.LoadoutEntry;
+import dev.veldar.power.LoadoutService;
+import dev.veldar.power.ManaClass;
+import dev.veldar.power.PowerContext;
+import dev.veldar.power.PowerGrant;
+import dev.veldar.power.PowerKey;
+import dev.veldar.power.table.PowerTables;
+import dev.veldar.scheduler.VeldarScheduler;
+
+/**
+ * The Ether of every player (docs/MANA_CORE.md, docs/dev/MANA_CORE.md). The server decides, the client only draws: the
+ * value lives in the attachment veldar:mana in hundredths (ManaState), the rules in ManaRules, what the client is told in
+ * ManaSync.
+ * <p>
+ * Accrual runs once a second (VeldarScheduler) for online players whose flask is not full, at ManaRules.rate; spending,
+ * sleep (ManaSleep), death and commands apply at once. A reserve that shrank (a worn piece taken off, an item given away)
+ * trims the value to the new reserve and never lifts it. After a death the Ether is half the reserve, rounded up, and the
+ * bed warms for 60 seconds. Logging out, a change of world, a portal and the End keep the value; nothing grows offline.
+ * A key press pays through cost and spend (PowerDispatcher), the passives through drip (DripService). Server thread only.
+ */
+public final class ManaService {
+	public static final int PASS_PERIOD = 20;
+	// «Ложе греет» after a respawn: 60 seconds
+	public static final int WARM_TICKS = 1200;
+
+	private static final Identifier AFTER_COPY = Veldar.id("mana_after_attachment_copy");
+	private static final Map<UUID, ManaRuntime> RUNTIME = new HashMap<>();
+	private static volatile ToLongFunction<MinecraftServer> clock = MinecraftServer::getTickCount;
+
+	private ManaService() {
+	}
+
+	public static void init() {
+		ServerPlayerEvents.JOIN.register(ManaService::onJoin);
+		ServerPlayerEvents.LEAVE.register(player -> RUNTIME.remove(player.getUUID()));
+		// Fabric copies the copyOnDeath attachments in the default phase of AFTER_RESPAWN; the death rule runs after it
+		ServerPlayerEvents.AFTER_RESPAWN.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_COPY);
+		ServerPlayerEvents.AFTER_RESPAWN.register(AFTER_COPY, ManaService::onRespawn);
+		// A portal or /tp to another level, next to CooldownService.resync
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> ManaSync.send(player, false));
+		// A worn piece or a held item changed (also an in-place memory change): the reserve may differ now
+		ServerEntityEvents.EQUIPMENT_CHANGE.register((entity, slot, previous, current) -> {
+			if (entity instanceof ServerPlayer player) refresh(player);
+		});
+		VeldarScheduler.every(PASS_PERIOD, "mana", ManaService::tickSecond);
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> onServerStopped());
+		ServerLifecycleEvents.SERVER_STARTING.register(server -> onServerStopped());
+		ManaSleep.init();
+	}
+
+	// ----- The value
+
+	// The runtime of an online player; made on first use for a player who never joined (a fake player of a test)
+	static ManaRuntime runtime(ServerPlayer player) {
+		return RUNTIME.computeIfAbsent(player.getUUID(), id -> new ManaRuntime());
+	}
+
+	static long now(ServerPlayer player) {
+		return clock.applyAsLong(player.level().getServer());
+	}
+
+	// Replaces the clock of the timings (the tick count by default), for tests; returns the one that was there
+	public static ToLongFunction<MinecraftServer> setClock(@Nullable ToLongFunction<MinecraftServer> replacement) {
+		ToLongFunction<MinecraftServer> before = clock;
+		clock = replacement != null ? replacement : MinecraftServer::getTickCount;
+		return before;
+	}
+
+	// The reserve in hundredths: the most the flask holds
+	public static int maxCenti(ServerPlayer player) {
+		return ManaRules.reserve(player) * 100;
+	}
+
+	/**
+	 * The Ether in hundredths, never above the reserve. A player who never had a value (first login, or a fake player)
+	 * starts with a full flask. A value above the reserve reads as the reserve and is trimmed at the next write.
+	 */
+	public static int centi(ServerPlayer player) {
+		ManaState state = player.getAttached(VeldarAttachments.MANA);
+		int max = maxCenti(player);
+		if (state == null) {
+			store(player, max);
+			return max;
+		}
+		return Math.min(state.centi(), max);
+	}
+
+	public static boolean isFull(ServerPlayer player) {
+		return centi(player) >= maxCenti(player);
+	}
+
+	// Whole units, rounded down: what the player is told
+	public static int units(int centi) {
+		return centi / 100;
+	}
+
+	private static void store(ServerPlayer player, int centi) {
+		ManaState state = player.getAttached(VeldarAttachments.MANA);
+		ManaState next = new ManaState(centi);
+		if (!next.equals(state)) player.setAttached(VeldarAttachments.MANA, next);
+	}
+
+	// Sets the value (clamped to 0..reserve) and tells the client; commands and sleep. Returns the value now
+	public static int set(ServerPlayer player, int centi) {
+		int value = Math.max(0, Math.min(centi, maxCenti(player)));
+		store(player, value);
+		if (value >= maxCenti(player)) runtime(player).carryTenths = 0;
+		ManaSync.send(player, false);
+		return value;
+	}
+
+	public static int add(ServerPlayer player, int centi) {
+		return set(player, centi(player) + centi);
+	}
+
+	public static int fill(ServerPlayer player) {
+		return set(player, maxCenti(player));
+	}
+
+	/**
+	 * Takes Ether for a key press and tells the client at once (spent). All or nothing: false and nothing taken when the
+	 * player holds less. power is whose price it is, for the accounting.
+	 */
+	public static boolean spend(ServerPlayer player, int centi, @Nullable Identifier power) {
+		if (centi <= 0) return true;
+		int now = centi(player);
+		if (now < centi) return false;
+		store(player, now - centi);
+		if (power != null) ManaStats.spent(player.getUUID(), power, centi);
+		ManaSync.send(player, true);
+		return true;
+	}
+
+	/**
+	 * Takes the price of a drop of the class П (or a per-second drain) without telling the client at once: the message
+	 * is coalesced to one per second (ManaSync.drop). The caller has checked the line; this never goes below 0.
+	 */
+	static void chargeDrop(ServerPlayer player, int centi, Identifier power) {
+		if (centi <= 0) return;
+		int now = centi(player);
+		int taken = Math.min(centi, now);
+		store(player, now - taken);
+		ManaStats.spent(player.getUUID(), power, taken);
+		ManaSync.drop(player);
+	}
+
+	// ----- Prices
+
+	/**
+	 * What a key press of this grant costs, in whole units: the grant's price times the multiplier of the hook, rounded to
+	 * the nearest unit with halves up (docs/MANA_ECONOMY.md, «Подпитка»: 14 -> 12, 11 -> 9; the Тишь's x1,5 comes out rounded
+	 * up as it should), at least 1 when the price is above 0, cut to the reserve when above it. A grant without a class,
+	 * with a price of 0 or of a class that is paid elsewhere (reaction, drop) is free.
+	 */
+	public static int cost(ServerPlayer player, PowerGrant grant) {
+		ManaClass manaClass = grant.manaClass().orElse(null);
+		if (grant.mana() <= 0 || manaClass == null || !manaClass.chargedOnPress()) return 0;
+		double multiplied = grant.mana() * ManaHooks.costMultiplier(player, grant);
+		int units = Math.max(1, (int) Math.round(multiplied + 1.0E-9));
+		return Math.min(units, ManaRules.reserve(player));
+	}
+
+	public static int cost(PowerContext ctx) {
+		return cost(ctx.player(), ctx.grant());
+	}
+
+	/**
+	 * What the remainder rule keeps: the larger of the price of the cheapest ready event power of the loadout and the
+	 * price of its cheapest paid reaction, with the power that sets it; null when the rule is off or there is nothing to
+	 * keep. A work power may not take Ether below it; the line of the drops is not lower than it.
+	 */
+	public record Remainder(int centi, Identifier power) {
+	}
+
+	public static @Nullable Remainder remainder(ServerPlayer player) {
+		if (!PowerTables.server().rules().eventReserve()) return null;
+		Remainder event = null;
+		Remainder reaction = null;
+		for (LoadoutEntry entry : LoadoutService.verified(player).entries()) {
+			PowerGrant grant = entry.grant();
+			ManaClass manaClass = grant.manaClass().orElse(null);
+			if (!entry.sounding() || manaClass == null || grant.mana() <= 0) continue;
+			if (manaClass == ManaClass.EVENT && entry.key() != PowerKey.NONE && CooldownService.ready(player, grant.power())) {
+				int centi = priceCenti(player, grant);
+				if (event == null || centi < event.centi()) event = new Remainder(centi, grant.power());
+			} else if (manaClass == ManaClass.REACTION) {
+				int centi = Math.min(grant.mana(), ManaRules.reserve(player)) * 100;
+				if (reaction == null || centi < reaction.centi()) reaction = new Remainder(centi, grant.power());
+			}
+		}
+		if (event == null) return reaction;
+		return reaction != null && reaction.centi() > event.centi() ? reaction : event;
+	}
+
+	private static int priceCenti(ServerPlayer player, PowerGrant grant) {
+		return cost(player, grant) * 100;
+	}
+
+	// ----- Drops of the class П: see DripService
+
+	public static DripService.Result drip(ServerPlayer player, Identifier power, String trigger) {
+		return DripService.drip(player, power, trigger);
+	}
+
+	public static DripService.Result dripPerSecond(ServerPlayer player, Identifier power, double bonus) {
+		return DripService.perSecond(player, power, bonus);
+	}
+
+	/**
+	 * The seam of the road class (Вьюн, 0.3.8): takes up to this many hundredths for the second the trail burns, never
+	 * below 0, and exempt from the line and the remainder rule. True when the whole amount was there; false when the
+	 * flask ran dry, which is where the trail ends.
+	 */
+	public static boolean drain(ServerPlayer player, Identifier power, int centi) {
+		if (player.isCreative() || player.isSpectator() || centi <= 0) return true;
+		boolean whole = centi(player) >= centi;
+		chargeDrop(player, centi, power);
+		return whole;
+	}
+
+	// ----- Events and the once-per-second pass
+
+	private static void onJoin(ServerPlayer player) {
+		ManaRuntime runtime = new ManaRuntime();
+		RUNTIME.put(player.getUUID(), runtime);
+		// A first login has no value yet: the flask starts full. A saved one is kept as it was (nothing grows offline)
+		centi(player);
+		trim(player);
+		DripService.markRecompute(runtime);
+		ManaSync.send(player, false);
+	}
+
+	/**
+	 * After a death: half the reserve, rounded up, whatever the Ether was, and the bed warms for 60 seconds. A return
+	 * from the End (alive) is no death and keeps the value. The new player's value is Fabric's copy of the old one.
+	 */
+	private static void onRespawn(ServerPlayer oldPlayer, ServerPlayer player, boolean alive) {
+		ManaRuntime runtime = runtime(player);
+		if (!alive) {
+			int reserve = ManaRules.reserve(player);
+			store(player, (reserve + 1) / 2 * 100);
+			runtime.carryTenths = 0;
+			runtime.warmUntil = now(player) + WARM_TICKS;
+			DripService.markRecompute(runtime);
+		}
+		ManaSync.send(player, false);
+	}
+
+	// A change of equipment or memory: the value is cut to a smaller reserve, never raised to a bigger one
+	public static void refresh(ServerPlayer player) {
+		trim(player);
+		ManaSync.ifChanged(player);
+	}
+
+	private static void trim(ServerPlayer player) {
+		ManaState state = player.getAttached(VeldarAttachments.MANA);
+		int max = maxCenti(player);
+		if (state != null && state.centi() > max) store(player, max);
+	}
+
+	public static void tickSecond(MinecraftServer server) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			try {
+				pass(player);
+			} catch (RuntimeException e) {
+				Veldar.LOGGER.error("[Veldar] эфир игрока {}: проход упал", player.getPlainTextName(), e);
+			}
+		}
+	}
+
+	public static void pass(ServerPlayer player) {
+		ManaRuntime runtime = runtime(player);
+		long now = now(player);
+		trim(player);
+		int centi = centi(player);
+		int max = maxCenti(player);
+		if (centi < max && player.isAlive() && !ManaHooks.regenPaused(player)) {
+			runtime.carryTenths += ManaRules.rateTenths(player);
+			int whole = runtime.carryTenths / 10;
+			runtime.carryTenths %= 10;
+			centi = Math.min(max, centi + whole);
+			store(player, centi);
+		}
+		if (centi >= max) runtime.carryTenths = 0;
+		DripService.pass(player, runtime);
+		ManaSync.afterPass(player, runtime, now);
+	}
+
+	// A player's own state forgotten (a fake player of a test); a real one leaves with LEAVE
+	public static void forget(ServerPlayer player) {
+		RUNTIME.remove(player.getUUID());
+		ManaStats.forget(player.getUUID());
+	}
+
+	private static void onServerStopped() {
+		RUNTIME.clear();
+		ManaStats.clear();
+		ManaSleep.clear();
+	}
+}

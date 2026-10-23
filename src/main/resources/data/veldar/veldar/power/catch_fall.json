@@ -1,7 +1,13 @@
 {
 	"kind": "passive",
-	"params": {
-		"landing_small": 0.05,
-		"landing_big": 0.09
-	}
+	"drip": [
+		{
+			"trigger": "landing_small",
+			"share": 0.05
+		},
+		{
+			"trigger": "landing_big",
+			"share": 0.09
+		}
+	]
 }

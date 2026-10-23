@@ -79,6 +79,12 @@ public final class CommandTexts {
 	public static final String MEMORY_FULL = "veldar.cmd.memory.full";
 	public static final String COOLDOWN_RESET_DONE = "veldar.cmd.cooldown_reset.done";
 
+	// /veldar mana (0.2.2): the status, the new value, the parts of the reserve, a player who is not online
+	public static final String MANA_STATUS = "veldar.cmd.mana.status";
+	public static final String MANA_DONE = "veldar.cmd.mana.done";
+	public static final String MANA_RESERVE = "veldar.cmd.mana.reserve";
+	public static final String MANA_OFFLINE = "veldar.cmd.mana.offline";
+
 	// /veldar hearth (0.1.13): where it burns, the item given, the point forgotten
 	public static final String HEARTH_STATUS = "veldar.cmd.hearth.status";
 	public static final String HEARTH_MISSING = "veldar.cmd.hearth.missing";
@@ -131,6 +137,7 @@ public final class CommandTexts {
 	public static final String HELP_MEMORY = "veldar.help.memory";
 	public static final String HELP_COOLDOWN_RESET = "veldar.help.cooldown_reset";
 	public static final String HELP_HEARTH = "veldar.help.hearth";
+	public static final String HELP_MANA = "veldar.help.mana";
 
 	// Placeholders of command lines
 	public static final String ARG_MASTER = "veldar.help.arg.master";
@@ -144,6 +151,7 @@ public final class CommandTexts {
 	public static final String ARG_COUNTER_OPT = "veldar.help.arg.counter_opt";
 	public static final String ARG_OPTIONAL = "veldar.help.arg.optional";
 	public static final String ARG_HEARTH = "veldar.help.arg.hearth";
+	public static final String ARG_MANA = "veldar.help.arg.mana";
 
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(CONSOLE_NICK, PLAYER_ONLY, ONE_PLAYER, UNKNOWN_MASTER, ONE_TARGET, HEARTH, NOT_ISSUED,
@@ -152,13 +160,13 @@ public final class CommandTexts {
 		FRAME_DONE, FRAME_NOT_FRAMEABLE, FRAME_ALREADY, FRAME_EMPTY_OTHER, OWNER_DONE, OWNER_ADOPTED, OWNER_ADOPTED_UNISSUED, OWNER_SAME,
 		ALLOW_DONE, ALLOW_SAME, ALLOW_OWNER, ALLOW_ALL_SAME, ALLOW_FULL, NONE_ISSUED, DENY_DONE, DENY_OWNER_GONE, DENY_SAME, DENY_ALL_SAME,
 		ACCESS_LIST, ACCESS_NONE, ACCESS_OWNER, STAGE_DONE, STAGE_RANGE, STAGE_SAME, MEMORY_DONE, MEMORY_COUNTER, MEMORY_NO_ARTIFACT,
-		MEMORY_BAD_COUNTER, MEMORY_FULL, COOLDOWN_RESET_DONE, HEARTH_STATUS, HEARTH_MISSING, HEARTH_NONE, HEARTH_GIVEN, HEARTH_CLEARED,
+		MEMORY_BAD_COUNTER, MEMORY_FULL, COOLDOWN_RESET_DONE, MANA_STATUS, MANA_DONE, MANA_RESERVE, MANA_OFFLINE, HEARTH_STATUS, HEARTH_MISSING, HEARTH_NONE, HEARTH_GIVEN, HEARTH_CLEARED,
 		INFO_HEADER, INFO_KIND, INFO_IDS, INFO_ID, INFO_STAGE, INFO_SOCKETS, INFO_OWNER, INFO_ALLOWED, INFO_MEMORY, INFO_NOTCHES,
 		INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED, LIST_UNKNOWN, KIND_MASTER,
 		KIND_ARTIFACT, KIND_TWIN, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_TOOLTIP, HELP_HELP,
 		HELP_ADMIN, HELP_GIVE, HELP_FRAME, HELP_OWNER, HELP_ALLOW, HELP_DENY, HELP_STAGE, HELP_ACCESS, HELP_INFO, HELP_MEMORY,
-		HELP_COOLDOWN_RESET, HELP_HEARTH, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_STAGE_OPT, ARG_NUMBER,
-		ARG_COUNTER_OPT, ARG_OPTIONAL, ARG_HEARTH);
+		HELP_COOLDOWN_RESET, HELP_HEARTH, HELP_MANA, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_STAGE_OPT, ARG_NUMBER,
+		ARG_COUNTER_OPT, ARG_OPTIONAL, ARG_HEARTH, ARG_MANA);
 
 	private CommandTexts() {
 	}
@@ -214,5 +222,10 @@ public final class CommandTexts {
 	// «[give [ник]|clear]»: what /veldar hearth takes
 	public static Component hearth() {
 		return Component.translatable(ARG_HEARTH, Texts.CMD_GIVE, playerOptional(), Texts.CMD_CLEAR);
+	}
+
+	// «<ник> [set|add|full|reserve]»: what /veldar mana takes after the word
+	public static Component mana() {
+		return Component.translatable(ARG_MANA, player(), Texts.CMD_SET, Texts.CMD_ADD, Texts.CMD_FULL, Texts.CMD_RESERVE);
 	}
 }

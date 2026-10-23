@@ -18,6 +18,7 @@ import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.VeldarNetworking;
@@ -54,6 +55,8 @@ public class Veldar implements ModInitializer {
 		// The power files: one reload listener, the sync to clients on join and after /reload
 		PowerTableLoader.register();
 		LoadoutService.init();
+		// The Ether: after the join sweep and the loadout's listeners, since the login looks at the loadout
+		ManaService.init();
 		// The Hearth's break gate (its own phase ahead of the default one) and the drop of its item
 		HearthService.init();
 		// Last: the argument types, the tree (with the dev helper in a development environment) and the admin watch

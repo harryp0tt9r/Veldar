@@ -59,6 +59,7 @@ import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.net.PowerTablePayload;
 import dev.veldar.power.DispatchReport;
+import dev.veldar.power.DripEntry;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.GrantSource;
 import dev.veldar.power.KeyPressHandler;
@@ -97,35 +98,41 @@ public class PowerTableGameTest {
 	 * (null = free), conditions and the params of the definition. Priority is 10 x stage.
 	 */
 	private record Row(String master, String power, String name, PowerKind kind, PowerKey key, int stage, int cooldown, int mana,
-			@Nullable ManaClass manaClass, List<PowerCondition> conditions, Map<String, Float> params) {
+			@Nullable ManaClass manaClass, List<PowerCondition> conditions, Map<String, Float> params, List<DripEntry> drip) {
+		// The row with the drop prices of the class П power (0.2.2: they sit in the def's drip, not in its params)
+		Row dripping(DripEntry... entries) {
+			return new Row(master, power, name, kind, key, stage, cooldown, mana, manaClass, conditions, params, List.of(entries));
+		}
 	}
 
 	private static final List<Row> TABLE = List.of(
 		row("iron_heart", "tocsin", "Набат", PowerKind.PASSIVE, PowerKey.NONE, 1, 24000, 0, null, List.of(), Map.of()),
 		row("iron_heart", "heavy_hit", "Тяжёлый удар слабее", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
-			Map.of("min_damage", 3F, "cut", 0.25F, "max_cut", 3F, "lock_ticks", 30F, "share", 0.04F)),
+			Map.of("min_damage", 3F, "cut", 0.25F, "max_cut", 3F, "lock_ticks", 30F)).dripping(per("hit_taken", 0.04)),
 		row("iron_heart", "bulwark", "Заслон", PowerKind.ACTIVE, PowerKey.Z, 2, 3000, 14, ManaClass.EVENT, List.of(), Map.of()),
 		row("iron_heart", "surety", "Порука", PowerKind.ACTIVE, PowerKey.H, 3, 7200, 12, ManaClass.EVENT, List.of(), Map.of()),
 		row("night_hag", "patrol", "Обход", PowerKind.ACTIVE, PowerKey.X, 1, 400, 2, ManaClass.WORK, List.of(PowerCondition.EMPTY_MAIN_HAND), Map.of()),
 		row("night_hag", "wicket", "Калитка", PowerKind.ACTIVE, PowerKey.Z, 2, 2400, 12, ManaClass.EVENT, List.of(), Map.of()),
 		row("night_hag", "candle", "Свеча", PowerKind.ACTIVE, PowerKey.H, 3, 900, 8, ManaClass.EVENT, List.of(), Map.of("per_20_blocks", 1F)),
-		row("storm_petrel", "beaten_path", "Торная дорога", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
-			Map.of("per_second_share", 0.007F, "scale", 0.2F)),
+		row("storm_petrel", "beaten_path", "Торная дорога", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(), Map.of())
+			.dripping(new DripEntry.PerSecond(0.007, 0.2)),
 		row("storm_petrel", "waymarks", "Вешки", PowerKind.ACTIVE, PowerKey.Z, 2, 3600, 18, ManaClass.EVENT, List.of(), Map.of()),
 		row("storm_petrel", "relay", "Перекладные", PowerKind.ACTIVE, PowerKey.H, 3, 2400, 17, ManaClass.EVENT, List.of(), Map.of()),
-		row("starfall", "catch_fall", "Подхват", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
-			Map.of("landing_small", 0.05F, "landing_big", 0.09F)),
+		row("starfall", "catch_fall", "Подхват", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(), Map.of())
+			.dripping(per("landing_small", 0.05), per("landing_big", 0.09)),
 		row("starfall", "leap", "Скок", PowerKind.ACTIVE, PowerKey.Z, 2, 120, 6, ManaClass.WORK, List.of(), Map.of()),
 		row("starfall", "star_road", "Звёздная дорога", PowerKind.ACTIVE, PowerKey.H, 3, 200, 11, ManaClass.WORK, List.of(), Map.of()),
-		row("dry_wind", "drought", "Сухота", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(), Map.of("share", 0.04F)),
+		row("dry_wind", "drought", "Сухота", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(), Map.of())
+			.dripping(per("first_dry", 0.04)),
 		row("dry_wind", "thirst", "Жажда", PowerKind.ACTIVE, PowerKey.X, 2, 200, 3, ManaClass.WORK, List.of(), Map.of()),
 		row("dry_wind", "census", "Перепись", PowerKind.ACTIVE, PowerKey.H, 3, 400, 20, ManaClass.WORK, List.of(), Map.of()),
-		row("snake_tongue", "chase", "Гон", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(), Map.of("share", 0.02F)),
+		row("snake_tongue", "chase", "Гон", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(), Map.of())
+			.dripping(per("arrow", 0.02)),
 		row("snake_tongue", "adder", "Подколодная", PowerKind.ACTIVE, PowerKey.X, 2, 200, 8, ManaClass.WORK, List.of(), Map.of()),
 		row("snake_tongue", "atonement", "Искупление", PowerKind.TOGGLE, PowerKey.H, 3, 0, 0, ManaClass.REACTION, List.of(),
 			Map.of("arrow", 3F, "trident", 4F, "fireball", 8F, "self_scale", 1.5F, "pause_ticks", 10F)),
 		row("great_serpent", "vein_heart", "Сердце жилы", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
-			Map.of("share", 0.025F, "pause_ticks", 50F)),
+			Map.of("pause_ticks", 50F)).dripping(per("vein_block", 0.025)),
 		row("great_serpent", "bindweed", "Вьюн", PowerKind.ACTIVE, PowerKey.X, 2, 160, 6, ManaClass.ROAD, List.of(),
 			Map.of("search_cost_low", 6F, "search_cost_mid", 8F, "search_cost_high", 12F, "drain_per_s", 0.5F)),
 		row("great_serpent", "wary", "Сторожкий", PowerKind.ACTIVE, PowerKey.H, 3, 400, 14, ManaClass.WORK, List.of(), Map.of()),
@@ -136,7 +143,7 @@ public class PowerTableGameTest {
 			Map.of("range", 6F, "length", 8F, "width", 2F, "depth", 2F, "follow", 3F, "wear", 8F, "fence_reach", 24F)),
 		row("earth_rumble", "gravedigger", "Могильщик", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, null, List.of(), Map.of()),
 		row("earth_rumble", "wide_dig", "Копание 3 на 3", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
-			Map.of("share", 0.006F, "min_extra", 2F)),
+			Map.of("min_extra", 2F)).dripping(per("swing_3x3", 0.006)),
 		row("earth_rumble", "burial_pit", "Домовина", PowerKind.ACTIVE, PowerKey.H, 2, 1800, 12, ManaClass.EVENT, List.of(),
 			Map.of("max_blocks", 41F, "rise_ticks", 6F)),
 		row("earth_rumble", "radunitsa", "Радуница", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 4, ManaClass.REACTION, List.of(),
@@ -147,7 +154,11 @@ public class PowerTableGameTest {
 
 	private static Row row(String master, String power, String name, PowerKind kind, PowerKey key, int stage, int cooldown, int mana,
 			@Nullable ManaClass manaClass, List<PowerCondition> conditions, Map<String, Float> params) {
-		return new Row(master, power, name, kind, key, stage, cooldown, mana, manaClass, conditions, params);
+		return new Row(master, power, name, kind, key, stage, cooldown, mana, manaClass, conditions, params, List.of());
+	}
+
+	private static DripEntry.Triggered per(String trigger, double share) {
+		return new DripEntry.Triggered(trigger, share);
 	}
 
 	private static List<Row> rowsOf(String master) {
@@ -164,7 +175,7 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(table.masters().size(), Masters.all().size(), Component.literal("master files"));
 		helper.assertValueEqual(table.allGrants().size(), TABLE.size(), Component.literal("grants"));
 		helper.assertTrue(table.revision() > 0, "published");
-		helper.assertValueEqual(table.rules(), new PowerRules(2, 0.75, 0.60, 200), Component.literal("rules"));
+		helper.assertValueEqual(table.rules(), new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, true), Component.literal("rules"));
 		for (MasterDef master : Masters.all()) {
 			List<Row> expected = rowsOf(master.path());
 			List<PowerGrant> grants = table.masterGrants(master.id());
@@ -186,6 +197,9 @@ public class PowerTableGameTest {
 				PowerDef def = table.def(g.power()).orElseThrow();
 				helper.assertValueEqual(def.kind(), r.kind(), Component.literal("kind of " + what));
 				helper.assertValueEqual(def.params(), r.params(), Component.literal("def params of " + what));
+				helper.assertValueEqual(def.drip(), r.drip(), Component.literal("drip of " + what));
+				// A class П grant has drop prices, and nothing else has
+				helper.assertValueEqual(!def.drip().isEmpty(), r.manaClass() == ManaClass.DRIP, Component.literal("drip only on class П: " + what));
 				helper.assertValueEqual(def.property(), Optional.empty(), Component.literal("property of " + what));
 				helper.assertValueEqual(def.strength(), Optional.empty(), Component.literal("strength of " + what));
 				helper.assertFalse(def.silentInCombat(), "silent in combat: " + what);

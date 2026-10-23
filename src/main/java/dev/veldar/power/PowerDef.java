@@ -1,5 +1,6 @@
 package dev.veldar.power;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -19,41 +20,72 @@ import net.minecraft.resources.Identifier;
  * property is the key of the strongest-wins rule among powers that touch one attribute (default: the power's own id)
  * and strength the parameter compared, silentInCombat silences the whole power while the holder's combat clock runs
  * (0.2.3). Attribute boosts are not in the codec yet: the first power that needs one adds them (0.2.9).
+ * <p>
+ * drip holds the drop prices of a class П power (0.2.2): one entry per trigger, or one per-second entry; the file writes
+ * a single entry as an object and several as a list. Empty for every power that is not class П.
  */
 public record PowerDef(Identifier id, PowerKind kind, Map<String, Float> params, Optional<Identifier> property, Optional<String> strength,
-		boolean silentInCombat) {
+		boolean silentInCombat, List<DripEntry> drip) {
+	// One entry or a list of them; always written as a list
+	private static final Codec<List<DripEntry>> DRIP_CODEC = Codec.withAlternative(DripEntry.CODEC.listOf(), DripEntry.CODEC, List::of);
+
 	public static final Codec<PowerDef> CODEC = RecordCodecBuilder.create(i -> i.group(
 		Identifier.CODEC.fieldOf("id").forGetter(PowerDef::id),
 		PowerKind.CODEC.fieldOf("kind").forGetter(PowerDef::kind),
 		Codec.unboundedMap(Codec.STRING, Codec.FLOAT).optionalFieldOf("params", Map.of()).forGetter(PowerDef::params),
 		Identifier.CODEC.optionalFieldOf("property").forGetter(PowerDef::property),
 		Codec.STRING.optionalFieldOf("strength").forGetter(PowerDef::strength),
-		Codec.BOOL.optionalFieldOf("silent_in_combat", false).forGetter(PowerDef::silentInCombat)
+		Codec.BOOL.optionalFieldOf("silent_in_combat", false).forGetter(PowerDef::silentInCombat),
+		DRIP_CODEC.optionalFieldOf("drip", List.of()).forGetter(PowerDef::drip)
 	).apply(i, PowerDef::new));
 
 	// The body of a power file: everything but the id
-	private record Body(PowerKind kind, Map<String, Float> params, Optional<Identifier> property, Optional<String> strength, boolean silentInCombat) {
+	private record Body(PowerKind kind, Map<String, Float> params, Optional<Identifier> property, Optional<String> strength, boolean silentInCombat,
+			List<DripEntry> drip) {
 		static final Codec<Body> CODEC = RecordCodecBuilder.create(i -> i.group(
 			PowerKind.CODEC.fieldOf("kind").forGetter(Body::kind),
 			Codec.unboundedMap(Codec.STRING, Codec.FLOAT).optionalFieldOf("params", Map.of()).forGetter(Body::params),
 			Identifier.CODEC.optionalFieldOf("property").forGetter(Body::property),
 			Codec.STRING.optionalFieldOf("strength").forGetter(Body::strength),
-			Codec.BOOL.optionalFieldOf("silent_in_combat", false).forGetter(Body::silentInCombat)
+			Codec.BOOL.optionalFieldOf("silent_in_combat", false).forGetter(Body::silentInCombat),
+			DRIP_CODEC.optionalFieldOf("drip", List.of()).forGetter(Body::drip)
 		).apply(i, Body::new));
 	}
 
 	// The codec of the file whose path gave this id
 	public static Codec<PowerDef> fileCodec(Identifier id) {
-		return Body.CODEC.xmap(body -> new PowerDef(id, body.kind(), body.params(), body.property(), body.strength(), body.silentInCombat()),
-			def -> new Body(def.kind(), def.params(), def.property(), def.strength(), def.silentInCombat()));
+		return Body.CODEC.xmap(body -> new PowerDef(id, body.kind(), body.params(), body.property(), body.strength(), body.silentInCombat(), body.drip()),
+			def -> new Body(def.kind(), def.params(), def.property(), def.strength(), def.silentInCombat(), def.drip()));
 	}
 
 	public PowerDef {
 		params = Map.copyOf(params);
+		drip = List.copyOf(drip);
+	}
+
+	public PowerDef(Identifier id, PowerKind kind, Map<String, Float> params, Optional<Identifier> property, Optional<String> strength,
+			boolean silentInCombat) {
+		this(id, kind, params, property, strength, silentInCombat, List.of());
 	}
 
 	public PowerDef(Identifier id, PowerKind kind, Map<String, Float> params) {
-		this(id, kind, params, Optional.empty(), Optional.empty(), false);
+		this(id, kind, params, Optional.empty(), Optional.empty(), false, List.of());
+	}
+
+	// The drop this trigger pays, if the power names the trigger
+	public Optional<DripEntry.Triggered> dripTrigger(String trigger) {
+		for (DripEntry entry : drip) {
+			if (entry instanceof DripEntry.Triggered triggered && triggered.trigger().equals(trigger)) return Optional.of(triggered);
+		}
+		return Optional.empty();
+	}
+
+	// The per-second price (Торная дорога), if the power has one
+	public Optional<DripEntry.PerSecond> dripPerSecond() {
+		for (DripEntry entry : drip) {
+			if (entry instanceof DripEntry.PerSecond perSecond) return Optional.of(perSecond);
+		}
+		return Optional.empty();
 	}
 
 	// The strongest-wins key: the power's own id unless the file names another

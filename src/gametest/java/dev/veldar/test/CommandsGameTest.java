@@ -87,7 +87,7 @@ import dev.veldar.text.Texts;
 public class CommandsGameTest {
 	private static final List<String> ADMIN_SUBCOMMANDS = List.of(Texts.CMD_GIVE, Texts.CMD_FRAME, Texts.CMD_OWNER, Texts.CMD_ALLOW,
 		Texts.CMD_DENY, Texts.CMD_STAGE, Texts.CMD_ACCESS, Texts.CMD_INFO, Texts.CMD_LIST, Texts.CMD_MEMORY, Texts.CMD_COOLDOWN_RESET,
-		Texts.CMD_HEARTH);
+		Texts.CMD_MANA, Texts.CMD_HEARTH);
 	private static final Identifier BINDWEED = TestUtil.id("bindweed");
 
 	// Players granted veldar:admin through the permission API, as LuckPerms would grant it
@@ -945,7 +945,7 @@ public class CommandsGameTest {
 		// The console's help has no keybinds: a keybind flattened on the server would print its raw id
 		TestUtil.Reply help = TestUtil.command(server, console, "veldar help");
 		helper.assertTrue(help.succeeded() && help.lines().get(1).equals(
-			"  Способность артефакта - сила вещи в основной руке, а если у неё нет такой силы - сила брони."), "console help: " + help);
+			"  Способность артефакта - сила вещи в руке, иначе сила брони."), "console help: " + help);
 		helper.assertTrue(help.lines().stream().noneMatch(line -> line.contains("key.veldar")), "no raw key ids: " + help);
 		helper.succeed();
 	}
@@ -966,7 +966,9 @@ public class CommandsGameTest {
 			List<String> commands = new ArrayList<>(List.of("veldar give Полоз", "veldar give Полоз " + me + " reissue", "veldar frame",
 				"veldar owner Полоз " + me, "veldar owner hand " + me, "veldar allow all " + me, "veldar deny all " + me, "veldar stage Полоз 1",
 				"veldar stage hand 3", "veldar access", "veldar info Полоз", "veldar info", "veldar list", "veldar memory 1", "veldar cooldown-reset",
-				"veldar hearth", "veldar hearth give", "veldar hearth give " + me, "veldar hearth clear", "veldar dev all", "veldar dev cooldown bindweed"));
+				"veldar mana", "veldar mana " + me, "veldar mana " + me + " set 5", "veldar mana " + me + " add 5", "veldar mana " + me + " full",
+				"veldar mana " + me + " reserve", "veldar hearth", "veldar hearth give", "veldar hearth give " + me, "veldar hearth clear", "veldar dev all",
+				"veldar dev cooldown bindweed"));
 			for (String command : commands) {
 				helper.assertFalse(TestUtil.command(server, plain, command).succeeded(), command + " must be refused");
 				helper.assertFalse(TestUtil.parses(server, plain, command), command + " must not parse");
@@ -1004,7 +1006,7 @@ public class CommandsGameTest {
 		helper.assertValueEqual(help.lines().subList(3, help.lines().size()), List.of(
 			"  /veldar help - эта справка.",
 			"  Владелец и допуск вещи видны в её подсказке.",
-			"  Для админов. Вместо вещи можно писать её имя, hand - вещь в руке (кроме give), all - все выданные (только в allow и deny).",
+			"  Для админов: вместо вещи можно имя, hand - вещь в руке (кроме give), all - все выданные (в allow и deny).",
 			"  /veldar give <вещь> [1-3] [ник] [reissue] - вручить вещь.",
 			"  /veldar frame [ник] - сделать артефакт из вещи в руке.",
 			"  /veldar owner <вещь> <ник> - назначить владельца.",
@@ -1015,12 +1017,13 @@ public class CommandsGameTest {
 			"  /veldar info [вещь], /veldar list - сведения о вещах.",
 			"  /veldar memory <число> [счётчик] - память вещи в руке.",
 			"  /veldar cooldown-reset [ник] - сбросить перезарядки.",
+			"  /veldar mana <ник> [set|add|full|reserve] - эфир игрока.",
 			"  /veldar hearth [give [ник]|clear] - Последний Очаг."), Component.literal("admin help"));
 		// A click on a help line types the command up to its first placeholder; each names a subcommand of the tree
 		CommandNode<CommandSourceStack> root = server.getCommands().getDispatcher().getRoot().getChild(Texts.CMD_ROOT);
 		List<String> clicks = new ArrayList<>();
 		for (Component line : components) clicks.addAll(TestUtil.clickCommands(line));
-		helper.assertValueEqual(clicks.size(), 13, Component.literal("commands named in the admin help: " + clicks));
+		helper.assertValueEqual(clicks.size(), 14, Component.literal("commands named in the admin help: " + clicks));
 		for (String click : clicks) {
 			String[] words = click.substring(1).trim().split(" ");
 			helper.assertTrue(words[0].equals(Texts.CMD_ROOT) && root.getChild(words[1]) != null, click + " names a subcommand");

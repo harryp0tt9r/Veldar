@@ -470,7 +470,7 @@ public class DispatchGameTest {
 	 */
 	@GameTest
 	public void zMaxTwo(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
@@ -492,7 +492,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "iron_heart", "night_hag", "storm_petrel");
+		}, "iron_heart", "night_hag", "storm_petrel"));
 		helper.succeed();
 	}
 
@@ -547,7 +547,7 @@ public class DispatchGameTest {
 		};
 		PowerEffect previous = PowerEffects.register(BULWARK, picky);
 		try {
-			TestUtil.withMasters(helper, () -> {
+			TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
 				FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 				try {
 					p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
@@ -562,7 +562,7 @@ public class DispatchGameTest {
 				} finally {
 					forget(p);
 				}
-			}, "iron_heart", "night_hag", "storm_petrel");
+			}, "iron_heart", "night_hag", "storm_petrel"));
 		} finally {
 			PowerEffects.register(BULWARK, previous);
 		}
@@ -580,7 +580,7 @@ public class DispatchGameTest {
 		PowerEffect chatty = ctx -> EffectResult.success(Notice.chat(Component.literal("Вешки встали вдоль дороги.")));
 		PowerEffect previous = PowerEffects.register(WAYMARKS, chatty);
 		try {
-			TestUtil.withMasters(helper, () -> {
+			TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
 				ServerPlayer p = connected.player();
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
@@ -595,7 +595,7 @@ public class DispatchGameTest {
 				helper.assertValueEqual(chats(sent), List.of("[Наследие] Вешки встали вдоль дороги."), Component.literal("the chat notice apart"));
 				helper.assertValueEqual(report.fired(), List.of(BULWARK, WAYMARKS), Component.literal("fired"));
 				CooldownService.resetAll(p);
-			}, "iron_heart", "night_hag", "storm_petrel");
+			}, "iron_heart", "night_hag", "storm_petrel"));
 		} finally {
 			PowerEffects.register(WAYMARKS, previous);
 			connected.leave();
@@ -1026,7 +1026,7 @@ public class DispatchGameTest {
 	 */
 	@GameTest
 	public void gainedSlotRebuildsOnce(GameTestHelper helper) {
-		TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
+		TestUtil.withFreePowers(() -> TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				// Issued first: an issue is a registry mutation, which makes every loadout stale by itself
@@ -1057,7 +1057,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "great_serpent", "night_hag", "storm_petrel"));
+		}, "great_serpent", "night_hag", "storm_petrel")));
 		helper.succeed();
 	}
 

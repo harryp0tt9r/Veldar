@@ -1,14 +1,18 @@
 package dev.veldar.power;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,9 +27,11 @@ import dev.veldar.access.AccessResult;
 import dev.veldar.access.AccessService;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
+import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.power.DispatchReport.Outcome;
@@ -35,21 +41,27 @@ import dev.veldar.text.Texts;
 /**
  * What a press of X or Z does (§6.3, Skript KEY:39-78); a press of H does nothing until 0.2.4. One gate per loadout
  * entry: the slot still holds the entry's instance and the grant's conditions hold (else SKIPPED); access re-checked
- * live (stranger, twin) and the stage (each refused without a cooldown); a TOGGLE flips; an ACTIVE effect's precheck,
- * then the cooldown, then apply, and a success starts the cooldown.
+ * live (stranger, twin) and the stage (each refused without a cooldown); a TOGGLE flips; an ACTIVE effect's combat
+ * silence (a seam: 0.2.3), precheck, then the cooldown, the Ether (0.2.2: the price, then the remainder rule for a work
+ * power), then apply, and a success spends the price and starts the cooldown. A refusal spends nothing and starts nothing;
+ * of the refusals the cooldown is said first, then the Ether, then the remainder rule.
  * <p>
  * X: the main-hand entries by priority, the first that is not skipped decides whatever its outcome; then the worn X
  * entries by priority, where refusals are silent and remembered and the first entry let through decides; then the
  * explanation: a held artifact that does not answer says why, one that answers has no power on the key, else the first
  * remembered refusal, else silence. Z: the worn Z entries by priority until two fired (a cooldown or a refusal does not
- * count), every action bar notice and remainder in one line joined by « · », chat notices apart; with nothing to say,
- * the first remembered refusal or «no armor with a power on Z». Blank masters answer like twins: a held one whose grant
+ * count), every action bar notice and remainder in one line joined by « · » (a notice may carry a shorter form for
+ * the merged line, and the refusals for lack of Ether fold into one part when the line has more than two), chat notices
+ * apart; with nothing to say, the first
+ * remembered refusal or «no armor with a power on Z». Blank masters answer like twins: a held one whose grant
  * on X would pass its conditions uses up the press as a held twin does, a worn one is a refusal at that grant's place in
  * the loadout order. Server thread only.
  */
 public final class PowerDispatcher {
 	// At most this many Z powers fire per press
 	public static final int MAX_Z = 2;
+	// A merged action bar line of this many parts fits (about 430 px, KB 90_mod.md 0.1.10); with more the Ether refusals fold
+	public static final int FITTING_PARTS = 2;
 	// The admin's deny hint repeats at most every ten seconds
 	public static final int DENY_HINT_WINDOW = 200;
 	// «Глядя на блок»: a block in the crosshair within 8 blocks of the eyes and 6 of the feet (Skript KEY:25-29)
@@ -112,6 +124,10 @@ public final class PowerDispatcher {
 		private final List<Step> steps = new ArrayList<>();
 		// Action bar texts without the prefix: one for X, the parts of the merged line for Z
 		private final List<Component> line = new ArrayList<>();
+		// The shorter forms of the parts of line (by index) that take their place when the line is merged
+		private final Map<Integer, Component> merged = new HashMap<>();
+		// The powers (by part index, in line order) whose part is a refusal for lack of Ether
+		private final Map<Integer, Component> lacking = new TreeMap<>();
 		// Chat lines as sent, with the prefix
 		private final List<Component> chat = new ArrayList<>();
 		// The first refusal of the walk, which goes in loadout order, and its entry
@@ -221,16 +237,53 @@ public final class PowerDispatcher {
 			Identifier power = ctx.power().id();
 			PowerEffect effect = PowerEffects.get(power).orElse(null);
 			if (effect == null) return skipped(ctx.stack());
+			// 0.2.3: a power that is silent in combat does not answer while the holder's combat clock runs
+			if (ctx.power().silentInCombat() && CombatClock.inCombat(player)) return skipped(ctx.stack());
 			// A refusal of the precheck comes before the cooldown (Skript: «Последний Очаг ещё не разожжён»)
 			EffectResult precheck = effect.precheck(ctx);
 			if (precheck.status() == EffectResult.Status.REFUSED) return new Gate(Outcome.REFUSED, ctx.stack(), access, precheck.notice().orElse(null));
 			if (!CooldownService.ready(player, power)) {
 				return new Gate(Outcome.ON_COOLDOWN, ctx.stack(), access, Notice.actionBar(CooldownService.remainingNotice(player, power)));
 			}
+			int cost = ManaService.cost(ctx);
+			if (cost > 0) {
+				Gate refusal = manaRefusal(ctx, access, cost);
+				if (refusal != null) return refusal;
+			}
 			EffectResult result = effect.apply(ctx);
 			if (!result.succeeded()) return new Gate(Outcome.REFUSED, ctx.stack(), access, result.notice().orElse(null));
 			CooldownService.start(ctx);
+			if (cost > 0) ManaService.spend(player, cost * 100, power);
 			return new Gate(Outcome.FIRED, ctx.stack(), access, result.notice().orElse(null));
+		}
+
+		/**
+		 * The Ether step of an ACTIVE press that costs something: «not enough» when the player holds less than the price,
+		 * then, for a work power, the remainder rule (it may not take the Ether below what the cheapest ready event or one
+		 * reaction of the loadout needs; a floor the reserve cannot hold above the price is cut to what it can). Null when
+		 * the press may go on. Nothing is taken here.
+		 */
+		private @Nullable Gate manaRefusal(PowerContext ctx, AccessResult access, int cost) {
+			Identifier power = ctx.power().id();
+			int have = ManaService.centi(player);
+			int price = cost * 100;
+			if (have < price) {
+				Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
+				Component whole = Component.translatable(Texts.NO_MANA, name, ManaService.units(have), cost).withStyle(ChatFormatting.RED);
+				Component merged = Component.translatable(Texts.NO_MANA_SHORT, name, ManaService.units(have), cost).withStyle(ChatFormatting.RED);
+				return new Gate(Outcome.NO_MANA, ctx.stack(), access, Notice.lacking(whole, merged, name));
+			}
+			if (ctx.grant().manaClass().orElse(null) != ManaClass.WORK) return null;
+			ManaService.Remainder remainder = ManaService.remainder(player);
+			if (remainder == null) return null;
+			int floor = Math.min(remainder.centi(), Math.max(0, ManaService.maxCenti(player) - price));
+			if (have - price >= floor) return null;
+			Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
+			Component kept = PowerDef.name(remainder.power()).withStyle(ChatFormatting.AQUA);
+			Component text = Component.translatable(Texts.REMAINDER, name, kept, (floor + 99) / 100).withStyle(ChatFormatting.RED);
+			// In a merged line the amount goes: «Скок: оставь эфир на Калитка»
+			Component merged = Component.translatable(Texts.REMAINDER_SHORT, name, kept).withStyle(ChatFormatting.RED);
+			return new Gate(Outcome.REMAINDER, ctx.stack(), access, Notice.actionBar(text, merged));
 		}
 
 		private static Gate skipped(ItemStack stack) {
@@ -294,6 +347,8 @@ public final class PowerDispatcher {
 					if (notice == null) return;
 					if (notice.channel() == Notice.Channel.ACTION_BAR) {
 						line.add(notice.text());
+						if (notice.merged() != null) merged.put(line.size() - 1, notice.merged());
+						if (notice.lacking() != null) lacking.put(line.size() - 1, notice.lacking());
 					} else {
 						chat.add(Texts.prefixed(notice.text()));
 					}
@@ -331,9 +386,21 @@ public final class PowerDispatcher {
 			Optional<Component> sent = Optional.empty();
 			if (!line.isEmpty()) {
 				MutableComponent body = Component.empty();
+				boolean joined = line.size() > 1;
+				// Two parts fit the action bar; with more, the refusals for lack of Ether fold into one part
+				boolean folding = line.size() > FITTING_PARTS && !lacking.isEmpty();
+				boolean first = true;
 				for (int i = 0; i < line.size(); i++) {
-					if (i > 0) body.append(Component.literal(" · ").withStyle(ChatFormatting.GRAY));
-					body.append(line.get(i));
+					Component part = joined ? merged.getOrDefault(i, line.get(i)) : line.get(i);
+					if (folding && lacking.containsKey(i)) {
+						// The folded part stands where the first of them stood
+						if (i != lacking.keySet().iterator().next()) continue;
+						part = Component.translatable(Texts.NO_MANA_FOLDED, ComponentUtils.formatList(lacking.values(), Component.literal(", ")))
+							.withStyle(ChatFormatting.RED);
+					}
+					if (!first) body.append(Component.literal(" · ").withStyle(ChatFormatting.GRAY));
+					first = false;
+					body.append(part);
 				}
 				MutableComponent prefixed = Texts.prefixed(body);
 				player.sendOverlayMessage(prefixed);

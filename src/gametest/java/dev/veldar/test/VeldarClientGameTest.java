@@ -3,6 +3,7 @@ package dev.veldar.test;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -25,6 +26,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -48,6 +50,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -99,6 +103,7 @@ import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.Notches;
 import dev.veldar.client.ArmorCooldownHud;
+import dev.veldar.client.ClientMana;
 import dev.veldar.client.ClientMasterView;
 import dev.veldar.client.ClientPowerTable;
 import dev.veldar.client.CooldownProbes;
@@ -115,6 +120,10 @@ import dev.veldar.hearth.HearthStatus;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.mana.ManaHooks;
+import dev.veldar.mana.ManaRules;
+import dev.veldar.mana.ManaStats;
+import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
@@ -124,6 +133,7 @@ import dev.veldar.net.VersionCheck;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerContext;
+import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
@@ -168,6 +178,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static final Identifier WICKET = Veldar.id("wicket");
 	private static final Identifier BULWARK = Veldar.id("bulwark");
 	private static final Identifier WAYMARKS = Veldar.id("waymarks");
+	private static final Identifier LEAP = Veldar.id("leap");
 	// The color vanilla's itemCooldown fills the swept part of a slot with
 	private static final int COOLDOWN_FILL = 0x7FFFFFFF;
 	// Where the 0.1.9 bindweed cooldown ends in game time, checked against the reopened world
@@ -222,9 +233,13 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> ClientPowerTable.get() == PowerTable.EMPTY, 20);
 		// The registry view goes with the connection: a stale one would satisfy the wait after the reopen
 		context.waitFor(mc -> !ClientMasterView.received(), 20);
+		// 0.2.2: and the Ether view
+		context.waitFor(mc -> !ClientMana.received(), 20);
 
+		UUID reopenedPlayer;
 		try (TestSingleplayerContext singleplayer = save.open()) {
 			singleplayer.getConnection().waitForChunksRender();
+			reopenedPlayer = singleplayer.getServer().computeOnServer(server -> singleplayer.getConnection().getServerPlayer().getUUID());
 			// The second server loaded its own table and the new connection got it again
 			powerTableSync(context, singleplayer);
 			// The framed sword is the same instance after the world is saved and opened again
@@ -234,10 +249,16 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			reopenedRegistry(context, singleplayer);
 			reopenedCooldowns(context, singleplayer);
 			keys(context, singleplayer);
+			mana(context, singleplayer);
+			zLineWidths(context);
 			commands(context, singleplayer);
 			shulkerRefused(context, singleplayer);
 			commandReplies(context, singleplayer);
+			// 0.2.2: the accounting of the Ether is there while the server runs
+			check(ManaStats.spentCenti(reopenedPlayer, BINDWEED) > 0, "the press of Вьюн was counted: " + ManaStats.spentBy(reopenedPlayer));
 		}
+		// ...and gone with the server, like the cooldowns: nothing of a run survives into the next
+		check(ManaStats.spentBy(reopenedPlayer).isEmpty(), "the Ether accounting kept past the server stop: " + ManaStats.spentBy(reopenedPlayer));
 	}
 
 	// 0.1.6: a held diamond sword framed in place, its tooltip with and without Shift, notches on a plain sword
@@ -897,9 +918,14 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			return AccessService.check(player, player.getItemBySlot(EquipmentSlot.HEAD)) == AccessResult.GRANTED && LoadoutService.isDirty(player);
 		}), "the worn Ночница answers and the equipment event made the loadout stale");
 		OVERLAY.clear();
+		// 0.2.2: two events cost 12 and 14 and the reserve is 10, so the double Z of this step (the sweeps of the armor HUD)
+		// runs with every price cut to the minimum of 1; the Ether has its own steps (mana)
+		ManaHooks.CostMultiplier realPrices = ManaHooks.setCostMultiplier((player, grant) -> 0.01);
+		singleplayer.getServer().runOnServer(server -> ManaService.fill(singleplayer.getConnection().getServerPlayer()));
 		context.getInput().pressKey(VeldarKeys.ARMOR);
 		String zLine = "[Наследие] Калитка: пока не действует. · Заслон: пока не действует.";
 		context.waitFor(mc -> OVERLAY.contains(zLine), 20);
+		ManaHooks.setCostMultiplier(realPrices);
 		DispatchReport z = lastReport(singleplayer);
 		check(z.key() == PowerKey.Z && z.fired().equals(List.of(WICKET, BULWARK)) && z.outcome(WAYMARKS).isEmpty(),
 			"Z fired Калитка and Заслон, Вешки untouched: " + z);
@@ -959,6 +985,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			player.getInventory().setItem(PLAIN_PICKAXE_SLOT, ItemStack.EMPTY);
 			CooldownService.resetAll(player);
+			ManaService.fill(player);
 		});
 		selectHotbar(context, PLAIN_PICKAXE_SLOT);
 		context.waitFor(mc -> mc.player.getMainHandItem().isEmpty(), 20);
@@ -1024,6 +1051,151 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
+	 * 0.2.2: the client's view of its Ether and the interim display until the flask is drawn (0.2.5). The payload
+	 * fills ClientMana (reserve 10, rate 24 at the Hearth, no zone and no flags); a master item's tooltip carries «Эфир: N из M»; a paid
+	 * press tells the client (flag spent) but the power notice stays on the action bar (the line is skipped within 40
+	 * ticks of a server action bar message); a drain with no notice near it shows «Эфир: 5 из 10» through the vanilla
+	 * overlay message, in whole units rounded down.
+	 */
+	private static void mana(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// The numbers below are exact: regeneration stands still for the step
+		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
+		try {
+			manaSteps(context, singleplayer);
+		} finally {
+			ManaHooks.setRegenPause(realPause);
+		}
+	}
+
+	private static void manaSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+		});
+		context.waitFor(mc -> ClientMana.get() != null && ClientMana.get().centi() == 1000, 40);
+		ClientMana.View full = context.computeOnClient(mc -> ClientMana.get());
+		// The rate is what the server computes for the player: 3 x 0.08 while the world stands at the Hearth that the hearth
+		// step lit, 0.08 away from it; the steps do not depend on their order
+		int serverRate = singleplayer.getServer().computeOnServer(server -> ManaRules.rateCenti(singleplayer.getConnection().getServerPlayer()));
+		check(serverRate == 8 || serverRate == 24, "the server's rate is the plain one or the Hearth's: " + serverRate);
+		check(full.maxCenti() == 1000 && full.rateCentiPerSec() == serverRate && full.zone() == 0 && !full.spent() && !full.bedWarm(),
+			"the client's view of a full flask: " + full);
+
+		// The tooltip of a master item carries the line; a plain item does not
+		List<String> sword = tooltip(context, MASTER_SLOTS.get("dry_wind"));
+		expectLines(sword, "Эфир: 10 из 10");
+		check(tooltip(context, PLAIN_PICKAXE_SLOT).stream().noneMatch(line -> line.startsWith("Эфир")), "no Ether line on a plain pickaxe");
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		hover(context, HOTBAR_MENU_START + MASTER_SLOTS.get("dry_wind"));
+		context.takeScreenshot("tooltip_mana_line");
+		context.setScreen(() -> null);
+
+		// A paid press: Вьюн (the fresh Полоз' X, price 6) tells the client at once, flagged spent, and its notice wins
+		selectHotbar(context, SERPENT_HOTBAR_SLOT);
+		context.waitTicks(20);
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
+		OVERLAY.clear();
+		context.getInput().pressKey(VeldarKeys.ABILITY);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Вьюн: пока не действует."), 20);
+		context.waitFor(mc -> ClientMana.get() != null && ClientMana.get().centi() == 400, 20);
+		ClientMana.View paid = context.computeOnClient(mc -> ClientMana.get());
+		check(paid.spent() && paid.maxCenti() == 1000, "the press told the client, flagged spent: " + paid);
+		context.waitTicks(3);
+		String afterPress = context.computeOnClient(VeldarClientGameTest::overlayText);
+		check(afterPress.contains("Вьюн"), "the power notice stays on the action bar: " + afterPress);
+		// A drain within 40 ticks of the notice does not cover it either
+		singleplayer.getServer().runOnServer(server ->
+			ManaService.drain(singleplayer.getConnection().getServerPlayer(), BINDWEED, 50));
+		// Drains are coalesced to one payload a second: this one goes out with the next pass of the server
+		context.waitFor(mc -> ClientMana.get().centi() == 350, 60);
+		context.waitTicks(3);
+		check(context.computeOnClient(VeldarClientGameTest::overlayText).contains("Вьюн"), "the notice is still there after the drain");
+
+		// Later, with no server message near: the line
+		context.waitTicks(50);
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
+		singleplayer.getServer().runOnServer(server ->
+			ManaService.drain(singleplayer.getConnection().getServerPlayer(), BINDWEED, 150));
+		context.waitFor(mc -> ClientMana.get().centi() == 200, 20);
+		context.waitFor(mc -> overlayText(mc).equals("Эфир: 2 из 10"), 20);
+		context.takeScreenshot("mana_line_after_spend");
+		// A regeneration payload (not spent) never writes the line
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
+		singleplayer.getServer().runOnServer(server -> ManaService.add(singleplayer.getConnection().getServerPlayer(), 100));
+		context.waitFor(mc -> ClientMana.get().centi() == 300, 20);
+		context.waitTicks(5);
+		check(context.computeOnClient(VeldarClientGameTest::overlayText).isEmpty(), "a command's payload is no spend: no line");
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+		});
+		selectHotbar(context, PLAIN_PICKAXE_SLOT);
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
+	}
+
+	/**
+	 * 0.2.2: the merged Z line with Ether refusals fits the action bar. The worst lines of the dispatcher, built from the
+	 * texts it uses (two parts in the short forms with the widest numbers; three or four, where the refusals for lack of
+	 * Ether fold into one part), measured with the real font against the GUI width of this window (427 px, which is also
+	 * the GUI width of the automatic scale at 720p, 1440p and 4K). The two stubs of 0.1.10 are the calibration.
+	 */
+	private static void zLineWidths(ClientGameTestContext context) {
+		List<String> report = context.computeOnClient(mc -> {
+			int room = mc.getWindow().getGuiScaledWidth();
+			Component wicket = PowerDef.name(WICKET);
+			Component bulwark = PowerDef.name(BULWARK);
+			Component waymarks = PowerDef.name(WAYMARKS);
+			Component leap = PowerDef.name(LEAP);
+			Component stubWicket = Component.translatable(Texts.STUB, wicket);
+			Component stubBulwark = Component.translatable(Texts.STUB, bulwark);
+			Component lackWicket = Component.translatable(Texts.NO_MANA_SHORT, wicket, 10, 12);
+			Component lackWaymarks = Component.translatable(Texts.NO_MANA_SHORT, waymarks, 10, 18);
+			Component remainder = Component.translatable(Texts.REMAINDER_SHORT, leap, wicket);
+			Component folded3 = Component.translatable(Texts.NO_MANA_FOLDED, ComponentUtils.formatList(List.of(wicket, bulwark, waymarks), Component.literal(", ")));
+			Component folded3Tail = Component.translatable(Texts.NO_MANA_FOLDED, ComponentUtils.formatList(List.of(bulwark, waymarks, leap), Component.literal(", ")));
+			Component folded4 = Component.translatable(Texts.NO_MANA_FOLDED, ComponentUtils.formatList(List.of(wicket, bulwark, waymarks, leap), Component.literal(", ")));
+			Map<String, List<Component>> lines = new LinkedHashMap<>();
+			lines.put("two stubs", List.of(stubWicket, stubBulwark));
+			lines.put("stub and a short lack", List.of(stubWicket, lackWaymarks));
+			lines.put("two short lacks", List.of(lackWicket, lackWaymarks));
+			lines.put("short lack and a remainder", List.of(lackWicket, remainder));
+			lines.put("short remainder and a stub", List.of(remainder, stubWicket));
+			lines.put("four lacks folded", List.of(folded4));
+			lines.put("three lacks folded and a remainder", List.of(folded3, remainder));
+			lines.put("a stub and three lacks folded", List.of(stubWicket, folded3Tail));
+			List<String> widths = new ArrayList<>();
+			lines.forEach((label, parts) -> {
+				MutableComponent body = Component.empty();
+				for (int i = 0; i < parts.size(); i++) {
+					if (i > 0) body.append(Component.literal(" · "));
+					body.append(parts.get(i));
+				}
+				int width = mc.font.width(Texts.prefixed(body));
+				widths.add(label + " " + width + (width > room ? " > " + room : ""));
+			});
+			return widths;
+		});
+		Veldar.LOGGER.info("[Veldar] ширина строк Z: {}", report);
+		check(report.stream().noneMatch(line -> line.contains(" > ")), "merged Z lines wider than the action bar: " + report);
+	}
+
+	// What the action bar shows now, read from the HUD's private field
+	private static String overlayText(Minecraft mc) {
+		try {
+			Field field = Hud.class.getDeclaredField("overlayMessageString");
+			field.setAccessible(true);
+			Component text = (Component) field.get(mc.gui.hud);
+			return text == null ? "" : text.getString();
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError("no field overlayMessageString", e);
+		}
+	}
+
+	/**
 	 * 0.1.11: the commands as the client has them. The host joined as an admin (veldar:admin), so its tree has every
 	 * subcommand; the client parses the target arguments itself (the two custom types reached it, Cyrillic unquoted and
 	 * a quoted name of two words), suggests them under the chat box, and shows the help with the keys it binds.
@@ -1070,13 +1242,14 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.runOnClient(mc -> mc.player.connection.sendCommand("veldar help"));
 		context.waitFor(mc -> CHAT.contains("  /veldar hearth [give [ник]|clear] - Последний Очаг."), 40);
 		check(CHAT.contains("[Наследие] Наследие Велдаров: клавиши и команды"), "help header: " + CHAT);
-		check(CHAT.contains("  " + x + " - сила вещи в основной руке, а если у неё нет такой силы - сила брони."), "X line: " + CHAT);
+		check(CHAT.contains("  " + x + " - сила вещи в руке, иначе сила брони."), "X line: " + CHAT);
 		check(CHAT.contains("  " + z + " - силы надетой брони, не больше двух за нажатие."), "Z line: " + CHAT);
 		check(CHAT.stream().noneMatch(line -> line.contains("key.veldar")), "no raw key ids: " + CHAT);
 		context.setScreen(() -> new ChatScreen("", false));
 		context.waitTicks(3);
 		// The whole admin help, wrapped as the chat draws it, fits the open chat: the header is on screen, not scrolled off
 		int[] rows = context.computeOnClient(mc -> new int[] {chatRows(mc.gui.hud.getChat()), mc.gui.hud.getChat().getLinesPerPage()});
+		Veldar.LOGGER.info("[test] the admin help takes {} of {} chat rows", rows[0], rows[1]);
 		check(rows[0] <= rows[1], "the help takes " + rows[0] + " chat rows, the open chat shows " + rows[1]);
 		context.takeScreenshot("help_admin");
 		context.setScreen(() -> null);

@@ -199,6 +199,7 @@ public final class InfoCommands {
 			lines.add(Component.translatable(CommandTexts.HELP_INFO, Texts.cmd(Texts.CMD_INFO, CommandTexts.targetOptional()), Texts.cmd(Texts.CMD_LIST)));
 			lines.add(Component.translatable(CommandTexts.HELP_MEMORY, Texts.cmd(Texts.CMD_MEMORY, CommandTexts.number(), CommandTexts.counterOptional())));
 			lines.add(Component.translatable(CommandTexts.HELP_COOLDOWN_RESET, Texts.cmd(Texts.CMD_COOLDOWN_RESET, CommandTexts.playerOptional())));
+			lines.add(Component.translatable(CommandTexts.HELP_MANA, Texts.cmd(Texts.CMD_MANA, CommandTexts.mana())));
 			lines.add(Component.translatable(CommandTexts.HELP_HEARTH, HearthCommand.syntax()));
 		}
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.HELP_HEADER));

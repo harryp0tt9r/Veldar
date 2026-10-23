@@ -2,5 +2,9 @@
 	"memory_tier": 2,
 	"memory_factor": 0.75,
 	"cooldown_floor": 0.6,
-	"combat_ticks": 200
+	"combat_ticks": 200,
+	"drip.line_share": 0.3,
+	"drip.wake_share": 0.1,
+	"drip.enabled": true,
+	"event_reserve": true
 }

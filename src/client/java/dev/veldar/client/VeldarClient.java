@@ -21,6 +21,8 @@ public class VeldarClient implements ClientModInitializer {
 		// The power table: replaced on every payload (join and /reload), dropped with the connection
 		ClientPlayNetworking.registerGlobalReceiver(PowerTablePayload.TYPE, (payload, context) -> ClientPowerTable.set(payload));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientPowerTable.clear());
+		// The Ether: the view object and the interim action bar line (ManaLine), dropped with the connection
+		ManaLine.register();
 		// The version handshake: the server decides, the client only answers with its version
 		ClientConfigurationNetworking.registerGlobalReceiver(VersionHelloPayload.TYPE,
 			(payload, context) -> context.responseSender().sendPacket(new VersionReplyPayload(Veldar.version())));

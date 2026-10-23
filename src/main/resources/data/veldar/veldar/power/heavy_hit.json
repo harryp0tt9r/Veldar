@@ -4,7 +4,10 @@
 		"min_damage": 3,
 		"cut": 0.25,
 		"max_cut": 3,
-		"lock_ticks": 30,
+		"lock_ticks": 30
+	},
+	"drip": {
+		"trigger": "hit_taken",
 		"share": 0.04
 	}
 }

@@ -367,6 +367,20 @@ public final class TestUtil {
 		}
 	}
 
+	/**
+	 * Runs body on the server's table with every price taken off (no Ether, no class): the tests of the dispatcher's walk
+	 * are about who fires and what is said, not about what it costs, and the Ether tests (ManaGameTest) use the shipped
+	 * prices. Put back after, also when an assertion fails.
+	 */
+	public static void withFreePowers(Runnable body) {
+		withTable(table -> {
+			Map<Identifier, List<PowerGrant>> masters = new LinkedHashMap<>();
+			table.masters().forEach((master, grants) -> masters.put(master, grants.stream().map(g -> new PowerGrant(g.power(), g.source(), g.key(),
+				g.priority(), g.conditions(), g.minStage(), g.cooldownTicks(), g.params(), 0, Optional.empty())).toList()));
+			return new PowerTable(table.defs(), masters, table.rules(), table.revision());
+		}, body);
+	}
+
 	// The table with one master's grants replaced by edit(its grants)
 	public static PowerTable withMasterGrants(PowerTable base, String master, UnaryOperator<List<PowerGrant>> edit) {
 		Map<Identifier, List<PowerGrant>> masters = new LinkedHashMap<>(base.masters());

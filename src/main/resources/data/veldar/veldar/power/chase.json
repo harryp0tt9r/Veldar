@@ -1,6 +1,7 @@
 {
 	"kind": "passive",
-	"params": {
+	"drip": {
+		"trigger": "arrow",
 		"share": 0.02
 	}
 }

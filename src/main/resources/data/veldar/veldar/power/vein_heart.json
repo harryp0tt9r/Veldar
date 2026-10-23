@@ -1,7 +1,10 @@
 {
 	"kind": "passive",
 	"params": {
-		"share": 0.025,
 		"pause_ticks": 50
+	},
+	"drip": {
+		"trigger": "vein_block",
+		"share": 0.025
 	}
 }

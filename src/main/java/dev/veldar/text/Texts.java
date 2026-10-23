@@ -49,6 +49,18 @@ public final class Texts {
 	public static final String COOLDOWN = "veldar.msg.cooldown";
 	public static final String MEMORY_TIER = "veldar.msg.memory_tier";
 
+	// Ether (0.2.2), action bar: a power that costs more than the player holds (in a merged Z line the short form, and one
+	// folded part «Имена: мало эфира» when the line has three parts or more), a work power that would eat the Ether kept for an
+	// event or a reaction (short form without the amount in a merged line), a passive that fell under its line; and the
+	// line the client shows after a spend and in a tooltip (until the flask is drawn, 0.2.5)
+	public static final String NO_MANA = "veldar.msg.no_mana";
+	public static final String NO_MANA_SHORT = "veldar.msg.no_mana_short";
+	public static final String NO_MANA_FOLDED = "veldar.msg.no_mana_folded";
+	public static final String REMAINDER = "veldar.msg.remainder";
+	public static final String REMAINDER_SHORT = "veldar.msg.remainder_short";
+	public static final String DRIP_WEAK = "veldar.msg.drip_weak";
+	public static final String MANA_LINE = "veldar.mana.line";
+
 	// Key presses (0.1.10), action bar: a stage too low for the power, a held artifact without a power on the key, no worn
 	// armor with a power on Z, a toggle flipped; chat: the admin's hint after a refusal (master, player artifact)
 	public static final String STAGE = "veldar.msg.stage";
@@ -119,6 +131,12 @@ public final class Texts {
 	public static final String CMD_HEARTH = "hearth";
 	public static final String CMD_CLEAR = "clear";
 	public static final String CMD_DEV = "dev";
+	// The Ether command (0.2.2): /veldar mana <ник> [set <число>|add <число>|full|reserve]
+	public static final String CMD_MANA = "mana";
+	public static final String CMD_SET = "set";
+	public static final String CMD_ADD = "add";
+	public static final String CMD_FULL = "full";
+	public static final String CMD_RESERVE = "reserve";
 	public static final String REISSUE = "reissue";
 	public static final String TARGET_ALL = "all";
 	public static final String TARGET_HAND = "hand";
@@ -126,7 +144,7 @@ public final class Texts {
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(PREFIX, DENY, TWIN, BLANK, ARMOR_OFF_DENY, ARMOR_OFF_SILENT, ARMOR_DROP_DENY,
 		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS, STUB, COOLDOWN,
-		MEMORY_TIER, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
+		MEMORY_TIER, NO_MANA, NO_MANA_SHORT, NO_MANA_FOLDED, REMAINDER, REMAINDER_SHORT, DRIP_WEAK, MANA_LINE, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
 		PROTECT_MODIFY, PROTECT_MODIFY_HEARTH, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, HEARTH_LIT, HEARTH_BURNING,
 		HEARTH_FOREIGN, HEARTH_UNLIT, HEARTH_END, HEARTH_OUT, HEARTH_OUT_KEEPER, ADMIN_HEARTH_LIT, ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS,
 		TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_RESERVE_1, KEY_RESERVE_2, KEY_RESERVE_3);

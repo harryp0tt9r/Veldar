@@ -1,6 +1,6 @@
 {
 	"kind": "passive",
-	"params": {
+	"drip": {
 		"per_second_share": 0.007,
 		"scale": 0.2
 	}

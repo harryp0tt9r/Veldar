@@ -1,6 +1,7 @@
 package dev.veldar.power.table;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import java.util.function.Predicate;
 import net.minecraft.resources.Identifier;
 
 import dev.veldar.power.GrantSource;
+import dev.veldar.power.ManaClass;
 import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKind;
@@ -22,7 +24,9 @@ import dev.veldar.power.PowerKind;
  * <li>a grant naming an unknown power, or a source other than MASTER in a master file: dropped, ERROR;</li>
  * <li>a master file for an id the code does not know: kept (a data-defined master later), WARN;</li>
  * <li>a master the code knows with no file: no grants, ERROR;</li>
- * <li>an ACTIVE power with no code effect: it answers with the stub, WARN (one line for all of them).</li>
+ * <li>an ACTIVE power with no code effect: it answers with the stub, WARN (one line for all of them);</li>
+ * <li>a grant of the drop class (drip) whose power names no drip numbers: it pays nothing, ERROR; a power with drip numbers
+ * that no grant of the drop class carries: they are never read, WARN.</li>
  * </ul>
  */
 public final class PowerTableValidator {
@@ -79,6 +83,21 @@ public final class PowerTableValidator {
 		for (Identifier known : knownMasters) {
 			if (!masters.containsKey(known)) {
 				problems.add(new Problem(Level.ERROR, "у мастера " + known + " нет файла сил, сил не будет"));
+			}
+		}
+		Set<Identifier> dripGranted = new HashSet<>();
+		for (List<PowerGrant> grants : checked.values()) {
+			for (PowerGrant grant : grants) {
+				if (grant.manaClass().orElse(null) != ManaClass.DRIP) continue;
+				dripGranted.add(grant.power());
+				if (defs.get(grant.power()).drip().isEmpty()) {
+					problems.add(new Problem(Level.ERROR, "сила " + grant.power() + ": класс drip без чисел drip в файле силы, капли не будут платиться"));
+				}
+			}
+		}
+		for (PowerDef def : defs.values()) {
+			if (!def.drip().isEmpty() && !dripGranted.contains(def.id())) {
+				problems.add(new Problem(Level.WARN, "сила " + def.id() + ": числа drip есть, а выдачи класса drip нет, числа не читаются"));
 			}
 		}
 		List<String> stubs = new ArrayList<>();

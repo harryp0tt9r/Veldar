@@ -23,7 +23,11 @@ public record DispatchReport(PowerKey key, List<Step> steps, Optional<Component>
 		FIRED,
 		// The effect's precheck or apply refused; no cooldown
 		REFUSED,
-		ON_COOLDOWN
+		ON_COOLDOWN,
+		// Ready, but the player holds less Ether than the price (0.2.2); nothing is taken, no cooldown
+		NO_MANA,
+		// A work power would leave less Ether than the remainder rule keeps for an event or a reaction (0.2.2)
+		REMAINDER
 	}
 
 	public record Step(Identifier power, PowerSlot slot, Outcome outcome) {
