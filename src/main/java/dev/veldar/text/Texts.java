@@ -48,6 +48,8 @@ public final class Texts {
 	public static final String STUB = "veldar.msg.stub";
 	public static final String COOLDOWN = "veldar.msg.cooldown";
 	public static final String MEMORY_TIER = "veldar.msg.memory_tier";
+	// A power that is silent in combat (0.2.3), action bar
+	public static final String SILENT_IN_COMBAT = "veldar.msg.silent_in_combat";
 
 	// Ether (0.2.2), action bar: a power that costs more than the player holds (in a merged Z line the short form, and one
 	// folded part «Имена: мало эфира» when the line has three parts or more), a work power that would eat the Ether kept for an
@@ -144,7 +146,7 @@ public final class Texts {
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(PREFIX, DENY, TWIN, BLANK, ARMOR_OFF_DENY, ARMOR_OFF_SILENT, ARMOR_DROP_DENY,
 		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS, STUB, COOLDOWN,
-		MEMORY_TIER, NO_MANA, NO_MANA_SHORT, NO_MANA_FOLDED, REMAINDER, REMAINDER_SHORT, DRIP_WEAK, MANA_LINE, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
+		MEMORY_TIER, SILENT_IN_COMBAT, NO_MANA, NO_MANA_SHORT, NO_MANA_FOLDED, REMAINDER, REMAINDER_SHORT, DRIP_WEAK, MANA_LINE, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
 		PROTECT_MODIFY, PROTECT_MODIFY_HEARTH, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, HEARTH_LIT, HEARTH_BURNING,
 		HEARTH_FOREIGN, HEARTH_UNLIT, HEARTH_END, HEARTH_OUT, HEARTH_OUT_KEEPER, ADMIN_HEARTH_LIT, ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS,
 		TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_RESERVE_1, KEY_RESERVE_2, KEY_RESERVE_3);

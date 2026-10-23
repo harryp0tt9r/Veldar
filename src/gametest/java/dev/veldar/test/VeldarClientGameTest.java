@@ -108,6 +108,7 @@ import dev.veldar.client.ClientMasterView;
 import dev.veldar.client.ClientPowerTable;
 import dev.veldar.client.CooldownProbes;
 import dev.veldar.client.VeldarKeys;
+import dev.veldar.combat.CombatClock;
 import dev.veldar.command.ArtifactTarget;
 import dev.veldar.command.ParsedTarget;
 import dev.veldar.command.VeldarCommands;
@@ -254,11 +255,14 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			commands(context, singleplayer);
 			shulkerRefused(context, singleplayer);
 			commandReplies(context, singleplayer);
+			combatSilence(context, singleplayer);
 			// 0.2.2: the accounting of the Ether is there while the server runs
 			check(ManaStats.spentCenti(reopenedPlayer, BINDWEED) > 0, "the press of Вьюн was counted: " + ManaStats.spentBy(reopenedPlayer));
 		}
 		// ...and gone with the server, like the cooldowns: nothing of a run survives into the next
 		check(ManaStats.spentBy(reopenedPlayer).isEmpty(), "the Ether accounting kept past the server stop: " + ManaStats.spentBy(reopenedPlayer));
+		// 0.2.3: the combat clock that still ran when the world closed (combatSilence) went with the stop hook, not with the leave
+		check(CombatClock.snapshot().isEmpty(), "the combat clock kept past the server stop: " + CombatClock.snapshot());
 	}
 
 	// 0.1.6: a held diamond sword framed in place, its tooltip with and without Shift, notches on a plain sword
@@ -1379,6 +1383,73 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitTicks(3);
 		context.takeScreenshot("command_replies");
 		context.setScreen(() -> null);
+	}
+
+	/**
+	 * 0.2.3: the silence in combat as the player sees it. A real blow at a second player cannot be struck with one player
+	 * in the world, so the combat clock is started through the server's seam; the key is the real Z. Скок (Z of Звездопад's
+	 * boots, stage 2) is refused with «Скок: молчит в бою.» on the action bar, the server spends no Ether and starts no
+	 * cooldown; with the clock cleared the same key fires it. The helmet, chest and leggings are taken off for the step
+	 * (their Z would answer first) and put back. The step ends with the clock running again, so the close of the world
+	 * must clear it (the stop hook; a leave keeps a running clock).
+	 */
+	private static void combatSilence(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		List<ItemStack> worn = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(player.getItemBySlot(EquipmentSlot.FEET).is(VeldarItems.STARFALL), "Звездопад on the feet: " + player.getItemBySlot(EquipmentSlot.FEET));
+			List<ItemStack> saved = List.of(player.getItemBySlot(EquipmentSlot.HEAD).copy(), player.getItemBySlot(EquipmentSlot.CHEST).copy(),
+				player.getItemBySlot(EquipmentSlot.LEGS).copy());
+			player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+			player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+			player.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+			CombatClock.start(player);
+			return saved;
+		});
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && mc.player.getItemBySlot(EquipmentSlot.CHEST).isEmpty()
+			&& mc.player.getItemBySlot(EquipmentSlot.LEGS).isEmpty() && mc.player.getItemBySlot(EquipmentSlot.FEET).is(VeldarItems.STARFALL), 20);
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
+		OVERLAY.clear();
+		int accepted = pressesAccepted(singleplayer);
+		context.getInput().pressKey(VeldarKeys.ARMOR);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Скок: молчит в бою."), 20);
+		check(pressesAccepted(singleplayer) == accepted + 1, "the press reached the server");
+		DispatchReport silenced = lastReport(singleplayer);
+		check(silenced.key() == PowerKey.Z && silenced.fired().isEmpty() && silenced.outcome(LEAP).equals(Optional.of(DispatchReport.Outcome.SILENCED)),
+			"Z refused Скок for the combat clock: " + silenced);
+		check(singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			return CombatClock.inCombat(player) && CooldownService.ready(player, LEAP) && ManaService.centi(player) == ManaService.maxCenti(player);
+		}), "in combat, no cooldown and a full flask after the refusal");
+		context.takeScreenshot("silent_in_combat");
+
+		// The clock over, the same key fires it and takes the Ether
+		singleplayer.getServer().runOnServer(server -> CombatClock.clear(singleplayer.getConnection().getServerPlayer()));
+		context.waitTicks(25);
+		OVERLAY.clear();
+		context.getInput().pressKey(VeldarKeys.ARMOR);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Скок: пока не действует."), 20);
+		check(lastReport(singleplayer).fired().equals(List.of(LEAP)), "Z fired Скок out of combat: " + lastReport(singleplayer));
+		check(singleplayer.getServer().computeOnServer(server -> !CooldownService.ready(singleplayer.getConnection().getServerPlayer(), LEAP)),
+			"and its cooldown runs");
+
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.setItemSlot(EquipmentSlot.HEAD, worn.get(0));
+			player.setItemSlot(EquipmentSlot.CHEST, worn.get(1));
+			player.setItemSlot(EquipmentSlot.LEGS, worn.get(2));
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+			CombatClock.start(player);
+		});
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).is(VeldarItems.NIGHT_HAG), 20);
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
+		check(singleplayer.getServer().computeOnServer(server -> CombatClock.inCombat(singleplayer.getConnection().getServerPlayer())),
+			"the clock runs as the world closes");
 	}
 
 	private static boolean hasSubcommand(Minecraft mc, String name) {

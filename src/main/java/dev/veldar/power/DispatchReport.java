@@ -21,6 +21,8 @@ public record DispatchReport(PowerKey key, List<Step> steps, Optional<Component>
 		STAGE,
 		// Toggled, or the effect succeeded (the cooldown started)
 		FIRED,
+		// The power is silent in combat and the player's combat clock runs (0.2.3); no cooldown, no Ether
+		SILENCED,
 		// The effect's precheck or apply refused; no cooldown
 		REFUSED,
 		ON_COOLDOWN,

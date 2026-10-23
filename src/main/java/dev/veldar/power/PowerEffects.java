@@ -19,7 +19,10 @@ import dev.veldar.text.Texts;
  * stub: it logs, says the power does not work yet and succeeds, so the cooldown starts and its overlay can be seen
  * (Q6). The 0.2 steps register the real effects over the stubs. The stubs follow the table: reconcile puts one for each
  * ACTIVE definition and drops those of ids that are gone, so a /reload that adds a power gives it the stub too. TOGGLE
- * powers need no effect (the dispatcher flips them), PASSIVE ones do nothing yet.
+ * powers need no effect (the dispatcher flips them), PASSIVE ones do nothing yet. A real effect with a silent part (the
+ * heal of Жажда, the speed on Вешки, the chain of Звёздная дорога, «Милость» and «Вернуть» of Был человек) asks
+ * CombatClock.inCombat where it acts. A whole silent ACTIVE power is only flagged silent_in_combat in its file (0.2.3: the
+ * dispatcher refuses it); a silent PASSIVE one (Набат, Поводырь) is never walked, so its code asks CombatClock.silences.
  */
 public final class PowerEffects {
 	public static final PowerEffect STUB = ctx -> {

@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 
 import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
+import dev.veldar.combat.CombatClock;
+import dev.veldar.combat.CombatEvents;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
@@ -50,6 +52,10 @@ public class Veldar implements ModInitializer {
 		VeldarScheduler.init();
 		Reconciler.init();
 		StrangerGuard.init();
+		// The combat clock and its router of the damage and kill events (a stranger's swing is cancelled by StrangerGuard on
+		// the attack callback, before any damage event exists)
+		CombatClock.init();
+		CombatEvents.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload

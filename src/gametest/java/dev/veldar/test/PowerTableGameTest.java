@@ -105,6 +105,9 @@ public class PowerTableGameTest {
 		}
 	}
 
+	// The whole powers the docs silence during the combat clock (MASTER_POWERS.md «PvP»); the silent parts of the stubs have no flag
+	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin");
+
 	private static final List<Row> TABLE = List.of(
 		row("iron_heart", "tocsin", "Набат", PowerKind.PASSIVE, PowerKey.NONE, 1, 24000, 0, null, List.of(), Map.of()),
 		row("iron_heart", "heavy_hit", "Тяжёлый удар слабее", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
@@ -202,7 +205,7 @@ public class PowerTableGameTest {
 				helper.assertValueEqual(!def.drip().isEmpty(), r.manaClass() == ManaClass.DRIP, Component.literal("drip only on class П: " + what));
 				helper.assertValueEqual(def.property(), Optional.empty(), Component.literal("property of " + what));
 				helper.assertValueEqual(def.strength(), Optional.empty(), Component.literal("strength of " + what));
-				helper.assertFalse(def.silentInCombat(), "silent in combat: " + what);
+				helper.assertValueEqual(def.silentInCombat(), SILENT_IN_COMBAT.contains(r.power()), Component.literal("silent in combat: " + what));
 				helper.assertValueEqual(def.name().getString(), r.name(), Component.literal("name of " + what));
 				helper.assertValueEqual(PowerDef.nameKey(g.power()), "veldar.power." + r.power(), Component.literal("name key of " + what));
 				// A price without a class would be charged as nothing; a class with a price of 0 keeps its price in the params

@@ -74,6 +74,7 @@
 
 	"veldar.msg.stub": "%s: пока не действует.",
 	"veldar.msg.cooldown": "%s: %s",
+	"veldar.msg.silent_in_combat": "%s: молчит в бою.",
 	"veldar.msg.no_mana": "%s: не хватает эфира (%s из %s).",
 	"veldar.msg.no_mana_short": "%s: мало эфира (%s из %s)",
 	"veldar.msg.no_mana_folded": "%s: мало эфира",

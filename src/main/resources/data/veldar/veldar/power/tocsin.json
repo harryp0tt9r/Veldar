@@ -1,3 +1,4 @@
 {
-	"kind": "passive"
+	"kind": "passive",
+	"silent_in_combat": true
 }

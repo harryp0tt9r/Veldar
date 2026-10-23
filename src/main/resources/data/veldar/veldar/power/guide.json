@@ -2,5 +2,6 @@
 	"kind": "passive",
 	"params": {
 		"xp": 30
-	}
+	},
+	"silent_in_combat": true
 }

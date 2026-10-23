@@ -42,20 +42,21 @@ import dev.veldar.text.Texts;
  * What a press of X or Z does (§6.3, Skript KEY:39-78); a press of H does nothing until 0.2.4. One gate per loadout
  * entry: the slot still holds the entry's instance and the grant's conditions hold (else SKIPPED); access re-checked
  * live (stranger, twin) and the stage (each refused without a cooldown); a TOGGLE flips; an ACTIVE effect's combat
- * silence (a seam: 0.2.3), precheck, then the cooldown, the Ether (0.2.2: the price, then the remainder rule for a work
+ * silence (0.2.3: a power with silent_in_combat does not answer while the player's combat clock runs: «молчит в бою»,
+ * no cooldown, no Ether), precheck, then the cooldown, the Ether (0.2.2: the price, then the remainder rule for a work
  * power), then apply, and a success spends the price and starts the cooldown. A refusal spends nothing and starts nothing;
  * of the refusals the cooldown is said first, then the Ether, then the remainder rule.
  * <p>
  * X: the main-hand entries by priority, the first that is not skipped decides whatever its outcome; then the worn X
- * entries by priority, where refusals are silent and remembered and the first entry let through decides; then the
- * explanation: a held artifact that does not answer says why, one that answers has no power on the key, else the first
- * remembered refusal, else silence. Z: the worn Z entries by priority until two fired (a cooldown or a refusal does not
- * count), every action bar notice and remainder in one line joined by « · » (a notice may carry a shorter form for
- * the merged line, and the refusals for lack of Ether fold into one part when the line has more than two), chat notices
- * apart; with nothing to say, the first
- * remembered refusal or «no armor with a power on Z». Blank masters answer like twins: a held one whose grant
- * on X would pass its conditions uses up the press as a held twin does, a worn one is a refusal at that grant's place in
- * the loadout order. Server thread only.
+ * entries by priority, where refusals (a stranger, a twin, a stage too low, a power silent in combat) are silent and
+ * remembered and the first entry let through decides; then the explanation: a held artifact that does not answer says
+ * why, one that answers has no power on the key, else the first remembered refusal, else silence. Z: the worn Z entries
+ * by priority until two fired (a cooldown or a refusal does not count), every action bar notice and remainder in one
+ * line joined by « · » (a notice may carry a shorter form for the merged line, and the refusals for lack of Ether fold
+ * into one part when the line has more than two), chat notices apart; with nothing to say, the first remembered refusal
+ * (the line of a silenced power is one part) or «no armor with a power on Z». Blank masters answer like twins: a held
+ * one whose grant on X would pass its conditions uses up the press as a held twin does, a worn one is a refusal at that
+ * grant's place in the loadout order. Server thread only.
  */
 public final class PowerDispatcher {
 	// At most this many Z powers fire per press
@@ -103,8 +104,9 @@ public final class PowerDispatcher {
 
 	// The outcome of one entry's gate, with the stack it looked at, the live access and the notice of the outcome
 	private record Gate(Outcome outcome, ItemStack stack, AccessResult access, @Nullable Notice notice) {
+		// A refusal of the walk: remembered, and the walk goes on (KB 93 §7); the silence of a power is one (0.2.3)
 		boolean refused() {
-			return outcome == Outcome.DENIED || outcome == Outcome.TWIN || outcome == Outcome.STAGE;
+			return outcome == Outcome.DENIED || outcome == Outcome.TWIN || outcome == Outcome.STAGE || outcome == Outcome.SILENCED;
 		}
 	}
 
@@ -237,8 +239,11 @@ public final class PowerDispatcher {
 			Identifier power = ctx.power().id();
 			PowerEffect effect = PowerEffects.get(power).orElse(null);
 			if (effect == null) return skipped(ctx.stack());
-			// 0.2.3: a power that is silent in combat does not answer while the holder's combat clock runs
-			if (ctx.power().silentInCombat() && CombatClock.inCombat(player)) return skipped(ctx.stack());
+			// A power that is silent in combat does not answer while the holder's combat clock runs: nothing is spent or started
+			if (CombatClock.silences(player, ctx.power())) {
+				Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
+				return new Gate(Outcome.SILENCED, ctx.stack(), access, Notice.actionBar(Component.translatable(Texts.SILENT_IN_COMBAT, name).withStyle(ChatFormatting.RED)));
+			}
 			// A refusal of the precheck comes before the cooldown (Skript: «Последний Очаг ещё не разожжён»)
 			EffectResult precheck = effect.precheck(ctx);
 			if (precheck.status() == EffectResult.Status.REFUSED) return new Gate(Outcome.REFUSED, ctx.stack(), access, precheck.notice().orElse(null));
