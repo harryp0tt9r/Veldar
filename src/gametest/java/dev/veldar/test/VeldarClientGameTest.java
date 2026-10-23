@@ -61,6 +61,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.inventory.Slot;
@@ -141,6 +142,8 @@ import dev.veldar.power.Powers;
 import dev.veldar.power.Toggles;
 import dev.veldar.power.table.PowerTable;
 import dev.veldar.power.table.PowerTables;
+import dev.veldar.rescue.LodgeDebt;
+import dev.veldar.rescue.Tocsin;
 import dev.veldar.text.Texts;
 
 // Client game tests: `./gradlew runClientGameTest` (locally, and in CI under xvfb-run, see
@@ -181,6 +184,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static final Identifier BULWARK = Veldar.id("bulwark");
 	private static final Identifier WAYMARKS = Veldar.id("waymarks");
 	private static final Identifier LEAP = Veldar.id("leap");
+	// 0.2.6: the Набат of the Железное Сердце (stage 1)
+	private static final Identifier TOCSIN = Veldar.id("tocsin");
 	// 0.2.4: Подруб, the toggle of Бурелом on H (stage 1)
 	private static final Identifier UNDERCUT = Veldar.id("undercut");
 	// The color vanilla's itemCooldown fills the swept part of a slot with
@@ -258,6 +263,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			commands(context, singleplayer);
 			shulkerRefused(context, singleplayer);
 			commandReplies(context, singleplayer);
+			tocsinEdge(context, singleplayer);
 			combatSilence(context, singleplayer);
 			keyH(context, singleplayer);
 			// 0.2.2: the accounting of the Ether is there while the server runs
@@ -267,6 +273,68 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(ManaStats.spentBy(reopenedPlayer).isEmpty(), "the Ether accounting kept past the server stop: " + ManaStats.spentBy(reopenedPlayer));
 		// 0.2.3: the combat clock that still ran when the world closed (combatSilence) went with the stop hook, not with the leave
 		check(CombatClock.snapshot().isEmpty(), "the combat clock kept past the server stop: " + CombatClock.snapshot());
+	}
+
+	/**
+	 * 0.2.6: the Набат edge as the player sees it. The Железное Сердце is worn at stage 1; a lethal hit (a generic one of 150)
+	 * is struck through the server, as a mob's would be: the player stays alive on 1 health with the debt, the server tells him
+	 * on the action bar «Набат: на краю, долг N, ещё 8 с.», the client's own copy of the player has the health and the
+	 * slowdown, and the cooling chest piece shows beside the hotbar. The red dust ring of the bell lies round him in the
+	 * screenshot. Put back after: the edge, the debt of the Lodge and the cooldown are taken off.
+	 */
+	private static void tocsinEdge(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		tocsinLineWidths(context);
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(player.getItemBySlot(EquipmentSlot.CHEST).is(VeldarItems.IRON_HEART), "Железное Сердце on the chest: " + player.getItemBySlot(EquipmentSlot.CHEST));
+			CooldownService.resetAll(player);
+			CombatClock.clear(player);
+			ManaService.fill(player);
+			player.setHealth(player.getMaxHealth());
+		});
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.CHEST).is(VeldarItems.IRON_HEART) && mc.player.getHealth() >= mc.player.getMaxHealth(), 20);
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
+		OVERLAY.clear();
+		int ether = singleplayer.getServer().computeOnServer(server -> ManaService.centi(singleplayer.getConnection().getServerPlayer()));
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.hurtServer(player.level(), player.level().damageSources().generic(), 150.0F);
+		});
+		context.waitFor(mc -> OVERLAY.stream().anyMatch(line -> line.startsWith("[Наследие] Набат: на краю, долг ") && line.endsWith(", ещё 8 с.")), 20);
+		context.waitFor(mc -> mc.player.getHealth() <= 1.0F && mc.player.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Veldar.id("tocsin_edge")), 20);
+		// The heart bar flashes its old health for a second after a hit, and the ring of the entry bell has faded: the shot is
+		// taken just after the second bell (40 ticks after the first), when the hearts have settled and the ring is fresh
+		context.waitTicks(43);
+		String particles = context.computeOnClient(mc -> mc.particleEngine.countParticles());
+		Veldar.LOGGER.info("[Veldar] частиц у клиента после второго колокола: {}", particles);
+		// «SQ 96 T 96»: the ring is 48 points of 2 dust particles, a fresh one after the second bell
+		check(Integer.parseInt(particles.substring(particles.indexOf("T ") + 2).trim()) >= 90, "the ring of the bell is in the air: " + particles);
+		context.takeScreenshot("tocsin_edge");
+		check(singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			// Natural regeneration works on the edge: a living player of full food has got a few health back in 43 ticks
+			return player.isAlive() && player.getHealth() >= 1.0F && player.getHealth() <= 6.0F && Tocsin.onEdge(player) && !CooldownService.ready(player, TOCSIN)
+				&& ManaService.centi(player) == ether && player.getActiveEffects().isEmpty();
+		}), "alive on the edge on a few health, the cooldown running, the Ether untouched, no vanilla effect");
+		check(context.computeOnClient(mc -> mc.player.getActiveEffects().isEmpty() && ArmorCooldownHud.cooling(mc.player, 0F).size() == 1
+			&& ArmorCooldownHud.cooling(mc.player, 0F).getFirst().is(VeldarItems.IRON_HEART)), "the client has no effect and shows the cooling chest piece");
+
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			Tocsin.release(player);
+			LodgeDebt.clear(player);
+			CooldownService.resetAll(player);
+			player.setHealth(player.getMaxHealth());
+		});
+		context.waitFor(mc -> mc.player.getHealth() >= mc.player.getMaxHealth() && !mc.player.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Veldar.id("tocsin_edge")), 20);
+		// The dust of the last bell would hang in the next shots
+		context.runOnClient(mc -> {
+			mc.particleEngine.clearParticles();
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
 	}
 
 	// 0.1.6: a held diamond sword framed in place, its tooltip with and without Shift, notches on a plain sword
@@ -1247,6 +1315,33 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		});
 		Veldar.LOGGER.info("[Veldar] ширина строк Z: {}", report);
 		check(report.stream().noneMatch(line -> line.contains(" > ")), "merged Z lines wider than the action bar: " + report);
+	}
+
+	/**
+	 * 0.2.6: the Набат lines on the action bar fit the narrowest GUI there is (427 px, MANA_CORE: 720p, 1440p and 4K), worst
+	 * case first: a debt of 40 with the whole term, and a player name of sixteen of the widest letters.
+	 */
+	private static void tocsinLineWidths(ClientGameTestContext context) {
+		List<String> report = context.computeOnClient(mc -> {
+			Component name = Component.literal("W".repeat(16));
+			Map<String, Component> lines = new LinkedHashMap<>();
+			lines.put("edge, debt 40, 8 s", Component.translatable(Texts.TOCSIN_EDGE, 40, Texts.duration(160)));
+			lines.put("edge, debt 40, 4 s", Component.translatable(Texts.TOCSIN_EDGE, 40, Texts.duration(80)));
+			lines.put("rescuing", Component.translatable(Texts.TOCSIN_RESCUING, name));
+			lines.put("rescue done, to the rescuer", Component.translatable(Texts.TOCSIN_RESCUED_BY, name));
+			lines.put("rescue done, to the player", Component.translatable(Texts.TOCSIN_RESCUED));
+			lines.put("recovered", Component.translatable(Texts.TOCSIN_RECOVERED));
+			lines.put("term over", Component.translatable(Texts.TOCSIN_EXPIRED));
+			lines.put("debt paid", Component.translatable(Texts.LODGE_PAID));
+			List<String> widths = new ArrayList<>();
+			lines.forEach((label, line) -> {
+				int width = mc.font.width(Texts.prefixed(line));
+				widths.add(label + " " + width + (width > 427 ? " > 427" : ""));
+			});
+			return widths;
+		});
+		Veldar.LOGGER.info("[Veldar] ширина строк Набата: {}", report);
+		check(report.stream().noneMatch(line -> line.contains(" > ")), "Набат lines wider than the narrowest action bar: " + report);
 	}
 
 	// What the action bar shows now, read from the HUD's private field

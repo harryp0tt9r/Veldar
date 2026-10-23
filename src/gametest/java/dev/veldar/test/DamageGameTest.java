@@ -46,7 +46,8 @@ import dev.veldar.power.table.PowerTable;
  * The damage mixin M3 and what rides on it (0.2.4): the chain of DamageHooks that LivingEntityMixin feeds with the amount
  * entering the armor step (PRE_ARMOR) and the amount after armor, Resistance and enchantments (AFTER_ARMOR), its order and
  * failure rules, that vanilla numbers are exact with the chain empty or full, and the mace ceiling (MaceCap): a mace_smash
- * hit does a player at most the table's mace_player_cap, from any attacker, on the damage the player takes. Damage tests use
+ * hit does a player at most the table's mace_player_cap, from any attacker, on the damage the player takes. The Набат edge's observer
+ * (0.2.6) sits after the ceiling and changes nothing for a player who is not on the edge. Damage tests use
  * real survival players of the player list (a FakePlayer cannot be damaged); the chain, the pvp rule, the difficulty and the
  * combat clock are global, so each test takes them and gives them back inside one synchronous step.
  */
@@ -282,7 +283,8 @@ public class DamageGameTest {
 			helper.assertTrue(DamageHooks.ORDER_BULWARK < DamageHooks.ORDER_HEAVY_HIT && DamageHooks.ORDER_HEAVY_HIT < DamageHooks.ORDER_BONUS
 				&& DamageHooks.ORDER_BONUS < DamageHooks.ORDER_CAP, "the places inside AFTER_ARMOR ascend");
 			List<String> names = DamageHooks.names(Stage.AFTER_ARMOR);
-			helper.assertTrue(names.contains("mace_cap") && names.getLast().equals("mace_cap"), "the mace ceiling is the last shipped hook: " + names);
+			helper.assertTrue(names.contains("mace_cap") && names.getLast().equals("tocsin_edge") && names.get(names.size() - 2).equals("mace_cap"),
+				"the mace ceiling is the last shipped hook that changes a hit, the Набат edge's observer follows it: " + names);
 			DamageHooks.clear();
 
 			List<String> order = new ArrayList<>();
@@ -513,7 +515,7 @@ public class DamageGameTest {
 				helper.assertValueEqual(pair.v().getHealth(), 44.0F, Component.literal("and a hit that is not a smash gets the whole 56"));
 				List<String> names = DamageHooks.names(Stage.AFTER_ARMOR);
 				helper.assertTrue(names.indexOf("test_cut") < names.indexOf("test_bonus") && names.indexOf("test_bonus") < names.indexOf("mace_cap")
-					&& names.getLast().equals("mace_cap"), "the stand-ins run before the ceiling: " + names);
+					&& names.indexOf("mace_cap") == names.size() - 2 && names.getLast().equals("tocsin_edge"), "the stand-ins run before the ceiling: " + names);
 				bonus.close();
 				pair.v().setHealth(100.0F);
 				hit(level, pair.v(), smash, 30.0F);

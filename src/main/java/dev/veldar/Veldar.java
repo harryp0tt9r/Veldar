@@ -12,6 +12,7 @@ import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.CombatEvents;
+import dev.veldar.combat.HeavyHit;
 import dev.veldar.combat.MaceCap;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
@@ -29,6 +30,9 @@ import dev.veldar.net.VersionCheck;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.protect.Protection;
+import dev.veldar.rescue.DeathSaves;
+import dev.veldar.rescue.LodgeDebt;
+import dev.veldar.rescue.Tocsin;
 import dev.veldar.scheduler.VeldarScheduler;
 
 public class Veldar implements ModInitializer {
@@ -59,6 +63,12 @@ public class Veldar implements ModInitializer {
 		CombatEvents.init();
 		// The damage chain behind the M3 mixin (LivingEntityMixin) and the first hook on it, the mace ceiling
 		MaceCap.init();
+		// The heavy-hit rider of the Железное Сердце on the same chain; the death node (ALLOW_DEATH) with the Набат edge as
+		// its first saver; «Долг Ложа». Tocsin before LodgeDebt: a login that finds an edge lays the debt before it is restored
+		HeavyHit.init();
+		DeathSaves.init();
+		Tocsin.init();
+		LodgeDebt.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload

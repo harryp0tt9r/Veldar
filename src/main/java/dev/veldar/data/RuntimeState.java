@@ -9,7 +9,8 @@ import dev.veldar.protect.ProtectionNotice;
 /**
  * Per-player state that lives as long as the player entity and its respawns (attachment veldar:runtime: not saved,
  * copied on death, gone on relog). Mutable and server thread only: the cached loadout (0.1.9), the key press throttle,
- * the admin deny hint timer and the last dispatch (0.1.10), the protection notice throttle (0.1.12). Times are server
+ * the admin deny hint timer and the last dispatch (0.1.10), the protection notice throttle (0.1.12), the last hit as the
+ * end of the damage chain saw it and the lock of the heavy-hit rider (0.2.6). Times are server
  * tick counts, which start over from 0 when an integrated server is reopened in the same JVM, so a time in the future
  * counts as long past.
  */
@@ -31,6 +32,13 @@ public final class RuntimeState {
 	private long noticeTick = -1;
 	private ProtectionNotice.@Nullable Kind lastNotice;
 	private int noticesSent;
+	// The last hit the damage chain finished with (Tocsin.observe): the damage that will be taken and the health and
+	// absorption it meets; taken once by the death node, so a stale hit never gives a debt to a later death
+	private boolean strikePending;
+	private float strikeDealt;
+	private float strikeLife;
+	// The server tick the heavy-hit rider is locked until; 0 before the first cut
+	private long heavyHitLockEnd;
 
 	public @Nullable Loadout loadout() {
 		return loadout;
@@ -105,5 +113,29 @@ public final class RuntimeState {
 
 	public int noticesSent() {
 		return noticesSent;
+	}
+
+	public void noteStrike(float dealt, float life) {
+		this.strikePending = true;
+		this.strikeDealt = dealt;
+		this.strikeLife = life;
+	}
+
+	/**
+	 * What the hit noted last took beyond the health and absorption the player had, 0 when it left some or when no hit was
+	 * noted since the last call; the note is used up.
+	 */
+	public float takeStrikeExcess() {
+		float excess = strikePending ? Math.max(0.0F, strikeDealt - strikeLife) : 0.0F;
+		strikePending = false;
+		return excess;
+	}
+
+	public long heavyHitLockEnd() {
+		return heavyHitLockEnd;
+	}
+
+	public void lockHeavyHit(long until) {
+		this.heavyHitLockEnd = until;
 	}
 }

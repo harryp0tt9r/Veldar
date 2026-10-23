@@ -63,6 +63,23 @@ public final class Texts {
 	public static final String DRIP_WEAK = "veldar.msg.drip_weak";
 	public static final String MANA_LINE = "veldar.mana.line";
 
+	// Набат and «Долг Ложа» (0.2.6), action bar: the line of the player on the edge (debt, time left), the rescuer's line and
+	// the rescue as both sides read it, the other two ways out of the edge, the debt laid on and paid; and the death messages
+	// of the two damage types (the key is death.attack.<message_id>, and with .player added when the dead one has a kill credit:
+	// the types carry no entity, so vanilla asks for the credited killer)
+	public static final String TOCSIN_EDGE = "veldar.tocsin.edge";
+	public static final String TOCSIN_RESCUING = "veldar.tocsin.rescuing";
+	public static final String TOCSIN_RESCUED = "veldar.tocsin.rescued";
+	public static final String TOCSIN_RESCUED_BY = "veldar.tocsin.rescued_by";
+	public static final String TOCSIN_RECOVERED = "veldar.tocsin.recovered";
+	public static final String TOCSIN_EXPIRED = "veldar.tocsin.expired";
+	public static final String LODGE_APPLIED = "veldar.lodge.applied";
+	public static final String LODGE_PAID = "veldar.lodge.paid";
+	public static final String DEATH_DEBT = "death.attack.veldar.debt";
+	public static final String DEATH_DEBT_PLAYER = "death.attack.veldar.debt.player";
+	public static final String DEATH_OATH = "death.attack.veldar.oath";
+	public static final String DEATH_OATH_PLAYER = "death.attack.veldar.oath.player";
+
 	// Key presses (0.1.10), action bar: a stage too low for the power, a held artifact without a power on the key, no worn
 	// armor with a power on Z, a toggle flipped; chat: the admin's hint after a refusal (master, player artifact)
 	public static final String STAGE = "veldar.msg.stage";
@@ -148,7 +165,8 @@ public final class Texts {
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(PREFIX, DENY, TWIN, BLANK, ARMOR_OFF_DENY, ARMOR_OFF_SILENT, ARMOR_DROP_DENY,
 		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS, STUB, COOLDOWN,
-		MEMORY_TIER, SILENT_IN_COMBAT, NO_MANA, NO_MANA_SHORT, NO_MANA_FOLDED, REMAINDER, REMAINDER_SHORT, DRIP_WEAK, MANA_LINE, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
+		MEMORY_TIER, SILENT_IN_COMBAT, TOCSIN_EDGE, TOCSIN_RESCUING, TOCSIN_RESCUED, TOCSIN_RESCUED_BY, TOCSIN_RECOVERED, TOCSIN_EXPIRED, LODGE_APPLIED,
+		LODGE_PAID, DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, NO_MANA, NO_MANA_SHORT, NO_MANA_FOLDED, REMAINDER, REMAINDER_SHORT, DRIP_WEAK, MANA_LINE, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
 		PROTECT_MODIFY, PROTECT_MODIFY_HEARTH, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, HEARTH_LIT, HEARTH_BURNING,
 		HEARTH_FOREIGN, HEARTH_UNLIT, HEARTH_END, HEARTH_OUT, HEARTH_OUT_KEEPER, ADMIN_HEARTH_LIT, ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS,
 		TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD, KEY_RESERVE_2, KEY_RESERVE_3);

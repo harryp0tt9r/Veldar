@@ -33,8 +33,10 @@ import dev.veldar.Veldar;
  * this amount), ORDER_BONUS (raises such as the 20% of Гон on a marked mob, 0.2.12), ORDER_CAP (ceilings: MaceCap), so
  * nothing a bonus adds can lift a capped hit and a cap sees what the cuts left.</li>
  * </ul>
- * The Набат edge (ServerLivingEntityEvents.ALLOW_DEATH, 0.2.6) is not part of the chain: it judges the finished hit and
- * comes after every hook.
+ * The Набат edge (0.2.6) judges the finished hit and so comes after every hook: its observer sits at ORDER_EDGE, past the
+ * ceilings. It takes down what a hit will do (the number the death node later needs for the debt) and, for a player who is
+ * already on the edge, turns the hit into debt and returns 0, so the health is not touched. It never raises or lowers a
+ * hit of anyone else.
  * <p>
  * A hook gets the victim, the source and the amount so far and returns the amount for the next one; it runs on the server
  * thread for a server-side victim only. Registration order breaks ties inside one order value. With no hook registered at
@@ -52,6 +54,8 @@ public final class DamageHooks {
 	public static final int ORDER_HEAVY_HIT = 200;
 	public static final int ORDER_BONUS = 300;
 	public static final int ORDER_CAP = 1000;
+	// The Набат edge sees the finished hit (Tocsin.observe)
+	public static final int ORDER_EDGE = 2000;
 
 	@FunctionalInterface
 	public interface Hook {

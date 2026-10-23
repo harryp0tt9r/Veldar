@@ -114,7 +114,11 @@ public class PowerTableGameTest {
 	private static final Set<String> OFF_BY_DEFAULT = Set.of("undercut");
 
 	private static final List<Row> TABLE = List.of(
-		row("iron_heart", "tocsin", "Набат", PowerKind.PASSIVE, PowerKey.NONE, 1, 24000, 0, null, List.of(), Map.of()),
+		row("iron_heart", "tocsin", "Набат", PowerKind.PASSIVE, PowerKey.NONE, 1, 24000, 0, null, List.of(),
+			Map.ofEntries(Map.entry("debt_cap", 40F), Map.entry("forgive", 20F), Map.entry("edge_ticks", 160F), Map.entry("pvp_edge_ticks", 80F),
+				Map.entry("rescue_health", 6F), Map.entry("pvp_rescue_health", 4F), Map.entry("rescue_radius", 3F), Map.entry("rescue_ticks", 40F),
+				Map.entry("recover_margin", 4F), Map.entry("floor", 4F), Map.entry("slow", 0.3F), Map.entry("bell_ticks", 40F),
+				Map.entry("lodge_ticks", 12000F), Map.entry("lodge_cut", 4F))),
 		row("iron_heart", "heavy_hit", "Тяжёлый удар слабее", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.of("min_damage", 3F, "cut", 0.25F, "max_cut", 3F, "lock_ticks", 30F)).dripping(per("hit_taken", 0.04)),
 		row("iron_heart", "bulwark", "Заслон", PowerKind.ACTIVE, PowerKey.Z, 2, 3000, 14, ManaClass.EVENT, List.of(), Map.of()),

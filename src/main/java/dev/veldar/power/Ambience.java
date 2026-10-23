@@ -17,15 +17,21 @@ import dev.veldar.Veldar;
 
 /**
  * The sounds of the powers, by vanilla sound id: play to one player, or playAt for everyone near a point. MEMORY and
- * HEARTH_BIND are in use; HEARTH_PATH waits for the К огню effect. The sounds named after the 22 Skript powers went
- * with them in 0.2.1: the masters' signature sounds (docs/MASTER_POWERS.md) come with their powers.
+ * HEARTH_BIND are in use, and the sounds of the Железное Сердце (0.2.6); HEARTH_PATH waits for the К огню effect. The
+ * sounds named after the 22 Skript powers went with them in 0.2.1: the masters' signature sounds (docs/MASTER_POWERS.md)
+ * come with their powers.
  */
 public enum Ambience {
 	// Skript tvedir / tvedir_bind
 	HEARTH_PATH(sound("block.respawn_anchor.set_spawn", 0.7F, 1.1F), sound("entity.enderman.teleport", 0.7F, 1.15F)),
 	HEARTH_BIND(sound("block.respawn_anchor.set_spawn", 0.7F, 1.0F)),
 	// A memory tier rose (REG:248)
-	MEMORY(sound("block.amethyst_block.resonate", 0.8F, 0.9F));
+	MEMORY(sound("block.amethyst_block.resonate", 0.8F, 0.9F)),
+	// The bell of the Набат on the edge (volume 3: about 48 blocks), the anvil of a rescue, the chain of the heavy-hit rider
+	// (volume 0.5: about 8 blocks)
+	TOCSIN_BELL(sound("block.bell.use", 3.0F, 1.0F)),
+	RESCUE(sound("block.anvil.use", 1.0F, 1.25F)),
+	HEAVY_HIT(sound("block.chain.hit", 0.5F, 1.0F));
 
 	public record Sound(Identifier id, float volume, float pitch) {
 	}

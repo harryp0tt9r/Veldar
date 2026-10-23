@@ -9,7 +9,8 @@ import dev.veldar.Veldar;
 
 /**
  * Player attachments (§2.7 with A57): the toggles and the Ether (0.2.2) are saved and copied on death; the runtime state
- * is copied on death only. Cooldowns are no attachment at all: CooldownService keeps them in server memory by player
+ * is copied on death only. The Набат edge and «Долг Ложа» (0.2.6) are saved and not copied on death: a new life starts
+ * standing and owing nothing. Cooldowns are no attachment at all: CooldownService keeps them in server memory by player
  * UUID, and so does ManaService what it only needs while the player is online.
  */
 public final class VeldarAttachments {
@@ -18,6 +19,11 @@ public final class VeldarAttachments {
 	// Not synced with Fabric's attachment sync: ManaPayload carries the value, the reserve and the rate in one message
 	public static final AttachmentType<ManaState> MANA = AttachmentRegistry.create(Veldar.id("mana"),
 		builder -> builder.persistent(ManaState.CODEC).copyOnDeath());
+	// The edge and the debt of the Lodge: saved so that a crash or a stop on the edge is found and cleaned up at login
+	public static final AttachmentType<EdgeState> EDGE = AttachmentRegistry.create(Veldar.id("edge"),
+		builder -> builder.persistent(EdgeState.CODEC));
+	public static final AttachmentType<LodgeDebtState> LODGE_DEBT = AttachmentRegistry.create(Veldar.id("lodge_debt"),
+		builder -> builder.persistent(LodgeDebtState.CODEC));
 	public static final AttachmentType<RuntimeState> RUNTIME = AttachmentRegistry.create(Veldar.id("runtime"),
 		builder -> builder.initializer(RuntimeState::new).copyOnDeath());
 
