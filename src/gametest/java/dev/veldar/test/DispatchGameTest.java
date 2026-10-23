@@ -207,7 +207,7 @@ public class DispatchGameTest {
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("undercut FIRED"), Component.literal("steps"));
 			helper.assertFalse(Toggles.state(p, UNDERCUT), "toggled off");
-			helper.assertValueEqual(report.line(), "[Наследие] Подруб: выключено.", Component.literal("line"));
+			helper.assertValueEqual(report.line(), "[Наследие] Подруб: выключен", Component.literal("line"));
 			helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "a toggle has no cooldown");
 			helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("undercut FIRED"), Component.literal("again"));
 			helper.assertTrue(Toggles.state(p, UNDERCUT), "toggled on again");
@@ -227,12 +227,12 @@ public class DispatchGameTest {
 				connected.sent();
 				press(helper, p, PowerKey.X);
 				List<Object> off = connected.sent();
-				helper.assertValueEqual(overlays(off), List.of("[Наследие] Подруб: выключено."), Component.literal("off line"));
+				helper.assertValueEqual(overlays(off), List.of("[Наследие] Подруб: выключен"), Component.literal("off line"));
 				helper.assertValueEqual(sounds(off), List.of(), Component.literal("no sound"));
 				helper.assertValueEqual(chats(off), List.of(), Component.literal("no chat"));
 				press(helper, p, PowerKey.X);
 				List<Object> on = connected.sent();
-				helper.assertValueEqual(overlays(on), List.of("[Наследие] Подруб: включено."), Component.literal("on line"));
+				helper.assertValueEqual(overlays(on), List.of("[Наследие] Подруб: включён"), Component.literal("on line"));
 				helper.assertValueEqual(sounds(on), List.of(), Component.literal("no sound"));
 			}, "storm_petrel"));
 		} finally {
@@ -330,7 +330,7 @@ public class DispatchGameTest {
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("leap DENIED", "undercut FIRED"), Component.literal("steps"));
-			helper.assertValueEqual(report.line(), "[Наследие] Подруб: выключено.", Component.literal("only the toggle"));
+			helper.assertValueEqual(report.line(), "[Наследие] Подруб: выключен", Component.literal("only the toggle"));
 			helper.assertValueEqual(report.chat(), List.of(), Component.literal("no chat"));
 			helper.assertFalse(Toggles.state(p, UNDERCUT), "toggled off");
 		}, "starfall", "storm_petrel"));
@@ -953,9 +953,8 @@ public class DispatchGameTest {
 	}
 
 	/**
-	 * Only X and Z are dispatched: NONE, H (a known key since 0.2.1 that the dispatcher does not take until 0.2.4) and a
-	 * short key name the server does not know (it decodes to NONE) are rejected; a name longer than MAX_NAME fails the
-	 * decode itself.
+	 * Only X, Z and H are dispatched: NONE and a short key name the server does not know (it decodes to NONE, as the names
+	 * of O and P would today) are rejected; a name longer than MAX_NAME fails the decode itself.
 	 */
 	@GameTest
 	public void rejectsOtherKeys(GameTestHelper helper) {
@@ -971,9 +970,12 @@ public class DispatchGameTest {
 		}
 		helper.assertValueEqual(decoded, List.of(PowerKey.X, PowerKey.Z, PowerKey.NONE, PowerKey.H, PowerKey.NONE, PowerKey.NONE, PowerKey.NONE),
 			Component.literal("decoded keys"));
-		helper.assertTrue(KeyPressHandler.handle(p, decoded.get(3)) == null, "H is rejected until 0.2.4");
 		helper.assertTrue(KeyPressHandler.handle(p, decoded.get(6)) == null, "an unknown key is rejected");
+		helper.assertTrue(KeyPressHandler.handle(p, decoded.get(5)) == null, "and so is an empty name");
 		helper.assertValueEqual(VeldarAttachments.runtime(p).pressesAccepted(), 0, Component.literal("not counted either"));
+		// H is a key since 0.2.4: it is counted and walked (what it fires is KeyHGameTest's)
+		helper.assertTrue(KeyPressHandler.handle(p, decoded.get(3)) != null, "H is dispatched");
+		helper.assertValueEqual(VeldarAttachments.runtime(p).pressesAccepted(), 1, Component.literal("and counted"));
 		helper.assertValueEqual(TestUtil.streamRoundTrip(KeyPressPayload.STREAM_CODEC, new KeyPressPayload(PowerKey.Z)), new KeyPressPayload(PowerKey.Z),
 			Component.literal("round trip"));
 		helper.assertValueEqual(KeyPressPayload.TYPE.id(), TestUtil.id("key_press"), Component.literal("channel"));

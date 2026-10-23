@@ -12,6 +12,7 @@ import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.CombatEvents;
+import dev.veldar.combat.MaceCap;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
@@ -56,6 +57,8 @@ public class Veldar implements ModInitializer {
 		// the attack callback, before any damage event exists)
 		CombatClock.init();
 		CombatEvents.init();
+		// The damage chain behind the M3 mixin (LivingEntityMixin) and the first hook on it, the mace ceiling
+		MaceCap.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload

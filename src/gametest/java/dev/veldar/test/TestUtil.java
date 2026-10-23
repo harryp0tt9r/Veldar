@@ -66,6 +66,7 @@ import dev.veldar.master.Masters;
 import dev.veldar.power.GrantSource;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerCondition;
+import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerEffects;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
@@ -381,6 +382,13 @@ public final class TestUtil {
 		}, body);
 	}
 
+	// The table with one power's default for a never-flipped toggle replaced
+	public static PowerTable withDefaultOn(PowerTable base, String power, boolean on) {
+		Map<Identifier, PowerDef> defs = new LinkedHashMap<>(base.defs());
+		defs.put(Veldar.id(power), defs.get(Veldar.id(power)).withDefaultOn(on));
+		return new PowerTable(defs, base.masters(), base.rules(), base.revision());
+	}
+
 	// The table with one master's grants replaced by edit(its grants)
 	public static PowerTable withMasterGrants(PowerTable base, String master, UnaryOperator<List<PowerGrant>> edit) {
 		Map<Identifier, List<PowerGrant>> masters = new LinkedHashMap<>(base.masters());
@@ -407,6 +415,8 @@ public final class TestUtil {
 	 */
 	public static void withLegacyX(Runnable body) {
 		withTable(table -> {
+			// The 0.1 toggles read on until flipped (the shipped Подруб reads off since 0.2.4)
+			table = withDefaultOn(table, "undercut", true);
 			table = withMasterGrants(table, "night_hag", grants -> replace(grants, "patrol", grant("atonement", PowerKey.X, 20, 1, 0,
 				PowerCondition.EMPTY_MAIN_HAND)));
 			table = withMasterGrants(table, "storm_petrel", grants -> {

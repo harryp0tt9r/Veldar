@@ -6,5 +6,6 @@
 	"drip.line_share": 0.3,
 	"drip.wake_share": 0.1,
 	"drip.enabled": true,
-	"event_reserve": true
+	"event_reserve": true,
+	"mace_player_cap": 10
 }

@@ -68,6 +68,7 @@ public final class Texts {
 	public static final String STAGE = "veldar.msg.stage";
 	public static final String NO_POWER = "veldar.msg.no_power";
 	public static final String NO_ARMOR = "veldar.msg.no_armor";
+	// The toggle lines carry the sign's name (PowerDef.toggleName): «Подруб: включён», «Отвод: выключен»
 	public static final String TOGGLE_ON = "veldar.msg.toggle_on";
 	public static final String TOGGLE_OFF = "veldar.msg.toggle_off";
 	public static final String DENY_HINT = "veldar.msg.deny_hint";
@@ -108,9 +109,10 @@ public final class Texts {
 	public static final String TIME_MINUTES = "veldar.time.minutes";
 	public static final String TIME_MINUTES_SECONDS = "veldar.time.minutes_seconds";
 
-	// Key mappings of the client (VeldarKeys): their category and the reserve keys H, O, P (A1, meaning decided in 0.2)
+	// Key mappings of the client (VeldarKeys): their category, H (the third power, 0.2.4: it keeps the id of the first reserve
+	// key so bindings saved before survive) and the reserve keys O and P (A1)
 	public static final String KEY_CATEGORY = "key.category.veldar.main";
-	public static final String KEY_RESERVE_1 = "key.veldar.reserve_1";
+	public static final String KEY_THIRD = "key.veldar.reserve_1";
 	public static final String KEY_RESERVE_2 = "key.veldar.reserve_2";
 	public static final String KEY_RESERVE_3 = "key.veldar.reserve_3";
 
@@ -149,7 +151,7 @@ public final class Texts {
 		MEMORY_TIER, SILENT_IN_COMBAT, NO_MANA, NO_MANA_SHORT, NO_MANA_FOLDED, REMAINDER, REMAINDER_SHORT, DRIP_WEAK, MANA_LINE, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
 		PROTECT_MODIFY, PROTECT_MODIFY_HEARTH, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, HEARTH_LIT, HEARTH_BURNING,
 		HEARTH_FOREIGN, HEARTH_UNLIT, HEARTH_END, HEARTH_OUT, HEARTH_OUT_KEEPER, ADMIN_HEARTH_LIT, ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS,
-		TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_RESERVE_1, KEY_RESERVE_2, KEY_RESERVE_3);
+		TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD, KEY_RESERVE_2, KEY_RESERVE_3);
 
 	private Texts() {
 	}

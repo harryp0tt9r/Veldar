@@ -138,6 +138,7 @@ import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
+import dev.veldar.power.Toggles;
 import dev.veldar.power.table.PowerTable;
 import dev.veldar.power.table.PowerTables;
 import dev.veldar.text.Texts;
@@ -180,6 +181,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static final Identifier BULWARK = Veldar.id("bulwark");
 	private static final Identifier WAYMARKS = Veldar.id("waymarks");
 	private static final Identifier LEAP = Veldar.id("leap");
+	// 0.2.4: Подруб, the toggle of Бурелом on H (stage 1)
+	private static final Identifier UNDERCUT = Veldar.id("undercut");
 	// The color vanilla's itemCooldown fills the swept part of a slot with
 	private static final int COOLDOWN_FILL = 0x7FFFFFFF;
 	// Where the 0.1.9 bindweed cooldown ends in game time, checked against the reopened world
@@ -256,6 +259,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			shulkerRefused(context, singleplayer);
 			commandReplies(context, singleplayer);
 			combatSilence(context, singleplayer);
+			keyH(context, singleplayer);
 			// 0.2.2: the accounting of the Ether is there while the server runs
 			check(ManaStats.spentCenti(reopenedPlayer, BINDWEED) > 0, "the press of Вьюн was counted: " + ManaStats.spentBy(reopenedPlayer));
 		}
@@ -1040,18 +1044,76 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			player.getInventory().setItem(PLAIN_PICKAXE_SLOT, new ItemStack(Items.NETHERITE_PICKAXE));
 		});
 
-		// The reserve keys: bound to H, O and P (the bridge's defaults, A1) and sending nothing until their powers are wired
-		// (A60; H is in the power files since 0.2.1 and gets its key in 0.2.4)
-		List<Integer> reserves = context.computeOnClient(mc -> List.of(KeyMappingHelper.getBoundKeyOf(VeldarKeys.RESERVE_1).getValue(),
+		// The keys beside X and Z: bound to H, O and P (the bridge's defaults, A1). H sends its press (keyH below); O and P
+		// are reserves that send nothing until their powers are wired (A60), and O never reaches the mapping at all (vanilla's
+		// Friends Screen takes it), so P is the one pressed
+		List<Integer> reserves = context.computeOnClient(mc -> List.of(KeyMappingHelper.getBoundKeyOf(VeldarKeys.THIRD).getValue(),
 			KeyMappingHelper.getBoundKeyOf(VeldarKeys.RESERVE_2).getValue(), KeyMappingHelper.getBoundKeyOf(VeldarKeys.RESERVE_3).getValue()));
-		check(reserves.equals(List.of(InputConstants.KEY_H, InputConstants.KEY_O, InputConstants.KEY_P)), "reserve keys H, O, P: " + reserves);
+		check(reserves.equals(List.of(InputConstants.KEY_H, InputConstants.KEY_O, InputConstants.KEY_P)), "keys H, O, P: " + reserves);
 		int sentReserve = context.computeOnClient(mc -> VeldarKeys.sent());
 		int acceptedReserve = pressesAccepted(singleplayer);
-		context.getInput().pressKey(VeldarKeys.RESERVE_1);
 		context.getInput().pressKey(VeldarKeys.RESERVE_3);
 		context.waitTicks(2);
 		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sentReserve, "the reserve keys send nothing");
 		check(pressesAccepted(singleplayer) == acceptedReserve, "nothing accepted for the reserve keys");
+	}
+
+	/**
+	 * 0.2.4: the real H. Бурелом (stage 1) in the hand with Подруб never flipped reads off; H sends one press, the server
+	 * flips Подруб on, says «Подруб: включён» on the action bar and spends no Ether and starts no cooldown, and the worn
+	 * armor (which has H powers of its own) is not reached because a master is in the hand. A second press says «Подруб:
+	 * выключен» and leaves nothing stored: a toggle back at its default takes up no room. Put back after.
+	 */
+	private static void keyH(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		int[] before = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			ItemStack axe = MasterService.reissue(server, Masters.byId(Veldar.id("windfall")).orElseThrow(), player.nameAndId(), 1).stack();
+			player.getInventory().setItem(MASTER_SLOTS.get("windfall"), axe);
+			player.setAttached(VeldarAttachments.TOGGLES, null);
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+			check(!Toggles.state(player, UNDERCUT), "Подруб reads off before the first flip");
+			return new int[] {ManaService.centi(player), player.getInventory().getSelectedSlot()};
+		});
+		selectHotbar(context, MASTER_SLOTS.get("windfall"));
+		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.WINDFALL), 20);
+		context.waitTicks(20);
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
+		OVERLAY.clear();
+		int accepted = pressesAccepted(singleplayer);
+		int sent = context.computeOnClient(mc -> VeldarKeys.sent());
+		context.getInput().pressKey(VeldarKeys.THIRD);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Подруб: включён"), 20);
+		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sent + 1, "one press sent for H");
+		check(pressesAccepted(singleplayer) == accepted + 1, "and accepted");
+		DispatchReport on = lastReport(singleplayer);
+		check(on.key() == PowerKey.H && on.fired().equals(List.of(UNDERCUT)) && on.steps().size() == 1, "H flipped Подруб and walked nothing else: " + on);
+		check(singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			return Toggles.state(player, UNDERCUT) && ManaService.centi(player) == before[0] && CooldownService.state(player.getUUID()).isEmpty();
+		}), "Подруб is on on the server; the flip took no Ether and started no cooldown");
+		context.takeScreenshot("press_h_undercut_on");
+
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
+		OVERLAY.clear();
+		context.getInput().pressKey(VeldarKeys.THIRD);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Подруб: выключен"), 20);
+		check(singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			return !Toggles.state(player, UNDERCUT) && VeldarAttachments.toggles(player).states().isEmpty();
+		}), "Подруб is off again and nothing is stored for a toggle at its default");
+
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.setAttached(VeldarAttachments.TOGGLES, null);
+			CooldownService.resetAll(player);
+		});
+		// The selected slot is the client's to change
+		selectHotbar(context, before[1]);
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 	}
 
 	/**

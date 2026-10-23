@@ -38,6 +38,7 @@ import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
 import dev.veldar.power.PowerDef;
+import dev.veldar.power.PowerKind;
 import dev.veldar.power.Powers;
 import dev.veldar.text.Texts;
 
@@ -136,10 +137,16 @@ public class LangGameTest {
 			Component.literal("cooldown line"));
 		// Key presses and the handshake (0.1.10): the names of the keys and their category, a key press notice
 		helper.assertValueEqual(ru.get(Texts.KEY_CATEGORY), "Наследие Велдаров", Component.literal("key category"));
-		helper.assertValueEqual(List.of(ru.get(Texts.KEY_RESERVE_1), ru.get(Texts.KEY_RESERVE_2), ru.get(Texts.KEY_RESERVE_3)),
-			List.of("Запасная клавиша 1", "Запасная клавиша 2", "Запасная клавиша 3"), Component.literal("reserve keys"));
-		helper.assertValueEqual(Component.translatable(Texts.TOGGLE_OFF, PowerDef.name(Veldar.id("undercut"))).getString(),
-			"Подруб: выключено.", Component.literal("toggle line"));
+		helper.assertValueEqual(List.of(ru.get(Texts.KEY_THIRD), ru.get(Texts.KEY_RESERVE_2), ru.get(Texts.KEY_RESERVE_3)),
+			List.of("Третья способность", "Запасная клавиша 2", "Запасная клавиша 3"), Component.literal("H and the reserve keys"));
+		// The mapping of H keeps the id of the first reserve key, so a binding saved before survives (0.2.4)
+		helper.assertValueEqual(Texts.KEY_THIRD, "key.veldar.reserve_1", Component.literal("the id of the mapping of H"));
+		// The toggle lines name the sign (Отвод is the sign of Искупление) and agree with the masculine names (0.2.4)
+		helper.assertValueEqual(Component.translatable(Texts.TOGGLE_OFF, PowerDef.toggleName(Veldar.id("undercut"))).getString(),
+			"Подруб: выключен", Component.literal("toggle line"));
+		helper.assertValueEqual(Component.translatable(Texts.TOGGLE_ON, PowerDef.toggleName(Veldar.id("atonement"))).getString(),
+			"Отвод: включён", Component.literal("toggle line of the sign, not the power"));
+		helper.assertValueEqual(PowerDef.name(Veldar.id("atonement")).getString(), "Искупление", Component.literal("the power keeps its name"));
 		// The reload notice (0.2.1) and the give stage range
 		helper.assertValueEqual(Component.translatable(Texts.ADMIN_POWER_TABLE_ERRORS, 3).getString(), "Реестр сил: ошибок - 3, подробности в журнале.",
 			Component.literal("power table notice"));
@@ -184,7 +191,11 @@ public class LangGameTest {
 		// Commands and help (0.1.11); the Hearth's lines are in Texts.KEYS, the dimension names it shows here (0.1.13)
 		keys.addAll(CommandTexts.KEYS);
 		keys.addAll(Texts.DIMENSION_KEYS);
-		for (PowerDef def : Powers.all()) keys.add(PowerDef.nameKey(def.id()));
+		for (PowerDef def : Powers.all()) {
+			keys.add(PowerDef.nameKey(def.id()));
+			// A toggle goes by its sign in the notice of the flip (0.2.4)
+			if (def.kind() == PowerKind.TOGGLE) keys.add(PowerDef.toggleKey(def.id()));
+		}
 		return keys;
 	}
 

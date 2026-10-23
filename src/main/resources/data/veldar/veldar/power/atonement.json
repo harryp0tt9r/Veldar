@@ -1,5 +1,6 @@
 {
 	"kind": "toggle",
+	"default_on": true,
 	"params": {
 		"arrow": 3,
 		"trident": 4,

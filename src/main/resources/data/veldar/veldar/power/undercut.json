@@ -1,5 +1,6 @@
 {
 	"kind": "toggle",
+	"default_on": false,
 	"params": {
 		"pause_ticks": 160
 	}

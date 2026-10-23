@@ -981,11 +981,11 @@ public class CommandsGameTest {
 			for (String command : List.of("veldar help", "veldar")) {
 				List<Component> components = new ArrayList<>();
 				TestUtil.Reply help = TestUtil.command(server, plain, command, components);
-				helper.assertTrue(help.succeeded() && help.lines().size() == 5, command + ": " + help);
-				helper.assertValueEqual(help.lines().subList(3, 5), List.of("  /veldar help - эта справка.",
+				helper.assertTrue(help.succeeded() && help.lines().size() == 6, command + ": " + help);
+				helper.assertValueEqual(help.lines().subList(4, 6), List.of("  /veldar help - эта справка.",
 					"  Владелец и допуск вещи видны в её подсказке."), Component.literal(command + " player lines"));
-				helper.assertTrue(keybind(components.get(1), "key.veldar.ability") && keybind(components.get(2), "key.veldar.armor_ability"),
-					"X and Z are keybinds");
+				helper.assertTrue(keybind(components.get(1), "key.veldar.ability") && keybind(components.get(2), "key.veldar.armor_ability")
+					&& keybind(components.get(3), "key.veldar.reserve_1"), "X, Z and H are keybinds");
 				helper.assertTrue(help.lines().stream().noneMatch(line -> line.contains("/veldar give")), "no admin lines: " + help);
 			}
 		}, "great_serpent");
@@ -1002,8 +1002,9 @@ public class CommandsGameTest {
 		TestUtil.Reply help = TestUtil.command(server, admin(p), "veldar help", components);
 		helper.assertTrue(help.succeeded(), "help: " + help);
 		helper.assertValueEqual(help.lines().getFirst(), "[Наследие] Наследие Велдаров: клавиши и команды", Component.literal("header"));
-		helper.assertTrue(keybind(components.get(1), "key.veldar.ability") && keybind(components.get(2), "key.veldar.armor_ability"), "keybinds");
-		helper.assertValueEqual(help.lines().subList(3, help.lines().size()), List.of(
+		helper.assertTrue(keybind(components.get(1), "key.veldar.ability") && keybind(components.get(2), "key.veldar.armor_ability")
+			&& keybind(components.get(3), "key.veldar.reserve_1"), "keybinds");
+		helper.assertValueEqual(help.lines().subList(4, help.lines().size()), List.of(
 			"  /veldar help - эта справка.",
 			"  Владелец и допуск вещи видны в её подсказке.",
 			"  Для админов: вместо вещи можно имя, hand - вещь в руке (кроме give), all - все выданные (в allow и deny).",
@@ -1031,7 +1032,7 @@ public class CommandsGameTest {
 		helper.assertTrue(clicks.contains("/veldar list") && TestUtil.parses(server, admin(p), "/veldar list"), "the full command parses");
 
 		TestUtil.Reply player = TestUtil.command(server, p.createCommandSourceStack(), "veldar help");
-		helper.assertValueEqual(player.lines(), help.lines().subList(0, 5), Component.literal("a player gets the first five lines"));
+		helper.assertValueEqual(player.lines(), help.lines().subList(0, 6), Component.literal("a player gets the first six lines"));
 		helper.succeed();
 	}
 

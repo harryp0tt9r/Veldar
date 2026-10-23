@@ -26,7 +26,8 @@ import dev.veldar.power.PowerKind;
  * <li>a master the code knows with no file: no grants, ERROR;</li>
  * <li>an ACTIVE power with no code effect: it answers with the stub, WARN (one line for all of them);</li>
  * <li>a grant of the drop class (drip) whose power names no drip numbers: it pays nothing, ERROR; a power with drip numbers
- * that no grant of the drop class carries: they are never read, WARN.</li>
+ * that no grant of the drop class carries: they are never read, WARN;</li>
+ * <li>default_on: false on a power that is not a TOGGLE: only toggles read it, WARN.</li>
  * </ul>
  */
 public final class PowerTableValidator {
@@ -98,6 +99,11 @@ public final class PowerTableValidator {
 		for (PowerDef def : defs.values()) {
 			if (!def.drip().isEmpty() && !dripGranted.contains(def.id())) {
 				problems.add(new Problem(Level.WARN, "сила " + def.id() + ": числа drip есть, а выдачи класса drip нет, числа не читаются"));
+			}
+		}
+		for (PowerDef def : defs.values()) {
+			if (!def.defaultOn() && def.kind() != PowerKind.TOGGLE) {
+				problems.add(new Problem(Level.WARN, "сила " + def.id() + ": default_on: false задан не у тумблера, значение не читается"));
 			}
 		}
 		List<String> stubs = new ArrayList<>();

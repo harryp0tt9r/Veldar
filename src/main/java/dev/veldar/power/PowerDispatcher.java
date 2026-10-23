@@ -39,13 +39,13 @@ import dev.veldar.power.DispatchReport.Step;
 import dev.veldar.text.Texts;
 
 /**
- * What a press of X or Z does (§6.3, Skript KEY:39-78); a press of H does nothing until 0.2.4. One gate per loadout
- * entry: the slot still holds the entry's instance and the grant's conditions hold (else SKIPPED); access re-checked
- * live (stranger, twin) and the stage (each refused without a cooldown); a TOGGLE flips; an ACTIVE effect's combat
- * silence (0.2.3: a power with silent_in_combat does not answer while the player's combat clock runs: «молчит в бою»,
- * no cooldown, no Ether), precheck, then the cooldown, the Ether (0.2.2: the price, then the remainder rule for a work
- * power), then apply, and a success spends the price and starts the cooldown. A refusal spends nothing and starts nothing;
- * of the refusals the cooldown is said first, then the Ether, then the remainder rule.
+ * What a press of X, Z or H does (§6.3, Skript KEY:39-78). One gate per loadout entry: the slot still holds the entry's
+ * instance and the grant's conditions hold (else SKIPPED); access re-checked live (stranger, twin) and the stage (each
+ * refused without a cooldown); a TOGGLE flips; an ACTIVE effect's combat silence (0.2.3: a power with silent_in_combat
+ * does not answer while the player's combat clock runs: «молчит в бою», no cooldown, no Ether), precheck, then the
+ * cooldown, the Ether (0.2.2: the price, then the remainder rule for a work power), then apply, and a success spends the
+ * price and starts the cooldown. A refusal spends nothing and starts nothing; of the refusals the cooldown is said first,
+ * then the Ether, then the remainder rule.
  * <p>
  * X: the main-hand entries by priority, the first that is not skipped decides whatever its outcome; then the worn X
  * entries by priority, where refusals (a stranger, a twin, a stage too low, a power silent in combat) are silent and
@@ -56,7 +56,9 @@ import dev.veldar.text.Texts;
  * into one part when the line has more than two), chat notices apart; with nothing to say, the first remembered refusal
  * (the line of a silenced power is one part) or «no armor with a power on Z». Blank masters answer like twins: a held
  * one whose grant on X would pass its conditions uses up the press as a held twin does, a worn one is a refusal at that
- * grant's place in the loadout order. Server thread only.
+ * grant's place in the loadout order. H (0.2.4) is the walk of X over the H grants: the main hand first, so a master held
+ * in the hand (every master has an H grant, a stage too low is an outcome that decides) keeps the press from the armor,
+ * then the worn pieces by priority, then the same explanation. Server thread only.
  */
 public final class PowerDispatcher {
 	// At most this many Z powers fire per press
@@ -79,10 +81,11 @@ public final class PowerDispatcher {
 		// The safety net of §5.2: a slot changed since the build (no equipment event yet) rebuilds the loadout once
 		Loadout current = LoadoutService.verified(player, loadout);
 		switch (key) {
-			case X -> press.x(current);
+			// H walks the H grants the way X walks the X ones (docs/dev/MASTER_POWERS.md: hand first, then armor)
+			case X, H -> press.handThenArmor(current);
 			case Z -> press.z(current);
-			// H is a data value since 0.2.1 (the power files name it) and is not dispatched until 0.2.4; NONE is no key
-			case H, NONE -> {
+			// NONE is no key (passives and powers without one)
+			case NONE -> {
 			}
 		}
 		return press.finish();
@@ -141,8 +144,9 @@ public final class PowerDispatcher {
 			this.key = key;
 		}
 
-		void x(Loadout loadout) {
-			for (LoadoutEntry entry : loadout.entries(PowerKey.X)) {
+		// The walk of X, over the grants of the pressed key (X or H)
+		void handThenArmor(Loadout loadout) {
+			for (LoadoutEntry entry : loadout.entries(key)) {
 				if (entry.slot() != PowerSlot.MAINHAND) continue;
 				Gate gate = gate(entry);
 				if (gate.outcome() == Outcome.SKIPPED) continue;
@@ -155,7 +159,7 @@ public final class PowerDispatcher {
 				refusal(heldBlank.stack(), AccessResult.BLANK);
 				return;
 			}
-			for (LoadoutEntry entry : loadout.entries(PowerKey.X)) {
+			for (LoadoutEntry entry : loadout.entries(key)) {
 				if (!entry.slot().isArmor()) continue;
 				Gate gate = gate(entry);
 				if (gate.outcome() == Outcome.SKIPPED) continue;

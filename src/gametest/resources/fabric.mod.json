@@ -29,7 +29,9 @@
 			"dev.veldar.test.ManaGameTest",
 			"dev.veldar.test.ManaCostGameTest",
 			"dev.veldar.test.DripGameTest",
-			"dev.veldar.test.CombatGameTest"
+			"dev.veldar.test.CombatGameTest",
+			"dev.veldar.test.DamageGameTest",
+			"dev.veldar.test.KeyHGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"

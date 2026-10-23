@@ -52,7 +52,9 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.artifact.ArtifactMemory;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.PowerToggles;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.mana.ManaService;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
@@ -107,6 +109,9 @@ public class PowerTableGameTest {
 
 	// The whole powers the docs silence during the combat clock (MASTER_POWERS.md «PvP»); the silent parts of the stubs have no flag
 	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin");
+
+	// The toggles that read off until their first flip (0.2.4): Подруб (windfall.md «по умолчанию выключен»); Отвод reads on
+	private static final Set<String> OFF_BY_DEFAULT = Set.of("undercut");
 
 	private static final List<Row> TABLE = List.of(
 		row("iron_heart", "tocsin", "Набат", PowerKind.PASSIVE, PowerKey.NONE, 1, 24000, 0, null, List.of(), Map.of()),
@@ -178,7 +183,8 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(table.masters().size(), Masters.all().size(), Component.literal("master files"));
 		helper.assertValueEqual(table.allGrants().size(), TABLE.size(), Component.literal("grants"));
 		helper.assertTrue(table.revision() > 0, "published");
-		helper.assertValueEqual(table.rules(), new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, true), Component.literal("rules"));
+		helper.assertValueEqual(table.rules(), new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, true, 10.0F), Component.literal("rules"));
+		helper.assertValueEqual(table.rules().macePlayerCap(), 10.0F, Component.literal("the mace ceiling of docs/MASTER_POWERS.md «PvP»"));
 		for (MasterDef master : Masters.all()) {
 			List<Row> expected = rowsOf(master.path());
 			List<PowerGrant> grants = table.masterGrants(master.id());
@@ -206,6 +212,7 @@ public class PowerTableGameTest {
 				helper.assertValueEqual(def.property(), Optional.empty(), Component.literal("property of " + what));
 				helper.assertValueEqual(def.strength(), Optional.empty(), Component.literal("strength of " + what));
 				helper.assertValueEqual(def.silentInCombat(), SILENT_IN_COMBAT.contains(r.power()), Component.literal("silent in combat: " + what));
+				helper.assertValueEqual(def.defaultOn(), !OFF_BY_DEFAULT.contains(r.power()), Component.literal("a toggle's default: " + what));
 				helper.assertValueEqual(def.name().getString(), r.name(), Component.literal("name of " + what));
 				helper.assertValueEqual(PowerDef.nameKey(g.power()), "veldar.power." + r.power(), Component.literal("name key of " + what));
 				// A price without a class would be charged as nothing; a class with a price of 0 keeps its price in the params
@@ -260,7 +267,11 @@ public class PowerTableGameTest {
 			new PowerRules(3, 0.75, 0.60, 200), Component.literal("tier alone"));
 		helper.assertValueEqual(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"combat_ticks\":100,\"memory_factor\":0.5}")).getOrThrow(),
 			new PowerRules(2, 0.5, 0.60, 100), Component.literal("two fields"));
-		for (String bad : List.of("{\"memory_tier\":0}", "{\"memory_factor\":1.5}", "{\"cooldown_floor\":-0.1}", "{\"combat_ticks\":0}")) {
+		PowerRules capped = PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"mace_player_cap\":6.5}")).getOrThrow();
+		helper.assertValueEqual(capped.macePlayerCap(), 6.5F, Component.literal("the mace ceiling alone"));
+		helper.assertValueEqual(capped.memoryTier(), 2, Component.literal("and the rest at the defaults"));
+		for (String bad : List.of("{\"memory_tier\":0}", "{\"memory_factor\":1.5}", "{\"cooldown_floor\":-0.1}", "{\"combat_ticks\":0}",
+				"{\"mace_player_cap\":0}", "{\"mace_player_cap\":-3}", "{\"mace_player_cap\":\"ten\"}")) {
 			helper.assertTrue(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(bad)).isError(), "refused: " + bad);
 		}
 		JsonElement written = PowerRules.CODEC.encodeStart(JsonOps.INSTANCE, PowerRules.DEFAULT).getOrThrow();
@@ -534,7 +545,8 @@ public class PowerTableGameTest {
 				Identifier undercut = TestUtil.id("undercut");
 				ItemStack axe = TestUtil.master(helper, "windfall", p.nameAndId(), 1);
 				p.setItemSlot(EquipmentSlot.MAINHAND, axe);
-				Toggles.set(p, undercut, false);
+				// An explicit off, as a save from before Подруб read off by default holds it
+				p.setAttached(VeldarAttachments.TOGGLES, PowerToggles.EMPTY.with(undercut, false));
 				TestUtil.withTable(table -> {
 					Map<Identifier, PowerDef> defs = new LinkedHashMap<>(table.defs());
 					defs.remove(bulwark);
@@ -617,11 +629,12 @@ public class PowerTableGameTest {
 	// ------------------------------------------------------------------------------------------------------------------
 
 	/**
-	 * H is a data value: the files name it and the loadout lists the grant (it sounds at stage 3), but no press reaches
-	 * it. A press of H is dropped by the handler and does nothing in the dispatcher; X and Z never fire an H grant.
+	 * H is data and a key: the files name it and the loadout lists the grant (it sounds at stage 3). Since 0.2.4 a press of H
+	 * is dispatched (KeyHGameTest has the walk) and fires the stage 3 power of the chest, while X and Z never fire an H grant
+	 * and an H press never fires a grant on another key.
 	 */
 	@GameTest
-	public void hIsDataOnly(GameTestHelper helper) {
+	public void hGrantsAreOnlyPressedByH(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
@@ -632,21 +645,22 @@ public class PowerTableGameTest {
 				helper.assertTrue(entry.sounding(), "and sounds at stage 3");
 				helper.assertValueEqual(LoadoutService.get(p).entries(PowerKey.H).stream().map(e -> e.power().id().getPath()).toList(), List.of("surety"),
 					Component.literal("listed under H"));
-				helper.assertFalse(PowerKey.H.dispatched(), "H is not dispatched");
-				helper.assertTrue(PowerKey.X.dispatched() && PowerKey.Z.dispatched() && !PowerKey.NONE.dispatched(), "X and Z are");
+				helper.assertTrue(PowerKey.H.dispatched(), "H is dispatched");
+				helper.assertTrue(PowerKey.X.dispatched() && PowerKey.Z.dispatched() && !PowerKey.NONE.dispatched(), "and so are X and Z, but not NONE");
 				helper.assertValueEqual(PowerKey.byName("h"), PowerKey.H, Component.literal("the name of H"));
-				helper.assertTrue(KeyPressHandler.handle(p, PowerKey.H) == null, "the handler drops H");
-				helper.assertValueEqual(VeldarAttachments.runtime(p).pressesAccepted(), 0, Component.literal("not even counted"));
-				DispatchReport direct = PowerDispatcher.dispatch(p, PowerKey.H, LoadoutService.get(p));
-				helper.assertValueEqual(direct.steps(), List.of(), Component.literal("the dispatcher walks nothing"));
-				helper.assertTrue(direct.actionBar().isEmpty() && direct.chat().isEmpty(), "and says nothing");
-				helper.assertTrue(CooldownService.ready(p, surety), "no cooldown started");
 				// X and Z press the keys they own: Заслон fires on Z, Порука never
 				DispatchReport z = KeyPressHandler.handle(p, PowerKey.Z);
 				helper.assertValueEqual(z.fired(), List.of(TestUtil.id("bulwark")), Component.literal("Z fires its own"));
 				DispatchReport x = KeyPressHandler.handle(p, PowerKey.X);
 				helper.assertValueEqual(x.steps(), List.of(), Component.literal("X has nothing on the chest"));
 				helper.assertTrue(CooldownService.ready(p, surety), "Порука stays ready");
+				// H fires Порука (a stub) and starts its cooldown, and walks nothing of Z (the flask was emptied by Заслон)
+				ManaService.fill(p);
+				DispatchReport h = KeyPressHandler.handle(p, PowerKey.H);
+				helper.assertTrue(h != null && h.key() == PowerKey.H, "the handler takes H");
+				helper.assertValueEqual(h.fired(), List.of(surety), Component.literal("H fires its own"));
+				helper.assertFalse(CooldownService.ready(p, surety), "Порука cooling down");
+				helper.assertValueEqual(VeldarAttachments.runtime(p).pressesAccepted(), 3, Component.literal("three presses counted"));
 			} finally {
 				CooldownService.resetAll(p);
 			}

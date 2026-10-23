@@ -9,10 +9,10 @@ import dev.veldar.data.RuntimeState;
 import dev.veldar.data.VeldarAttachments;
 
 /**
- * A key press from a client (KeyPressPayload, on the server thread): only X and Z are dispatched (H is parsed and
- * dropped until 0.2.4, PowerKey.dispatched); spectators and dead
- * players are ignored; at most MAX_PRESSES per WINDOW ticks per player go through, the rest are dropped silently (the
- * client already sends one press per down-edge, so this only stops a modified client).
+ * A key press from a client (KeyPressPayload, on the server thread): X, Z and H are dispatched (PowerKey.dispatched; NONE
+ * and a key name this side does not know are dropped); spectators and dead players are ignored; at most MAX_PRESSES per
+ * WINDOW ticks per player go through, all keys together, the rest are dropped silently (the client already sends one
+ * press per down-edge, so this only stops a modified client).
  */
 public final class KeyPressHandler {
 	public static final int WINDOW = 20;

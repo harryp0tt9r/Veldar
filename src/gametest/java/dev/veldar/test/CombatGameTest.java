@@ -621,7 +621,7 @@ public class CombatGameTest {
 					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId()));
 					DispatchReport onward = press(helper, p, PowerKey.X);
 					helper.assertValueEqual(steps(onward), List.of("leap SILENCED", "atonement FIRED"), Component.literal("the walk went on"));
-					helper.assertValueEqual(onward.line(), "[Наследие] Искупление: выключено.", Component.literal("the toggle's line"));
+					helper.assertValueEqual(onward.line(), "[Наследие] Отвод: выключен", Component.literal("the toggle's line"));
 					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("no cooldown for the silenced one"));
 					helper.assertValueEqual(ManaService.centi(p), before, Component.literal("no Ether"));
 				} finally {

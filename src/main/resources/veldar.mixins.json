@@ -12,6 +12,7 @@
 		"GrindstoneMenuMixin",
 		"HopperBlockEntityMixin",
 		"IngredientMixin",
+		"LivingEntityMixin",
 		"PortalForcerMixin",
 		"RepairItemRecipeMixin",
 		"ServerGamePacketListenerImplMixin",

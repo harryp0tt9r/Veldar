@@ -6,9 +6,9 @@ import net.minecraft.util.StringRepresentable;
 
 /**
  * The key a grant answers to: X (the main-hand item, then worn armor), Z (worn armor), H (stage 3 powers and the
- * toggles) or NONE (passives and powers without a key). H is a data value from 0.2.1 so the power files parse; the
- * dispatcher does not dispatch it and the client sends nothing on it until 0.2.4 wires the key. O and P become new
- * values here when they get powers.
+ * toggles: the walk of X over the H grants) or NONE (passives and powers without a key). H is a data value since 0.2.1
+ * so the power files parse, and a pressed key since 0.2.4 (the client sends it, the dispatcher walks it). O and P become
+ * new values here when they get powers.
  */
 public enum PowerKey implements StringRepresentable {
 	X("x"),
@@ -24,9 +24,9 @@ public enum PowerKey implements StringRepresentable {
 		this.name = name;
 	}
 
-	// Whether a press of this key reaches the dispatcher: X and Z only until 0.2.4 wires H
+	// Whether a press of this key reaches the dispatcher: X, Z and H; NONE is no key
 	public boolean dispatched() {
-		return this == X || this == Z;
+		return this == X || this == Z || this == H;
 	}
 
 	// The key of a serialized name; a name this side does not know is NONE, which no press dispatches
