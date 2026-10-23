@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import dev.veldar.Veldar;
 import dev.veldar.net.MasterViewPayload;
+import dev.veldar.net.PowerTablePayload;
 import dev.veldar.net.VersionHelloPayload;
 import dev.veldar.net.VersionReplyPayload;
 
@@ -17,6 +18,9 @@ public class VeldarClient implements ClientModInitializer {
 		// The registry view: replaced on every payload, dropped with the connection
 		ClientPlayNetworking.registerGlobalReceiver(MasterViewPayload.TYPE, (payload, context) -> ClientMasterView.set(payload));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientMasterView.clear());
+		// The power table: replaced on every payload (join and /reload), dropped with the connection
+		ClientPlayNetworking.registerGlobalReceiver(PowerTablePayload.TYPE, (payload, context) -> ClientPowerTable.set(payload));
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientPowerTable.clear());
 		// The version handshake: the server decides, the client only answers with its version
 		ClientConfigurationNetworking.registerGlobalReceiver(VersionHelloPayload.TYPE,
 			(payload, context) -> context.responseSender().sendPacket(new VersionReplyPayload(Veldar.version())));

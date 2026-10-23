@@ -11,12 +11,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 import dev.veldar.Veldar;
+import dev.veldar.power.table.PowerTable;
 import dev.veldar.text.Texts;
 
 /**
- * Effects of the ACTIVE powers by power id. In 0.1 every ACTIVE power has the stub: it logs, says the power comes in a
- * later version and succeeds, so the cooldown starts and its overlay can be seen (Q6). 0.2 registers the real effects
- * over the stubs. TOGGLE powers need no effect (the dispatcher flips them), PASSIVE ones do nothing in 0.1.
+ * Effects of the ACTIVE powers by power id. Every ACTIVE power of the published table without a real effect has the
+ * stub: it logs, says the power does not work yet and succeeds, so the cooldown starts and its overlay can be seen
+ * (Q6). The 0.2 steps register the real effects over the stubs. The stubs follow the table: reconcile puts one for each
+ * ACTIVE definition and drops those of ids that are gone, so a /reload that adds a power gives it the stub too. TOGGLE
+ * powers need no effect (the dispatcher flips them), PASSIVE ones do nothing yet.
  */
 public final class PowerEffects {
 	public static final PowerEffect STUB = ctx -> {
@@ -29,10 +32,19 @@ public final class PowerEffects {
 	private PowerEffects() {
 	}
 
-	public static void init() {
-		for (PowerDef def : Powers.all()) {
+	// Brings the stubs in line with the table: one for each ACTIVE definition without an effect, none for an id that
+	// is gone or no longer ACTIVE; a real effect is never touched
+	public static void reconcile(PowerTable table) {
+		for (PowerDef def : table.defs().values()) {
 			if (def.kind() == PowerKind.ACTIVE) EFFECTS.putIfAbsent(def.id(), STUB);
 		}
+		EFFECTS.entrySet().removeIf(e -> e.getValue() == STUB && table.def(e.getKey()).map(def -> def.kind() != PowerKind.ACTIVE).orElse(true));
+	}
+
+	// Real behaviour in code, not the stub
+	public static boolean hasCodeEffect(Identifier power) {
+		PowerEffect effect = EFFECTS.get(power);
+		return effect != null && effect != STUB;
 	}
 
 	// Replaces the stub (or an earlier effect); returns what was there, so a test can put it back

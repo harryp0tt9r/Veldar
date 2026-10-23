@@ -1,0 +1,6 @@
+{
+	"memory_tier": 2,
+	"memory_factor": 0.75,
+	"cooldown_floor": 0.6,
+	"combat_ticks": 200
+}

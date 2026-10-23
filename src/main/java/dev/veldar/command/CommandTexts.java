@@ -44,6 +44,7 @@ public final class CommandTexts {
 	public static final String GIVE_HAND = "veldar.cmd.give.hand";
 	public static final String GIVE_FULL = "veldar.cmd.give.full";
 	public static final String GIVE_DEAD = "veldar.cmd.give.dead";
+	public static final String GIVE_STAGE_RANGE = "veldar.cmd.give.stage_range";
 
 	public static final String FRAME_DONE = "veldar.cmd.frame.done";
 	public static final String FRAME_NOT_FRAMEABLE = "veldar.cmd.frame.not_frameable";
@@ -138,6 +139,7 @@ public final class CommandTexts {
 	public static final String ARG_PLAYER = "veldar.help.arg.player";
 	public static final String ARG_PLAYER_OPT = "veldar.help.arg.player_opt";
 	public static final String ARG_STAGE = "veldar.help.arg.stage";
+	public static final String ARG_STAGE_OPT = "veldar.help.arg.stage_opt";
 	public static final String ARG_NUMBER = "veldar.help.arg.number";
 	public static final String ARG_COUNTER_OPT = "veldar.help.arg.counter_opt";
 	public static final String ARG_OPTIONAL = "veldar.help.arg.optional";
@@ -146,7 +148,7 @@ public final class CommandTexts {
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(CONSOLE_NICK, PLAYER_ONLY, ONE_PLAYER, UNKNOWN_MASTER, ONE_TARGET, HEARTH, NOT_ISSUED,
 		NOBODY, NONE, STAGE_NAMED, SUGGEST_HAND, SUGGEST_ALL, HAND_EMPTY, HAND_PLAIN, HAND_TWIN, HAND_UNKNOWN, HAND_UNISSUED,
-		HAND_BLANK_ISSUED, GIVE_DONE, GIVE_REISSUED, GIVE_ISSUED, GIVE_ISSUED_UNOWNED, GIVE_OWNS, GIVE_HAND, GIVE_FULL, GIVE_DEAD,
+		HAND_BLANK_ISSUED, GIVE_DONE, GIVE_REISSUED, GIVE_ISSUED, GIVE_ISSUED_UNOWNED, GIVE_OWNS, GIVE_HAND, GIVE_FULL, GIVE_DEAD, GIVE_STAGE_RANGE,
 		FRAME_DONE, FRAME_NOT_FRAMEABLE, FRAME_ALREADY, FRAME_EMPTY_OTHER, OWNER_DONE, OWNER_ADOPTED, OWNER_ADOPTED_UNISSUED, OWNER_SAME,
 		ALLOW_DONE, ALLOW_SAME, ALLOW_OWNER, ALLOW_ALL_SAME, ALLOW_FULL, NONE_ISSUED, DENY_DONE, DENY_OWNER_GONE, DENY_SAME, DENY_ALL_SAME,
 		ACCESS_LIST, ACCESS_NONE, ACCESS_OWNER, STAGE_DONE, STAGE_RANGE, STAGE_SAME, MEMORY_DONE, MEMORY_COUNTER, MEMORY_NO_ARTIFACT,
@@ -155,7 +157,7 @@ public final class CommandTexts {
 		INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED, LIST_UNKNOWN, KIND_MASTER,
 		KIND_ARTIFACT, KIND_TWIN, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_TOOLTIP, HELP_HELP,
 		HELP_ADMIN, HELP_GIVE, HELP_FRAME, HELP_OWNER, HELP_ALLOW, HELP_DENY, HELP_STAGE, HELP_ACCESS, HELP_INFO, HELP_MEMORY,
-		HELP_COOLDOWN_RESET, HELP_HEARTH, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_NUMBER,
+		HELP_COOLDOWN_RESET, HELP_HEARTH, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_STAGE_OPT, ARG_NUMBER,
 		ARG_COUNTER_OPT, ARG_OPTIONAL, ARG_HEARTH);
 
 	private CommandTexts() {
@@ -190,6 +192,10 @@ public final class CommandTexts {
 
 	public static Component stage() {
 		return Component.translatable(ARG_STAGE);
+	}
+
+	public static Component stageOptional() {
+		return Component.translatable(ARG_STAGE_OPT);
 	}
 
 	public static Component number() {

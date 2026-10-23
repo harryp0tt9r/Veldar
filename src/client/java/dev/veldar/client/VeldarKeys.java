@@ -22,7 +22,8 @@ import dev.veldar.text.Texts;
 /**
  * The keys of the mod in the category «Наследие Велдаров» (FT §6.1): X the artifact's power, Z the armor's; H, O and P
  * are registered with the bridge's defaults so players can bind them now (A1) and send nothing until their powers
- * arrive (0.2, A60). Codes are SDL3 scancodes (InputConstants). Every client tick each key is drained and one press is
+ * arrive (A60): the power files name H since 0.2.1, but the server does not dispatch it and the client sends nothing
+ * on it until 0.2.4 wires the key. Codes are SDL3 scancodes (InputConstants). Every client tick each key is drained and one press is
  * sent per down-edge (KeyEdge), never per OS key repeat, and only while the game takes key presses: in a world, no
  * screen open, not a spectator, and the server has the channel. The edge follows the key also while that is not so,
  * and it follows the key itself rather than the mapping: a screen releases every mapping when it opens, and an OS

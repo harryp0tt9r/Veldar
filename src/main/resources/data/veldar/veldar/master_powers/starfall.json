@@ -1,0 +1,33 @@
+{
+	"grants": [
+		{
+			"power": "veldar:catch_fall",
+			"source": "master",
+			"key": "none",
+			"priority": 10,
+			"min_stage": 1,
+			"mana": 0,
+			"mana_class": "drip"
+		},
+		{
+			"power": "veldar:leap",
+			"source": "master",
+			"key": "z",
+			"priority": 20,
+			"min_stage": 2,
+			"cooldown": 120,
+			"mana": 6,
+			"mana_class": "work"
+		},
+		{
+			"power": "veldar:star_road",
+			"source": "master",
+			"key": "h",
+			"priority": 30,
+			"min_stage": 3,
+			"cooldown": 200,
+			"mana": 11,
+			"mana_class": "work"
+		}
+	]
+}

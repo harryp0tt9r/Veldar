@@ -23,12 +23,10 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.data.PowerToggles;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarComponents;
-import dev.veldar.master.MasterDef;
-import dev.veldar.master.Masters;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.GrantSource;
-import dev.veldar.power.MasterPowers;
+import dev.veldar.power.ManaClass;
 import dev.veldar.power.Notice;
 import dev.veldar.power.PowerCondition;
 import dev.veldar.power.PowerContext;
@@ -41,78 +39,9 @@ import dev.veldar.power.PowerKind;
 import dev.veldar.power.PowerSlot;
 import dev.veldar.power.Powers;
 
-// The power model (§5.1): the grant table of the 10 masters, the codecs, the slot rule, the 0.1 stubs, the sounds and the
-// toggles attachment
+// The power model (§5.1): the codecs, the grants of stacks, the slot rule, the stubs, the sounds and the toggles attachment.
+// The shipped table itself is pinned in PowerTableGameTest
 public class PowersGameTest {
-	/**
-	 * Design §5.1, typed out again on its own so a change of the table fails here: master, power, name, kind, key,
-	 * cooldown, priority, min stage, conditions.
-	 */
-	private record Row(String master, String power, String name, PowerKind kind, PowerKey key, int cooldown, int priority, int minStage,
-			List<PowerCondition> conditions) {
-	}
-
-	private static final List<Row> TABLE = List.of(
-		row("iron_heart", "stone_skin", "Каменная кожа", PowerKind.ACTIVE, PowerKey.Z, 1800, 10, 2),
-		row("iron_heart", "last_stand", "Стойкость", PowerKind.PASSIVE, PowerKey.NONE, 0, 0, 1),
-		row("night_hag", "gaze", "Взор", PowerKind.ACTIVE, PowerKey.Z, 1200, 20, 2),
-		row("night_hag", "night_sight", "Ночное зрение", PowerKind.TOGGLE, PowerKey.X, 0, 20, 1, PowerCondition.EMPTY_MAIN_HAND),
-		row("night_hag", "unseen", "Незримость", PowerKind.PASSIVE, PowerKey.NONE, 0, 0, 1),
-		row("storm_petrel", "dash", "Рывок", PowerKind.ACTIVE, PowerKey.Z, 400, 30, 2),
-		row("storm_petrel", "storm_stride", "Поступь бури", PowerKind.TOGGLE, PowerKey.X, 0, 30, 1),
-		row("starfall", "swift_step", "Прыть", PowerKind.ACTIVE, PowerKey.X, 800, 10, 2, PowerCondition.EMPTY_MAIN_HAND,
-			PowerCondition.LOOKING_AT_BLOCK),
-		row("starfall", "soft_landing", "Мягкое падение", PowerKind.PASSIVE, PowerKey.NONE, 0, 0, 1),
-		row("dry_wind", "withering", "Иссушение", PowerKind.PASSIVE, PowerKey.NONE, 0, 0, 1),
-		row("dry_wind", "third_strike", "Третий удар", PowerKind.PASSIVE, PowerKey.NONE, 0, 0, 2),
-		row("snake_tongue", "mark", "Метка", PowerKind.PASSIVE, PowerKey.NONE, 0, 0, 1),
-		row("snake_tongue", "volley", "Залп", PowerKind.ACTIVE, PowerKey.X, 600, 10, 2),
-		row("great_serpent", "second_ore", "Вторая руда", PowerKind.PASSIVE, PowerKey.NONE, 0, 0, 1),
-		row("great_serpent", "frenzy", "Раж", PowerKind.ACTIVE, PowerKey.X, 2400, 10, 2),
-		row("windfall", "trophy", "Трофей", PowerKind.PASSIVE, PowerKey.NONE, 0, 0, 1),
-		row("windfall", "fell", "Повал", PowerKind.ACTIVE, PowerKey.X, 200, 10, 2),
-		row("earth_rumble", "wide_dig", "Широкий копок", PowerKind.PASSIVE, PowerKey.NONE, 0, 0, 1),
-		row("earth_rumble", "knack", "Сноровка", PowerKind.PASSIVE, PowerKey.NONE, 0, 0, 1),
-		row("earth_rumble", "rumble", "Гул", PowerKind.ACTIVE, PowerKey.X, 100, 10, 2),
-		row("lodestar", "hearth_path", "Путь к Очагу", PowerKind.ACTIVE, PowerKey.X, 3600, 10, 1),
-		row("lodestar", "listen", "Прислушаться", PowerKind.ACTIVE, PowerKey.NONE, 0, 20, 2));
-
-	private static Row row(String master, String power, String name, PowerKind kind, PowerKey key, int cooldown, int priority, int minStage,
-			PowerCondition... conditions) {
-		return new Row(master, power, name, kind, key, cooldown, priority, minStage, List.of(conditions));
-	}
-
-	@GameTest
-	public void table(GameTestHelper helper) {
-		helper.assertValueEqual(Powers.all().size(), TABLE.size(), Component.literal("defined powers"));
-		helper.assertValueEqual(MasterPowers.grants().size(), TABLE.size(), Component.literal("grants of the table"));
-		for (MasterDef master : Masters.all()) {
-			List<Row> expected = TABLE.stream().filter(r -> r.master().equals(master.path())).toList();
-			List<PowerGrant> grants = MasterPowers.of(master.id());
-			helper.assertValueEqual(grants.size(), expected.size(), Component.literal("grant count of " + master.path()));
-			for (int i = 0; i < expected.size(); i++) {
-				Row r = expected.get(i);
-				PowerGrant g = grants.get(i);
-				String what = master.path() + " " + r.power();
-				helper.assertValueEqual(g.power(), TestUtil.id(r.power()), Component.literal("power of " + what));
-				helper.assertValueEqual(g.source(), GrantSource.MASTER, Component.literal("source of " + what));
-				helper.assertValueEqual(g.key(), r.key(), Component.literal("key of " + what));
-				helper.assertValueEqual(g.cooldownTicks(), r.cooldown(), Component.literal("cooldown of " + what));
-				helper.assertValueEqual(g.priority(), r.priority(), Component.literal("priority of " + what));
-				helper.assertValueEqual(g.minStage(), r.minStage(), Component.literal("min stage of " + what));
-				helper.assertValueEqual(g.conditions(), r.conditions(), Component.literal("conditions of " + what));
-				helper.assertValueEqual(g.params(), Map.of(), Component.literal("params of " + what));
-				PowerDef def = Powers.def(g.power()).orElseThrow();
-				helper.assertValueEqual(def.kind(), r.kind(), Component.literal("kind of " + what));
-				helper.assertValueEqual(def.name().getString(), r.name(), Component.literal("name of " + what));
-				helper.assertValueEqual(PowerDef.nameKey(g.power()), "veldar.power." + r.power(), Component.literal("name key of " + what));
-			}
-		}
-		helper.assertValueEqual(Powers.withCooldown(), List.of(TestUtil.id("stone_skin"), TestUtil.id("gaze"), TestUtil.id("dash"),
-			TestUtil.id("swift_step"), TestUtil.id("volley"), TestUtil.id("frenzy"), TestUtil.id("fell"), TestUtil.id("rumble"),
-			TestUtil.id("hearth_path")), Component.literal("powers with a cooldown"));
-		helper.succeed();
-	}
 
 	// A master with a known id lists its row, a twin too; an unknown id, a player artifact and a plain stack list nothing
 	@GameTest
@@ -120,20 +49,20 @@ public class PowersGameTest {
 		TestUtil.withMasters(helper, () -> {
 			ItemStack old = TestUtil.master(helper, "great_serpent", TestUtil.player());
 			ItemStack genuine = TestUtil.master(helper, "great_serpent", TestUtil.player());
-			helper.assertValueEqual(Powers.grants(genuine), MasterPowers.of(TestUtil.id("great_serpent")), Component.literal("genuine grants"));
-			helper.assertValueEqual(Powers.grants(old), MasterPowers.of(TestUtil.id("great_serpent")), Component.literal("a twin lists its grants"));
+			helper.assertValueEqual(Powers.grants(genuine), Powers.masterGrants(TestUtil.id("great_serpent")), Component.literal("genuine grants"));
+			helper.assertValueEqual(Powers.grants(old), Powers.masterGrants(TestUtil.id("great_serpent")), Component.literal("a twin lists its grants"));
 			ItemStack unknown = genuine.copy();
 			ArtifactData data = unknown.get(VeldarComponents.ARTIFACT);
 			unknown.set(VeldarComponents.ARTIFACT, new ArtifactData(data.schema(), data.instance(), Optional.of(TestUtil.id("s2_test")),
 				data.stage(), data.sockets(), data.owner(), data.allowed(), data.accessRevision(), data.season()));
 			helper.assertValueEqual(Powers.grants(unknown), List.of(), Component.literal("unknown master id"));
 			ItemStack framed = TestUtil.framed(helper, Items.NETHERITE_PICKAXE, TestUtil.player());
-			helper.assertValueEqual(Powers.grants(framed), List.of(), Component.literal("player artifact in 0.1"));
+			helper.assertValueEqual(Powers.grants(framed), List.of(), Component.literal("player artifact: no crystals yet"));
 			helper.assertValueEqual(Powers.grants(new ItemStack(TestUtil.def("great_serpent").item())), List.of(), Component.literal("blank master"));
 			helper.assertValueEqual(Powers.grants(new ItemStack(Items.NETHERITE_PICKAXE)), List.of(), Component.literal("plain pickaxe"));
-			helper.assertValueEqual(Powers.grant(genuine, TestUtil.id("frenzy")).map(PowerGrant::cooldownTicks), Optional.of(2400),
-				Component.literal("the stack's frenzy grant"));
-			helper.assertValueEqual(Powers.grant(genuine, TestUtil.id("volley")), Optional.empty(), Component.literal("no volley on the pickaxe"));
+			helper.assertValueEqual(Powers.grant(genuine, TestUtil.id("bindweed")).map(PowerGrant::cooldownTicks), Optional.of(160),
+				Component.literal("the stack's bindweed grant"));
+			helper.assertValueEqual(Powers.grant(genuine, TestUtil.id("smoke")), Optional.empty(), Component.literal("no smoke on the pickaxe"));
 		}, "great_serpent");
 		helper.succeed();
 	}
@@ -143,27 +72,42 @@ public class PowersGameTest {
 		for (PowerDef def : Powers.all()) {
 			JsonElement json = PowerDef.CODEC.encodeStart(JsonOps.INSTANCE, def).getOrThrow();
 			helper.assertValueEqual(PowerDef.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow(), def, Component.literal("def " + def.id()));
+			// The body of its file, as the loader reads it: the id comes from the path
+			JsonElement body = PowerDef.fileCodec(def.id()).encodeStart(JsonOps.INSTANCE, def).getOrThrow();
+			helper.assertFalse(body.getAsJsonObject().has("id"), "no id in the file body of " + def.id());
+			helper.assertValueEqual(PowerDef.fileCodec(def.id()).parse(JsonOps.INSTANCE, body).getOrThrow(), def, Component.literal("file of " + def.id()));
 		}
-		for (PowerGrant grant : MasterPowers.grants()) {
+		for (PowerGrant grant : Powers.all().stream().flatMap(d -> TestUtil.grantsOf(d.id()).stream()).toList()) {
 			JsonElement json = PowerGrant.CODEC.encodeStart(JsonOps.INSTANCE, grant).getOrThrow();
 			helper.assertValueEqual(PowerGrant.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow(), grant, Component.literal("grant " + grant.power()));
 			helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerGrant.CODEC, grant), grant, Component.literal("grant nbt " + grant.power()));
 		}
 		// Every field away from its default, and the stored names of the enums
-		PowerGrant full = new PowerGrant(TestUtil.id("frenzy"), GrantSource.FUSION, PowerKey.Z, -5, List.of(PowerCondition.LOOKING_AT_BLOCK), 3, 4800,
-			Map.of("haste", 2.5F));
+		PowerGrant full = new PowerGrant(TestUtil.id("bindweed"), GrantSource.FUSION, PowerKey.H, -5, List.of(PowerCondition.LOOKING_AT_BLOCK), 3, 4800,
+			Map.of("haste", 2.5F), 7, Optional.of(ManaClass.WORK));
 		JsonElement json = PowerGrant.CODEC.encodeStart(JsonOps.INSTANCE, full).getOrThrow();
-		helper.assertValueEqual(json.toString(), "{\"power\":\"veldar:frenzy\",\"source\":\"fusion\",\"key\":\"z\",\"priority\":-5,"
-			+ "\"conditions\":[\"looking_at_block\"],\"min_stage\":3,\"cooldown\":4800,\"params\":{\"haste\":2.5}}", Component.literal("grant json"));
+		helper.assertValueEqual(json.toString(), "{\"power\":\"veldar:bindweed\",\"source\":\"fusion\",\"key\":\"h\",\"priority\":-5,"
+			+ "\"conditions\":[\"looking_at_block\"],\"min_stage\":3,\"cooldown\":4800,\"params\":{\"haste\":2.5},\"mana\":7,\"mana_class\":\"work\"}",
+			Component.literal("grant json"));
 		helper.assertValueEqual(PowerGrant.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow(), full, Component.literal("full grant"));
-		PowerDef def = new PowerDef(TestUtil.id("frenzy"), PowerKind.TOGGLE, Map.of("radius", 5F));
+		// The 0.1 shape of a grant: no price, which writes neither field
+		PowerGrant free = new PowerGrant(TestUtil.id("bindweed"), GrantSource.MASTER, PowerKey.X, 10, List.of(), 2, 160, Map.of());
+		helper.assertValueEqual(free.mana(), 0, Component.literal("free mana"));
+		helper.assertValueEqual(free.manaClass(), Optional.empty(), Component.literal("free class"));
+		JsonElement freeJson = PowerGrant.CODEC.encodeStart(JsonOps.INSTANCE, free).getOrThrow();
+		helper.assertFalse(freeJson.getAsJsonObject().has("mana") || freeJson.getAsJsonObject().has("mana_class"), "no price fields: " + freeJson);
+		PowerDef def = new PowerDef(TestUtil.id("bindweed"), PowerKind.TOGGLE, Map.of("radius", 5F), Optional.of(TestUtil.id("shared")), Optional.of("radius"), true);
 		helper.assertValueEqual(PowerDef.CODEC.parse(JsonOps.INSTANCE, PowerDef.CODEC.encodeStart(JsonOps.INSTANCE, def).getOrThrow()).getOrThrow(), def,
-			Component.literal("def with params"));
-		// A negative cooldown or stage does not decode
-		helper.assertTrue(PowerGrant.CODEC.parse(JsonOps.INSTANCE, com.google.gson.JsonParser.parseString(
-			"{\"power\":\"veldar:frenzy\",\"source\":\"master\",\"cooldown\":-1}")).isError(), "negative cooldown refused");
-		helper.assertTrue(PowerGrant.CODEC.parse(JsonOps.INSTANCE, com.google.gson.JsonParser.parseString(
-			"{\"power\":\"veldar:frenzy\",\"source\":\"wish\"}")).isError(), "unknown source refused");
+			Component.literal("def with params, property, strength and silence"));
+		helper.assertValueEqual(def.propertyOrId(), TestUtil.id("shared"), Component.literal("property"));
+		helper.assertValueEqual(new PowerDef(TestUtil.id("bindweed"), PowerKind.TOGGLE, Map.of()).propertyOrId(), TestUtil.id("bindweed"),
+			Component.literal("the power's own id by default"));
+		// A negative cooldown, stage or price does not decode, nor an unknown source or class
+		for (String bad : List.of("\"cooldown\":-1", "\"min_stage\":-1", "\"mana\":-1", "\"source\":\"wish\"", "\"mana_class\":\"bulk\"", "\"key\":\"q\"")) {
+			String base = bad.startsWith("\"source\"") ? "{" + bad + ",\"power\":\"veldar:bindweed\"}"
+				: "{\"power\":\"veldar:bindweed\",\"source\":\"master\"," + bad + "}";
+			helper.assertTrue(PowerGrant.CODEC.parse(JsonOps.INSTANCE, com.google.gson.JsonParser.parseString(base)).isError(), "refused: " + bad);
+		}
 		helper.succeed();
 	}
 
@@ -186,7 +130,7 @@ public class PowersGameTest {
 		helper.succeed();
 	}
 
-	// 0.1: every ACTIVE power has the stub, which succeeds with the «next version» notice; nothing else has an effect
+	// Every ACTIVE power of the table has the stub, which succeeds with the «next version» notice; nothing else has an effect
 	@GameTest
 	public void stubEffects(GameTestHelper helper) {
 		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
@@ -199,32 +143,34 @@ public class PowersGameTest {
 				helper.assertTrue(PowerEffects.get(def.id()).isEmpty(), "no effect for " + def.kind() + " " + def.id());
 			}
 		}
-		helper.assertValueEqual(stubs.size(), 10, Component.literal("active powers"));
+		helper.assertValueEqual(stubs.size(), 19, Component.literal("active powers"));
 		ItemStack stack = new ItemStack(TestUtil.def("great_serpent").item());
-		PowerContext ctx = PowerContext.of(p, stack, MasterPowers.of(TestUtil.id("great_serpent")).get(1));
-		PowerEffect stub = PowerEffects.get(TestUtil.id("frenzy")).orElseThrow();
+		PowerContext ctx = PowerContext.of(p, stack, Powers.masterGrants(TestUtil.id("great_serpent")).get(1));
+		PowerEffect stub = PowerEffects.get(TestUtil.id("bindweed")).orElseThrow();
 		helper.assertValueEqual(stub.precheck(ctx), EffectResult.PROCEED, Component.literal("stub precheck"));
 		EffectResult result = stub.apply(ctx);
 		helper.assertValueEqual(result.status(), EffectResult.Status.SUCCESS, Component.literal("stub succeeds"));
 		Notice notice = result.notice().orElseThrow();
 		helper.assertValueEqual(notice.channel(), Notice.Channel.ACTION_BAR, Component.literal("stub notice channel"));
 		// The text without the prefix: whoever sends it adds the prefix once (the dispatcher merges Z notices)
-		helper.assertValueEqual(notice.text().getString(), "Раж: пока не действует.", Component.literal("stub notice"));
+		helper.assertValueEqual(notice.text().getString(), "Вьюн: пока не действует.", Component.literal("stub notice"));
 		helper.assertValueEqual(ctx.slot(), PowerSlot.MAINHAND, Component.literal("context slot"));
 		helper.assertValueEqual(ctx.key(), PowerKey.X, Component.literal("context key"));
 
 		// A registered effect replaces the stub; put back in the same step
-		Identifier frenzy = TestUtil.id("frenzy");
+		Identifier bindweed = TestUtil.id("bindweed");
 		PowerEffect real = c -> EffectResult.success();
-		PowerEffect previous = PowerEffects.register(frenzy, real);
+		PowerEffect previous = PowerEffects.register(bindweed, real);
 		try {
 			helper.assertTrue(previous == PowerEffects.STUB, "the stub was there");
-			helper.assertFalse(PowerEffects.isStub(frenzy), "replaced");
-			helper.assertTrue(PowerEffects.get(frenzy).orElseThrow() == real, "the new effect");
+			helper.assertFalse(PowerEffects.isStub(bindweed), "replaced");
+			helper.assertTrue(PowerEffects.hasCodeEffect(bindweed), "a real effect is code");
+			helper.assertTrue(PowerEffects.get(bindweed).orElseThrow() == real, "the new effect");
 		} finally {
-			PowerEffects.register(frenzy, previous);
+			PowerEffects.register(bindweed, previous);
 		}
-		helper.assertTrue(PowerEffects.isStub(frenzy), "stub back");
+		helper.assertTrue(PowerEffects.isStub(bindweed), "stub back");
+		helper.assertFalse(PowerEffects.hasCodeEffect(bindweed), "the stub is no code effect");
 		helper.succeed();
 	}
 
@@ -242,7 +188,7 @@ public class PowersGameTest {
 			0.8F, 0.9F)), Component.literal("memory sound"));
 		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		Ambience.MEMORY.play(p);
-		Ambience.RUMBLE_IMPACT.playAt(helper.getLevel(), p.position());
+		Ambience.HEARTH_PATH.playAt(helper.getLevel(), p.position());
 		helper.succeed();
 	}
 
@@ -255,12 +201,12 @@ public class PowersGameTest {
 		helper.assertTrue(VeldarAttachments.RUNTIME.copyOnDeath(), "runtime copied on death");
 		helper.assertTrue(VeldarAttachments.RUNTIME.initializer() != null, "runtime has an initializer");
 		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-		Identifier stride = TestUtil.id("storm_stride");
-		helper.assertTrue(VeldarAttachments.toggles(p).isOn(stride), "absent is on");
-		PowerToggles off = PowerToggles.EMPTY.with(stride, false);
-		helper.assertFalse(off.isOn(stride), "off");
-		helper.assertTrue(off.isOn(TestUtil.id("night_sight")), "the other one stays on");
-		helper.assertValueEqual(off.with(stride, true), PowerToggles.EMPTY, Component.literal("on again stores nothing"));
+		Identifier undercut = TestUtil.id("undercut");
+		helper.assertTrue(VeldarAttachments.toggles(p).isOn(undercut), "absent is on");
+		PowerToggles off = PowerToggles.EMPTY.with(undercut, false);
+		helper.assertFalse(off.isOn(undercut), "off");
+		helper.assertTrue(off.isOn(TestUtil.id("atonement")), "the other one stays on");
+		helper.assertValueEqual(off.with(undercut, true), PowerToggles.EMPTY, Component.literal("on again stores nothing"));
 		helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerToggles.CODEC, off), off, Component.literal("toggles round trip"));
 		helper.succeed();
 	}

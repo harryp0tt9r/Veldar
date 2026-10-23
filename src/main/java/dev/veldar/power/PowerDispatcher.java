@@ -33,10 +33,10 @@ import dev.veldar.power.DispatchReport.Step;
 import dev.veldar.text.Texts;
 
 /**
- * What a press of X or Z does (§6.3, Skript KEY:39-78). One gate per loadout entry: the slot still holds the entry's
- * instance and the grant's conditions hold (else SKIPPED); access re-checked live (stranger, twin) and the stage (each
- * refused without a cooldown); a TOGGLE flips; an ACTIVE effect's precheck, then the cooldown, then apply, and a success
- * starts the cooldown.
+ * What a press of X or Z does (§6.3, Skript KEY:39-78); a press of H does nothing until 0.2.4. One gate per loadout
+ * entry: the slot still holds the entry's instance and the grant's conditions hold (else SKIPPED); access re-checked
+ * live (stranger, twin) and the stage (each refused without a cooldown); a TOGGLE flips; an ACTIVE effect's precheck,
+ * then the cooldown, then apply, and a success starts the cooldown.
  * <p>
  * X: the main-hand entries by priority, the first that is not skipped decides whatever its outcome; then the worn X
  * entries by priority, where refusals are silent and remembered and the first entry let through decides; then the
@@ -68,7 +68,8 @@ public final class PowerDispatcher {
 		switch (key) {
 			case X -> press.x(current);
 			case Z -> press.z(current);
-			case NONE -> {
+			// H is a data value since 0.2.1 (the power files name it) and is not dispatched until 0.2.4; NONE is no key
+			case H, NONE -> {
 			}
 		}
 		return press.finish();
@@ -276,7 +277,7 @@ public final class PowerDispatcher {
 			Optional<MasterDef> def = Masters.byItem(stack.getItem());
 			if (def.isEmpty()) return null;
 			Blank first = null;
-			for (PowerGrant grant : MasterPowers.of(def.get().id())) {
+			for (PowerGrant grant : Powers.masterGrants(def.get().id())) {
 				if (grant.key() != key || !grant.conditions().stream().allMatch(condition -> holds(player, condition))) continue;
 				if (first == null || grant.priority() < first.grant().priority()) first = new Blank(stack, slot, grant);
 			}

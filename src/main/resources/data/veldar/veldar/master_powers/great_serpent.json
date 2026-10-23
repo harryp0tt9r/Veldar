@@ -1,0 +1,33 @@
+{
+	"grants": [
+		{
+			"power": "veldar:vein_heart",
+			"source": "master",
+			"key": "none",
+			"priority": 10,
+			"min_stage": 1,
+			"mana": 0,
+			"mana_class": "drip"
+		},
+		{
+			"power": "veldar:bindweed",
+			"source": "master",
+			"key": "x",
+			"priority": 20,
+			"min_stage": 2,
+			"cooldown": 160,
+			"mana": 6,
+			"mana_class": "road"
+		},
+		{
+			"power": "veldar:wary",
+			"source": "master",
+			"key": "h",
+			"priority": 30,
+			"min_stage": 3,
+			"cooldown": 400,
+			"mana": 14,
+			"mana_class": "work"
+		}
+	]
+}

@@ -1,0 +1,7 @@
+{
+	"kind": "passive",
+	"params": {
+		"landing_small": 0.05,
+		"landing_big": 0.09
+	}
+}

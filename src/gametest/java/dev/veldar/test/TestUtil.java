@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.UnaryOperator;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.ParseResults;
@@ -62,6 +63,14 @@ import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
+import dev.veldar.power.GrantSource;
+import dev.veldar.power.LoadoutService;
+import dev.veldar.power.PowerCondition;
+import dev.veldar.power.PowerEffects;
+import dev.veldar.power.PowerGrant;
+import dev.veldar.power.PowerKey;
+import dev.veldar.power.table.PowerTable;
+import dev.veldar.power.table.PowerTables;
 
 /**
  * Test harness rules: every mock player is named test-mock-player, so distinct players are FakePlayers with random
@@ -156,6 +165,11 @@ public final class TestUtil {
 	 */
 	public static ItemStack master(GameTestHelper helper, String path, NameAndId owner) {
 		return MasterService.reissue(helper.getLevel().getServer(), def(path), owner).stack();
+	}
+
+	// As master, at a given stage (the issued stage is 1 since 0.2.1; most powers of a test need 2 or 3)
+	public static ItemStack master(GameTestHelper helper, String path, NameAndId owner, int stage) {
+		return MasterService.reissue(helper.getLevel().getServer(), def(path), owner, stage).stack();
 	}
 
 	/**
@@ -332,5 +346,70 @@ public final class TestUtil {
 		Vec3 at = helper.absoluteVec(new Vec3(2.5, 1, 2.5));
 		player.snapTo(at.x, at.y, at.z);
 		return new Connected(player, channel);
+	}
+
+	/**
+	 * Runs body with the server's power table replaced by edit(current), the stubs and the loadouts following it, and the
+	 * table put back as it was after, also when an assertion fails. The table is shared by every test, so a test mutates,
+	 * asserts and restores it in one synchronous step.
+	 */
+	public static void withTable(UnaryOperator<PowerTable> edit, Runnable body) {
+		PowerTable saved = PowerTables.server();
+		try {
+			PowerTable edited = PowerTables.publish(edit.apply(saved));
+			PowerEffects.reconcile(edited);
+			LoadoutService.invalidateAll();
+			body.run();
+		} finally {
+			PowerTables.restore(saved);
+			PowerEffects.reconcile(saved);
+			LoadoutService.invalidateAll();
+		}
+	}
+
+	// The table with one master's grants replaced by edit(its grants)
+	public static PowerTable withMasterGrants(PowerTable base, String master, UnaryOperator<List<PowerGrant>> edit) {
+		Map<Identifier, List<PowerGrant>> masters = new LinkedHashMap<>(base.masters());
+		masters.put(Veldar.id(master), edit.apply(base.masterGrants(Veldar.id(master))));
+		return new PowerTable(base.defs(), masters, base.rules(), base.revision());
+	}
+
+	// Every grant of the power in the server's table, over all masters
+	public static List<PowerGrant> grantsOf(Identifier power) {
+		return PowerTables.server().allGrants().stream().filter(g -> g.power().equals(power)).toList();
+	}
+
+	// A master grant of an existing power in the shape tests need it
+	public static PowerGrant grant(String power, PowerKey key, int priority, int minStage, int cooldown, PowerCondition... conditions) {
+		return new PowerGrant(Veldar.id(power), GrantSource.MASTER, key, priority, List.of(conditions), minStage, cooldown, Map.of());
+	}
+
+	/**
+	 * The armor-X shapes of the 0.1 table, which the 0.2 data does not have, for the tests of the dispatcher's walk: a
+	 * toggle on the helmet's X with an empty hand (atonement, priority 20), a toggle on the leggings' X (undercut,
+	 * priority 30) and a conditional active on the boots' X (leap, priority 10, an empty hand and a block in the
+	 * crosshair, stage 2, 800 ticks). The helmet, leggings and boots keep their other grants; their own X grants are gone.
+	 * The sword has no X grant either (as in the 0.1 table), so a held Суховей leaves X to the armor.
+	 */
+	public static void withLegacyX(Runnable body) {
+		withTable(table -> {
+			table = withMasterGrants(table, "night_hag", grants -> replace(grants, "patrol", grant("atonement", PowerKey.X, 20, 1, 0,
+				PowerCondition.EMPTY_MAIN_HAND)));
+			table = withMasterGrants(table, "storm_petrel", grants -> {
+				List<PowerGrant> out = new ArrayList<>(grants);
+				out.add(grant("undercut", PowerKey.X, 30, 1, 0));
+				return out;
+			});
+			table = withMasterGrants(table, "dry_wind", grants -> grants.stream().filter(g -> g.key() != PowerKey.X).toList());
+			return withMasterGrants(table, "starfall", grants -> replace(grants, "leap", grant("leap", PowerKey.X, 10, 2, 800,
+				PowerCondition.EMPTY_MAIN_HAND, PowerCondition.LOOKING_AT_BLOCK)));
+		}, body);
+	}
+
+	// The grants with the one of this power swapped for another
+	public static List<PowerGrant> replace(List<PowerGrant> grants, String power, PowerGrant with) {
+		List<PowerGrant> out = new ArrayList<>();
+		for (PowerGrant grant : grants) out.add(grant.power().equals(Veldar.id(power)) ? with : grant);
+		return out;
 	}
 }

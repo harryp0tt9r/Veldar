@@ -1,0 +1,12 @@
+{
+	"kind": "active",
+	"params": {
+		"range": 6,
+		"length": 8,
+		"width": 2,
+		"depth": 2,
+		"follow": 3,
+		"wear": 8,
+		"fence_reach": 24
+	}
+}

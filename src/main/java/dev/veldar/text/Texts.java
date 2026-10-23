@@ -41,6 +41,8 @@ public final class Texts {
 	public static final String ADMIN_SPLIT = "veldar.admin.split";
 	public static final String ADMIN_TWIN_SEEN = "veldar.admin.twin_seen";
 	public static final String ADMIN_BLANK_SEEN = "veldar.admin.blank_seen";
+	// A reload of the power files that had errors (0.2.1): their count, details in the log
+	public static final String ADMIN_POWER_TABLE_ERRORS = "veldar.admin.power_table_errors";
 
 	// Powers (0.1.9), action bar: the stub of an ACTIVE power, a power still cooling down, a memory tier reached
 	public static final String STUB = "veldar.msg.stub";
@@ -123,7 +125,7 @@ public final class Texts {
 
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(PREFIX, DENY, TWIN, BLANK, ARMOR_OFF_DENY, ARMOR_OFF_SILENT, ARMOR_DROP_DENY,
-		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, STUB, COOLDOWN,
+		ARMOR_DROP_SILENT, OWNER_NEW, OWNER_LOST, ALLOWED, DENIED, STAGE_SET, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS, STUB, COOLDOWN,
 		MEMORY_TIER, STAGE, NO_POWER, NO_ARMOR, TOGGLE_ON, TOGGLE_OFF, DENY_HINT, DENY_HINT_HAND, PROTECT_CONTAINER, PROTECT_CONTAINER_HEARTH,
 		PROTECT_MODIFY, PROTECT_MODIFY_HEARTH, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, HEARTH_LIT, HEARTH_BURNING,
 		HEARTH_FOREIGN, HEARTH_UNLIT, HEARTH_END, HEARTH_OUT, HEARTH_OUT_KEEPER, ADMIN_HEARTH_LIT, ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS,

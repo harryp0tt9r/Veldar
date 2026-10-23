@@ -6,6 +6,8 @@ import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -27,29 +29,42 @@ import dev.veldar.master.Masters;
 import dev.veldar.text.Texts;
 
 /**
- * /veldar give <вещь> [ник] [reissue] (§8.3): issues the master at stage 2 to an online player and hands it over
- * (Delivery). An issued master is refused unless reissue is written: then a new instance replaces it and the old one
- * falls silent wherever it is. A target who already owns another master is issued anyway, the sender is warned (A46).
- * A dead target (on the death screen) is refused: its inventory is gone on respawn, the new instance with it.
+ * /veldar give <вещь> [ступень] [ник] [reissue] (§8.3): issues the master to an online player at the given stage (1 to 3,
+ * default MasterRegistry.ISSUED_STAGE = 1 since 0.2.1) and hands it over (Delivery). An issued master is refused unless
+ * reissue is written: then a new instance replaces it and the old one falls silent wherever it is. A target who already
+ * owns another master is issued anyway, the sender is warned (A46). A dead target (on the death screen) is refused: its
+ * inventory is gone on respawn, the new instance with it. The stage word is a number node ahead of the nickname node, so
+ * a nickname made only of digits needs the stage written too; any number is read as a stage and refused with the range
+ * when it is outside it.
  */
 public final class GiveCommand {
 	private GiveCommand() {
 	}
 
-	// The master is read before the player (arguments run left to right), so a wrong word is answered before a nickname
+	// The master is read before the player (arguments run left to right), so a wrong word is answered before a nickname;
+	// the stage node comes before the nickname node, which an all-digit word would also fit
 	static LiteralArgumentBuilder<CommandSourceStack> node() {
 		return Commands.literal(Texts.CMD_GIVE).then(Commands.argument(VeldarCommands.ARG_TARGET, TargetArgument.target())
-			.executes(ctx -> give(ctx, master(ctx), self(ctx), false))
-			.then(Commands.literal(Texts.REISSUE).executes(ctx -> give(ctx, master(ctx), self(ctx), true)))
-			.then(Commands.argument(VeldarCommands.ARG_PLAYER, EntityArgument.player())
-				.executes(ctx -> give(ctx, master(ctx), EntityArgument.getPlayer(ctx, VeldarCommands.ARG_PLAYER), false))
-				.then(Commands.literal(Texts.REISSUE)
-					.executes(ctx -> give(ctx, master(ctx), EntityArgument.getPlayer(ctx, VeldarCommands.ARG_PLAYER), true)))));
+			.executes(ctx -> give(ctx, master(ctx), MasterRegistry.ISSUED_STAGE, self(ctx), false))
+			.then(Commands.literal(Texts.REISSUE).executes(ctx -> give(ctx, master(ctx), MasterRegistry.ISSUED_STAGE, self(ctx), true)))
+			.then(Commands.argument(VeldarCommands.ARG_STAGE, IntegerArgumentType.integer())
+				.executes(ctx -> give(ctx, master(ctx), stage(ctx), self(ctx), false))
+				.then(Commands.literal(Texts.REISSUE).executes(ctx -> give(ctx, master(ctx), stage(ctx), self(ctx), true)))
+				.then(nickname(true)))
+			.then(nickname(false)));
+	}
+
+	// The nickname node and its reissue; the stage is the stage node's when the node follows it
+	private static ArgumentBuilder<CommandSourceStack, ?> nickname(boolean afterStage) {
+		return Commands.argument(VeldarCommands.ARG_PLAYER, EntityArgument.player())
+			.executes(ctx -> give(ctx, master(ctx), afterStage ? stage(ctx) : MasterRegistry.ISSUED_STAGE, EntityArgument.getPlayer(ctx, VeldarCommands.ARG_PLAYER), false))
+			.then(Commands.literal(Texts.REISSUE)
+				.executes(ctx -> give(ctx, master(ctx), afterStage ? stage(ctx) : MasterRegistry.ISSUED_STAGE, EntityArgument.getPlayer(ctx, VeldarCommands.ARG_PLAYER), true)));
 	}
 
 	public static Component syntax(boolean nick) {
-		return Texts.cmd(Texts.CMD_GIVE, CommandTexts.master(), nick ? CommandTexts.player() : CommandTexts.playerOptional(),
-			CommandTexts.optional(Texts.REISSUE));
+		return Texts.cmd(Texts.CMD_GIVE, CommandTexts.master(), CommandTexts.stageOptional(),
+			nick ? CommandTexts.player() : CommandTexts.playerOptional(), CommandTexts.optional(Texts.REISSUE));
 	}
 
 	private static ServerPlayer self(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -63,7 +78,16 @@ public final class GiveCommand {
 		return def;
 	}
 
-	private static int give(CommandContext<CommandSourceStack> ctx, MasterDef def, ServerPlayer target, boolean reissue)
+	// The stage word, 1 to the master's maximum; anything else is answered with the range
+	private static int stage(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+		int stage = IntegerArgumentType.getInteger(ctx, VeldarCommands.ARG_STAGE);
+		if (stage < MasterRegistry.ISSUED_STAGE || stage > Masters.MAX_STAGE) {
+			throw VeldarCommands.failure(CommandTexts.GIVE_STAGE_RANGE, MasterRegistry.ISSUED_STAGE, Masters.MAX_STAGE);
+		}
+		return stage;
+	}
+
+	private static int give(CommandContext<CommandSourceStack> ctx, MasterDef def, int stage, ServerPlayer target, boolean reissue)
 			throws CommandSyntaxException {
 		// EntityArgument finds a player on the death screen too; the registry is not touched for one
 		if (!target.isAlive()) throw VeldarCommands.failure(CommandTexts.GIVE_DEAD, target.getPlainTextName());
@@ -78,8 +102,8 @@ public final class GiveCommand {
 			if (!id.equals(def.id()) && Masters.byId(id).isPresent()) owned.add(Texts.master(id));
 		}
 		Optional<MasterService.Issued> issued = before == null
-			? MasterService.issue(server, def, target.nameAndId())
-			: Optional.of(MasterService.reissue(server, def, target.nameAndId()));
+			? MasterService.issue(server, def, target.nameAndId(), stage)
+			: Optional.of(MasterService.reissue(server, def, target.nameAndId(), stage));
 		if (issued.isEmpty()) throw issuedAlready(def, null, target);
 		Delivery.giveOrDrop(target, issued.get().stack());
 		// «Полоз: владелец - Аня, ступень 2.»

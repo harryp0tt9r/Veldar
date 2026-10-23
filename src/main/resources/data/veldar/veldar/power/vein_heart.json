@@ -1,0 +1,7 @@
+{
+	"kind": "passive",
+	"params": {
+		"share": 0.025,
+		"pause_ticks": 50
+	}
+}

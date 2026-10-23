@@ -23,8 +23,7 @@ import dev.veldar.master.Masters;
 import dev.veldar.net.VeldarNetworking;
 import dev.veldar.net.VersionCheck;
 import dev.veldar.power.LoadoutService;
-import dev.veldar.power.PowerEffects;
-import dev.veldar.power.Powers;
+import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.protect.Protection;
 import dev.veldar.scheduler.VeldarScheduler;
 
@@ -52,8 +51,8 @@ public class Veldar implements ModInitializer {
 		StrangerGuard.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
-		Powers.init();
-		PowerEffects.init();
+		// The power files: one reload listener, the sync to clients on join and after /reload
+		PowerTableLoader.register();
 		LoadoutService.init();
 		// The Hearth's break gate (its own phase ahead of the default one) and the drop of its item
 		HearthService.init();

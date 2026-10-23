@@ -1,0 +1,6 @@
+{
+	"kind": "passive",
+	"params": {
+		"return_ticks": 400
+	}
+}

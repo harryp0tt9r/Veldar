@@ -17,6 +17,7 @@ import com.google.gson.JsonParser;
 
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
@@ -57,6 +58,19 @@ public class LangGameTest {
 	private static final List<String> MASTER_NAMES = List.of("Железное Сердце", "Ночница", "Буревестник", "Звездопад", "Суховей",
 		"Змееуст", "Полоз", "Бурелом", "Гул Земли", "Путеводная Звезда");
 
+	// The power each stage line of a master's description names (0.2.1: «Ступень N: <name>»; the full texts come in 0.2.14)
+	private static final Map<String, List<String>> STAGE_POWERS = Map.ofEntries(
+		Map.entry("iron_heart", List.of("tocsin", "bulwark", "surety")),
+		Map.entry("night_hag", List.of("patrol", "wicket", "candle")),
+		Map.entry("storm_petrel", List.of("beaten_path", "waymarks", "relay")),
+		Map.entry("starfall", List.of("catch_fall", "leap", "star_road")),
+		Map.entry("dry_wind", List.of("drought", "thirst", "census")),
+		Map.entry("snake_tongue", List.of("chase", "adder", "atonement")),
+		Map.entry("great_serpent", List.of("vein_heart", "bindweed", "wary")),
+		Map.entry("windfall", List.of("undercut", "smoke", "once_human")),
+		Map.entry("earth_rumble", List.of("trench", "burial_pit", "radunitsa")),
+		Map.entry("lodestar", List.of("hearth_path", "guide", "flare")));
+
 	@GameTest
 	public void langIsRussian(GameTestHelper helper) {
 		Map<String, String> ru = load(helper, "ru_ru");
@@ -94,28 +108,43 @@ public class LangGameTest {
 					"description of " + def.id() + ": " + text);
 			}
 		}
-		List<String> heart = render(Masters.byId(Veldar.id("iron_heart")).orElseThrow());
-		helper.assertValueEqual(List.of(heart.get(0), heart.get(1), heart.get(3)),
-			List.of("При здоровье ниже половины", "дарует Регенерацию I.", "Сопротивление II на 5 секунд."), Component.literal("Железное Сердце"));
-		helper.assertTrue(heart.get(2).endsWith(": каменная кожа -"), "Z line: " + heart.get(2));
-		helper.assertValueEqual(render(Masters.byId(Veldar.id("great_serpent")).orElseThrow()).get(3), "Спешку XV на 30 секунд.",
-			Component.literal("Полоз level fifteen"));
-		helper.assertValueEqual(render(Masters.byId(Veldar.id("earth_rumble")).orElseThrow()).get(1), "дарует Спешку III и Скорость I.",
-			Component.literal("Гул Земли levels"));
+		// The description of each master (0.2.1): one line per stage, naming the power of that stage by its lang name, and
+		// that power is the master's own grant of that stage; no removed power is named
+		for (MasterDef def : masters) {
+			List<String> lines = render(def);
+			List<String> ids = STAGE_POWERS.get(def.path());
+			helper.assertValueEqual(lines.size(), 3, Component.literal("description lines of " + def.id()));
+			for (int i = 0; i < 3; i++) {
+				int stage = i + 1;
+				Identifier power = Veldar.id(ids.get(i));
+				helper.assertValueEqual(lines.get(i), "Ступень " + stage + ": " + ru.get(PowerDef.nameKey(power)), Component.literal("stage line " + stage + " of " + def.id()));
+				helper.assertTrue(Powers.masterGrants(def.id()).stream().anyMatch(g -> g.power().equals(power) && g.minStage() == stage),
+					power + " is a stage " + stage + " grant of " + def.id());
+			}
+		}
+		for (String old : List.of("stone_skin", "last_stand", "gaze", "night_sight", "unseen", "dash", "storm_stride", "swift_step", "soft_landing",
+				"withering", "third_strike", "mark", "volley", "second_ore", "frenzy", "trophy", "fell", "knack", "rumble", "listen")) {
+			helper.assertFalse(ru.containsKey("veldar.power." + old), "the name of the removed power " + old + " is gone");
+		}
 
 		helper.assertValueEqual(ru.get(VeldarBlocks.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth block name"));
 		helper.assertValueEqual(ru.get(VeldarItems.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth item name"));
 		helper.assertValueEqual(ru.get(VeldarCreativeTab.TITLE_KEY), "Наследие Велдаров", Component.literal("tab title"));
 		// Power names and the texts of cooldowns, stubs and memory (0.1.9), rendered on the server
-		helper.assertValueEqual(PowerDef.name(Veldar.id("hearth_path")).getString(), "Путь к Очагу", Component.literal("power name"));
-		helper.assertValueEqual(Component.translatable(Texts.COOLDOWN, "Раж", Texts.duration(1800)).getString(), "Раж: 1 мин 30 с",
+		helper.assertValueEqual(PowerDef.name(Veldar.id("hearth_path")).getString(), "К огню", Component.literal("power name"));
+		helper.assertValueEqual(Component.translatable(Texts.COOLDOWN, "Вьюн", Texts.duration(1800)).getString(), "Вьюн: 1 мин 30 с",
 			Component.literal("cooldown line"));
 		// Key presses and the handshake (0.1.10): the names of the keys and their category, a key press notice
 		helper.assertValueEqual(ru.get(Texts.KEY_CATEGORY), "Наследие Велдаров", Component.literal("key category"));
 		helper.assertValueEqual(List.of(ru.get(Texts.KEY_RESERVE_1), ru.get(Texts.KEY_RESERVE_2), ru.get(Texts.KEY_RESERVE_3)),
 			List.of("Запасная клавиша 1", "Запасная клавиша 2", "Запасная клавиша 3"), Component.literal("reserve keys"));
-		helper.assertValueEqual(Component.translatable(Texts.TOGGLE_OFF, PowerDef.name(Veldar.id("storm_stride"))).getString(),
-			"Поступь бури: выключено.", Component.literal("toggle line"));
+		helper.assertValueEqual(Component.translatable(Texts.TOGGLE_OFF, PowerDef.name(Veldar.id("undercut"))).getString(),
+			"Подруб: выключено.", Component.literal("toggle line"));
+		// The reload notice (0.2.1) and the give stage range
+		helper.assertValueEqual(Component.translatable(Texts.ADMIN_POWER_TABLE_ERRORS, 3).getString(), "Реестр сил: ошибок - 3, подробности в журнале.",
+			Component.literal("power table notice"));
+		helper.assertValueEqual(Component.translatable(CommandTexts.GIVE_STAGE_RANGE, 1, 3).getString(), "Выдать можно со ступенью от 1 до 3.",
+			Component.literal("give stage range"));
 		helper.succeed();
 	}
 

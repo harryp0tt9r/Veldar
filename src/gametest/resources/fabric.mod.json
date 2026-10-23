@@ -16,6 +16,7 @@
 			"dev.veldar.test.AccessGameTest",
 			"dev.veldar.test.ReconcileGameTest",
 			"dev.veldar.test.PowersGameTest",
+			"dev.veldar.test.PowerTableGameTest",
 			"dev.veldar.test.LoadoutGameTest",
 			"dev.veldar.test.CooldownGameTest",
 			"dev.veldar.test.MemoryGameTest",

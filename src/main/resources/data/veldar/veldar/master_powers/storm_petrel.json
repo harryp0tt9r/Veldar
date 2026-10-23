@@ -1,0 +1,33 @@
+{
+	"grants": [
+		{
+			"power": "veldar:beaten_path",
+			"source": "master",
+			"key": "none",
+			"priority": 10,
+			"min_stage": 1,
+			"mana": 0,
+			"mana_class": "drip"
+		},
+		{
+			"power": "veldar:waymarks",
+			"source": "master",
+			"key": "z",
+			"priority": 20,
+			"min_stage": 2,
+			"cooldown": 3600,
+			"mana": 18,
+			"mana_class": "event"
+		},
+		{
+			"power": "veldar:relay",
+			"source": "master",
+			"key": "h",
+			"priority": 30,
+			"min_stage": 3,
+			"cooldown": 2400,
+			"mana": 17,
+			"mana_class": "event"
+		}
+	]
+}
