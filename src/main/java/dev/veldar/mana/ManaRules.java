@@ -24,7 +24,7 @@ import dev.veldar.memory.MemoryRules;
  * reserve = min(100, 10 + items + growth) - pledge. Items in 0.2 are the memory of the player's own master items: +3 per
  * tier 1-3, at most 9, taken from the best single item on the player (worn or in the inventory), never the sum; an item
  * the player only has access to (a guest's) raises nothing, nor does a twin or a blank. Growth (the rites, step 0.2.5)
- * and the pledge (the Домовина's land, later) are seams that answer 0 until their steps. Second wind (0.3.5) is not here.
+ * and the pledge (land a later power holds back) are seams that answer 0 until their steps. Second wind (0.3.5) is not here.
  * <p>
  * rate = 0.05 + 0.003 x the full reserve per second, times 3 within 24 blocks of the lit Последний Очаг in the same
  * world; the places are silent during the combat clock and never multiply. Kept as whole tenths of a hundredth.
@@ -103,7 +103,7 @@ public final class ManaRules {
 		return 0;
 	}
 
-	// Later: land the Домовина holds back from the reserve
+	// Later: land a power holds back from the reserve
 	public static int pledge(ServerPlayer player) {
 		return 0;
 	}

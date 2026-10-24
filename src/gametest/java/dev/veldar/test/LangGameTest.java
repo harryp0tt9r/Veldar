@@ -69,7 +69,7 @@ public class LangGameTest {
 		Map.entry("snake_tongue", List.of("chase", "adder", "atonement")),
 		Map.entry("great_serpent", List.of("vein_heart", "bindweed", "wary")),
 		Map.entry("windfall", List.of("undercut", "smoke", "once_human")),
-		Map.entry("earth_rumble", List.of("trench", "burial_pit", "radunitsa")),
+		Map.entry("earth_rumble", List.of("trench", "pitfall", "radunitsa")),
 		Map.entry("lodestar", List.of("hearth_path", "guide", "flare")));
 
 	@GameTest
@@ -191,6 +191,8 @@ public class LangGameTest {
 		// Commands and help (0.1.11); the Hearth's lines are in Texts.KEYS, the dimension names it shows here (0.1.13)
 		keys.addAll(CommandTexts.KEYS);
 		keys.addAll(Texts.DIMENSION_KEYS);
+		// The Ров: its refusals, its stop line and the words of its reasons (0.2.10)
+		keys.addAll(Texts.TRENCH_KEYS);
 		for (PowerDef def : Powers.all()) {
 			keys.add(PowerDef.nameKey(def.id()));
 			// A toggle goes by its sign in the notice of the flip (0.2.4)

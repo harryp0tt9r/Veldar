@@ -85,6 +85,26 @@ public final class Texts {
 	public static final String CATCH_FALL_MARKS = "veldar.catch_fall.marks";
 	public static final String DEATH_STAR_RING = "death.attack.veldar.star_ring";
 
+	// Ров (0.2.10), action bar: the refusals that spend nothing (no ground in the aim, the first column cannot be cut) and the
+	// line where a cut ended short, «Ров: камень, 5 из 8»; and the words of the reasons a cut stops for
+	public static final String TRENCH_NO_GROUND = "veldar.trench.no_ground";
+	public static final String TRENCH_FIRST = "veldar.trench.first";
+	public static final String TRENCH_STOP = "veldar.trench.stop";
+	public static final String TRENCH_STONE = "veldar.trench.reason.stone";
+	public static final String TRENCH_ORE = "veldar.trench.reason.ore";
+	public static final String TRENCH_LOGS = "veldar.trench.reason.logs";
+	public static final String TRENCH_LIQUID = "veldar.trench.reason.liquid";
+	public static final String TRENCH_BUILT = "veldar.trench.reason.built";
+	public static final String TRENCH_CHEST = "veldar.trench.reason.chest";
+	public static final String TRENCH_BED = "veldar.trench.reason.bed";
+	public static final String TRENCH_PATH = "veldar.trench.reason.path";
+	public static final String TRENCH_HEARTH = "veldar.trench.reason.hearth";
+	public static final String TRENCH_CLAIM = "veldar.trench.reason.claim";
+	public static final String TRENCH_PEOPLE = "veldar.trench.reason.people";
+	public static final String TRENCH_CLIFF = "veldar.trench.reason.cliff";
+	public static final List<String> TRENCH_KEYS = List.of(TRENCH_NO_GROUND, TRENCH_FIRST, TRENCH_STOP, TRENCH_STONE, TRENCH_ORE, TRENCH_LOGS,
+		TRENCH_LIQUID, TRENCH_BUILT, TRENCH_CHEST, TRENCH_BED, TRENCH_PATH, TRENCH_HEARTH, TRENCH_CLAIM, TRENCH_PEOPLE, TRENCH_CLIFF);
+
 	// Key presses (0.1.10), action bar: a stage too low for the power, a held artifact without a power on the key, no worn
 	// armor with a power on Z, a toggle flipped; chat: the admin's hint after a refusal (master, player artifact)
 	public static final String STAGE = "veldar.msg.stage";

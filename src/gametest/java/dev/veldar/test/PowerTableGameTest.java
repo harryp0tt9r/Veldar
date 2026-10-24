@@ -108,7 +108,7 @@ public class PowerTableGameTest {
 	}
 
 	// The whole powers the docs silence during the combat clock (MASTER_POWERS.md «PvP»); the silent parts of the stubs have no flag
-	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin");
+	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin", "trench", "pitfall");
 
 	// The toggles that read off until their first flip (0.2.4): Подруб (windfall.md «по умолчанию выключен»); Отвод reads on
 	private static final Set<String> OFF_BY_DEFAULT = Set.of("undercut");
@@ -149,7 +149,7 @@ public class PowerTableGameTest {
 		row("snake_tongue", "atonement", "Искупление", PowerKind.TOGGLE, PowerKey.H, 3, 0, 0, ManaClass.REACTION, List.of(),
 			Map.of("arrow", 3F, "trident", 4F, "fireball", 8F, "self_scale", 1.5F, "pause_ticks", 10F)),
 		row("great_serpent", "vein_heart", "Сердце жилы", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
-			Map.of("pause_ticks", 50F)).dripping(per("vein_block", 0.025)),
+			Map.of("max_blocks", 8F, "weak_max_blocks", 3F, "pull_ticks", 2F, "pause_ticks", 50F, "thread_ticks", 60F)).dripping(per("vein_block", 0.025)),
 		row("great_serpent", "bindweed", "Вьюн", PowerKind.ACTIVE, PowerKey.X, 2, 160, 6, ManaClass.ROAD, List.of(),
 			Map.of("search_cost_low", 6F, "search_cost_mid", 8F, "search_cost_high", 12F, "drain_per_s", 0.5F)),
 		row("great_serpent", "wary", "Сторожкий", PowerKind.ACTIVE, PowerKey.H, 3, 400, 14, ManaClass.WORK, List.of(), Map.of()),
@@ -157,12 +157,15 @@ public class PowerTableGameTest {
 		row("windfall", "smoke", "Дымокур", PowerKind.ACTIVE, PowerKey.X, 2, 300, 11, ManaClass.WORK, List.of(), Map.of()),
 		row("windfall", "once_human", "Был человек", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 0, null, List.of(), Map.of("mercy", 6F, "return", 8F)),
 		row("earth_rumble", "trench", "Ров", PowerKind.ACTIVE, PowerKey.X, 1, 160, 3, ManaClass.WORK, List.of(),
-			Map.of("range", 6F, "length", 8F, "width", 2F, "depth", 2F, "follow", 3F, "wear", 8F, "fence_reach", 24F)),
+			Map.of("range", 6F, "length", 8F, "width", 2F, "depth", 2F, "follow", 3F, "wear", 8F, "fence_reach", 24F, "people_margin", 2F)),
 		row("earth_rumble", "gravedigger", "Могильщик", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, null, List.of(), Map.of()),
-		row("earth_rumble", "wide_dig", "Копание 3 на 3", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
+		row("earth_rumble", "wide_dig", "Копание 3x3", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.of("min_extra", 2F)).dripping(per("swing_3x3", 0.006)),
-		row("earth_rumble", "burial_pit", "Домовина", PowerKind.ACTIVE, PowerKey.H, 2, 1800, 12, ManaClass.EVENT, List.of(),
-			Map.of("max_blocks", 41F, "rise_ticks", 6F)),
+		row("earth_rumble", "pitfall", "Западня", PowerKind.ACTIVE, PowerKey.H, 2, 3000, 14, ManaClass.EVENT, List.of(),
+			Map.ofEntries(Map.entry("range", 24F), Map.entry("clod_speed", 1.5F), Map.entry("clod_gravity", 0.03F), Map.entry("clod_ticks", 40F),
+				Map.entry("size", 5F), Map.entry("corners", 0F), Map.entry("depth", 3F), Map.entry("delay_ticks", 10F), Map.entry("hold_ticks", 240F),
+				Map.entry("close_ticks", 20F), Map.entry("refund_cooldown", 200F), Map.entry("damage", 10F), Map.entry("wear", 20F),
+				Map.entry("player_margin", 2F), Map.entry("npc_margin", 1F), Map.entry("player_lift_ticks", 10F), Map.entry("volume", 1.5F))),
 		row("earth_rumble", "radunitsa", "Радуница", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 4, ManaClass.REACTION, List.of(),
 			Map.of("return_ticks", 400F)),
 		row("lodestar", "hearth_path", "К огню", PowerKind.ACTIVE, PowerKey.X, 1, 3600, 8, ManaClass.EVENT, List.of(), Map.of()),
@@ -255,9 +258,9 @@ public class PowerTableGameTest {
 			admin.sent();
 			PowerTableValidator.Result result = PowerTableLoader.reloadFrom(server.getResourceManager(), server.registryAccess());
 			helper.assertValueEqual(result.errors(), 0, Component.literal("errors"));
-			// One line for all the powers without an effect: the stubs
+			// One line for all the powers without an effect: the stubs (the Ров has its effect since 0.2.10)
 			helper.assertValueEqual(result.warnings(), 1, Component.literal("warnings: " + result.problems()));
-			helper.assertTrue(result.problems().getFirst().message().contains("(19)"), "the 19 active powers: " + result.problems());
+			helper.assertTrue(result.problems().getFirst().message().contains("(18)"), "the 18 active powers on the stub: " + result.problems());
 			helper.assertValueEqual(result.table().defs(), saved.defs(), Component.literal("same powers"));
 			helper.assertValueEqual(result.table().masters(), saved.masters(), Component.literal("same grants"));
 			helper.assertValueEqual(result.table().revision(), saved.revision() + 1, Component.literal("one more revision"));
@@ -708,7 +711,7 @@ public class PowerTableGameTest {
 				// Below tier 2 nothing is cut
 				helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("event below tier 2"));
 				helper.assertValueEqual(duration(p, helmet, "patrol"), 400, Component.literal("work below tier 2"));
-				helper.assertValueEqual(duration(p, shovel, "burial_pit"), 1800, Component.literal("Домовина below tier 2: 90 s"));
+				helper.assertValueEqual(duration(p, shovel, "pitfall"), 3000, Component.literal("Западня below tier 2: 150 s"));
 				chest.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.HITS_TAKEN, chestT2));
 				helmet.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.MINUTES_WORN, helmetT2));
 				boots.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.FALLS_ABSORBED, bootsT2));
@@ -720,7 +723,7 @@ public class PowerTableGameTest {
 				helper.assertValueEqual(duration(p, boots, "leap"), 120, Component.literal("Скок is a lock"));
 				helper.assertValueEqual(duration(p, boots, "star_road"), 200, Component.literal("and so is Звёздная дорога"));
 				helper.assertValueEqual(duration(p, shovel, "trench"), 160, Component.literal("Ров is a lock: 8 s whatever the tier"));
-				helper.assertValueEqual(duration(p, shovel, "burial_pit"), 1350, Component.literal("Домовина is an event: 1800 x 0.75 (the docs round it to 68 s)"));
+				helper.assertValueEqual(duration(p, shovel, "pitfall"), 2250, Component.literal("Западня is an event: 3000 x 0.75 (the dev doc writes 2240, the card 112 s; the code derives it)"));
 				// The rules are the table's: a higher tier and a stronger cut and a lower floor
 				TestUtil.withTable(table -> new PowerTable(table.defs(), table.masters(), new PowerRules(3, 0.5, 0.4, 200), table.revision()), () -> {
 					helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("tier 2 no longer cuts when the rule says 3"));
@@ -729,7 +732,7 @@ public class PowerTableGameTest {
 					helper.assertValueEqual(duration(p, chest, "bulwark"), 1500, Component.literal("a factor of one half"));
 					helper.assertValueEqual(duration(p, helmet, "patrol"), 400, Component.literal("a lock stays whatever the factor"));
 					helper.assertValueEqual(duration(p, shovel, "trench"), 160, Component.literal("Ров stays too"));
-					helper.assertValueEqual(duration(p, shovel, "burial_pit"), 900, Component.literal("Домовина follows the factor"));
+					helper.assertValueEqual(duration(p, shovel, "pitfall"), 1500, Component.literal("Западня follows the factor"));
 				});
 				TestUtil.withTable(table -> new PowerTable(table.defs(), table.masters(), new PowerRules(2, 0.5, 0.7, 200), table.revision()), () -> {
 					helper.assertValueEqual(duration(p, chest, "bulwark"), 2100, Component.literal("the floor stops the cut at 70%"));

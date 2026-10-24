@@ -59,6 +59,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -78,7 +79,9 @@ import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -103,6 +106,7 @@ import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.Notches;
+import dev.veldar.block.BlockBreaker;
 import dev.veldar.client.ArmorCooldownHud;
 import dev.veldar.client.ClientMana;
 import dev.veldar.client.ClientMasterView;
@@ -114,6 +118,7 @@ import dev.veldar.command.ArtifactTarget;
 import dev.veldar.command.ParsedTarget;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.HearthData;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
@@ -288,6 +293,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			combatSilence(context, singleplayer);
 			keyH(context, singleplayer);
 			catchFall(context, singleplayer);
+			trenchPress(context, singleplayer);
 			// 0.2.2: the accounting of the Ether is there while the server runs
 			check(ManaStats.spentCenti(reopenedPlayer, BINDWEED) > 0, "the press of Вьюн was counted: " + ManaStats.spentBy(reopenedPlayer));
 		}
@@ -476,6 +482,133 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
 			mc.particleEngine.clearParticles();
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
+	}
+
+	/**
+	 * 0.2.10: the Ров as the player sees it. The master shovel in the hand, a full flask, the Hearth's circle off for the scene, the
+	 * player in the flat world 30 blocks off the spawn, looking at the ground three blocks ahead and two to the side, a stone in the
+	 * sixth column of the line. A real press of X (the key, the packet, the dispatcher, the node's job, one column a tick): the five columns before the
+	 * stone are gone, two wide and two deep, the stone and the ground beyond it stand, the price 3 and the lock of 8 s are taken,
+	 * the action bar reads «Ров: камень, 5 из 8» and the slate dust hangs over the cut (the screenshot, from behind the player).
+	 * Put back after: the ground, the stone, the Hearth, the place, the flask, the camera.
+	 */
+	private static void trenchPress(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// The numbers below are exact: regeneration stands still for the scene
+		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
+		try {
+			trenchPressSteps(context, singleplayer);
+		} finally {
+			ManaHooks.setRegenPause(realPause);
+		}
+	}
+
+	private static void trenchPressSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		int shovelSlot = MASTER_SLOTS.get("earth_rumble");
+		record Start(double x, double y, double z, Optional<GlobalPos> point, Optional<Grant> keeper) {
+		}
+		Start start = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			HearthData hearth = HearthData.get(server);
+			Start saved = new Start(player.getX(), player.getY(), player.getZ(), hearth.point(), hearth.keeper());
+			// The circle of the Hearth lit near the spawn would close the ground to the Ров: off for the scene
+			hearth.clear();
+			ItemStack shovel = MasterService.reissue(server, Masters.byId(Veldar.id("earth_rumble")).orElseThrow(), player.nameAndId(), 1).stack();
+			player.getInventory().setItem(shovelSlot, shovel);
+			CooldownService.resetAll(player);
+			CombatClock.clear(player);
+			ManaService.fill(player);
+			return saved;
+		});
+		selectHotbar(context, shovelSlot);
+		BlockPos feet = BlockPos.containing(start.x() + 30.0, start.y(), start.z());
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().teleportTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5));
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.EARTH_RUMBLE) && mc.player.blockPosition().equals(feet), 40);
+		// The line runs south from the column three blocks ahead and two to the east (the player stands beside it, so that his own
+		// body does not hide the trench from the camera behind him): the look is mostly south, so the line goes south and its second
+		// line, on his right, is the west one, between him and the first. Stone in the sixth column
+		BlockPos ground = feet.below();
+		BlockPos aimed = ground.south(3).east(2);
+		List<BlockPos> cells = new ArrayList<>();
+		for (int column = 0; column < 8; column++) {
+			for (int side = 0; side < 2; side++) {
+				cells.add(aimed.south(column).west(side));
+				cells.add(aimed.south(column).west(side).below());
+			}
+		}
+		BlockPos stone = aimed.south(5);
+		Map<BlockPos, BlockState> before = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			Map<BlockPos, BlockState> saved = new LinkedHashMap<>();
+			for (BlockPos pos : cells) saved.put(pos, player.level().getBlockState(pos));
+			player.level().setBlock(stone, Blocks.STONE.defaultBlockState(), 3);
+			return saved;
+		});
+		context.waitFor(mc -> mc.level.getBlockState(stone).is(Blocks.STONE), 40);
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+			mc.particleEngine.clearParticles();
+			mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(aimed.getX() + 0.5, aimed.getY() + 1.0, aimed.getZ() + 0.5));
+		});
+		context.waitTicks(3);
+		BlockHitResult hit = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult block ? block : null);
+		check(hit != null && hit.getBlockPos().equals(aimed), "the crosshair is on the ground three blocks ahead: " + (hit == null ? null : hit.getBlockPos()) + " against " + aimed);
+		OVERLAY.clear();
+		int flask = singleplayer.getServer().computeOnServer(server -> ManaService.centi(singleplayer.getConnection().getServerPlayer()));
+		int accepted = pressesAccepted(singleplayer);
+		context.getInput().pressKey(VeldarKeys.ABILITY);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Ров: камень, 5 из 8"), 60);
+		context.waitTicks(2);
+		DispatchReport report = lastReport(singleplayer);
+		check(report.key() == PowerKey.X && report.fired().equals(List.of(TRENCH)), "X fired the Ров: " + report);
+		check(pressesAccepted(singleplayer) == accepted + 1, "one press accepted");
+		String cut = context.computeOnClient(mc -> {
+			for (int column = 0; column < 8; column++) {
+				for (int side = 0; side < 2; side++) {
+					for (int depth = 0; depth < 2; depth++) {
+						BlockPos pos = aimed.south(column).west(side).below(depth);
+						boolean air = mc.level.getBlockState(pos).isAir();
+						if (air != (column < 5)) return "column " + (column + 1) + " side " + side + " depth " + depth + " is " + mc.level.getBlockState(pos);
+					}
+				}
+			}
+			return mc.level.getBlockState(stone).is(Blocks.STONE) ? "" : "the stone is " + mc.level.getBlockState(stone);
+		});
+		check(cut.isEmpty(), "the client sees five columns cut, two wide and two deep, and the stone and the rest standing: " + cut);
+		String server = singleplayer.getServer().computeOnServer(srv -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			int left = CooldownService.remainingTicks(player, TRENCH);
+			if (ManaService.centi(player) != flask - 300) return "Ether " + ManaService.centi(player) + " of " + flask;
+			if (left < 100 || left > 160) return "lock " + left;
+			return BlockBreaker.jobsOf(player).isEmpty() ? "" : "the job is still there";
+		});
+		check(server.isEmpty(), "the price 3 and the lock of 8 s were taken, the job is over: " + server);
+		String particles = context.computeOnClient(mc -> mc.particleEngine.countParticles());
+		Veldar.LOGGER.info("[Veldar] частиц у клиента после Рова: {}", particles);
+		check(Integer.parseInt(particles.substring(particles.indexOf("T ") + 2).trim()) >= 20, "the dust is in the air: " + particles);
+		// The cut is done: the camera looks down on the player and the line from higher up (the way he faces no longer matters)
+		context.runOnClient(mc -> mc.player.setXRot(50.0F));
+		context.waitTicks(2);
+		context.takeScreenshot("press_x_trench");
+
+		singleplayer.getServer().runOnServer(srv -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			for (Map.Entry<BlockPos, BlockState> entry : before.entrySet()) player.level().setBlock(entry.getKey(), entry.getValue(), 3);
+			for (ItemEntity item : player.level().getEntitiesOfClass(ItemEntity.class, new AABB(aimed).inflate(14.0))) item.discard();
+			HearthData.get(srv).restore(start.point(), start.keeper());
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+			player.teleportTo(start.x(), start.y(), start.z());
+		});
+		context.waitFor(mc -> mc.player.blockPosition().equals(BlockPos.containing(start.x(), start.y(), start.z())), 40);
+		context.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.particleEngine.clearParticles();
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			mc.gui.hud.getChat().clearMessages(false);
 		});
 	}
 

@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 
 import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
+import dev.veldar.block.BlockBreaker;
+import dev.veldar.block.PlacedBlocks;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.CombatEvents;
 import dev.veldar.combat.HeavyHit;
@@ -33,7 +35,10 @@ import dev.veldar.protect.Protection;
 import dev.veldar.rescue.DeathSaves;
 import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Tocsin;
+import dev.veldar.rumble.Trench;
+import dev.veldar.rumble.WideDig;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.serpent.VeinHeart;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.TrailMemory;
 
@@ -75,6 +80,13 @@ public class Veldar implements ModInitializer {
 		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
 		TrailMemory.init();
 		CatchFall.init();
+		// The block node, the ring of placed blocks behind its mixin (BlockItemMixin), and the powers that break blocks through
+		// the node: the Сердце жилы of the Полоз pickaxe, the 3x3 digging and the Ров of the Гул Земли shovel
+		BlockBreaker.init();
+		PlacedBlocks.init();
+		VeinHeart.init();
+		WideDig.init();
+		Trench.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload

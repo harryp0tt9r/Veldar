@@ -23,6 +23,12 @@ public final class ManaStats {
 		SPENT.computeIfAbsent(player, id -> new HashMap<>()).merge(power, centi, Long::sum);
 	}
 
+	// A drop given back (the act did not happen): what was counted spent is taken off, never below 0
+	static void refunded(UUID player, Identifier power, long centi) {
+		Map<Identifier, Long> spent = SPENT.get(player);
+		if (spent != null) spent.computeIfPresent(power, (id, total) -> Math.max(0L, total - centi));
+	}
+
 	static void weak(UUID player, Identifier power, long ticks) {
 		WEAK_TICKS.computeIfAbsent(player, id -> new HashMap<>()).merge(power, ticks, Long::sum);
 	}

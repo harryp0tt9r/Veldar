@@ -5,6 +5,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
 
 import dev.veldar.Veldar;
 
@@ -23,6 +24,17 @@ public final class VeldarTags {
 	// boss tag (CanAffect)
 	public static final TagKey<EntityType<?>> BOSSES = TagKey.create(Registries.ENTITY_TYPE, Veldar.id("bosses"));
 	public static final TagKey<EntityType<?>> RISEN = TagKey.create(Registries.ENTITY_TYPE, Veldar.id("risen"));
+
+	// The ores the Сердце жилы pulls (every vanilla ore, deepslate forms, nether gold and quartz; not ancient debris), and the
+	// two families whose vein has no heart left standing (diamond, emerald)
+	public static final TagKey<Block> VEIN_ORES = TagKey.create(Registries.BLOCK, Veldar.id("vein_ores"));
+	public static final TagKey<Block> VEIN_NO_HEART = TagKey.create(Registries.BLOCK, Veldar.id("vein_no_heart"));
+
+	// What the shovel of the Гул Земли digs fast: the ground of the 3x3 digging and of the Ров (and later the Западня)
+	public static final TagKey<Block> DIG_GROUND = TagKey.create(Registries.BLOCK, Veldar.id("dig_ground"));
+
+	// The blocks that look put there by hand (planks, bricks, glass...): the Ров stops at them with «постройка»
+	public static final TagKey<Block> TRENCH_BUILT = TagKey.create(Registries.BLOCK, Veldar.id("trench_built"));
 
 	private VeldarTags() {
 	}
