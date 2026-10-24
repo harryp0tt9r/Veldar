@@ -123,7 +123,8 @@ public class PowerTableGameTest {
 			Map.of("min_damage", 3F, "cut", 0.25F, "max_cut", 3F, "lock_ticks", 30F)).dripping(per("hit_taken", 0.04)),
 		row("iron_heart", "bulwark", "Заслон", PowerKind.ACTIVE, PowerKey.Z, 2, 3000, 14, ManaClass.EVENT, List.of(), Map.of()),
 		row("iron_heart", "surety", "Порука", PowerKind.ACTIVE, PowerKey.H, 3, 7200, 12, ManaClass.EVENT, List.of(), Map.of()),
-		row("night_hag", "patrol", "Обход", PowerKind.ACTIVE, PowerKey.X, 1, 400, 2, ManaClass.WORK, List.of(PowerCondition.EMPTY_MAIN_HAND), Map.of()),
+		row("night_hag", "patrol", "Обход", PowerKind.ACTIVE, PowerKey.X, 1, 400, 2, ManaClass.WORK, List.of(PowerCondition.EMPTY_MAIN_HAND),
+			Map.of("ticks", 120F, "radius", 24F, "vertical", 12F, "max_marks", 12F, "friend_radius", 16F, "refresh_ticks", 5F, "guard_radius", 24F)),
 		row("night_hag", "wicket", "Калитка", PowerKind.ACTIVE, PowerKey.Z, 2, 2400, 12, ManaClass.EVENT, List.of(), Map.of()),
 		row("night_hag", "candle", "Свеча", PowerKind.ACTIVE, PowerKey.H, 3, 900, 8, ManaClass.EVENT, List.of(), Map.of("per_20_blocks", 1F)),
 		row("storm_petrel", "beaten_path", "Торная дорога", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
@@ -141,11 +142,17 @@ public class PowerTableGameTest {
 			.dripping(per("landing_small", 0.05), per("landing_big", 0.09)),
 		row("starfall", "leap", "Скок", PowerKind.ACTIVE, PowerKey.Z, 2, 120, 6, ManaClass.WORK, List.of(), Map.of()),
 		row("starfall", "star_road", "Звёздная дорога", PowerKind.ACTIVE, PowerKey.H, 3, 200, 11, ManaClass.WORK, List.of(), Map.of()),
-		row("dry_wind", "drought", "Сухота", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(), Map.of())
+		row("dry_wind", "drought", "Сухота", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
+			Map.ofEntries(Map.entry("max_stacks", 5F), Map.entry("boss_max", 3F), Map.entry("weak_max", 3F), Map.entry("stack_ticks", 160F),
+				Map.entry("full_charge", 0.9F), Map.entry("cut_per_stack", 0.08F), Map.entry("slow_per_stack", 0.03F), Map.entry("dried_scale", 0.2F),
+				Map.entry("dried_taken", 0.1F), Map.entry("spread_min", 3F), Map.entry("spread_radius", 4F), Map.entry("spread_stacks", 2F),
+				Map.entry("spread_per_tick", 8F)))
 			.dripping(per("first_dry", 0.04)),
 		row("dry_wind", "thirst", "Жажда", PowerKind.ACTIVE, PowerKey.X, 2, 200, 3, ManaClass.WORK, List.of(), Map.of()),
 		row("dry_wind", "census", "Перепись", PowerKind.ACTIVE, PowerKey.H, 3, 400, 20, ManaClass.WORK, List.of(), Map.of()),
-		row("snake_tongue", "chase", "Гон", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(), Map.of())
+		row("snake_tongue", "chase", "Гон", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
+			Map.of("mark_ticks", 240F, "bonus", 0.2F, "steer", 1F, "cone_degrees", 6F, "steer_range", 32F, "steer_spread", 0.2F, "min_turn_degrees", 0.05F,
+				"trail_radius", 48F))
 			.dripping(per("arrow", 0.02)),
 		row("snake_tongue", "adder", "Подколодная", PowerKind.ACTIVE, PowerKey.X, 2, 200, 8, ManaClass.WORK, List.of(), Map.of()),
 		row("snake_tongue", "atonement", "Искупление", PowerKind.TOGGLE, PowerKey.H, 3, 0, 0, ManaClass.REACTION, List.of(),
@@ -155,7 +162,10 @@ public class PowerTableGameTest {
 		row("great_serpent", "bindweed", "Вьюн", PowerKind.ACTIVE, PowerKey.X, 2, 160, 6, ManaClass.ROAD, List.of(),
 			Map.of("search_cost_low", 6F, "search_cost_mid", 8F, "search_cost_high", 12F, "drain_per_s", 0.5F)),
 		row("great_serpent", "wary", "Сторожкий", PowerKind.ACTIVE, PowerKey.H, 3, 400, 14, ManaClass.WORK, List.of(), Map.of()),
-		row("windfall", "undercut", "Подруб", PowerKind.TOGGLE, PowerKey.H, 1, 0, 2, ManaClass.WORK, List.of(), Map.of("pause_ticks", 160F)),
+		row("windfall", "undercut", "Подруб", PowerKind.TOGGLE, PowerKey.H, 1, 160, 2, ManaClass.WORK, List.of(),
+			Map.ofEntries(Map.entry("min_height", 4F), Map.entry("max_logs", 40F), Map.entry("min_leaves", 8F), Map.entry("leaf_radius", 2F),
+				Map.entry("max_foreign", 2F), Map.entry("warn_ticks", 12F), Map.entry("step_ticks", 2F), Map.entry("damage", 6F), Map.entry("warn_radius", 24F),
+				Map.entry("chop_speed", 0.5F), Map.entry("kept_trunks", 4F), Map.entry("kept_ticks", 12000F))),
 		row("windfall", "smoke", "Дымокур", PowerKind.ACTIVE, PowerKey.X, 2, 300, 11, ManaClass.WORK, List.of(), Map.of()),
 		row("windfall", "once_human", "Был человек", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 0, null, List.of(), Map.of("mercy", 6F, "return", 8F)),
 		row("earth_rumble", "trench", "Ров", PowerKind.ACTIVE, PowerKey.X, 1, 160, 3, ManaClass.WORK, List.of(),
@@ -260,7 +270,10 @@ public class PowerTableGameTest {
 			helper.assertValueEqual(result.errors(), 0, Component.literal("errors"));
 			// One line for all the powers without an effect: the stubs
 			helper.assertValueEqual(result.warnings(), 1, Component.literal("warnings: " + result.problems()));
-			helper.assertTrue(result.problems().getFirst().message().contains("(18)"), "the 18 active powers still a stub, К огню has its effect: " + result.problems());
+			// The count is the active powers of the shipped table that have no effect in code yet; each step that builds one lowers it
+			long stubs = TABLE.stream().filter(r -> r.kind() == PowerKind.ACTIVE && !PowerEffects.hasCodeEffect(TestUtil.id(r.power()))).count();
+			helper.assertTrue(stubs > 0, "some active powers still have only the stub");
+			helper.assertTrue(result.problems().getFirst().message().contains("(" + stubs + ")"), "the " + stubs + " active powers without an effect: " + result.problems());
 			helper.assertValueEqual(result.table().defs(), saved.defs(), Component.literal("same powers"));
 			helper.assertValueEqual(result.table().masters(), saved.masters(), Component.literal("same grants"));
 			helper.assertValueEqual(result.table().revision(), saved.revision() + 1, Component.literal("one more revision"));

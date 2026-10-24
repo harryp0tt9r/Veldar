@@ -12,6 +12,7 @@ import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
 import dev.veldar.channel.ChannelService;
 import dev.veldar.channel.HearthPath;
+import dev.veldar.chase.Chase;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.CombatEvents;
 import dev.veldar.combat.HeavyHit;
@@ -19,6 +20,7 @@ import dev.veldar.combat.MaceCap;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.drought.Drought;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
@@ -30,6 +32,8 @@ import dev.veldar.master.Masters;
 import dev.veldar.net.VeldarNetworking;
 import dev.veldar.net.VersionCheck;
 import dev.veldar.petrel.BeatenPath;
+import dev.veldar.patrol.NightWatch;
+import dev.veldar.patrol.Patrol;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.protect.Protection;
@@ -39,6 +43,7 @@ import dev.veldar.rescue.Tocsin;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.TrailMemory;
+import dev.veldar.windfall.Undercut;
 
 public class Veldar implements ModInitializer {
 	public static final String MOD_ID = "veldar";
@@ -74,6 +79,10 @@ public class Veldar implements ModInitializer {
 		DeathSaves.init();
 		Tocsin.init();
 		LodgeDebt.init();
+		// Сухота of the Суховей sword (stacks, cut and slowdown through the same damage chain, ash) and Подруб of the Бурелом axe
+		// (a late listener of the block break, the falling trunk, the quicker chop of its own logs)
+		Drought.init();
+		Undercut.init();
 		// The short marks of the powers (server memory, drawn every 10 ticks) and the first power that places them: the
 		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
 		TrailMemory.init();
@@ -84,6 +93,12 @@ public class Veldar implements ModInitializer {
 		// listener, so a refund at leaving is made while its state is still there)
 		ChannelService.init();
 		HearthPath.init();
+		// Гон of the Змееуст bow (the След on a mob, the bonus on the damage chain, the tag the bow puts on its arrow), and the
+		// helmet of the Ночница: Обход (the first real effect of an ACTIVE power, its marks go to the viewers' clients) and the
+		// Право караула (a guard lets a friend sleep with monsters near)
+		Chase.init();
+		Patrol.init();
+		NightWatch.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload

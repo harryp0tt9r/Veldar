@@ -25,6 +25,7 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(MasterViewPayload.TYPE, MasterViewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PowerTablePayload.TYPE, PowerTablePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ManaPayload.TYPE, ManaPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PatrolMarksPayload.TYPE, PatrolMarksPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundConfiguration().register(VersionHelloPayload.TYPE, VersionHelloPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundConfiguration().register(VersionReplyPayload.TYPE, VersionReplyPayload.STREAM_CODEC);
@@ -46,6 +47,12 @@ public final class VeldarNetworking {
 	public static void sendMana(ServerPlayer player, ManaPayload payload) {
 		if (player instanceof FakePlayer) return;
 		if (ServerPlayNetworking.canSend(player, ManaPayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
+	// The marks of an Обход session (0.2.12), to one viewer; a fake player and a player without the channel (a mock) get nothing
+	public static void sendPatrol(ServerPlayer player, PatrolMarksPayload payload) {
+		if (player instanceof FakePlayer) return;
+		if (ServerPlayNetworking.canSend(player, PatrolMarksPayload.TYPE)) ServerPlayNetworking.send(player, payload);
 	}
 
 	public static void broadcastView(MinecraftServer server, MasterRegistry registry) {

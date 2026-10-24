@@ -23,6 +23,8 @@ public class VeldarClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientPowerTable.clear());
 		// The Ether: the view object and the interim action bar line (ManaLine), dropped with the connection
 		ManaLine.register();
+		// The marks of the Обход: kept per session, outlined by the client mixins, dropped with the connection
+		ClientPatrol.register();
 		// The version handshake: the server decides, the client only answers with its version
 		ClientConfigurationNetworking.registerGlobalReceiver(VersionHelloPayload.TYPE,
 			(payload, context) -> context.responseSender().sendPacket(new VersionReplyPayload(Veldar.version())));

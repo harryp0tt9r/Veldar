@@ -32,6 +32,11 @@ public final class VeldarScheduler {
 		TASKS.add(new Task(period, name, action));
 	}
 
+	/** The names of the tasks registered, in order (tests: a task whose registration was dropped never runs). */
+	public static List<String> names() {
+		return TASKS.stream().map(Task::name).toList();
+	}
+
 	private static void tick(MinecraftServer server) {
 		int tick = server.getTickCount();
 		for (Task task : TASKS) {

@@ -130,23 +130,21 @@ public class PowersGameTest {
 		helper.succeed();
 	}
 
-	// Every ACTIVE power of the table has the stub, which succeeds with the «next version» notice, but К огню, which has its
-	// real effect since 0.2.13; nothing else has an effect
+	// Every ACTIVE power of the table has the stub (or real code once a step has built the effect); nothing else has an effect
 	@GameTest
 	public void stubEffects(GameTestHelper helper) {
 		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		List<Identifier> stubs = new ArrayList<>();
 		for (PowerDef def : Powers.all()) {
-			if (def.id().equals(TestUtil.id("hearth_path"))) {
-				helper.assertTrue(PowerEffects.hasCodeEffect(def.id()), "К огню has its own effect");
-			} else if (def.kind() == PowerKind.ACTIVE) {
-				helper.assertTrue(PowerEffects.isStub(def.id()), "stub for " + def.id());
+			if (def.kind() == PowerKind.ACTIVE) {
+				// The stub, or real code once a step has built the effect (the Обход since 0.2.12): never none, never both
+				helper.assertTrue(PowerEffects.isStub(def.id()) != PowerEffects.hasCodeEffect(def.id()), "stub or code effect for " + def.id());
 				stubs.add(def.id());
 			} else {
 				helper.assertTrue(PowerEffects.get(def.id()).isEmpty(), "no effect for " + def.kind() + " " + def.id());
 			}
 		}
-		helper.assertValueEqual(stubs.size(), 18, Component.literal("active powers without an effect of their own"));
+		helper.assertValueEqual(stubs.size(), 19, Component.literal("active powers"));
 		ItemStack stack = new ItemStack(TestUtil.def("great_serpent").item());
 		PowerContext ctx = PowerContext.of(p, stack, Powers.masterGrants(TestUtil.id("great_serpent")).get(1));
 		PowerEffect stub = PowerEffects.get(TestUtil.id("bindweed")).orElseThrow();

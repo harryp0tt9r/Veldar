@@ -37,6 +37,17 @@ public enum Ambience {
 	TOCSIN_BELL(sound("block.bell.use", 3.0F, 1.0F)),
 	RESCUE(sound("block.anvil.use", 1.0F, 1.25F)),
 	HEAVY_HIT(sound("block.chain.hit", 0.5F, 1.0F)),
+	// The Подруб (0.2.11): the stroke of the axe when the toggle flips, the creak before a tree falls (volume 1.5: about 24 blocks,
+	// as far as the warning reads) and the wheeze of Сухота at a mob's third stack (quiet)
+	UNDERCUT_FLIP(sound("item.axe.strip", 0.7F, 1.0F)),
+	UNDERCUT_CREAK(sound("entity.creaking.ambient", 1.5F, 0.6F)),
+	DROUGHT_WHEEZE(sound("entity.wither_skeleton.ambient", 0.4F, 0.7F)),
+	// The Гон (0.2.12): the dull squelch of a След laid (volume 0.9: about 14 blocks) and the faint hiss of a turned arrow
+	// (volume 0.5: about 8 blocks)
+	CHASE_MARK(sound("block.mud.break", 0.9F, 0.8F)),
+	CHASE_STEER(sound("block.fire.extinguish", 0.5F, 1.7F)),
+	// The Обход (0.2.12): a low small bell at the press (volume 1.5: about 24 blocks, the card's reach)
+	PATROL_CHIME(sound("block.note_block.bell", 1.5F, 0.6F)),
 	// The Подхват (0.2.8): the ground smash of a landing (the heavy one from ten blocks), louder with height through the
 	// volume scale of playAt; the amethyst chime of a bounce, higher with height through the pitch scale
 	CATCH_FALL_LAND(sound("item.mace.smash_ground", 1.0F, 1.0F)),

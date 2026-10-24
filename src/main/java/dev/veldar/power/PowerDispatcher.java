@@ -308,22 +308,17 @@ public final class PowerDispatcher {
 		 */
 		private @Nullable Gate manaRefusal(PowerContext ctx, AccessResult access, int cost) {
 			Identifier power = ctx.power().id();
-			int have = ManaService.centi(player);
-			int price = cost * 100;
-			if (have < price) {
-				Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
+			ManaService.Shortfall shortfall = ManaService.shortfall(player, ctx.grant(), cost);
+			if (shortfall == null) return null;
+			Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
+			if (shortfall.lacking()) {
+				int have = ManaService.centi(player);
 				Component whole = Component.translatable(Texts.NO_MANA, name, ManaService.units(have), cost).withStyle(ChatFormatting.RED);
 				Component merged = Component.translatable(Texts.NO_MANA_SHORT, name, ManaService.units(have), cost).withStyle(ChatFormatting.RED);
 				return new Gate(Outcome.NO_MANA, ctx.stack(), access, Notice.lacking(whole, merged, name));
 			}
-			if (ctx.grant().manaClass().orElse(null) != ManaClass.WORK) return null;
-			ManaService.Remainder remainder = ManaService.remainder(player);
-			if (remainder == null) return null;
-			int floor = Math.min(remainder.centi(), Math.max(0, ManaService.maxCenti(player) - price));
-			if (have - price >= floor) return null;
-			Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
-			Component kept = PowerDef.name(remainder.power()).withStyle(ChatFormatting.AQUA);
-			Component text = Component.translatable(Texts.REMAINDER, name, kept, (floor + 99) / 100).withStyle(ChatFormatting.RED);
+			Component kept = PowerDef.name(shortfall.remainder().power()).withStyle(ChatFormatting.AQUA);
+			Component text = Component.translatable(Texts.REMAINDER, name, kept, (shortfall.floorCenti() + 99) / 100).withStyle(ChatFormatting.RED);
 			// In a merged line the amount goes: «Скок: оставь эфир на Калитка»
 			Component merged = Component.translatable(Texts.REMAINDER_SHORT, name, kept).withStyle(ChatFormatting.RED);
 			return new Gate(Outcome.REMAINDER, ctx.stack(), access, Notice.actionBar(text, merged));

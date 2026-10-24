@@ -230,6 +230,27 @@ public final class ManaService {
 		return cost(player, grant) * 100;
 	}
 
+	/**
+	 * Why a work power or an event may not take this many whole units now, or null when it may (nothing is taken here): the
+	 * player holds less than the price (lacking), or, for a work power only, paying would leave the Ether under the remainder
+	 * rule's floor (the floor is cut to what the reserve can hold above the price). The one place the rule lives: the
+	 * dispatcher words the refusal of a key press from it, and a power that acts without a key (the Подруб on a break) asks
+	 * it before it acts.
+	 */
+	public record Shortfall(boolean lacking, int floorCenti, @Nullable Remainder remainder) {
+	}
+
+	public static @Nullable Shortfall shortfall(ServerPlayer player, PowerGrant grant, int cost) {
+		int have = centi(player);
+		int price = cost * 100;
+		if (have < price) return new Shortfall(true, 0, null);
+		if (grant.manaClass().orElse(null) != ManaClass.WORK) return null;
+		Remainder remainder = remainder(player);
+		if (remainder == null) return null;
+		int floor = Math.min(remainder.centi(), Math.max(0, maxCenti(player) - price));
+		return have - price >= floor ? null : new Shortfall(false, floor, remainder);
+	}
+
 	// ----- Drops of the class П: see DripService
 
 	public static DripService.Result drip(ServerPlayer player, Identifier power, String trigger) {
