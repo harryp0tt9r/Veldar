@@ -167,7 +167,8 @@ public class PowerTableGameTest {
 			Map.of("max_blocks", 41F, "rise_ticks", 6F)),
 		row("earth_rumble", "radunitsa", "Радуница", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 4, ManaClass.REACTION, List.of(),
 			Map.of("return_ticks", 400F)),
-		row("lodestar", "hearth_path", "К огню", PowerKind.ACTIVE, PowerKey.X, 1, 3600, 8, ManaClass.EVENT, List.of(), Map.of()),
+		row("lodestar", "hearth_path", "К огню", PowerKind.ACTIVE, PowerKey.X, 1, 3600, 8, ManaClass.EVENT, List.of(),
+			Map.of("duration", 50F, "column_at", 10F, "column_height", 12F)),
 		row("lodestar", "guide", "Поводырь", PowerKind.PASSIVE, PowerKey.NONE, 2, 0, 2, ManaClass.EVENT, List.of(), Map.of("xp", 30F)),
 		row("lodestar", "flare", "Сполох", PowerKind.ACTIVE, PowerKey.H, 3, 1200, 11, ManaClass.EVENT, List.of(), Map.of()));
 
@@ -259,7 +260,7 @@ public class PowerTableGameTest {
 			helper.assertValueEqual(result.errors(), 0, Component.literal("errors"));
 			// One line for all the powers without an effect: the stubs
 			helper.assertValueEqual(result.warnings(), 1, Component.literal("warnings: " + result.problems()));
-			helper.assertTrue(result.problems().getFirst().message().contains("(19)"), "the 19 active powers: " + result.problems());
+			helper.assertTrue(result.problems().getFirst().message().contains("(18)"), "the 18 active powers still a stub, К огню has its effect: " + result.problems());
 			helper.assertValueEqual(result.table().defs(), saved.defs(), Component.literal("same powers"));
 			helper.assertValueEqual(result.table().masters(), saved.masters(), Component.literal("same grants"));
 			helper.assertValueEqual(result.table().revision(), saved.revision() + 1, Component.literal("one more revision"));

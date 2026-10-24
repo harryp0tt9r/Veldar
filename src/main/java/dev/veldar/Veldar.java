@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 
 import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
+import dev.veldar.channel.ChannelService;
+import dev.veldar.channel.HearthPath;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.CombatEvents;
 import dev.veldar.combat.HeavyHit;
@@ -78,6 +80,10 @@ public class Veldar implements ModInitializer {
 		CatchFall.init();
 		// The Торная дорога of the Буревестник leggings: the memory of the walked cells (RouteData), the speed on them
 		BeatenPath.init();
+		// The channel, and the first power that uses it: К огню of the Путеводная Звезда (before the Ether's own leave
+		// listener, so a refund at leaving is made while its state is still there)
+		ChannelService.init();
+		HearthPath.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload

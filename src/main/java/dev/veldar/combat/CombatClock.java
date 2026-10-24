@@ -34,7 +34,7 @@ import dev.veldar.power.table.PowerTables;
  * <p>
  * A silent whole power is flagged silent_in_combat in its JSON. An ACTIVE one (Скок, К огню, Перекладные) is refused by
  * the dispatcher itself; the dispatcher never walks a PASSIVE one (Набат, Поводырь), so its code asks silences where it
- * acts, and so does the completion of К огню (hearth_path) when it comes. The silent PARTS of powers that are still stubs
+ * acts, and so does the completion of К огню (hearth_path, ChannelService). The silent PARTS of powers that are still stubs
  * will read inCombat where they act: the heal of Жажда (thirst), the speed on Вешки (waymarks), the chain of Звёздная
  * дорога (star_road), «Милость» and «Вернуть» of Был человек (once_human).
  */

@@ -109,6 +109,8 @@ import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.Notches;
+import dev.veldar.channel.Channel;
+import dev.veldar.channel.ChannelService;
 import dev.veldar.client.ArmorCooldownHud;
 import dev.veldar.client.ClientMana;
 import dev.veldar.client.ClientMasterView;
@@ -849,6 +851,134 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 		lodestar(context, singleplayer);
 		hearth(context, singleplayer);
+		lodestarChannel(context, singleplayer);
+	}
+
+	/**
+	 * 0.2.13: К огню with the real use key. The lit Hearth stands 25 blocks north of the player, who holds the genuine star of
+	 * stage 2 and keeps the use key down for the whole channel: the server takes the 8 Ether at once (the flask stays where it
+	 * is, regeneration is paused), the star is raised, and in the third-person view the amethyst ring turns at his feet while
+	 * the light column stands over the Hearth ahead from the tenth tick (the first screenshot, 30 ticks into the channel).
+	 * After 50 ticks he is carried to the middle of the block over the Hearth in the same rotation, the cooldown runs, the line
+	 * of the arrival is on the action bar and the burst of the arrival is in the air (the second screenshot). Put back after:
+	 * the key, the cooldown, the flask, the place, the camera and the hotbar.
+	 */
+	private static void lodestarChannel(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// The numbers below are exact: regeneration stands still for the scene
+		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
+		try {
+			lodestarChannelSteps(context, singleplayer);
+		} finally {
+			ManaHooks.setRegenPause(realPause);
+		}
+	}
+
+	private static void lodestarChannelSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		record Place(double x, double y, double z, BlockPos hearth) {
+		}
+		Place before = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			GlobalPos point = HearthService.point(server).orElseThrow();
+			check(HearthService.status(server) instanceof HearthStatus.Valid, "the Hearth burns: " + HearthService.status(server));
+			Place was = new Place(player.getX(), player.getY(), player.getZ(), point.pos());
+			CooldownService.resetAll(player);
+			CombatClock.clear(player);
+			ManaService.fill(player);
+			// 25 blocks south of the Hearth on the same ground, the star in the hand
+			player.teleportTo(point.pos().getX() + 0.5, point.pos().getY(), point.pos().getZ() + 25.5);
+			return was;
+		});
+		BlockPos hearth = before.hearth();
+		selectHotbar(context, MASTER_SLOTS.get("lodestar"));
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			mc.particleEngine.clearParticles();
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+		});
+		// Facing the Hearth (north); the camera looks over his shoulder with the ring at his feet in view
+		context.getInput().lookAt(180F, 14F);
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitTicks(20);
+		OVERLAY.clear();
+		int full = singleplayer.getServer().computeOnServer(server -> ManaService.centi(singleplayer.getConnection().getServerPlayer()));
+
+		context.getInput().holdKey(options -> options.keyUse);
+		context.waitFor(mc -> mc.player.isUsingItem() && mc.player.getUseItem().is(VeldarItems.LODESTAR), 40);
+		// The server hears the click a tick later than the client raises the star
+		for (int i = 0; i < 20; i++) {
+			if (singleplayer.getServer().computeOnServer(server -> ChannelService.running(singleplayer.getConnection().getServerPlayer()))) break;
+			context.waitTicks(1);
+		}
+		String started = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			Channel channel = ChannelService.of(player);
+			if (channel == null) {
+				DispatchReport report = VeldarAttachments.runtime(player).lastReport();
+				return "no channel on the server, the last press said " + (report == null ? "nothing" : report.steps() + " " + report.line()) + ", overlay " + OVERLAY;
+			}
+			if (!channel.held()) return "the channel is not a held one";
+			if (ManaService.centi(player) != full - 800) return "Ether " + ManaService.centi(player) + " of " + full;
+			if (CooldownService.remainingTicks(player, Veldar.id("hearth_path")) != 0) return "a cooldown at the start";
+			return "";
+		});
+		check(started.isEmpty(), "the held key started the channel and took the 8 Ether: " + started);
+		// 30 ticks in: the ring turns at his feet and the column has stood for 20 of them
+		int age = 0;
+		for (int i = 0; i < 80 && age < 30; i++) {
+			context.waitTicks(1);
+			age = singleplayer.getServer().computeOnServer(server -> {
+				Channel channel = ChannelService.of(singleplayer.getConnection().getServerPlayer());
+				return channel == null ? 1000 : channel.age();
+			});
+		}
+		check(age >= 30 && age < 50, "the channel is still running at 30 ticks: age " + age);
+		check(context.computeOnClient(mc -> dustParticles(mc)) >= 10, "the ring and the column are in the air of the client");
+		check(context.computeOnClient(mc -> mc.player.distanceToSqr(hearth.getX() + 0.5, hearth.getY(), hearth.getZ() + 25.5) < 1.0),
+			"nobody has moved yet");
+		context.takeScreenshot("lodestar_channel_ring");
+
+		// Carried at the end
+		for (int i = 0; i < 80; i++) {
+			boolean running = singleplayer.getServer().computeOnServer(server -> ChannelService.running(singleplayer.getConnection().getServerPlayer()));
+			if (!running) break;
+			context.waitTicks(1);
+		}
+		String arrived = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			Vec3 want = new Vec3(hearth.getX() + 0.5, hearth.getY() + 1.0, hearth.getZ() + 0.5);
+			if (ChannelService.running(player)) return "still running";
+			if (player.position().distanceToSqr(want) > 1.0E-6) return "at " + player.position() + ", not at " + want;
+			if (ManaService.centi(player) != full - 800) return "Ether " + ManaService.centi(player) + " of " + full;
+			int left = CooldownService.remainingTicks(player, Veldar.id("hearth_path"));
+			return left > 0 && left <= 3600 ? "" : "cooldown " + left;
+		});
+		check(arrived.isEmpty(), "carried to the Hearth, paid once, cooling down: " + arrived);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Путеводная Звезда привела вас к Очагу."), 20);
+		context.waitFor(mc -> mc.player.distanceToSqr(hearth.getX() + 0.5, hearth.getY() + 1.0, hearth.getZ() + 0.5) < 1.0, 20);
+		check(context.computeOnClient(mc -> mc.player.isUsingItem()), "the key is still down, the star stays raised");
+		context.runOnClient(mc -> mc.player.setXRot(18F));
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> dustParticles(mc)) >= 5, "the burst of the arrival is in the air");
+		context.takeScreenshot("lodestar_arrived");
+
+		context.getInput().releaseKey(options -> options.keyUse);
+		context.waitFor(mc -> !mc.player.isUsingItem(), 40);
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(!ChannelService.running(player), "letting go after the arrival cancels nothing");
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+			player.teleportTo(before.x(), before.y(), before.z());
+		});
+		context.waitTicks(10);
+		context.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.particleEngine.clearParticles();
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			mc.gui.hud.getChat().clearMessages(false);
+		});
+		selectHotbar(context, HEARTH_SLOT);
 	}
 
 	/**

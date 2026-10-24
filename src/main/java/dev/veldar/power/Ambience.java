@@ -17,13 +17,18 @@ import dev.veldar.Veldar;
 
 /**
  * The sounds of the powers, by vanilla sound id: play to one player, or playAt for everyone near a point. MEMORY and
- * HEARTH_BIND are in use, and the sounds of the Железное Сердце (0.2.6) and of the Подхват (0.2.8); HEARTH_PATH waits for the К огню effect. The
+ * HEARTH_BIND are in use, and the sounds of the Железное Сердце (0.2.6), of the Подхват (0.2.8) and of «К огню» (0.2.13). The
  * sounds named after the 22 Skript powers went with them in 0.2.1: the masters' signature sounds (docs/MASTER_POWERS.md)
  * come with their powers.
  */
 public enum Ambience {
-	// Skript tvedir / tvedir_bind
-	HEARTH_PATH(sound("block.respawn_anchor.set_spawn", 0.7F, 1.1F), sound("entity.enderman.teleport", 0.7F, 1.15F)),
+	// «К огню» (0.2.13): the lodestone's click where the traveller arrives (everyone near the Hearth), the amethyst bell where
+	// he left (everyone near), and the anchor charge that rises second by second for the channelling player alone (the pitch
+	// goes through the scale of play)
+	HEARTH_PATH(sound("item.lodestone_compass.lock", 1.0F, 1.0F)),
+	HEARTH_PATH_DEPART(sound("block.amethyst_block.resonate", 0.8F, 1.3F)),
+	HEARTH_PATH_CHANNEL(sound("block.respawn_anchor.charge", 0.6F, 1.0F)),
+	// Skript tvedir_bind
 	HEARTH_BIND(sound("block.respawn_anchor.set_spawn", 0.7F, 1.0F)),
 	// A memory tier rose (REG:248)
 	MEMORY(sound("block.amethyst_block.resonate", 0.8F, 0.9F)),
@@ -60,6 +65,14 @@ public enum Ambience {
 		for (Sound sound : sounds) {
 			resolve(sound.id()).ifPresent(holder -> player.connection.send(new ClientboundSoundPacket(holder, SoundSource.PLAYERS,
 				player.getX(), player.getY(), player.getZ(), sound.volume(), sound.pitch(), player.getRandom().nextLong())));
+		}
+	}
+
+	// Heard by this player only, at the player's position, with the volume and the pitch of each sound multiplied by the scales
+	public void play(ServerPlayer player, float volumeScale, float pitchScale) {
+		for (Sound sound : sounds) {
+			resolve(sound.id()).ifPresent(holder -> player.connection.send(new ClientboundSoundPacket(holder, SoundSource.PLAYERS,
+				player.getX(), player.getY(), player.getZ(), sound.volume() * volumeScale, sound.pitch() * pitchScale, player.getRandom().nextLong())));
 		}
 	}
 

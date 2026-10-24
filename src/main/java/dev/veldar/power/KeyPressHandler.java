@@ -2,6 +2,7 @@ package dev.veldar.power;
 
 import org.jspecify.annotations.Nullable;
 
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 import dev.veldar.Veldar;
@@ -12,7 +13,8 @@ import dev.veldar.data.VeldarAttachments;
  * A key press from a client (KeyPressPayload, on the server thread): X, Z and H are dispatched (PowerKey.dispatched; NONE
  * and a key name this side does not know are dropped); spectators and dead players are ignored; at most MAX_PRESSES per
  * WINDOW ticks per player go through, all keys together, the rest are dropped silently (the client already sends one
- * press per down-edge, so this only stops a modified client).
+ * press per down-edge, so this only stops a modified client). The held use key (0.2.13, handleHeld) is a press of the same
+ * throttle: it starts one power of the main-hand item through PowerDispatcher.dispatchHeld.
  */
 public final class KeyPressHandler {
 	public static final int WINDOW = 20;
@@ -31,6 +33,16 @@ public final class KeyPressHandler {
 		RuntimeState state = VeldarAttachments.runtime(player);
 		if (!state.admitPress(player.level().getServer().getTickCount(), WINDOW, MAX_PRESSES)) return null;
 		DispatchReport report = PowerDispatcher.dispatch(player, key, LoadoutService.get(player));
+		state.setLastReport(report);
+		return report;
+	}
+
+	// The use key held with the item of this power in the main hand; null when the press was ignored or dropped
+	public static @Nullable DispatchReport handleHeld(ServerPlayer player, Identifier power) {
+		if (player.isSpectator() || !player.isAlive()) return null;
+		RuntimeState state = VeldarAttachments.runtime(player);
+		if (!state.admitPress(player.level().getServer().getTickCount(), WINDOW, MAX_PRESSES)) return null;
+		DispatchReport report = PowerDispatcher.dispatchHeld(player, power, LoadoutService.get(player));
 		state.setLastReport(report);
 		return report;
 	}

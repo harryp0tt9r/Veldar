@@ -8,8 +8,9 @@ import net.minecraft.resources.Identifier;
 
 /**
  * The accounting of /veldar mana stats (0.2.14): per player and per power the hundredths of Ether spent (a key press
- * and every drop) and the ticks the passive spent weak. Server memory only, cleared when the server stops. Also the
- * wall-clock time of the last «ниже черты» line per power, which throttles that line to once per real hour.
+ * and every drop, less what a cancelled channel gave back) and the ticks the passive spent weak. Server memory only,
+ * cleared when the server stops. Also the wall-clock time of the last «ниже черты» line per power, which throttles that
+ * line to once per real hour.
  */
 public final class ManaStats {
 	private static final Map<UUID, Map<Identifier, Long>> SPENT = new HashMap<>();
@@ -21,6 +22,12 @@ public final class ManaStats {
 
 	static void spent(UUID player, Identifier power, long centi) {
 		SPENT.computeIfAbsent(player, id -> new HashMap<>()).merge(power, centi, Long::sum);
+	}
+
+	// A refund of a channel's price (0.2.13): what was taken at its start is given back, so a cancelled channel counts as nothing spent
+	static void refunded(UUID player, Identifier power, long centi) {
+		Map<Identifier, Long> mine = SPENT.get(player);
+		if (mine != null) mine.computeIfPresent(power, (id, spent) -> Math.max(0L, spent - centi));
 	}
 
 	static void weak(UUID player, Identifier power, long ticks) {
