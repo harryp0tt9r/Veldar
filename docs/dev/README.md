@@ -8,8 +8,9 @@ Rule: one fact, one place. A number that is a game rule stays in the Russian doc
 
 | File | Source document |
 |---|---|
-| [MASTER_POWERS.md](MASTER_POWERS.md) | [../MASTER_POWERS.md](../MASTER_POWERS.md): shared nodes, total size |
-| [MANA_CORE.md](MANA_CORE.md) | [../MANA_CORE.md](../MANA_CORE.md): mana core, HUD geometry, tests, common JSON settings |
+| [MASTER_POWERS.md](MASTER_POWERS.md) | [../MASTER_POWERS.md](../MASTER_POWERS.md): shared nodes, total size, death graves and blackening, recall (Призыв) |
+| [MANA_CORE.md](MANA_CORE.md) | [../MANA_CORE.md](../MANA_CORE.md): mana core, HUD (drop gauge) geometry, tests, common JSON settings |
+| [FINALE_CONCEPT.md](FINALE_CONCEPT.md) | [../FINALE_CONCEPT.md](../FINALE_CONCEPT.md): finale idea (own dimension, city, vanilla dialogs), candidate libraries and licenses; not planned |
 | [MANA_ECONOMY.md](MANA_ECONOMY.md) | [../MANA_ECONOMY.md](../MANA_ECONOMY.md): Trinkets spike, licenses of reference mods |
 | [MANA_MOBS.md](MANA_MOBS.md) | [../MANA_MOBS.md](../MANA_MOBS.md): mob hooks, farm protection tests |
 | [CONCEPT_GORNILO.md](CONCEPT_GORNILO.md) | [../CONCEPT_GORNILO.md](../CONCEPT_GORNILO.md): crafting and altar implementation |
