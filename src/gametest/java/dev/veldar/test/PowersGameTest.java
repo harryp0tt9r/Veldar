@@ -137,7 +137,8 @@ public class PowersGameTest {
 		List<Identifier> stubs = new ArrayList<>();
 		for (PowerDef def : Powers.all()) {
 			if (def.kind() == PowerKind.ACTIVE) {
-				helper.assertTrue(PowerEffects.isStub(def.id()), "stub for " + def.id());
+				// The stub, or real code once a step has built the effect (the Обход since 0.2.12): never none, never both
+				helper.assertTrue(PowerEffects.isStub(def.id()) != PowerEffects.hasCodeEffect(def.id()), "stub or code effect for " + def.id());
 				stubs.add(def.id());
 			} else {
 				helper.assertTrue(PowerEffects.get(def.id()).isEmpty(), "no effect for " + def.kind() + " " + def.id());

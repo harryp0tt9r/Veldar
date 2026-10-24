@@ -439,9 +439,11 @@ public class DispatchGameTest {
 		helper.succeed();
 	}
 
-	// The shipped X of a helmet: Обход answers an empty hand only, with its lock, and a stick in the hand leaves it silent
+	// The shipped X of a helmet: Обход answers an empty hand only, with its lock, and a stick in the hand leaves it silent. The walk
+	// is the subject, so the Обход answers with the stub (0.2.12: its real notice counts the mobs near, and tests run side by side)
 	@GameTest
 	public void xPatrolOnEmptyHand(GameTestHelper helper) {
+		PowerEffect real = PowerEffects.register(PATROL, PowerEffects.STUB);
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
@@ -459,6 +461,7 @@ public class DispatchGameTest {
 				helper.assertTrue(CooldownService.ready(p, PATROL), "nothing started");
 			} finally {
 				forget(p);
+				PowerEffects.register(PATROL, real);
 			}
 		}, "night_hag");
 		helper.succeed();

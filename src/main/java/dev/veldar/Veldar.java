@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 
 import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
+import dev.veldar.chase.Chase;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.CombatEvents;
 import dev.veldar.combat.HeavyHit;
@@ -28,6 +29,8 @@ import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.VeldarNetworking;
 import dev.veldar.net.VersionCheck;
+import dev.veldar.patrol.NightWatch;
+import dev.veldar.patrol.Patrol;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.protect.Protection;
@@ -81,6 +84,12 @@ public class Veldar implements ModInitializer {
 		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
 		TrailMemory.init();
 		CatchFall.init();
+		// Гон of the Змееуст bow (the След on a mob, the bonus on the damage chain, the tag the bow puts on its arrow), and the
+		// helmet of the Ночница: Обход (the first real effect of an ACTIVE power, its marks go to the viewers' clients) and the
+		// Право караула (a guard lets a friend sleep with monsters near)
+		Chase.init();
+		Patrol.init();
+		NightWatch.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload

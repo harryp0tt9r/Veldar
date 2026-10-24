@@ -38,7 +38,10 @@
 			"dev.veldar.test.UndercutFallGameTest",
 			"dev.veldar.test.DroughtGameTest",
 			"dev.veldar.test.TrailMemoryGameTest",
-			"dev.veldar.test.CatchFallGameTest"
+			"dev.veldar.test.CatchFallGameTest",
+			"dev.veldar.test.ChaseGameTest",
+			"dev.veldar.test.PatrolGameTest",
+			"dev.veldar.test.NightWatchGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"
