@@ -126,7 +126,9 @@ public class PowerTableGameTest {
 		row("night_hag", "patrol", "Обход", PowerKind.ACTIVE, PowerKey.X, 1, 400, 2, ManaClass.WORK, List.of(PowerCondition.EMPTY_MAIN_HAND), Map.of()),
 		row("night_hag", "wicket", "Калитка", PowerKind.ACTIVE, PowerKey.Z, 2, 2400, 12, ManaClass.EVENT, List.of(), Map.of()),
 		row("night_hag", "candle", "Свеча", PowerKind.ACTIVE, PowerKey.H, 3, 900, 8, ManaClass.EVENT, List.of(), Map.of("per_20_blocks", 1F)),
-		row("storm_petrel", "beaten_path", "Торная дорога", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(), Map.of())
+		row("storm_petrel", "beaten_path", "Торная дорога", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
+			Map.of("step", 0.05F, "cap", 0.3F, "count_max", 6F, "pass_ticks", 200F, "decay_ticks", 36000F, "cells", 8000F, "ramp_ticks", 20F,
+				"spark_from", 5F, "run_blocks", 1F))
 			.dripping(new DripEntry.PerSecond(0.007, 0.2)),
 		row("storm_petrel", "waymarks", "Вешки", PowerKind.ACTIVE, PowerKey.Z, 2, 3600, 18, ManaClass.EVENT, List.of(), Map.of()),
 		row("storm_petrel", "relay", "Перекладные", PowerKind.ACTIVE, PowerKey.H, 3, 2400, 17, ManaClass.EVENT, List.of(), Map.of()),

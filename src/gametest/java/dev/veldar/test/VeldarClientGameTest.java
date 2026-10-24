@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -34,6 +35,9 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.ClientSuggestionProvider;
+import net.minecraft.client.particle.DustParticle;
+import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.client.particle.ParticleGroup;
 import net.minecraft.client.player.FirstPersonHandsAndItems;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
@@ -55,12 +59,14 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
@@ -122,6 +128,7 @@ import dev.veldar.hearth.HearthStatus;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.mana.DripService;
 import dev.veldar.mana.ManaHooks;
 import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaStats;
@@ -132,7 +139,11 @@ import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.net.PowerTablePayload;
 import dev.veldar.net.VersionCheck;
+import dev.veldar.petrel.BeatenPath;
+import dev.veldar.petrel.BeatenPathRules;
+import dev.veldar.petrel.RouteData;
 import dev.veldar.power.DispatchReport;
+import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerDef;
@@ -288,6 +299,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			combatSilence(context, singleplayer);
 			keyH(context, singleplayer);
 			catchFall(context, singleplayer);
+			beatenPath(context, singleplayer);
 			// 0.2.2: the accounting of the Ether is there while the server runs
 			check(ManaStats.spentCenti(reopenedPlayer, BINDWEED) > 0, "the press of Вьюн was counted: " + ManaStats.spentBy(reopenedPlayer));
 		}
@@ -477,6 +489,202 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mc.particleEngine.clearParticles();
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
 		});
+	}
+
+	/**
+	 * 0.2.9: the Торная дорога of the Буревестник leggings as played, with the real keys and the real passes of the server. A road of
+	 * cells at count 6 is laid on the server ahead of the player (the leggings' memory) and he sprints along it. First with the
+	 * road given away (the seam of the Вешки), to measure a plain sprint over 40 ticks; then with the road his: the bonus climbs to
+	 * +30% while he stands on it and his client has the modifier too (the attribute packet), he covers over 20% more ground than the
+	 * plain sprint, the road is paid by the second above +10% (a drop of the flask, counted), every cell entered at count 6 sparks
+	 * in the colour of the leggings (the particles are in the air; the screenshot is taken in the run) and no vanilla effect appears.
+	 * Put back after: the route, the walker, the flask, the place and the camera.
+	 */
+	private static void beatenPath(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// The numbers below are exact: regeneration stands still for the scene
+		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
+		try {
+			beatenPathSteps(context, singleplayer);
+		} finally {
+			ManaHooks.setRegenPause(realPause);
+			context.getInput().releaseKey(options -> options.keyUp);
+			context.getInput().releaseKey(options -> options.keySprint);
+		}
+	}
+
+	private static void beatenPathSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		record Start(double x, double y, double z, float yaw, UUID leggings, int full, int price, List<ItemStack> worn, int stage) {
+		}
+		Identifier petrel = Veldar.id("storm_petrel");
+		Start start = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			ServerLevel level = player.level();
+			// The other masters worn raise the line of the drops (the Калитка of the Ночница costs the whole flask): only the leggings stay on
+			List<ItemStack> saved = List.of(player.getItemBySlot(EquipmentSlot.HEAD).copy(), player.getItemBySlot(EquipmentSlot.CHEST).copy(),
+				player.getItemBySlot(EquipmentSlot.FEET).copy(), player.getItemBySlot(EquipmentSlot.MAINHAND).copy());
+			player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+			player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+			player.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
+			player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+			// At stage 2 or more the Вешки of the leggings are a ready event worth the whole flask of 10, which lifts the line of the
+			// drops to the top (the remainder rule): the road scene runs at stage 1, as the reserve of a first game has it
+			int stage = MasterRegistry.get(server).entry(petrel).stage();
+			if (stage != 1) check(MasterService.setStage(server, petrel, 1) == MasterRegistry.Change.CHANGED, "the leggings at stage 1");
+			LoadoutEntry entry = LoadoutService.sounding(player, BeatenPath.POWER);
+			check(entry != null, "the Буревестник leggings sound");
+			CombatClock.clear(player);
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+			BeatenPath.forget(player);
+			BlockPos base = player.getOnPos();
+			// A straight of 30 clear blocks: ground to stand on, two blocks of air over it
+			int[][] directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+			float[] yaws = {-90F, 90F, 0F, 180F};
+			int pick = -1;
+			for (int d = 0; d < directions.length && pick < 0; d++) {
+				boolean clear = true;
+				for (int k = 1; k <= 30 && clear; k++) {
+					BlockPos ground = base.offset(directions[d][0] * k, 0, directions[d][1] * k);
+					clear = !level.getBlockState(ground).isAir() && level.getBlockState(ground.above()).isAir() && level.getBlockState(ground.above(2)).isAir();
+				}
+				if (clear) pick = d;
+			}
+			check(pick >= 0, "a clear straight of 30 blocks near the start");
+			BeatenPathRules rules = BeatenPathRules.current();
+			long now = server.overworld().getGameTime();
+			Optional<UUID> owner = Artifacts.data(player.getItemBySlot(EquipmentSlot.LEGS)).owner().map(Grant::id);
+			RouteData.Route route = RouteData.get(server).route(entry.instance(), owner, now, rules.decayTicks());
+			for (int k = -1; k <= 30; k++) {
+				long cell = base.offset(directions[pick][0] * k, 0, directions[pick][1] * k).asLong();
+				for (int i = 0; i < 6; i++) route.pass(level.dimension(), cell, now - 1 - 200L * (5 - i), rules);
+			}
+			int reserve = ManaRules.fullReserve(player);
+			return new Start(player.getX(), player.getY(), player.getZ(), yaws[pick], entry.instance(), ManaService.centi(player),
+				(int) Math.round(0.007 * reserve * 100), saved, stage);
+		});
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && mc.player.getItemBySlot(EquipmentSlot.CHEST).isEmpty()
+			&& mc.player.getItemBySlot(EquipmentSlot.FEET).isEmpty() && mc.player.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()
+			&& mc.player.getItemBySlot(EquipmentSlot.LEGS).is(VeldarItems.STORM_PETREL), 20);
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+		});
+		context.getInput().lookAt(start.yaw(), 12F);
+
+		// The plain sprint: the road is given away, the modifier is zero
+		singleplayer.getServer().runOnServer(server -> BeatenPath.giveAway(singleplayer.getConnection().getServerPlayer(), server.getTickCount() + 100_000L));
+		context.waitTicks(30);
+		check(context.computeOnClient(mc -> clientBonus(mc) == 0.0), "no bonus while the road is given away");
+		double plain = sprint(context, 40);
+		stopAndReturn(context, singleplayer, start.x(), start.y(), start.z());
+
+		// The road his again: the bonus climbs while he stands on it, the client's own copy of the speed gets it too
+		singleplayer.getServer().runOnServer(server -> BeatenPath.giveAway(singleplayer.getConnection().getServerPlayer(), 0L));
+		context.waitFor(mc -> Math.abs(clientBonus(mc) - 0.30) < 1.0E-6, 100);
+		double ratio = context.computeOnClient(mc -> mc.player.getAttributeValue(Attributes.MOVEMENT_SPEED) / mc.player.getAttributeBaseValue(Attributes.MOVEMENT_SPEED));
+		check(Math.abs(ratio - 1.30) < 1.0E-6, "the client's speed is +30%: " + ratio);
+		String standing = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			boolean fine = BeatenPath.signCount(player) == 6 && Math.abs(BeatenPath.applied(player) - 0.30) < 1.0E-9 && ManaService.centi(player) == start.full()
+				&& player.getActiveEffects().isEmpty();
+			return fine ? "" : "sign " + BeatenPath.signCount(player) + ", applied " + BeatenPath.applied(player) + ", Ether " + ManaService.centi(player) + " of " + start.full()
+				+ ", effects " + player.getActiveEffects();
+		});
+		check(standing.isEmpty(), "standing on the road: the sign reads 6, +30%, nothing paid, no effect: " + standing);
+		context.runOnClient(mc -> mc.particleEngine.clearParticles());
+		double[] from = context.computeOnClient(mc -> new double[] {mc.player.getX(), mc.player.getZ()});
+		context.getInput().holdKey(options -> options.keyUp);
+		context.getInput().holdKey(options -> options.keySprint);
+		context.waitTicks(20);
+		String particles = context.computeOnClient(mc -> mc.particleEngine.countParticles());
+		int dust = context.computeOnClient(VeldarClientGameTest::dustParticles);
+		Veldar.LOGGER.info("[Veldar] частиц у клиента на торной дороге: {}, из них пыли {}", particles, dust);
+		// Only dust counts: the sprint's own particles are block particles, so with no sparks there is none of it in the air (a burst is 6)
+		check(dust >= 4, "the sparks of the cells entered are in the air: " + dust + " dust particles of " + particles);
+		context.waitTicks(20);
+		double[] to = context.computeOnClient(mc -> new double[] {mc.player.getX(), mc.player.getZ()});
+		double road = Math.hypot(to[0] - from[0], to[1] - from[1]);
+		context.takeScreenshot("beaten_path_run");
+		context.getInput().releaseKey(options -> options.keyUp);
+		context.getInput().releaseKey(options -> options.keySprint);
+		Veldar.LOGGER.info("[Veldar] торная дорога: гладкий бег {} блока, по дороге {} блока за 40 тиков", plain, road);
+		check(road > plain * 1.2, "more ground over the same 40 ticks on the road: " + road + " against " + plain);
+		String paid = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			long spent = ManaStats.spentCenti(player.getUUID(), BeatenPath.POWER);
+			boolean fine = spent >= start.price() && spent <= 4L * start.price() && ManaService.centi(player) == start.full() - spent && player.getActiveEffects().isEmpty();
+			return fine ? "" : "spent " + spent + " (a second costs " + start.price() + "), Ether " + ManaService.centi(player) + " of " + start.full() + ", effects "
+				+ player.getActiveEffects() + ", line " + DripService.line(player) + ", weak " + DripService.isWeak(player, BeatenPath.POWER) + ", remainder "
+				+ ManaService.remainder(player) + ", reserve " + ManaRules.fullReserve(player);
+		});
+		check(paid.isEmpty(), "the road was paid by the second and nothing else was taken: " + paid);
+
+		// Put back
+		stopAndReturn(context, singleplayer, start.x(), start.y(), start.z());
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			BeatenPath.giveAway(player, 0L);
+			BeatenPath.forget(player);
+			RouteData.get(server).forget(start.leggings());
+			player.setItemSlot(EquipmentSlot.HEAD, start.worn().get(0));
+			player.setItemSlot(EquipmentSlot.CHEST, start.worn().get(1));
+			player.setItemSlot(EquipmentSlot.FEET, start.worn().get(2));
+			player.setItemSlot(EquipmentSlot.MAINHAND, start.worn().get(3));
+			if (start.stage() != 1) MasterService.setStage(server, petrel, start.stage());
+			ManaService.fill(player);
+			player.teleportTo(start.x(), start.y(), start.z());
+		});
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).is(VeldarItems.NIGHT_HAG), 20);
+		context.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.particleEngine.clearParticles();
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
+	}
+
+	// How many dust particles are in the air of the client (the sparks of the road are the only dust of the scene)
+	private static int dustParticles(Minecraft mc) {
+		try {
+			Field groups = ParticleEngine.class.getDeclaredField("particles");
+			Field queue = ParticleGroup.class.getDeclaredField("particles");
+			groups.setAccessible(true);
+			queue.setAccessible(true);
+			int dust = 0;
+			for (Object group : ((Map<?, ?>) groups.get(mc.particleEngine)).values()) {
+				for (Object particle : (Queue<?>) queue.get(group)) {
+					if (particle instanceof DustParticle) dust++;
+				}
+			}
+			return dust;
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	// The road's modifier on the client's own copy of the player, 0 when there is none
+	private static double clientBonus(Minecraft mc) {
+		AttributeModifier modifier = mc.player.getAttribute(Attributes.MOVEMENT_SPEED).getModifier(BeatenPath.MODIFIER);
+		return modifier == null ? 0.0 : modifier.amount();
+	}
+
+	// Sprints forward for this many ticks and says how far over the ground (blocks) the client went
+	private static double sprint(ClientGameTestContext context, int ticks) {
+		double[] from = context.computeOnClient(mc -> new double[] {mc.player.getX(), mc.player.getZ()});
+		context.getInput().holdKey(options -> options.keyUp);
+		context.getInput().holdKey(options -> options.keySprint);
+		context.waitTicks(ticks);
+		double[] to = context.computeOnClient(mc -> new double[] {mc.player.getX(), mc.player.getZ()});
+		return Math.hypot(to[0] - from[0], to[1] - from[1]);
+	}
+
+	// Lets go of the keys, waits for the sprint to end and puts the player back where the road begins
+	private static void stopAndReturn(ClientGameTestContext context, TestSingleplayerContext singleplayer, double x, double y, double z) {
+		context.getInput().releaseKey(options -> options.keyUp);
+		context.getInput().releaseKey(options -> options.keySprint);
+		context.waitTicks(10);
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().teleportTo(x, y, z));
+		context.waitTicks(10);
 	}
 
 	// 0.1.6: a held diamond sword framed in place, its tooltip with and without Shift, notches on a plain sword
@@ -1115,6 +1323,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.takeScreenshot("press_x_bindweed");
 
 		// Ночница answers this player again (stage 2) and goes on by /item replace; the loadout built right before has no Взор
+		int[] builds = new int[1];
 		String command = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			check(MasterService.setOwner(server, Veldar.id("night_hag"), player.nameAndId()) == MasterRegistry.Change.CHANGED, "night_hag owner");
@@ -1125,6 +1334,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			String replace = "item replace entity @p armor.head with " + itemArgument(server, helmet);
 			player.getInventory().setItem(HELMET_OFF_SLOT, ItemStack.EMPTY);
 			check(LoadoutService.get(player).find(WICKET).isEmpty(), "no Калитка before the helmet is on");
+			builds[0] = VeldarAttachments.runtime(player).loadoutBuilds();
 			return replace;
 		});
 		singleplayer.getServer().runCommand(command);
@@ -1133,7 +1343,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		check(singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			return AccessService.check(player, player.getItemBySlot(EquipmentSlot.HEAD)) == AccessResult.GRANTED && LoadoutService.isDirty(player);
+			// Stale, or already built again since: a pass of the server that asks for the loadout (the Торная дорога's, every 5 ticks)
+			// may land in the wait and rebuild it before this look; LoadoutGameTest.equipmentEventInvalidates pins the event itself
+			return AccessService.check(player, player.getItemBySlot(EquipmentSlot.HEAD)) == AccessResult.GRANTED
+				&& (LoadoutService.isDirty(player) || VeldarAttachments.runtime(player).loadoutBuilds() > builds[0]);
 		}), "the worn Ночница answers and the equipment event made the loadout stale");
 		OVERLAY.clear();
 		// 0.2.2: two events cost 12 and 14 and the reserve is 10, so the double Z of this step (the sweeps of the armor HUD)

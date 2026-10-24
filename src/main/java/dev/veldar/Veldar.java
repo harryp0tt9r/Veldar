@@ -27,6 +27,7 @@ import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.VeldarNetworking;
 import dev.veldar.net.VersionCheck;
+import dev.veldar.petrel.BeatenPath;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.protect.Protection;
@@ -75,6 +76,8 @@ public class Veldar implements ModInitializer {
 		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
 		TrailMemory.init();
 		CatchFall.init();
+		// The Торная дорога of the Буревестник leggings: the memory of the walked cells (RouteData), the speed on them
+		BeatenPath.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload

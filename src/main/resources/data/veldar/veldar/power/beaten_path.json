@@ -1,5 +1,16 @@
 {
 	"kind": "passive",
+	"params": {
+		"step": 0.05,
+		"cap": 0.3,
+		"count_max": 6,
+		"pass_ticks": 200,
+		"decay_ticks": 36000,
+		"cells": 8000,
+		"ramp_ticks": 20,
+		"spark_from": 5,
+		"run_blocks": 1.0
+	},
 	"drip": {
 		"per_second_share": 0.007,
 		"scale": 0.2

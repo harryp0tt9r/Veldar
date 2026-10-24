@@ -37,6 +37,9 @@ public final class DripService {
 	// «ниже черты, вполсилы» goes out once per real hour per power
 	public static final long WEAK_NOTICE_WINDOW_MILLIS = 3_600_000L;
 
+	// The part of the road bonus that is free: Торная дорога pays for what is above +10% (a fraction, 0.10)
+	public static final double ROAD_FREE_BONUS = 0.10;
+
 	public enum Result {
 		PAID,
 		WEAK
@@ -80,7 +83,7 @@ public final class DripService {
 			Veldar.LOGGER.error("[Veldar] капля: у силы {} нет платы за секунду", power);
 			return Result.PAID;
 		}
-		double excess = bonus - 0.10;
+		double excess = bonus - ROAD_FREE_BONUS;
 		if (excess <= 0) return Result.PAID;
 		return settle(player, power, hundredths(entry.share() * ManaRules.fullReserve(player) * excess / entry.scale()));
 	}
@@ -132,8 +135,11 @@ public final class DripService {
 		return hundredths(PowerTables.server().rules().dripWakeShare() * ManaRules.reserve(player));
 	}
 
+	// The flag as it stands now, worked out first when a login or a respawn left it to be (the road asks this every pass)
 	public static boolean isWeak(ServerPlayer player, Identifier power) {
-		return ManaService.runtime(player).weak.contains(power);
+		ManaRuntime runtime = ManaService.runtime(player);
+		recomputeIfDue(player, runtime);
+		return runtime.weak.contains(power);
 	}
 
 	// Login and respawn only mark the flags to be worked out: the loadout is looked at when it is first needed
