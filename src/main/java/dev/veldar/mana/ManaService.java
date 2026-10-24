@@ -155,6 +155,17 @@ public final class ManaService {
 	}
 
 	/**
+	 * Gives back what a channel took when it started (ChannelService): the same hundredths, never above the reserve (set
+	 * clamps), told to the client as a plain payload, not a spend. The accounting forgets the spend: a refund is not a spend.
+	 * Returns the value now.
+	 */
+	public static int refund(ServerPlayer player, int centi, @Nullable Identifier power) {
+		if (centi <= 0) return centi(player);
+		if (power != null) ManaStats.refunded(player.getUUID(), power, centi);
+		return add(player, centi);
+	}
+
+	/**
 	 * Takes the price of a drop of the class П (or a per-second drain) without telling the client at once: the message
 	 * is coalesced to one per second (ManaSync.drop). The caller has checked the line; this never goes below 0.
 	 */

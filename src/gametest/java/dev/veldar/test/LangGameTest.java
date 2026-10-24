@@ -27,6 +27,7 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactGroup;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.SocketState;
+import dev.veldar.channel.ChannelTexts;
 import dev.veldar.command.CommandTexts;
 import dev.veldar.item.HearthBlockItem;
 import dev.veldar.item.VeldarBlocks;
@@ -190,6 +191,8 @@ public class LangGameTest {
 		keys.addAll(Texts.KEYS);
 		// Commands and help (0.1.11); the Hearth's lines are in Texts.KEYS, the dimension names it shows here (0.1.13)
 		keys.addAll(CommandTexts.KEYS);
+		// The channel and «К огню» (0.2.13)
+		keys.addAll(ChannelTexts.KEYS);
 		keys.addAll(Texts.DIMENSION_KEYS);
 		for (PowerDef def : Powers.all()) {
 			keys.add(PowerDef.nameKey(def.id()));

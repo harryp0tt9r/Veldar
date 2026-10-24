@@ -58,7 +58,9 @@ import dev.veldar.text.Texts;
  * one whose grant on X would pass its conditions uses up the press as a held twin does, a worn one is a refusal at that
  * grant's place in the loadout order. H (0.2.4) is the walk of X over the H grants: the main hand first, so a master held
  * in the hand (every master has an H grant, a stage too low is an outcome that decides) keeps the press from the armor,
- * then the worn pieces by priority, then the same explanation. Server thread only.
+ * then the worn pieces by priority, then the same explanation. The held use key (0.2.13, dispatchHeld) starts the main-hand
+ * entry of one power through the same gate as a press of its key: a power that answers PENDING (a channel) counts as fired,
+ * took its price itself and starts no cooldown. Server thread only.
  */
 public final class PowerDispatcher {
 	// At most this many Z powers fire per press
@@ -77,7 +79,7 @@ public final class PowerDispatcher {
 	}
 
 	public static DispatchReport dispatch(ServerPlayer player, PowerKey key, Loadout loadout) {
-		Press press = new Press(player, key);
+		Press press = new Press(player, key, false);
 		// The safety net of §5.2: a slot changed since the build (no equipment event yet) rebuilds the loadout once
 		Loadout current = LoadoutService.verified(player, loadout);
 		switch (key) {
@@ -88,6 +90,20 @@ public final class PowerDispatcher {
 			case NONE -> {
 			}
 		}
+		return press.finish();
+	}
+
+	/**
+	 * The held use key (0.2.13): the main-hand entry of this power goes through the gate of a press of its own key, with a
+	 * context that says it was held. A blank master held answers as for a press; nothing else of the loadout is walked, so
+	 * the armor never answers a held key.
+	 */
+	public static DispatchReport dispatchHeld(ServerPlayer player, Identifier power, Loadout loadout) {
+		Loadout current = LoadoutService.verified(player, loadout);
+		PowerKey key = current.entries().stream().filter(e -> e.slot() == PowerSlot.MAINHAND && e.power().id().equals(power)).map(LoadoutEntry::key)
+			.findFirst().orElse(PowerKey.X);
+		Press press = new Press(player, key, true);
+		press.held(current, power);
 		return press.finish();
 	}
 
@@ -126,6 +142,8 @@ public final class PowerDispatcher {
 	private static final class Press {
 		private final ServerPlayer player;
 		private final PowerKey key;
+		// The press is the held use key, not a key (0.2.13)
+		private final boolean useKey;
 		private final List<Step> steps = new ArrayList<>();
 		// Action bar texts without the prefix: one for X, the parts of the merged line for Z
 		private final List<Component> line = new ArrayList<>();
@@ -139,9 +157,23 @@ public final class PowerDispatcher {
 		private @Nullable Gate remembered;
 		private @Nullable LoadoutEntry rememberedEntry;
 
-		Press(ServerPlayer player, PowerKey key) {
+		Press(ServerPlayer player, PowerKey key, boolean useKey) {
 			this.player = player;
 			this.key = key;
+			this.useKey = useKey;
+		}
+
+		// The walk of a held use key: the main-hand entry of the power decides; a held blank says why it is silent
+		void held(Loadout loadout, Identifier power) {
+			for (LoadoutEntry entry : loadout.entries()) {
+				if (entry.slot() != PowerSlot.MAINHAND || !entry.power().id().equals(power)) continue;
+				Gate gate = gate(entry);
+				if (gate.outcome() == Outcome.SKIPPED) continue;
+				say(gate);
+				return;
+			}
+			Blank heldBlank = blankIn(PowerSlot.MAINHAND);
+			if (heldBlank != null) refusal(heldBlank.stack(), AccessResult.BLANK);
 		}
 
 		// The walk of X, over the grants of the pressed key (X or H)
@@ -231,7 +263,7 @@ public final class PowerDispatcher {
 			}
 			int stage = LoadoutService.stage(Artifacts.data(stack), MasterRegistry.get(player.level().getServer()));
 			if (stage < entry.grant().minStage()) return new Gate(Outcome.STAGE, stack, access, null);
-			PowerContext ctx = new PowerContext(player, stack, entry.slot(), entry.power(), entry.grant(), key);
+			PowerContext ctx = new PowerContext(player, stack, entry.slot(), entry.power(), entry.grant(), key, useKey);
 			return switch (entry.power().kind()) {
 				case TOGGLE -> new Gate(Outcome.FIRED, stack, access, Toggles.flip(player, entry.power()));
 				case ACTIVE -> active(ctx, access);
@@ -260,6 +292,8 @@ public final class PowerDispatcher {
 				if (refusal != null) return refusal;
 			}
 			EffectResult result = effect.apply(ctx);
+			// A channel (0.2.13) took its price when it started and starts the cooldown when it completes: fired, nothing more here
+			if (result.isPending()) return new Gate(Outcome.FIRED, ctx.stack(), access, result.notice().orElse(null));
 			if (!result.succeeded()) return new Gate(Outcome.REFUSED, ctx.stack(), access, result.notice().orElse(null));
 			CooldownService.start(ctx);
 			if (cost > 0) ManaService.spend(player, cost * 100, power);

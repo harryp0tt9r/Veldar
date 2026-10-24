@@ -12,11 +12,14 @@ import net.minecraft.world.entity.LivingEntity;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityCombatEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 
+import dev.veldar.channel.ChannelService;
+
 /**
  * The router of the damage and kill events (KB 93 §4.7): one listener per Fabric event, a fixed order inside, so the
  * later steps add their hooks to these methods after the clock and not as listeners of their own. Today it feeds the
  * combat clock: a player who damages another player (melee, an own arrow or other projectile, a thrown potion: the
- * damage source names the owner as its entity) or kills one starts, or starts over, his own clock (CombatClock).
+ * damage source names the owner as its entity) or kills one starts, or starts over, his own clock (CombatClock). After the
+ * clock, a player who took damage loses his channel (0.2.13, ChannelService).
  * <p>
  * AFTER_DAMAGE does not fire for a killing blow, hence AFTER_KILLED_OTHER_ENTITY (Fabric also fires it for a player
  * victim). Nothing here is reached when the hit is refused earlier: PvP off (the pvp game rule), friendly fire in a
@@ -37,8 +40,12 @@ public final class CombatEvents {
 	 * 0 (a snowball, an egg, a fishing hook) struck nothing.
 	 */
 	private static void afterDamage(LivingEntity victim, DamageSource source, float baseDamage, float damage, boolean blocked) {
-		// 1. The clock (KB 93 §4.7); the channel interrupt, the attacker's and the victim's hooks come after it
+		// 1. The clock (KB 93 §4.7)
 		if (baseDamage > 0 && victim instanceof ServerPlayer target) startClock(source.getEntity(), target, source);
+		// 2. The channel interrupt: damage is what Fabric reports as taken after the shield, before armor and absorbers (a hit the
+		// shield stopped, or of 0, interrupts nothing; one taken on the Набат edge does). The attacker's and the victim's hooks
+		// come after it
+		if (damage > 0.0F && victim instanceof ServerPlayer player) ChannelService.end(player, ChannelService.Reason.DAMAGE);
 	}
 
 	private static void afterKilled(ServerLevel level, Entity killer, LivingEntity killed, DamageSource source) {

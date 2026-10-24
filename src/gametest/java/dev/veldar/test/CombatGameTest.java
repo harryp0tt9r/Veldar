@@ -544,12 +544,14 @@ public class CombatGameTest {
 		helper.succeed();
 	}
 
-	// К огню (X of the held lodestar), a main-hand entry: the same refusal, nothing started, nothing spent
+	// К огню (X of the held lodestar), a main-hand entry: the same refusal, nothing started, nothing spent. The stub stands in
+	// for the channel (0.2.13): this is about the place of the silence and the shape of a press, not about the transfer
 	@GameTest
 	public void heldSilentPowerIsRefused(GameTestHelper helper) {
 		try (Clock clock = new Clock()) {
 			TestUtil.withMasters(helper, () -> {
 				FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+				PowerEffect realEffect = PowerEffects.register(HEARTH_PATH, PowerEffects.STUB);
 				try {
 					p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "lodestar", p.nameAndId()));
 					int before = ManaService.centi(p);
@@ -564,6 +566,7 @@ public class CombatGameTest {
 					helper.assertValueEqual(CooldownService.remainingTicks(p, HEARTH_PATH), 3600, Component.literal("the hour"));
 					helper.assertValueEqual(ManaService.centi(p), before - 800, Component.literal("eight Ether"));
 				} finally {
+					PowerEffects.register(HEARTH_PATH, realEffect);
 					ManaTestUtil.done(p);
 				}
 			}, "lodestar");
