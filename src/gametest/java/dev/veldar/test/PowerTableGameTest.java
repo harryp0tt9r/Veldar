@@ -111,6 +111,8 @@ public class PowerTableGameTest {
 	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin", "trench", "pitfall");
 
 	// The toggles that read off until their first flip (0.2.4): Подруб (windfall.md «по умолчанию выключен»); Отвод reads on
+	// Defined, but granted to nobody: the axe's Подруб is switched off for play (0.2.13), its code and tests stay
+	private static final Set<String> NOT_GRANTED = Set.of("undercut");
 	private static final Set<String> OFF_BY_DEFAULT = Set.of("undercut");
 
 	private static final List<Row> TABLE = List.of(
@@ -206,7 +208,7 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(table.defs().keySet(), TABLE.stream().map(r -> TestUtil.id(r.power())).collect(Collectors.toSet()),
 			Component.literal("power ids"));
 		helper.assertValueEqual(table.masters().size(), Masters.all().size(), Component.literal("master files"));
-		helper.assertValueEqual(table.allGrants().size(), TABLE.size(), Component.literal("grants"));
+		helper.assertValueEqual(table.allGrants().size(), TABLE.size() - NOT_GRANTED.size(), Component.literal("grants"));
 		helper.assertTrue(table.revision() > 0, "published");
 		helper.assertValueEqual(table.rules(), new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, true, 10.0F, 64, 256, 6), Component.literal("rules"));
 		helper.assertValueEqual(table.rules().marksPerPlayer(), 64, Component.literal("marks per player (docs/MASTER_POWERS.md «Следы в мире»)"));
@@ -214,7 +216,7 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(table.rules().marksCrowd(), 6, Component.literal("players near a mark before it thins its particles"));
 		helper.assertValueEqual(table.rules().macePlayerCap(), 10.0F, Component.literal("the mace ceiling of docs/MASTER_POWERS.md «PvP»"));
 		for (MasterDef master : Masters.all()) {
-			List<Row> expected = rowsOf(master.path());
+			List<Row> expected = rowsOf(master.path()).stream().filter(r -> !NOT_GRANTED.contains(r.power())).toList();
 			List<PowerGrant> grants = table.masterGrants(master.id());
 			helper.assertValueEqual(grants.size(), expected.size(), Component.literal("grant count of " + master.path()));
 			for (int i = 0; i < expected.size(); i++) {
@@ -248,7 +250,7 @@ public class PowerTableGameTest {
 			}
 		}
 		helper.assertValueEqual(table.withCooldown().stream().map(Identifier::getPath).sorted().toList(),
-			TABLE.stream().filter(r -> r.cooldown() > 0).map(Row::power).sorted().toList(), Component.literal("powers with a cooldown"));
+			TABLE.stream().filter(r -> r.cooldown() > 0 && !NOT_GRANTED.contains(r.power())).map(Row::power).sorted().toList(), Component.literal("powers with a cooldown"));
 		helper.succeed();
 	}
 

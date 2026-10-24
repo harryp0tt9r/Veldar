@@ -242,7 +242,7 @@ public class LoadoutGameTest {
 			int builds = VeldarAttachments.runtime(p).loadoutBuilds();
 			Loadout after = LoadoutService.verified(p);
 			helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("rebuilt once"));
-			helper.assertValueEqual(powers(after), List.of("smoke", "undercut", "once_human"), Component.literal("the axe's powers"));
+			helper.assertValueEqual(powers(after), List.of("smoke", "once_human"), Component.literal("the axe's powers (the Подруб is off for play since 0.2.13)"));
 			helper.assertTrue(LoadoutService.verified(p) == after, "a second check keeps it");
 			helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("no second rebuild"));
 			// The same item, another instance: the UUID decides, not the item

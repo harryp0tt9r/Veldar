@@ -1,16 +1,6 @@
 {
 	"grants": [
 		{
-			"power": "veldar:undercut",
-			"source": "master",
-			"key": "h",
-			"priority": 10,
-			"min_stage": 1,
-			"cooldown": 160,
-			"mana": 2,
-			"mana_class": "work"
-		},
-		{
 			"power": "veldar:smoke",
 			"source": "master",
 			"key": "x",

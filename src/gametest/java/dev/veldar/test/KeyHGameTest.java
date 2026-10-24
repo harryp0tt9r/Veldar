@@ -76,10 +76,15 @@ public class KeyHGameTest {
 		ManaService.fill(player);
 	}
 
+	// The shipped axe has no Подруб since 0.2.13 (off for play): these tests give it back for their step
+	private static void withAxe(GameTestHelper helper, Runnable body, String... paths) {
+		TestUtil.withAxeUndercut(() -> TestUtil.withMasters(helper, body, paths));
+	}
+
 	/** Подруб never flipped reads off and Отвод on, from the files; the flip is the first press and the second brings back the default. */
 	@GameTest
 	public void undercutFlipsFromOff(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withAxe(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				helper.assertFalse(Toggles.state(p, UNDERCUT), "an untouched Подруб reads off");
@@ -106,7 +111,7 @@ public class KeyHGameTest {
 	/** Отвод of Змееуст at stage 3: on until the first press, the lines name the sign, below stage 3 H changes nothing. */
 	@GameTest
 	public void atonementFlipsFromOn(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withAxe(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				ItemStack bow = TestUtil.master(helper, "snake_tongue", p.nameAndId(), 2);
@@ -138,7 +143,7 @@ public class KeyHGameTest {
 	 */
 	@GameTest
 	public void flipSpendsNothingAndStartsNoCooldown(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withAxe(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				ItemStack axe = TestUtil.master(helper, "windfall", p.nameAndId(), 1);
@@ -173,7 +178,7 @@ public class KeyHGameTest {
 	 */
 	@GameTest
 	public void heldMasterKeepsHFromTheArmor(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withAxe(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 3));
@@ -228,7 +233,7 @@ public class KeyHGameTest {
 	/** Nothing on the key says nothing; an artifact in the hand with no power on it says so; only refusals are said at last. */
 	@GameTest
 	public void explanationStep(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withAxe(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				DispatchReport nothing = press(helper, p, PowerKey.H);
@@ -285,7 +290,7 @@ public class KeyHGameTest {
 	@SuppressWarnings("removal") // the mock player is the only ServerPlayer that PlayerList.respawn accepts here
 	public void flippedTogglesSurviveARespawn(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
-		TestUtil.withMasters(helper, () -> {
+		withAxe(helper, () -> {
 			ServerPlayer player = helper.makeMockServerPlayerInLevel();
 			ServerPlayer fresh = null;
 			try {
@@ -325,7 +330,7 @@ public class KeyHGameTest {
 		helper.assertTrue(PowerDef.fileCodec(id).parse(JsonOps.INSTANCE, JsonParser.parseString("{\"kind\":\"toggle\",\"default_on\":\"no\"}")).isError(), "a word is no boolean");
 		helper.assertValueEqual(off.withDefaultOn(true), bare, Component.literal("withDefaultOn changes nothing else"));
 
-		TestUtil.withMasters(helper, () -> {
+		withAxe(helper, () -> {
 			FakePlayer untouched = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			FakePlayer flipped = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {

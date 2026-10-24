@@ -178,6 +178,7 @@ import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
+import dev.veldar.power.PowerEffects;
 import dev.veldar.power.Powers;
 import dev.veldar.power.Toggles;
 import dev.veldar.power.table.PowerTable;
@@ -547,11 +548,31 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static void windfall(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		// The numbers below are exact: regeneration stands still for the scene
 		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
+		PowerTable shipped = axeUndercutOn(singleplayer);
 		try {
 			windfallSteps(context, singleplayer);
 		} finally {
 			ManaHooks.setRegenPause(realPause);
+			axeUndercutOff(singleplayer, shipped);
 		}
+	}
+
+	// The shipped axe has no Подруб since 0.2.13 (off for play): the scenes of the Подруб give it back for their time
+	private static PowerTable axeUndercutOn(TestSingleplayerContext singleplayer) {
+		return singleplayer.getServer().computeOnServer(server -> {
+			PowerTable saved = PowerTables.server();
+			PowerEffects.reconcile(PowerTables.publish(TestUtil.withAxeUndercut(saved)));
+			LoadoutService.invalidateAll();
+			return saved;
+		});
+	}
+
+	private static void axeUndercutOff(TestSingleplayerContext singleplayer, PowerTable saved) {
+		singleplayer.getServer().runOnServer(server -> {
+			PowerTables.restore(saved);
+			PowerEffects.reconcile(saved);
+			LoadoutService.invalidateAll();
+		});
 	}
 
 	private static void windfallSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
@@ -2338,6 +2359,15 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	 * выключен» and leaves nothing stored: a toggle back at its default takes up no room. Put back after.
 	 */
 	private static void keyH(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		PowerTable shipped = axeUndercutOn(singleplayer);
+		try {
+			keyHSteps(context, singleplayer);
+		} finally {
+			axeUndercutOff(singleplayer, shipped);
+		}
+	}
+
+	private static void keyHSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		int[] before = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			ItemStack axe = MasterService.reissue(server, Masters.byId(Veldar.id("windfall")).orElseThrow(), player.nameAndId(), 1).stack();

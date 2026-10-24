@@ -31,7 +31,11 @@ import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
+import dev.veldar.power.LoadoutService;
+import dev.veldar.power.PowerEffects;
 import dev.veldar.power.Toggles;
+import dev.veldar.power.table.PowerTable;
+import dev.veldar.power.table.PowerTables;
 import dev.veldar.windfall.Undercut;
 
 /**
@@ -60,6 +64,7 @@ final class WindfallScene implements AutoCloseable {
 	private boolean ownerLeft;
 	private final ToLongFunction<MinecraftServer> clockBefore;
 	private final Difficulty difficulty;
+	private final PowerTable tableBefore;
 	private final Map<BlockPos, BlockState> floorBefore = new LinkedHashMap<>();
 	private final List<Entity> spawned = new ArrayList<>();
 	private final List<TestUtil.Connected> others = new ArrayList<>();
@@ -75,6 +80,11 @@ final class WindfallScene implements AutoCloseable {
 		this.server = helper.getLevel().getServer();
 		this.level = helper.getLevel();
 		this.difficulty = server.getWorldData().getDifficulty();
+		// The shipped axe has no Подруб since 0.2.13 (off for play): the scene gives it back, and close takes it away
+		tableBefore = PowerTables.server();
+		PowerTable edited = PowerTables.publish(TestUtil.withAxeUndercut(tableBefore));
+		PowerEffects.reconcile(edited);
+		LoadoutService.invalidateAll();
 		server.setDifficulty(Difficulty.NORMAL, true);
 		clockBefore = manualClock ? Undercut.setClock(s -> now) : null;
 		owner = connect(0.5, 3.5);
@@ -285,5 +295,8 @@ final class WindfallScene implements AutoCloseable {
 		floorBefore.forEach((pos, state) -> level.setBlock(pos, state, Block.UPDATE_CLIENTS));
 		server.setDifficulty(difficulty, true);
 		if (clockBefore != null) Undercut.setClock(clockBefore);
+		PowerTables.restore(tableBefore);
+		PowerEffects.reconcile(tableBefore);
+		LoadoutService.invalidateAll();
 	}
 }

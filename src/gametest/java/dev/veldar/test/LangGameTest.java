@@ -124,7 +124,8 @@ public class LangGameTest {
 				int stage = i + 1;
 				Identifier power = Veldar.id(ids.get(i));
 				helper.assertValueEqual(lines.get(i), "Ступень " + stage + ": " + ru.get(PowerDef.nameKey(power)), Component.literal("stage line " + stage + " of " + def.id()));
-				helper.assertTrue(Powers.masterGrants(def.id()).stream().anyMatch(g -> g.power().equals(power) && g.minStage() == stage),
+				// The axe's Подруб is switched off for play (0.2.13): its line stays in the description, its grant is not shipped
+				helper.assertTrue(power.equals(Veldar.id("undercut")) || Powers.masterGrants(def.id()).stream().anyMatch(g -> g.power().equals(power) && g.minStage() == stage),
 					power + " is a stage " + stage + " grant of " + def.id());
 			}
 		}
