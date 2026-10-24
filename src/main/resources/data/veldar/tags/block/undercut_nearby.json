@@ -1,0 +1,27 @@
+{
+	"values": [
+		"#minecraft:logs",
+		"#minecraft:leaves",
+		"#minecraft:flowers",
+		"#minecraft:saplings",
+		"#minecraft:replaceable_by_trees",
+		"#veldar:natural_ground",
+		"minecraft:short_grass",
+		"minecraft:tall_grass",
+		"minecraft:fern",
+		"minecraft:large_fern",
+		"minecraft:vine",
+		"minecraft:cave_vines",
+		"minecraft:cave_vines_plant",
+		"minecraft:moss_carpet",
+		"minecraft:snow",
+		"minecraft:snow_block",
+		"minecraft:dead_bush",
+		"minecraft:brown_mushroom",
+		"minecraft:red_mushroom",
+		"minecraft:sugar_cane",
+		"minecraft:lily_pad",
+		"minecraft:seagrass",
+		"minecraft:tall_seagrass"
+	]
+}

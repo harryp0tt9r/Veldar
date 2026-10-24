@@ -216,7 +216,7 @@ public class DispatchGameTest {
 		helper.succeed();
 	}
 
-	// A toggle as the player gets it: its line, nothing else (the 0.1 toggle sounds went with the 22 Skript powers)
+	// A toggle as the player gets it: its line, and for the Подруб the stroke of the axe (0.2.11; the other toggles are silent)
 	@GameTest
 	public void toggleLine(GameTestHelper helper) {
 		TestUtil.Connected connected = TestUtil.connect(helper);
@@ -228,12 +228,12 @@ public class DispatchGameTest {
 				press(helper, p, PowerKey.X);
 				List<Object> off = connected.sent();
 				helper.assertValueEqual(overlays(off), List.of("[Наследие] Подруб: выключен"), Component.literal("off line"));
-				helper.assertValueEqual(sounds(off), List.of(), Component.literal("no sound"));
+				helper.assertValueEqual(sounds(off), List.of("minecraft:item.axe.strip 0.7 1.0"), Component.literal("the axe strikes"));
 				helper.assertValueEqual(chats(off), List.of(), Component.literal("no chat"));
 				press(helper, p, PowerKey.X);
 				List<Object> on = connected.sent();
 				helper.assertValueEqual(overlays(on), List.of("[Наследие] Подруб: включён"), Component.literal("on line"));
-				helper.assertValueEqual(sounds(on), List.of(), Component.literal("no sound"));
+				helper.assertValueEqual(sounds(on), List.of("minecraft:item.axe.strip 0.7 1.0"), Component.literal("and again"));
 			}, "storm_petrel"));
 		} finally {
 			connected.leave();

@@ -34,6 +34,9 @@
 			"dev.veldar.test.KeyHGameTest",
 			"dev.veldar.test.TocsinGameTest",
 			"dev.veldar.test.HeavyHitGameTest",
+			"dev.veldar.test.UndercutGameTest",
+			"dev.veldar.test.UndercutFallGameTest",
+			"dev.veldar.test.DroughtGameTest",
 			"dev.veldar.test.TrailMemoryGameTest",
 			"dev.veldar.test.CatchFallGameTest"
 		],

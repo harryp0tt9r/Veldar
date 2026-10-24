@@ -6,6 +6,7 @@
 			"key": "h",
 			"priority": 10,
 			"min_stage": 1,
+			"cooldown": 160,
 			"mana": 2,
 			"mana_class": "work"
 		},

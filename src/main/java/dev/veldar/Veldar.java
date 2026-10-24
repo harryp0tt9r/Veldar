@@ -17,6 +17,7 @@ import dev.veldar.combat.MaceCap;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.drought.Drought;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
@@ -36,6 +37,7 @@ import dev.veldar.rescue.Tocsin;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.TrailMemory;
+import dev.veldar.windfall.Undercut;
 
 public class Veldar implements ModInitializer {
 	public static final String MOD_ID = "veldar";
@@ -71,6 +73,10 @@ public class Veldar implements ModInitializer {
 		DeathSaves.init();
 		Tocsin.init();
 		LodgeDebt.init();
+		// Сухота of the Суховей sword (stacks, cut and slowdown through the same damage chain, ash) and Подруб of the Бурелом axe
+		// (a late listener of the block break, the falling trunk, the quicker chop of its own logs)
+		Drought.init();
+		Undercut.init();
 		// The short marks of the powers (server memory, drawn every 10 ticks) and the first power that places them: the
 		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
 		TrailMemory.init();
