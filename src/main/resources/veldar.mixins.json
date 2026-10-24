@@ -6,6 +6,7 @@
 		"AbstractContainerMenuMixin",
 		"AbstractFurnaceBlockEntityMixin",
 		"AnvilMenuMixin",
+		"BlockItemMixin",
 		"BundleContentsMixin",
 		"EndPlatformFeatureMixin",
 		"EntityMixin",

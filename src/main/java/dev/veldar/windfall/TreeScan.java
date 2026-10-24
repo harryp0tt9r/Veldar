@@ -15,13 +15,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import dev.veldar.Veldar;
+import dev.veldar.block.PlacedBlocks;
 
 /**
  * What counts as a tree for the Подруб (docs/powers/windfall.md; the checks of the Skript original,
  * veldarHrodvarLeafTouches, veldarHrodvarHeight, veldarHrodvarRootNatural and veldarHrodvarHasForeignBlocks, narrowed to one
  * column). The broken block qualifies when:
  * <ul>
- * <li>it is a natural log: a block of #minecraft:logs with the axis Y that is not a stripped one;</li>
+ * <li>it is a natural log: a block of #minecraft:logs with the axis Y that is not a stripped one, and no log of its column
+ * is in the ring of the blocks players placed (PlacedBlocks);</li>
  * <li>the block under it is natural ground (#veldar:natural_ground: the overworld substrate, dirt, grass, podzol, mycelium,
  * mud, moss, and sand and red sand);</li>
  * <li>above it stands an unbroken column of the same block with the axis Y, from minHeight to maxLogs logs long;</li>
@@ -72,11 +74,14 @@ public final class TreeScan {
 	public static @Nullable Trunk scan(ServerLevel level, BlockPos base, UndercutRules rules) {
 		BlockState bottom = level.getBlockState(base);
 		if (!naturalLog(bottom) || !level.getBlockState(base.below()).is(NATURAL_GROUND)) return null;
+		// A log a player set himself (the ring of placed blocks, 0.2.10) is no tree the world grew
+		if (PlacedBlocks.contains(level, base)) return null;
 		Block log = bottom.getBlock();
 		int length = 1;
 		while (length <= rules.maxLogs()) {
 			BlockState above = level.getBlockState(base.above(length));
 			if (!above.is(log) || !above.hasProperty(RotatedPillarBlock.AXIS) || above.getValue(RotatedPillarBlock.AXIS) != Direction.Axis.Y) break;
+			if (PlacedBlocks.contains(level, base.above(length))) return null;
 			length++;
 		}
 		if (length < rules.minHeight() || length > rules.maxLogs()) return null;

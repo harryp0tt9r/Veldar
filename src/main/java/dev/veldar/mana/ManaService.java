@@ -178,6 +178,21 @@ public final class ManaService {
 		ManaSync.drop(player);
 	}
 
+	/**
+	 * Gives back a drop whose act did not happen (the block a claim refused to let break, after the price was taken): the Ether
+	 * returns, never above the reserve, the accounting forgets it and the client is told with the drops, once a second. The caller
+	 * took the drop just now; the flag of the power (weak or full) is left as the drop set it.
+	 */
+	public static void refundDrop(ServerPlayer player, int centi, Identifier power) {
+		if (centi <= 0) return;
+		int now = centi(player);
+		int given = Math.min(centi, maxCenti(player) - now);
+		if (given <= 0) return;
+		store(player, now + given);
+		ManaStats.refunded(player.getUUID(), power, given);
+		ManaSync.drop(player);
+	}
+
 	// ----- Prices
 
 	/**

@@ -32,6 +32,7 @@ import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaService;
+import dev.veldar.mana.PriceQuotes;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.power.DispatchReport.Outcome;
@@ -284,6 +285,8 @@ public final class PowerDispatcher {
 			EffectResult precheck = effect.precheck(ctx);
 			if (precheck.status() == EffectResult.Status.REFUSED) return new Gate(Outcome.REFUSED, ctx.stack(), access, precheck.notice().orElse(null));
 			if (!CooldownService.ready(player, power)) {
+				// The flask shows what the power would cost (the price quote of 0.2.5); a press that works says nothing
+				PriceQuotes.cooldown(player, ManaService.cost(ctx));
 				return new Gate(Outcome.ON_COOLDOWN, ctx.stack(), access, Notice.actionBar(CooldownService.remainingNotice(player, power)));
 			}
 			int cost = ManaService.cost(ctx);
@@ -312,11 +315,13 @@ public final class PowerDispatcher {
 			if (shortfall == null) return null;
 			Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
 			if (shortfall.lacking()) {
+				PriceQuotes.refused(player, cost);
 				int have = ManaService.centi(player);
 				Component whole = Component.translatable(Texts.NO_MANA, name, ManaService.units(have), cost).withStyle(ChatFormatting.RED);
 				Component merged = Component.translatable(Texts.NO_MANA_SHORT, name, ManaService.units(have), cost).withStyle(ChatFormatting.RED);
 				return new Gate(Outcome.NO_MANA, ctx.stack(), access, Notice.lacking(whole, merged, name));
 			}
+			PriceQuotes.refused(player, cost);
 			Component kept = PowerDef.name(shortfall.remainder().power()).withStyle(ChatFormatting.AQUA);
 			Component text = Component.translatable(Texts.REMAINDER, name, kept, (shortfall.floorCenti() + 99) / 100).withStyle(ChatFormatting.RED);
 			// In a merged line the amount goes: «Скок: оставь эфир на Калитка»

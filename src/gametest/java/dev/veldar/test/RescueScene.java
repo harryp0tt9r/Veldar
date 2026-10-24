@@ -59,6 +59,8 @@ final class RescueScene implements AutoCloseable {
 	private final Map<UUID, Long> combat = CombatClock.snapshot();
 	private final ToLongFunction<MinecraftServer> edgeClock;
 	private final ToLongFunction<MinecraftServer> lockClock;
+	// The signs the server told: the clock of the signs is the scene's too
+	final SignTestUtil.Rig signs = new SignTestUtil.Rig(server -> now);
 
 	/** A wearer in the Железное Сердце issued to him at stage 1. */
 	RescueScene(GameTestHelper helper) {
@@ -181,5 +183,6 @@ final class RescueScene implements AutoCloseable {
 		CombatClock.restore(combat);
 		Tocsin.setClock(edgeClock);
 		HeavyHit.setClock(lockClock);
+		signs.close();
 	}
 }

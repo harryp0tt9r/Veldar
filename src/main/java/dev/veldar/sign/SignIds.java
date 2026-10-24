@@ -1,0 +1,24 @@
+package dev.veldar.sign;
+
+import java.util.List;
+
+import net.minecraft.resources.Identifier;
+
+import dev.veldar.Veldar;
+
+/** The signs of the master powers that exist in code (0.2.5); every later power that hangs something on the player adds its own. */
+public final class SignIds {
+	// Набат: the edge, a bell with the debt on it and the time left on the edge as its ring
+	public static final Identifier TOCSIN = Veldar.id("tocsin");
+	// «Выручаю» at the one who crouches beside a player on the edge: a palm, the two seconds as its ring
+	public static final Identifier TOCSIN_RESCUE = Veldar.id("tocsin_rescue");
+	// «Долг Ложа»: a chain, the hearts the maximum is lower by as its number and the time left as its ring
+	public static final Identifier LODGE_DEBT = Veldar.id("lodge_debt");
+	// «Падучих: N» of the Подхват: a star with N on it, no ring
+	public static final Identifier CATCH_FALL = Veldar.id("catch_fall");
+
+	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL);
+
+	private SignIds() {
+	}
+}

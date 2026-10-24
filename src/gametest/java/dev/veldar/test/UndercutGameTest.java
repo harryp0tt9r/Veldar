@@ -33,6 +33,7 @@ import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.Toggles;
 import dev.veldar.windfall.Side;
+import dev.veldar.block.PlacedBlocks;
 import dev.veldar.windfall.TreeScan;
 import dev.veldar.windfall.Undercut;
 
@@ -429,6 +430,26 @@ public class UndercutGameTest {
 			helper.assertValueEqual(s.logs(), 4, Component.literal("four logs lie down"));
 			for (int x = 4; x <= 7; x++) helper.assertTrue(s.get(x, 1, 3).is(Blocks.OAK_LOG), "log at x " + x);
 			helper.assertTrue(s.get(8, 1, 3).isAir(), "and no fifth");
+		});
+		helper.succeed();
+	}
+
+	/** A log a player placed himself (the ring of PlacedBlocks, 0.2.10) is no tree: the break is vanilla; a natural column falls. */
+	@GameTest(skyAccess = true, padding = 4)
+	public void aPlacedLogIsNoTree(GameTestHelper helper) {
+		scene(helper, s -> {
+			BlockPos base = s.tree(3, 3, 5, 8, false);
+			PlacedBlocks.placed(s.player(), s.level, base.above(2));
+			try {
+				helper.assertTrue(TreeScan.scan(s.level, base, Undercut.rules()) == null, "a log of the ring in the column: no tree");
+				assertVanilla(helper, s, base, "a placed log in the column");
+			} finally {
+				PlacedBlocks.forget(s.level, base.above(2));
+			}
+		});
+		scene(helper, s -> {
+			BlockPos base = s.tree(3, 3, 5, 8, false);
+			helper.assertTrue(TreeScan.scan(s.level, base, Undercut.rules()) != null, "the same tree without the ring is one");
 		});
 		helper.succeed();
 	}

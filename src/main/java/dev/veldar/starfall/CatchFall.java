@@ -8,12 +8,10 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -44,7 +42,8 @@ import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerKind;
 import dev.veldar.power.Powers;
 import dev.veldar.scheduler.VeldarScheduler;
-import dev.veldar.text.Texts;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.trail.Mark;
 import dev.veldar.trail.TrailMemory;
 
@@ -73,8 +72,8 @@ import dev.veldar.trail.TrailMemory;
  * 0.4 and takes 0.4 per block of the fall over 4, at most 6, as damage of the type veldar:star_ring that names the owner as
  * its cause, so a kill is his. Damage to a mob never touches the combat clock (CombatEvents reads player victims only).</li>
  * <li><b>The Падучая</b> is a mark of TrailMemory at the landing point, 2 minutes for a small landing, 4 for a big one,
- * at most 3 ordinary ones per owner (the oldest fades). Until the signs row is drawn (0.2.5) the owner reads «Падучих: N»
- * on the action bar when one is placed.</li>
+ * at most 3 ordinary ones per owner (the oldest fades). The owner wears «Падучих: N», a sign of the row with N on it
+ * and no ring, for as long as he has one; it follows the marks that fade (a pass every second).</li>
  * <li><b>The bounce.</b> Any player (the owner, a friend, an enemy player; not a mob) who falls onto a live Падучая from 3
  * blocks or more (his own measured height) is thrown up before he hits the ground: the server resets the fall, sets the
  * upward speed min(1.1, 0.5 + 0.03 per block) and sends it to the client (a ClientboundSetEntityMotionPacket straight to
@@ -102,6 +101,9 @@ public final class CatchFall {
 	public static final int GOLD = 0xFFE7A0;
 	// The damage type of the ring (data/veldar/damage_type/star_ring.json)
 	public static final ResourceKey<DamageType> RING = ResourceKey.create(Registries.DAMAGE_TYPE, Veldar.id("star_ring"));
+
+	// The sign of the marks is looked at this often (ticks)
+	public static final int SIGN_PERIOD = 20;
 
 	// A fall is "falling" when the feet went down by more than this since the last look (blocks per tick)
 	private static final double FALLING = 0.05;
@@ -167,6 +169,9 @@ public final class CatchFall {
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> FALLS.clear());
 		TrailMemory.painter(POWER, CatchFall::paint);
 		VeldarScheduler.every(1, "catch_fall", CatchFall::pass);
+		VeldarScheduler.every(SIGN_PERIOD, "catch_fall_sign", server -> {
+			for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) syncSign(player);
+		});
 	}
 
 	// Replaces the clock (the server tick counter by default), for tests; returns the one that was there
@@ -475,8 +480,7 @@ public final class CatchFall {
 	/**
 	 * Places a Падучая of the owner at the point: a small one (2 minutes) or a big one (4), and keeps his ordinary ones to
 	 * three (the oldest fades). It asks for no drop: the landing asks before it calls this, and Скок (0.3.11) calls it for
-	 * its soft landing, whose star is inside the 6 Ether of the jump. The owner reads «Падучих: N» on the action bar until the
-	 * signs row is drawn (0.2.5).
+	 * its soft landing, whose star is inside the 6 Ether of the jump. The owner's «Падучих: N» is a sign of the row (syncSign).
 	 */
 	public static Mark place(ServerPlayer owner, Vec3 at, boolean big) {
 		CatchFallRules rules = rules();
@@ -485,8 +489,21 @@ public final class CatchFall {
 		// Room for one more: the oldest fade
 		for (int i = 0; i <= mine.size() - rules.maxMarks(); i++) TrailMemory.fade(mine.get(i));
 		Mark mark = TrailMemory.place(level, owner.getUUID(), POWER, big ? BIG : SMALL, at, big ? rules.bigTicks() : rules.smallTicks());
-		owner.sendOverlayMessage(Texts.prefixed(Component.translatable(Texts.CATCH_FALL_MARKS, marksOf(owner).size()).withStyle(ChatFormatting.YELLOW)));
+		syncSign(owner);
 		return mark;
+	}
+
+	/**
+	 * The sign «Падучих: N» of the owner: N ordinary Падучие he has, off when he has none. Set when one is placed and looked at
+	 * once a second, since the marks fade by themselves (and a full server pushes the oldest of the whole server out).
+	 */
+	public static void syncSign(ServerPlayer owner) {
+		int n = marksOf(owner).size();
+		if (n > 0) {
+			SignService.set(owner, SignIds.CATCH_FALL, n);
+		} else {
+			SignService.remove(owner, SignIds.CATCH_FALL);
+		}
 	}
 
 	// A flicker of gold dust and a few sparks over the point; fewer when the place is crowded

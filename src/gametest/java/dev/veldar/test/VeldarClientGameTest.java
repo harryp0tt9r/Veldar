@@ -1,6 +1,8 @@
 package dev.veldar.test;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -15,6 +17,7 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.sdl.SDLKeyboard;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.context.ParsedArgument;
@@ -92,12 +95,15 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
@@ -116,6 +122,15 @@ import dev.veldar.artifact.ArtifactMemory;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
+import net.minecraft.world.entity.item.ItemEntity;
+import dev.veldar.block.BlockBreaker;
+import dev.veldar.client.ClientSigns;
+import dev.veldar.hud.HudConfig;
+import dev.veldar.client.ManaHud;
+import dev.veldar.data.HearthData;
+import dev.veldar.data.ManaGrowth;
+import dev.veldar.net.SignsPayload;
+import dev.veldar.power.ManaClass;
 import dev.veldar.artifact.Notches;
 import dev.veldar.channel.Channel;
 import dev.veldar.channel.ChannelService;
@@ -169,6 +184,8 @@ import dev.veldar.power.table.PowerTable;
 import dev.veldar.power.table.PowerTables;
 import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Tocsin;
+import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignIds;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.text.Texts;
 import dev.veldar.trail.Mark;
@@ -306,6 +323,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			reopenedCooldowns(context, singleplayer);
 			keys(context, singleplayer);
 			mana(context, singleplayer);
+			manaGauge(context, singleplayer);
 			zLineWidths(context);
 			commands(context, singleplayer);
 			shulkerRefused(context, singleplayer);
@@ -315,6 +333,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			keyH(context, singleplayer);
 			catchFall(context, singleplayer);
 			beatenPath(context, singleplayer);
+			trenchPress(context, singleplayer);
 			windfall(context, singleplayer);
 			drought(context, singleplayer);
 			patrol(context, singleplayer);
@@ -362,7 +381,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			player.hurtServer(player.level(), player.level().damageSources().generic(), 150.0F);
 		});
-		context.waitFor(mc -> OVERLAY.stream().anyMatch(line -> line.startsWith("[Наследие] Набат: на краю, долг ") && line.endsWith(", ещё 8 с.")), 20);
+		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.TOCSIN)), 20);
 		context.waitFor(mc -> mc.player.getHealth() <= 1.0F && mc.player.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Veldar.id("tocsin_edge")), 20);
 		// The heart bar flashes its old health for a second after a hit, and the ring of the entry bell has faded: the shot is
 		// taken just after the second bell (40 ticks after the first), when the hearts have settled and the ring is fresh
@@ -447,7 +466,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 		// The first fall: 12 blocks, a big landing
 		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().teleportTo(start.x(), start.y() + 12.0, start.z()));
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Падучих: 1"), 200);
+		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.CATCH_FALL) && shown.sign().number() == 1), 200);
 		context.waitFor(mc -> mc.player.onGround() && mc.player.getY() < start.y() + 0.5, 40);
 		context.waitTicks(4);
 		long landed = singleplayer.getServer().computeOnServer(server -> {
@@ -488,7 +507,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			return fine ? "" : "health " + player.getHealth() + ", Ether " + ManaService.centi(player) + " of " + full + ", marks " + marks + ", effects " + player.getActiveEffects();
 		});
 		check(after.isEmpty(), "the throw cost nothing, made no second Падучая, and hurt nothing: " + after);
-		check(!OVERLAY.contains("[Наследие] Падучих: 2"), "no second line: " + OVERLAY);
+		check(ClientSigns.get().stream().noneMatch(shown -> shown.sign().id().equals(SignIds.CATCH_FALL) && shown.sign().number() != 1), "no second Падучая in the sign: " + ClientSigns.get());
 		// Let the chain settle on the star
 		context.waitTicks(100);
 		check(singleplayer.getServer().computeOnServer(server -> {
@@ -1260,6 +1279,133 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitTicks(10);
 		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().teleportTo(x, y, z));
 		context.waitTicks(10);
+	}
+
+	/**
+	 * 0.2.10: the Ров as the player sees it. The master shovel in the hand, a full flask, the Hearth's circle off for the scene, the
+	 * player in the flat world 30 blocks off the spawn, looking at the ground three blocks ahead and two to the side, a stone in the
+	 * sixth column of the line. A real press of X (the key, the packet, the dispatcher, the node's job, one column a tick): the five columns before the
+	 * stone are gone, two wide and two deep, the stone and the ground beyond it stand, the price 3 and the lock of 8 s are taken,
+	 * the action bar reads «Ров: камень, 5 из 8» and the slate dust hangs over the cut (the screenshot, from behind the player).
+	 * Put back after: the ground, the stone, the Hearth, the place, the flask, the camera.
+	 */
+	private static void trenchPress(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// The numbers below are exact: regeneration stands still for the scene
+		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
+		try {
+			trenchPressSteps(context, singleplayer);
+		} finally {
+			ManaHooks.setRegenPause(realPause);
+		}
+	}
+
+	private static void trenchPressSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		int shovelSlot = MASTER_SLOTS.get("earth_rumble");
+		record Start(double x, double y, double z, Optional<GlobalPos> point, Optional<Grant> keeper) {
+		}
+		Start start = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			HearthData hearth = HearthData.get(server);
+			Start saved = new Start(player.getX(), player.getY(), player.getZ(), hearth.point(), hearth.keeper());
+			// The circle of the Hearth lit near the spawn would close the ground to the Ров: off for the scene
+			hearth.clear();
+			ItemStack shovel = MasterService.reissue(server, Masters.byId(Veldar.id("earth_rumble")).orElseThrow(), player.nameAndId(), 1).stack();
+			player.getInventory().setItem(shovelSlot, shovel);
+			CooldownService.resetAll(player);
+			CombatClock.clear(player);
+			ManaService.fill(player);
+			return saved;
+		});
+		selectHotbar(context, shovelSlot);
+		BlockPos feet = BlockPos.containing(start.x() + 30.0, start.y(), start.z());
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().teleportTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5));
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.EARTH_RUMBLE) && mc.player.blockPosition().equals(feet), 40);
+		// The line runs south from the column three blocks ahead and two to the east (the player stands beside it, so that his own
+		// body does not hide the trench from the camera behind him): the look is mostly south, so the line goes south and its second
+		// line, on his right, is the west one, between him and the first. Stone in the sixth column
+		BlockPos ground = feet.below();
+		BlockPos aimed = ground.south(3).east(2);
+		List<BlockPos> cells = new ArrayList<>();
+		for (int column = 0; column < 8; column++) {
+			for (int side = 0; side < 2; side++) {
+				cells.add(aimed.south(column).west(side));
+				cells.add(aimed.south(column).west(side).below());
+			}
+		}
+		BlockPos stone = aimed.south(5);
+		Map<BlockPos, BlockState> before = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			Map<BlockPos, BlockState> saved = new LinkedHashMap<>();
+			for (BlockPos pos : cells) saved.put(pos, player.level().getBlockState(pos));
+			player.level().setBlock(stone, Blocks.STONE.defaultBlockState(), 3);
+			return saved;
+		});
+		context.waitFor(mc -> mc.level.getBlockState(stone).is(Blocks.STONE), 40);
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+			mc.particleEngine.clearParticles();
+			mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(aimed.getX() + 0.5, aimed.getY() + 1.0, aimed.getZ() + 0.5));
+		});
+		context.waitTicks(3);
+		BlockHitResult hit = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult block ? block : null);
+		check(hit != null && hit.getBlockPos().equals(aimed), "the crosshair is on the ground three blocks ahead: " + (hit == null ? null : hit.getBlockPos()) + " against " + aimed);
+		OVERLAY.clear();
+		int flask = singleplayer.getServer().computeOnServer(server -> ManaService.centi(singleplayer.getConnection().getServerPlayer()));
+		int accepted = pressesAccepted(singleplayer);
+		context.getInput().pressKey(VeldarKeys.ABILITY);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Ров: камень, 5 из 8"), 60);
+		context.waitTicks(2);
+		DispatchReport report = lastReport(singleplayer);
+		check(report.key() == PowerKey.X && report.fired().equals(List.of(TRENCH)), "X fired the Ров: " + report);
+		check(pressesAccepted(singleplayer) == accepted + 1, "one press accepted");
+		String cut = context.computeOnClient(mc -> {
+			for (int column = 0; column < 8; column++) {
+				for (int side = 0; side < 2; side++) {
+					for (int depth = 0; depth < 2; depth++) {
+						BlockPos pos = aimed.south(column).west(side).below(depth);
+						boolean air = mc.level.getBlockState(pos).isAir();
+						if (air != (column < 5)) return "column " + (column + 1) + " side " + side + " depth " + depth + " is " + mc.level.getBlockState(pos);
+					}
+				}
+			}
+			return mc.level.getBlockState(stone).is(Blocks.STONE) ? "" : "the stone is " + mc.level.getBlockState(stone);
+		});
+		check(cut.isEmpty(), "the client sees five columns cut, two wide and two deep, and the stone and the rest standing: " + cut);
+		String server = singleplayer.getServer().computeOnServer(srv -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			int left = CooldownService.remainingTicks(player, TRENCH);
+			if (ManaService.centi(player) != flask - 300) return "Ether " + ManaService.centi(player) + " of " + flask;
+			if (left < 100 || left > 160) return "lock " + left;
+			return BlockBreaker.jobsOf(player).isEmpty() ? "" : "the job is still there";
+		});
+		check(server.isEmpty(), "the price 3 and the lock of 8 s were taken, the job is over: " + server);
+		String particles = context.computeOnClient(mc -> mc.particleEngine.countParticles());
+		Veldar.LOGGER.info("[Veldar] частиц у клиента после Рова: {}", particles);
+		check(Integer.parseInt(particles.substring(particles.indexOf("T ") + 2).trim()) >= 20, "the dust is in the air: " + particles);
+		// The cut is done: the camera looks down on the player and the line from higher up (the way he faces no longer matters)
+		context.runOnClient(mc -> mc.player.setXRot(50.0F));
+		context.waitTicks(2);
+		context.takeScreenshot("press_x_trench");
+
+		singleplayer.getServer().runOnServer(srv -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			for (Map.Entry<BlockPos, BlockState> entry : before.entrySet()) player.level().setBlock(entry.getKey(), entry.getValue(), 3);
+			for (ItemEntity item : player.level().getEntitiesOfClass(ItemEntity.class, new AABB(aimed).inflate(14.0))) item.discard();
+			HearthData.get(srv).restore(start.point(), start.keeper());
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+			player.teleportTo(start.x(), start.y(), start.z());
+		});
+		context.waitFor(mc -> mc.player.blockPosition().equals(BlockPos.containing(start.x(), start.y(), start.z())), 40);
+		context.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.particleEngine.clearParticles();
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			mc.gui.hud.getChat().clearMessages(false);
+		});
 	}
 
 	// 0.1.6: a held diamond sword framed in place, its tooltip with and without Shift, notches on a plain sword
@@ -2244,11 +2390,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * 0.2.2: the client's view of its Ether and the interim display until the flask is drawn (0.2.5). The payload
-	 * fills ClientMana (reserve 10, rate 24 at the Hearth, no zone and no flags); a master item's tooltip carries «Эфир: N из M»; a paid
-	 * press tells the client (flag spent) but the power notice stays on the action bar (the line is skipped within 40
-	 * ticks of a server action bar message); a drain with no notice near it shows «Эфир: 5 из 10» through the vanilla
-	 * overlay message, in whole units rounded down.
+	 * 0.2.2: the client's view of its Ether. The payload fills ClientMana (reserve 10, rate 24 at the Hearth, no zone and no
+	 * flags); a master item's tooltip carries «Эфир: N из M»; a paid press tells the client (flag spent) and the power notice
+	 * stays on the action bar. Since 0.2.5 a drain writes no line of its own: the flask shows the Ether (manaGauge), and the
+	 * old interim line «Эфир: 2 из 10» of 0.2.2 is gone.
 	 */
 	private static void mana(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		// The numbers below are exact: regeneration stands still for the step
@@ -2307,15 +2452,15 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitTicks(3);
 		check(context.computeOnClient(VeldarClientGameTest::overlayText).contains("Вьюн"), "the notice is still there after the drain");
 
-		// Later, with no server message near: the line
+		// Later, with no server message near: a drain tells the client its new value and writes no line of its own any more
 		context.waitTicks(50);
 		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 		singleplayer.getServer().runOnServer(server ->
 			ManaService.drain(singleplayer.getConnection().getServerPlayer(), BINDWEED, 150));
 		context.waitFor(mc -> ClientMana.get().centi() == 200, 20);
-		context.waitFor(mc -> overlayText(mc).equals("Эфир: 2 из 10"), 20);
-		context.takeScreenshot("mana_line_after_spend");
-		// A regeneration payload (not spent) never writes the line
+		context.waitTicks(5);
+		check(context.computeOnClient(VeldarClientGameTest::overlayText).isEmpty(), "the interim «Эфир: 2 из 10» line is gone: the flask shows it");
+		// A regeneration payload (not spent) writes nothing either
 		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 		singleplayer.getServer().runOnServer(server -> ManaService.add(singleplayer.getConnection().getServerPlayer(), 100));
 		context.waitFor(mc -> ClientMana.get().centi() == 300, 20);
@@ -2378,15 +2523,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	/**
 	 * 0.2.6: the Набат lines on the action bar fit the narrowest GUI there is (427 px, MANA_CORE: 720p, 1440p and 4K), worst
-	 * case first: a debt of 40 with the whole term, and a player name of sixteen of the widest letters.
+	 * case first: a player name of sixteen of the widest letters. (The edge and the rescuer's line are signs since 0.2.5.)
 	 */
 	private static void tocsinLineWidths(ClientGameTestContext context) {
 		List<String> report = context.computeOnClient(mc -> {
 			Component name = Component.literal("W".repeat(16));
 			Map<String, Component> lines = new LinkedHashMap<>();
-			lines.put("edge, debt 40, 8 s", Component.translatable(Texts.TOCSIN_EDGE, 40, Texts.duration(160)));
-			lines.put("edge, debt 40, 4 s", Component.translatable(Texts.TOCSIN_EDGE, 40, Texts.duration(80)));
-			lines.put("rescuing", Component.translatable(Texts.TOCSIN_RESCUING, name));
 			lines.put("rescue done, to the rescuer", Component.translatable(Texts.TOCSIN_RESCUED_BY, name));
 			lines.put("rescue done, to the player", Component.translatable(Texts.TOCSIN_RESCUED));
 			lines.put("recovered", Component.translatable(Texts.TOCSIN_RECOVERED));
@@ -2401,6 +2543,344 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		});
 		Veldar.LOGGER.info("[Veldar] ширина строк Набата: {}", report);
 		check(report.stream().noneMatch(line -> line.contains(" > ")), "Набат lines wider than the narrowest action bar: " + report);
+	}
+
+	/**
+	 * 0.2.5: the flask and the signs row as the player sees them, and the settings command. The checks that need no picture run
+	 * first (ManaHudClientChecks). Then, with a reserve of 18 (the rite's +8) and 6.5 of it in the flask: the shots at the GUI
+	 * sizes of the design (the window's own 427x240, 320x240, 480x270 and 640x360; the GUI size of each is set and asserted),
+	 * the price of a power that is on cooldown after a real press of X (a press that works shows none), the red flash of a
+	 * refusal, F1, creative and spectator hiding it, and the settings typed through the chat screen: «/veldar hud text units» changes the
+	 * number to «6/18», the file is written, a bad value is refused with the config as it was; the hud line is answered by the client
+	 * alone (a server node for the completions, ALLOW_COMMAND on the client for the answer), and every other /veldar line, «/veldar help»
+	 * among them, goes to the server untouched while the completions of the tree show. Then the flask at scale 2 and the automatic
+	 * scale of a 1280x720 window at GUI scale 1, six signs in the row at the three sizes (one of them with no art of its own: the question
+	 * mark), and with the flask in the bottom left corner. What the screenshots cannot hold (who sees the flask, the red of a refusal and its
+	 * quiet form, the bubble, the pulse, the rows round the flask) is drawn off the frame and read in ManaHudClientChecks.
+	 */
+	private static void manaGauge(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// The numbers below are exact: regeneration stands still for the scene
+		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
+		try {
+			manaGaugeSteps(context, singleplayer);
+		} finally {
+			ManaHooks.setRegenPause(realPause);
+			context.runOnClient(mc -> {
+				HudConfig.DEFAULT.apply();
+				ClientSigns.clear();
+				if (mc.gui.hud.isHidden()) mc.gui.hud.toggle();
+			});
+		}
+	}
+
+	private static void manaGaugeSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		context.runOnClient(ManaHudClientChecks::run);
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			CooldownService.resetAll(player);
+			CombatClock.clear(player);
+			player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, false, false, false));
+			ManaService.set(player, 650);
+		});
+		context.waitFor(mc -> ClientMana.get() != null && ClientMana.get().maxCenti() == 1800 && ClientMana.get().centi() == 650, 40);
+		context.waitFor(mc -> ManaHud.holdsMaster() && Math.abs(ManaHud.shown() - 650F / 1800F) < 0.001F, 60);
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			HudConfig.DEFAULT.apply();
+		});
+		OVERLAY.clear();
+		CHAT.clear();
+
+		// The flask at the sizes of the design: 36% of 18, «36%» beside it
+		guiShot(context, 854, 480, "mana_gauge_427x240");
+		guiShot(context, 640, 480, "mana_gauge_320x240");
+		guiShot(context, 960, 540, "mana_gauge_480x270");
+		guiShot(context, 1280, 720, "mana_gauge_640x360");
+
+		// The tick of the cheapest ready event outside the left rim: the client reads it from its copies of the power table and the
+		// registry view; the server's loadout says the same price
+		int readyEvent = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			int best = 0;
+			for (LoadoutEntry entry : LoadoutService.verified(player).entries()) {
+				PowerGrant grant = entry.grant();
+				if (!entry.sounding() || grant.manaClass().orElse(null) != ManaClass.EVENT || entry.key() == PowerKey.NONE || grant.mana() <= 0
+					|| !CooldownService.ready(player, grant.power())) continue;
+				int price = ManaService.cost(player, grant);
+				best = best == 0 ? price : Math.min(best, price);
+			}
+			return best;
+		});
+		Veldar.LOGGER.info("[test] the cheapest ready event of the loadout costs {}", readyEvent);
+		check(readyEvent > 0, "the loadout has an event that is ready, or the tick is not tested");
+		context.waitFor(mc -> ManaHud.remainderUnits() == readyEvent, 40);
+
+		// The price of a power on cooldown, after a real press of X on the Полоз pickaxe (stage 2, Вьюн, 6 Ether, a lock of 8 s)
+		selectHotbar(context, SERPENT_HOTBAR_SLOT);
+		context.waitTicks(20);
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			CooldownService.resetAll(player);
+			ManaService.set(player, 1800);
+		});
+		context.waitFor(mc -> ClientMana.get().centi() == 1800, 20);
+		context.waitFor(mc -> Math.abs(ManaHud.shown() - 1F) < 0.001F, 40);
+		check(context.computeOnClient(mc -> ManaHud.previewTicks() == 0 && ManaHud.flashTicks() == 0), "no price shows before a press");
+		context.getInput().pressKey(VeldarKeys.ABILITY);
+		context.waitFor(mc -> ClientMana.get().centi() == 1200, 20);
+		context.waitTicks(10);
+		check(context.computeOnClient(mc -> ManaHud.previewTicks() == 0 && ManaHud.flashTicks() == 0), "a press that works shows no price");
+		context.getInput().pressKey(VeldarKeys.ABILITY);
+		context.waitFor(mc -> ManaHud.previewTicks() > 0, 20);
+		check(context.computeOnClient(mc -> ManaHud.previewCenti() == 600 && ManaHud.flashTicks() == 0), "a press on cooldown quotes 6 and does not flash");
+		context.waitFor(mc -> Math.abs(ManaHud.shown() - 1200F / 1800F) < 0.001F, 20);
+		guiShot(context, 854, 480, "mana_gauge_cost_preview");
+
+		// A refusal: 3 of 18 against a price of 6; the flask flashes red and shows the price, the part that is not there outlined in red
+		context.waitTicks(35);
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			CooldownService.resetAll(player);
+			ManaService.set(player, 300);
+		});
+		context.waitFor(mc -> ClientMana.get().centi() == 300 && ManaHud.previewTicks() == 0, 40);
+		context.getInput().pressKey(VeldarKeys.ABILITY);
+		context.waitFor(mc -> ManaHud.flashTicks() >= 4, 20);
+		guiShot(context, 854, 480, "mana_gauge_refusal_flash");
+		check(context.computeOnClient(mc -> ManaHud.previewCenti() == 600), "the refusal quotes the price");
+		context.waitTicks(40);
+		check(context.computeOnClient(mc -> ManaHud.flashTicks() == 0 && ManaHud.previewTicks() == 0), "the flash and the price are gone after their time");
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			CooldownService.resetAll(player);
+			ManaService.set(player, 650);
+		});
+		context.waitFor(mc -> ClientMana.get().centi() == 650 && Math.abs(ManaHud.shown() - 650F / 1800F) < 0.001F, 40);
+
+		// The Зарубка of the first rite reads «Пробуждение: день N» in the tooltip, with no «(день N)» added to it (the others have it)
+		int swordSlot = MASTER_SLOTS.get("dry_wind");
+		Notches notchesBefore = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			ItemStack stack = player.getInventory().getItem(swordSlot);
+			Notches saved = Artifacts.notches(stack);
+			Artifacts.addNotch(stack, Notch.awakening(player.nameAndId(), 12));
+			return saved;
+		});
+		context.waitTicks(3);
+		List<String> notchLines = tooltip(context, swordSlot);
+		check(notchLines.contains(" Пробуждение: день 12") && notchLines.stream().noneMatch(line -> line.contains("Пробуждение: день 12 (")), "the rite's notch in the tooltip: " + notchLines);
+		check(notchLines.stream().anyMatch(line -> line.startsWith(" Вручена: ") && line.contains(" (день ")), "the older notches keep their day: " + notchLines);
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().getInventory().getItem(swordSlot).set(VeldarComponents.NOTCHES, notchesBefore));
+		context.waitTicks(3);
+
+		// F1, creative and spectator hide it; drawn off the frame, as the HUD pass would
+		int shown1 = context.computeOnClient(VeldarClientGameTest::hudDraws);
+		int shown2 = context.computeOnClient(VeldarClientGameTest::hudDraws);
+		check(shown2 == shown1 + 1, "the flask is drawn once per HUD pass: " + shown1 + " then " + shown2);
+		context.runOnClient(mc -> mc.gui.hud.toggle());
+		int hiddenBefore = context.computeOnClient(VeldarClientGameTest::hudDraws);
+		int hiddenAfter = context.computeOnClient(VeldarClientGameTest::hudDraws);
+		check(hiddenAfter == hiddenBefore, "F1 hides the flask");
+		guiShot(context, 854, 480, "mana_gauge_f1_hidden");
+		context.runOnClient(mc -> mc.gui.hud.toggle());
+		check(context.computeOnClient(VeldarClientGameTest::hudDraws) == hiddenAfter + 1, "and F1 again brings it back");
+		for (net.minecraft.world.level.GameType mode : List.of(net.minecraft.world.level.GameType.CREATIVE, net.minecraft.world.level.GameType.SPECTATOR)) {
+			singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().setGameMode(mode));
+			context.waitFor(mc -> mc.player.isCreative() == (mode == net.minecraft.world.level.GameType.CREATIVE) && mc.player.isSpectator() == (mode == net.minecraft.world.level.GameType.SPECTATOR), 20);
+			context.waitTicks(2);
+			int before = context.computeOnClient(VeldarClientGameTest::hudDraws);
+			check(context.computeOnClient(VeldarClientGameTest::hudDraws) == before, "no flask in " + mode);
+		}
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().setGameMode(net.minecraft.world.level.GameType.SURVIVAL));
+		context.waitFor(mc -> !mc.player.isCreative() && !mc.player.isSpectator(), 20);
+		context.waitTicks(2);
+		int back = context.computeOnClient(VeldarClientGameTest::hudDraws);
+		check(context.computeOnClient(VeldarClientGameTest::hudDraws) == back + 1, "survival again: the flask is back");
+
+		// The settings, typed through the chat screen with real keys
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+		// The server's tree has the command, so the chat box knows it: the nodes are there, a line parses to its end and is not red,
+		// the two literals complete under /veldar, and the server's own arguments still complete (the settings and their words
+		// are completed by the server, checked in HudSettingsGameTest: asking it here would wait on the thread that answers)
+		check(context.computeOnClient(mc -> {
+			CommandNode<ClientSuggestionProvider> hud = mc.player.connection.getCommands().getRoot().getChild("veldar").getChild("hud");
+			return hud != null && hud.getChild("что") != null && hud.getChild("что").getChild("значение") != null;
+		}), "the tree the client got has /veldar hud <что> <значение>");
+		for (String line : List.of("veldar hud", "veldar hud text", "veldar hud text units", "veldar hud text числа", "veldar hud offset_x -5")) {
+			check(context.computeOnClient(mc -> {
+				ParseResults<ClientSuggestionProvider> parse = mc.player.connection.getCommands().parse(line, mc.player.connection.getSuggestionsProvider());
+				return parse.getExceptions().isEmpty() && !parse.getReader().canRead();
+			}), "the chat box parses «" + line + "» to its end");
+		}
+		check(context.computeOnClient(mc -> clientSuggestions(mc, "veldar ").containsAll(List.of("hud", "help"))), "the literals complete under /veldar: «hud» and «help»");
+		check(context.computeOnClient(mc -> clientSuggestions(mc, "veldar give ").containsAll(List.of("great_serpent", "Полоз"))), "and the server's own arguments still complete");
+		typeCommand(context, "/veldar hud text units");
+		context.waitFor(mc -> HudConfig.current().text() == HudConfig.Text.UNITS, 20);
+		check(chatTexts(context).contains("Флакон: вид числа - 36/49."), "the answer in the chat: " + chatTexts(context));
+		check(context.computeOnClient(mc -> {
+			try {
+				return Files.readString(HudConfig.file()).contains("hud.text=units");
+			} catch (IOException e) {
+				return false;
+			}
+		}), "the file is written with hud.text=units");
+		guiShot(context, 854, 480, "mana_gauge_units");
+		// A bad value is refused and nothing changes; an unknown setting is named
+		typeCommand(context, "/veldar hud text loud");
+		context.waitFor(mc -> chatTexts(context).stream().anyMatch(line -> line.startsWith("Флакон: для настройки «вид числа» не подходит «loud». Можно: percent, units, off, нет, проценты, числа")), 20);
+		check(context.computeOnClient(mc -> HudConfig.current().text() == HudConfig.Text.UNITS), "the setting is as it was");
+		typeCommand(context, "/veldar hud offset_x 1.5");
+		context.waitFor(mc -> chatTexts(context).stream().anyMatch(line -> line.startsWith("Флакон: для настройки «сдвиг вправо» нужно целое число")), 20);
+		typeCommand(context, "/veldar hud colour red");
+		context.waitFor(mc -> chatTexts(context).stream().anyMatch(line -> line.startsWith("Флакон: нет такой настройки «colour». Есть: corner, ")), 20);
+		typeCommand(context, "/veldar hud");
+		context.waitFor(mc -> chatTexts(context).contains("Флакон: настройки.") && chatTexts(context).contains("  вид числа - 36/49"), 20);
+		typeCommand(context, "/veldar hud text");
+		context.waitFor(mc -> chatTexts(context).stream().filter(line -> line.equals("Флакон: вид числа - 36/49.")).count() >= 2, 20);
+		// Only the hud lines are answered by the client: every other /veldar line goes on to the server as typed
+		CHAT.clear();
+		typeCommand(context, "/veldar help");
+		context.waitFor(mc -> CHAT.contains("[Наследие] Наследие Велдаров: клавиши и команды"), 40);
+		check(CHAT.stream().anyMatch(line -> line.contains("/veldar hud <что> <значение> - настройки флакона.")), "and its help names the hud command: " + CHAT);
+		check(CHAT.stream().noneMatch(line -> line.contains("хранятся у игрока")), "no hud line reached the server: " + CHAT);
+		typeCommand(context, "/veldar hud text percent");
+		context.waitFor(mc -> HudConfig.current().text() == HudConfig.Text.PERCENT, 20);
+		// Scale 2 typed through the chat, at the window's own 427x240; then the automatic scale on a 1280x720 window at GUI scale 1, where
+		// the flask doubles by itself
+		typeCommand(context, "/veldar hud scale 2");
+		context.waitFor(mc -> HudConfig.current().scale() == HudConfig.Scale.TWO, 20);
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+		guiShot(context, 854, 480, "mana_gauge_2x_427x240");
+		typeCommand(context, "/veldar hud scale auto");
+		context.waitFor(mc -> HudConfig.current().scale() == HudConfig.Scale.AUTO, 20);
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+		bigScreenShot(context, "mana_gauge_auto_1280x720_gui1");
+
+		// The signs row: six at once (the real ones are rarely so many), at the three sizes, with the flask beside it
+		List<Sign> six = List.of(new Sign(SignIds.TOCSIN, 160, 120, 12), new Sign(SignIds.TOCSIN_RESCUE, 40, 30, Sign.NO_NUMBER), new Sign(SignIds.LODGE_DEBT, 12000, 9000, 2),
+			new Sign(SignIds.CATCH_FALL, 0, 0, 3), new Sign(Veldar.id("no_such_power"), 600, 450, Sign.NO_NUMBER), new Sign(SignIds.CATCH_FALL, 2400, 400, 1));
+		context.runOnClient(mc -> ClientSigns.receive(new SignsPayload(six)));
+		guiShot(context, 640, 480, "signs_320x240");
+		guiShot(context, 960, 540, "signs_480x270");
+		guiShot(context, 854, 480, "signs_427x240");
+		// The flask in the bottom left corner: the row goes up round it rather than under it
+		context.runOnClient(mc -> HudConfig.DEFAULT.with(HudConfig.Setting.CORNER, "bottom_left").apply());
+		guiShot(context, 640, 480, "signs_gauge_bottom_left_320x240");
+		context.runOnClient(mc -> HudConfig.DEFAULT.apply());
+		context.runOnClient(mc -> ClientSigns.clear());
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.removeAttached(VeldarAttachments.MANA_GROWTH);
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+		});
+		context.waitFor(mc -> ClientMana.get().maxCenti() == 1000 && ClientMana.get().centi() == 1000, 40);
+		selectHotbar(context, PLAIN_PICKAXE_SLOT);
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
+	}
+
+	// The flask is drawn once for each pass of the whole HUD off the frame; the counter of draws tells whether it was
+	private static int hudDraws(Minecraft mc) {
+		GuiRenderState state = new GuiRenderState();
+		mc.gui.hud.extractRenderState(new GuiGraphicsExtractor(mc, state, 0, 0), DeltaTracker.ONE);
+		return ManaHud.draws();
+	}
+
+	// A command typed into the chat screen with real keys and sent with Enter
+	private static void typeCommand(ClientGameTestContext context, String command) {
+		context.setScreen(() -> new ChatScreen("", false));
+		context.getInput().typeChars(command);
+		context.getInput().pressKey(InputConstants.KEY_RETURN);
+		context.waitTicks(2);
+		context.setScreen(() -> null);
+	}
+
+	// The chat's lines as plain text, the client's own messages included (the replies of a client command)
+	private static List<String> chatTexts(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> {
+			try {
+				Field field = ChatComponent.class.getDeclaredField("allMessages");
+				field.setAccessible(true);
+				List<?> messages = (List<?>) field.get(mc.gui.hud.getChat());
+				List<String> out = new ArrayList<>();
+				for (Object message : messages) out.add(((net.minecraft.client.multiplayer.chat.GuiMessage) message).content().getString());
+				return out;
+			} catch (ReflectiveOperationException e) {
+				throw new AssertionError("no field allMessages", e);
+			}
+		});
+	}
+
+	/**
+	 * A screenshot with the GUI of this size: the window's GUI scale (the automatic one, 2) is kept and the framebuffer the GUI is cut
+	 * from is given the size; GUI width and height are asserted before the shot (a plain withSize leaves the GUI at the window's
+	 * own 427x240). Put back after.
+	 */
+	private static void guiShot(ClientGameTestContext context, int framebufferWidth, int framebufferHeight, String name) {
+		int[] saved = context.computeOnClient(mc -> {
+			Window window = mc.getWindow();
+			int scale = window.getGuiScale();
+			check(scale == 2, "the automatic GUI scale of this window is 2: " + scale);
+			int[] before = {windowField(window, "framebufferWidth", null), windowField(window, "framebufferHeight", null), scale};
+			windowField(window, "framebufferWidth", framebufferWidth);
+			windowField(window, "framebufferHeight", framebufferHeight);
+			window.setGuiScale(scale);
+			check(window.getGuiScaledWidth() == framebufferWidth / scale + framebufferWidth % scale && window.getGuiScaledHeight() == framebufferHeight / scale + framebufferHeight % scale,
+				name + ": the GUI is " + window.getGuiScaledWidth() + "x" + window.getGuiScaledHeight());
+			return before;
+		});
+		try {
+			context.takeScreenshot(TestScreenshotOptions.of(name).withSize(framebufferWidth, framebufferHeight));
+		} finally {
+			context.runOnClient(mc -> {
+				Window window = mc.getWindow();
+				windowField(window, "framebufferWidth", saved[0]);
+				windowField(window, "framebufferHeight", saved[1]);
+				window.setGuiScale(saved[2]);
+			});
+		}
+	}
+
+	/**
+	 * A screenshot of a 1280x720 window at GUI scale 1: the fields the GUI is cut from are set to what such a window has (the framebuffer,
+	 * the window's height the automatic flask scale reads, the GUI scale), asserted, and put back after. There the flask doubles by itself.
+	 */
+	private static void bigScreenShot(ClientGameTestContext context, String name) {
+		int[] saved = context.computeOnClient(mc -> {
+			Window window = mc.getWindow();
+			int[] before = {windowField(window, "framebufferWidth", null), windowField(window, "framebufferHeight", null), windowField(window, "height", null), window.getGuiScale()};
+			windowField(window, "framebufferWidth", 1280);
+			windowField(window, "framebufferHeight", 720);
+			windowField(window, "height", 720);
+			window.setGuiScale(1);
+			check(window.getGuiScaledWidth() == 1280 && window.getGuiScaledHeight() == 720, name + ": the GUI is " + window.getGuiScaledWidth() + "x" + window.getGuiScaledHeight());
+			check(ManaHud.scale(mc, HudConfig.current()) == 2, name + ": the automatic scale of the flask is 2 at GUI scale 1 on a window 720 high");
+			return before;
+		});
+		try {
+			context.takeScreenshot(TestScreenshotOptions.of(name).withSize(1280, 720));
+		} finally {
+			context.runOnClient(mc -> {
+				Window window = mc.getWindow();
+				windowField(window, "framebufferWidth", saved[0]);
+				windowField(window, "framebufferHeight", saved[1]);
+				windowField(window, "height", saved[2]);
+				window.setGuiScale(saved[3]);
+			});
+		}
+	}
+
+	// Reads (value null) or sets a private int field of the window
+	static int windowField(Window window, String name, @Nullable Integer value) {
+		try {
+			Field field = Window.class.getDeclaredField(name);
+			field.setAccessible(true);
+			if (value != null) field.setInt(window, value);
+			return field.getInt(window);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError("no field " + name, e);
+		}
 	}
 
 	// What the action bar shows now, read from the HUD's private field
@@ -2470,6 +2950,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		// The whole admin help, wrapped as the chat draws it, fits the open chat: the header is on screen, not scrolled off
 		int[] rows = context.computeOnClient(mc -> new int[] {chatRows(mc.gui.hud.getChat()), mc.gui.hud.getChat().getLinesPerPage()});
 		Veldar.LOGGER.info("[test] the admin help takes {} of {} chat rows", rows[0], rows[1]);
+		// The width of every help line as the chat's font sets it, for the estimate of the server-side test (CommandsGameTest.helpFitsTheChat)
+		List<String> widths = context.computeOnClient(mc -> CHAT.stream().filter(line -> line.startsWith("  ") || line.startsWith("[Наследие] Наследие Велдаров"))
+			.map(line -> mc.font.width(line) + " px, " + line.length() + " chars: " + line).toList());
+		Veldar.LOGGER.info("[test] help line widths: {}", widths);
 		check(rows[0] <= rows[1], "the help takes " + rows[0] + " chat rows, the open chat shows " + rows[1]);
 		context.takeScreenshot("help_admin");
 		context.setScreen(() -> null);

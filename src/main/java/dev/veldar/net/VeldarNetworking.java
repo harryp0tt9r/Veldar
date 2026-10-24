@@ -14,7 +14,8 @@ import dev.veldar.power.table.PowerTables;
 
 /**
  * Payload types of the mod, registered in common init before any receiver (both sides need the codec): the registry
- * view (0.1.8), the power table (0.2.1), the Ether (0.2.2), the key press and the version handshake (0.1.10). Then the
+ * view (0.1.8), the power table (0.2.1), the Ether (0.2.2), the signs row and the price quote (0.2.5), the key press and the
+ * version handshake (0.1.10). Then the
  * key press receiver; the handshake's own receiver is VersionCheck's.
  */
 public final class VeldarNetworking {
@@ -26,6 +27,8 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(PowerTablePayload.TYPE, PowerTablePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ManaPayload.TYPE, ManaPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PatrolMarksPayload.TYPE, PatrolMarksPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(SignsPayload.TYPE, SignsPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PriceQuotePayload.TYPE, PriceQuotePayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundConfiguration().register(VersionHelloPayload.TYPE, VersionHelloPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundConfiguration().register(VersionReplyPayload.TYPE, VersionReplyPayload.STREAM_CODEC);
@@ -53,6 +56,18 @@ public final class VeldarNetworking {
 	public static void sendPatrol(ServerPlayer player, PatrolMarksPayload payload) {
 		if (player instanceof FakePlayer) return;
 		if (ServerPlayNetworking.canSend(player, PatrolMarksPayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
+	// The player's own signs, to that player alone
+	public static void sendSigns(ServerPlayer player, SignsPayload payload) {
+		if (player instanceof FakePlayer) return;
+		if (ServerPlayNetworking.canSend(player, SignsPayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
+	// The price of a power the player pressed and did not get, to that player alone
+	public static void sendPriceQuote(ServerPlayer player, PriceQuotePayload payload) {
+		if (player instanceof FakePlayer) return;
+		if (ServerPlayNetworking.canSend(player, PriceQuotePayload.TYPE)) ServerPlayNetworking.send(player, payload);
 	}
 
 	public static void broadcastView(MinecraftServer server, MasterRegistry registry) {

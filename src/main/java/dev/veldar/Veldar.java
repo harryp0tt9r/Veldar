@@ -13,6 +13,8 @@ import dev.veldar.access.StrangerGuard;
 import dev.veldar.channel.ChannelService;
 import dev.veldar.channel.HearthPath;
 import dev.veldar.chase.Chase;
+import dev.veldar.block.BlockBreaker;
+import dev.veldar.block.PlacedBlocks;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.CombatEvents;
 import dev.veldar.combat.HeavyHit;
@@ -37,10 +39,15 @@ import dev.veldar.patrol.Patrol;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.protect.Protection;
+import dev.veldar.rite.RiteService;
 import dev.veldar.rescue.DeathSaves;
 import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Tocsin;
+import dev.veldar.rumble.Trench;
+import dev.veldar.rumble.WideDig;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.serpent.VeinHeart;
+import dev.veldar.sign.SignService;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.TrailMemory;
 import dev.veldar.windfall.Undercut;
@@ -99,6 +106,13 @@ public class Veldar implements ModInitializer {
 		Chase.init();
 		Patrol.init();
 		NightWatch.init();
+		// The block node, the ring of placed blocks behind its mixin (BlockItemMixin), and the powers that break blocks through
+		// the node: the Сердце жилы of the Полоз pickaxe, the 3x3 digging and the Ров of the Гул Земли shovel
+		BlockBreaker.init();
+		PlacedBlocks.init();
+		VeinHeart.init();
+		WideDig.init();
+		Trench.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload
@@ -106,6 +120,10 @@ public class Veldar implements ModInitializer {
 		LoadoutService.init();
 		// The Ether: after the join sweep and the loadout's listeners, since the login looks at the loadout
 		ManaService.init();
+		// The signs row's server side (what hangs on the player, told to his own client) and the Ether rites: the first one, in
+		// the «кострище» (a click on a campfire, the hold, the light pillar)
+		SignService.init();
+		RiteService.init();
 		// The Hearth's break gate (its own phase ahead of the default one) and the drop of its item
 		HearthService.init();
 		// Last: the argument types, the tree (with the dev helper in a development environment) and the admin watch

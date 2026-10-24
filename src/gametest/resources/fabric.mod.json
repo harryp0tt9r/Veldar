@@ -43,7 +43,18 @@
 			"dev.veldar.test.ChannelGameTest",
 			"dev.veldar.test.ChaseGameTest",
 			"dev.veldar.test.PatrolGameTest",
-			"dev.veldar.test.NightWatchGameTest"
+			"dev.veldar.test.NightWatchGameTest",
+			"dev.veldar.test.BlockNodeGameTest",
+			"dev.veldar.test.VeinHeartGameTest",
+			"dev.veldar.test.WideDigGameTest",
+			"dev.veldar.test.TrenchGameTest",
+			"dev.veldar.test.PriceQuoteGameTest",
+			"dev.veldar.test.SignsGameTest",
+			"dev.veldar.test.EtherRiteGameTest",
+			"dev.veldar.test.ManaGrowthGameTest",
+			"dev.veldar.test.ManaFlagsGameTest",
+			"dev.veldar.test.HudSettingsGameTest",
+			"dev.veldar.test.HudGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"
