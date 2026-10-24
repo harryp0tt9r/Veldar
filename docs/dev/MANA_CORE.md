@@ -6,13 +6,14 @@ Implementation notes for Claude and developers, split from [MANA_CORE.md](../MAN
 
 | Part | Decision |
 |---|---|
-| Эфир | `AttachmentType<ManaState>` `veldar:mana`: `persistent(CODEC)` + `copyOnDeath()`; `ManaState(int centi)`, hundredths (100 = 1.00). No value = full reserve on first login. The pledge is recalculated on login from `DomovinaData` |
+| Эфир | `AttachmentType<ManaState>` `veldar:mana`: `persistent(CODEC)` + `copyOnDeath()`; `ManaState(int centi)`, hundredths (100 = 1.00). No value = full reserve on first login |
 | Growth | attachment `veldar:mana_growth` (`ManaGrowth`): `etherRites` (four flags in the fixed order awakening, saturation, abyss, ascension; a rite needs the previous flag), starts of camp structures (up to 4, `long`), `anchor`, Частицы эфира (up to 10), Поминки marks; `persistent`, `copyOnDeath`. Rites write to chat and place a pinned Зарубка |
-| Reserve and rate | `ManaRules.reserve(player)` = min(100, 10 + items + rites) - pledge; `.rate(player)` = 0.05 + 0.003 x full reserve, place, Второе дыхание. Items come from the cached `Loadout`; the x3 rate from `HearthData.point` (same world, `distanceSqr <= 24^2`) |
+| Reserve and rate | `ManaRules.reserve(player)` = min(100, 10 + items + rites); `.rate(player)` = 0.05 + 0.003 x reserve, place, Второе дыхание. Items come from the cached `Loadout`; the x3 rate from `HearthData.point` (same world, `distanceSqr <= 24^2`) |
 | Accrual | `VeldarScheduler.every(20)`: for online players with a not-full flask `centi += rate`, cap, cold zone, modifiers (removed and re-applied when the zone changes), fatigue. Spending, sleep and commands apply immediately |
-| Obelisk drain | same once-per-second pass, also for players with a full flask: a player in survival or adventure within 6 blocks (same world) of a standing obelisk of `veldar-graves` loses `0.02 x Rп` (full reserve, as drops), floored at 0; several obelisks do not stack. Skipped for: creative and spectator, a player inside the Свеча quiet circle, a player whose main hand holds the Гул Земли shovel (the owner of that loadout). No noise-bus post (silent for Ищейка). A per-player flag sends «Обелиск тянет эфир.» once on entering the radius. The drained Ether is simply gone; from 0.3 the zone logic may then push into Озноб |
-| Packet | `ManaPayload(int centi, int maxCenti, int rateCentiPerSec, byte zone, byte flags)` clientbound, only to the player's own client, in `VeldarNetworking`. `zone` 0-3, `flags`: Второе дыхание open, «Ложе греет». Sent on login, respawn, world change (next to `CooldownService.resync`), on every spend and jump, on a change of rate and pledge, once per 100 ticks while the flask is not full. Not the attachment's `syncWith`: synchronization on respawn and world change was not checked |
+| Obelisk drain | same once-per-second pass, also for players with a full flask: a player in survival or adventure within `obelisk.drain_radius` blocks (same world) of a standing obelisk of `veldar-graves` loses `share x R` per second, floored at 0. The share is picked from `obelisk.drain_share_by_power` by the power in the obelisk record (module query) and by nothing else: every obelisk has power 100 until flowers act (FRESH, OPEN and a young ROOTED alike: the first band), a ROOTED one drains by the band of its current power, a MEMORIAL has power 0 and drains nothing. Several obelisks do not stack: one share applies, the largest. All `obelisk.*` keys live in one place, [MASTER_POWERS.md](MASTER_POWERS.md), «Death graves (veldar-graves, the obelisk)»; the numbers: [MANA_CORE.md](../MANA_CORE.md), «Обелиск смертника тянет эфир». Skipped for: creative and spectator, a player inside the Свеча quiet circle, a player whose main hand holds the Гул Земли shovel (the owner of that loadout), everyone within 3 blocks of the obelisk while a Поминки candle burns. No noise-bus post (silent for Ищейка). A per-player flag sends «Обелиск тянет эфир.» once on entering the radius. The drained Ether is simply gone; from 0.3 the zone logic may then push into Озноб |
+| Packet | `ManaPayload(int centi, int maxCenti, int rateCentiPerSec, byte zone, byte flags)` clientbound, only to the player's own client, in `VeldarNetworking`. `zone` 0-3, `flags`: Второе дыхание open, «Ложе греет». Sent on login, respawn, world change (next to `CooldownService.resync`), on every spend and jump, on a change of rate, once per 100 ticks while the flask is not full. Not the attachment's `syncWith`: synchronization on respawn and world change was not checked |
 | JSON | `PowerGrant`: `mana` (int), `mana_class` (`event` / `work` / `reaction` / `road` / `drip`); `PowerDef.params`: `search_cost`, `drain_per_s`, `max_path`; per power `drip {share, trigger}` or `drip {per_second_share, scale}` (section «Drops»). The cost is computed in `ManaService.cost(ctx)` (Огрех +25%, Подпитка -15%, minimum 1, not above the reserve). No fields = cost 0 |
+| Recall price | «Призыв» (player rules: [MANA_CORE.md](../MANA_CORE.md), «Что платит эфир»; checks, hooks and the other keys: [MASTER_POWERS.md](MASTER_POWERS.md), «Recall (Призыв)»). Not a power: no `PowerGrant` row, no `PowerDispatcher` path. Price keys in the `recall` block of `power_rules.json`: `mana` 12 and `cooldown_ticks` 2400 (tier 2 cut by the shared `memory_tier` 2 / `memory_factor` 0.75: 1800). `ManaService.spend(player, recall.mana)` runs after the delivery and only on success (item delivered); every refusal of the order of checks, a full inventory included, spends nothing. `recall` is not in the `event_reserve` set and does not raise the drip line: the remainder line of a stage-2 player ignores it. No amulet, Подпитка, Огрех or crystal copy touches it (the Амулет накопления does not top it up). The cooldown is a persistent player attachment `veldar:recall` holding the ready game time, not `CooldownService` (its map is pruned on leave): it survives death and relog. Tests: charge on success only; nothing spent on each refusal; the remainder line of a stage-2 player ignores `recall`; death and relog keep the cooldown; tier 2 gives 1800 ticks |
 | Other | channels: `ChannelService`; admin: `/veldar mana <player>` (`set`, `add`, `full`, `reserve`) and `/veldar-dev mana ...`; one pass per second per player |
 
 Order of checks on key press (`PowerDispatcher`): instance and conditions, access, twin, blank, stage, toggle, combat silence, effect pre-check, **cooldown, Эфир, remainder rule**, application. The Вьюн pre-check counts the search plus the road on the longest path.
@@ -25,7 +26,7 @@ Numbers live in the JSON of the power and rite registry (reload with `/reload`) 
 - `event_reserve`: remainder rule, work powers of the same loadout do not lower Эфир below the cost of the cheapest ready event power.
 - `reserve_gate`: reserve gates 30 and 60 for stage rites.
 - `ether_rites`: per rite (four entries) the reserve gain (8 / 6 / 6 / 6), the hold time (10 s, 15 s for rites 3 and 4), the offering and the structure pattern; the pattern is one description shared by the check, the item tooltip plan, the chat plan (before 0.5) and the Изборник multiblock page (from 0.5).
-- `obelisk_drain.share` 0.02 and `obelisk_drain.radius` 6: the obelisk drain (share 0 switches it off).
+- Obelisk drain keys (`obelisk.drain_radius`, `obelisk.drain_share_by_power`, `obelisk.drain_period`; shares of 0 switch it off): [MASTER_POWERS.md](MASTER_POWERS.md), «Death graves (veldar-graves, the obelisk)». They are kept there only, not repeated here.
 - `adds` on a step (stage or refinement): power add-ons. A power reads the union of the add-ons of all received steps: lists are combined, numbers are taken from the last unlocked step; a refinement works only if the item's stage is not lower than required. The «только ступени» flag disables refinements.
 - `shards_enabled`: enables shards in rites (0.4). Gifts and the number of shards and ingots are changed in the rite JSON lines, shared by all masters.
 - `drip.line_share` 0.30, `drip.wake_share` 0.10, `drip.enabled` true: global switches of the drop class (section «Drops»).
@@ -37,24 +38,89 @@ Numbers live in the JSON of the power and rite registry (reload with `/reload`) 
 - Shadows: `ChillOverlay`, six nested frames via `GuiGraphicsExtractor.fill`, color `0x4A6078`, strength from 18% to 55%, drawn before the hotbar.
 - Sound: heavy breathing, not a heartbeat (the heartbeat means low health for the Железное Сердце). Placeholder `SoundEvents.PLAYER_BREATH` at pitch 0.7, not listened to.
 
-### HUD: geometry
+### HUD: drop gauge
 
-Width W and height H in GUI pixels, `cx = W / 2`; auto-scale at 1920x1080 gives 480x270, minimum 320x240. Vanilla (checked against the `Hud` bytecode): hotbar `cx-91, H-22` 182x22; second slot `cx-120, H-23` (on the right for a left-hander); right-hander's attack icon `cx+97..cx+114` (left-hander's `cx-113..cx-96`); armor cooldown row `cx+124, H-19` (shows only cooldowns of 10 s or more, otherwise work powers make it blink).
+Rules and look for the player: [MANA_CORE.md](../MANA_CORE.md), «HUD: флакон в правом нижнем углу». The gauge keeps the name «флакон» (the word «капля» already names the passive payment); code names keep `mana`: class `ManaHud`, element id `veldar:mana_gauge`. All numbers below are design values, not run in game.
 
-| Element | Rectangle | At 480x270 |
-|---|---|---|
-| Frame | `cx-130, H-38, 7x36` | x 110..116, y 232..267 |
-| Fill | `cx-129, H-37, 5x34`, height `round(34 x Эфир / reserve)` | x 111..115, y 233..266 |
-| Sign row | first `cx-148, H-19`, step -18, wrap up by 18 at left edge 2 | x 92, 74, 56, 38, 20, 2 |
+**Geometry.** GUI px; W, H = `guiWidth()`, `guiHeight()`; `cx = W / 2`; designed for H 240-270, W 320-480 (auto-scale at 1920x1080 gives 480x270, minimum 320x240). Vanilla rects (checked against the `Hud` bytecode): hotbar `cx-91, H-22` 182x22; second slot `cx-120, H-23` (on the right for a left-hander); right-hander's attack icon `cx+97..cx+114` (left-hander's `cx-113..cx-96`); armor cooldown row `cx+124, H-19` (only cooldowns of 10 s or more).
 
-Gaps at 480x270: to the hotbar 32 pixels, to the right-hander's second slot 3, to the left-hander's attack icon 10, to the sign row 2. The chat field overlaps the flask while it is open: acceptable. Hooked in with `HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, id, ManaHud::extract)`, like `ArmorCooldownHud`. Colors: frame `0xFF2B1B10`, empty `0xFF3A2A20`, fill `0xFFE8913A` with top `0xFFFFD27A`, refusal `0xFFB83A2A`. Item tooltip: `ArtifactTooltip`, costs in descriptions: `MasterDescArgs`.
+| Element | Rule |
+|---|---|
+| Drop | bottom-right corner, rect x = W-20, y = H-28, 18x26 (2 px from the right and bottom edges); glass interior 14x22 |
+| Fill | bottom-up by area: the level row comes from an area table built from the sprite mask (example: 10/30/50/70/90% at rows 3/6/10/13/18 of 22); the same table places every mark below |
+| «Черта» 30% | full-width engraved line across the glass |
+| 10% | half-width line |
+| Quarters 25/50/75% | 2 px ticks on the inner rim only, never across the liquid |
+| Remainder tick | 3 px tick outside the left rim at the height of the cheapest ready event price (by the area table) |
+| Percent text | left of the drop, right-aligned at x = W-24, text top y = H-28 (above the open chat bar), up to 24 px wide; footprint with the drop 46x26 |
+| Sign row | left of the hotbar, first at `cx-148, H-19`, step -18, up to 6, wraps up by 18 at left edge 2; it never meets the gauge |
+| Armor cooldown row | `ArmorCooldownHud.layout` treats the gauge footprint as blocked and wraps up by 18: 2 icons per row at W 427, 3 at 480; at W 320 the row lifts to y = H-55 |
+
+**Text.**
+- Cream `FFF1D6` with a 1 px `1A120B` outline (4 offset draws, no shadow): readable on any background. Digits 7 rows inside the 9 px line, 6 px advance.
+- Value floored; never «0%» while Эфир is above zero (show 1%), never «100%» unless full (99% until full).
+- Modes: percent (default), units «36/49», off.
+
+**Palette.**
+
+| Part | Colour |
+|---|---|
+| Outline | `1A120B` |
+| Inner rim | `A88C6A` |
+| Empty | `3A2A20` |
+| Fill | `E8913A` |
+| Surface glint | `FFD27A` |
+| Notch line | dark `2B1B10` over cream `FFF1D6` (one of them always shows) |
+| Refusal red | `FF5A44` (kept light enough to read on the empty colour) |
+
+Amount rides on brightness, not on hue.
+
+**Behaviour.**
+- **Cost preview:** while a power key is pressed on cooldown or refused, on a Shift+Z quote, and during a channel: a cream 50% slice from the level down to level minus price, for 30 ticks; the text shows «-14». If the level is below the price the slice reaches into the empty zone outlined red, so the shortfall is visible. Prices come from the synced power data (0.2.1).
+- **Drip tick:** per coalesced drip (at most 1 per second) the surface row flashes glint for 3 ticks and one bubble pixel rises 2 px.
+- **Refusal flash:** red outline plus a 25% red wash on the empty part for 6 ticks, plus the price slice. No shake.
+- **Cold (from 0.3):**
+  - Озноб (below 30%): frost speckle `CDE8F7` on the upper-left rim, the 30% line turns pale;
+  - Стынь (below 10%): the glass tint toggles ice-white every 10 ticks (1 Hz, under the 3 Hz flash limit);
+  - Пустота (below 1 unit): dark lid `CC140D08` over the interior, alpha breathing 70-90% over 60 ticks, text grey;
+  - edge shadows (`ChillOverlay`) are separate and keep their own settings.
+- **Full and empty:** at full the gauge fades to 35% after 200 ticks and returns at once on any change; empty never fades.
+- **Второе дыхание:** a gold spark at the tip of the drop (not the right rim, which belongs to the Амулет накопления).
+- **Амулет накопления (0.7):** a 1 px honey column `E0A040` just inside the right outline, bottom-up by charge / 20 through the area table; it blinks when the amulet pays.
+- **Очаг:** the surface row pulses ±8% brightness over 40 ticks.
+- **Вьюн:** while the road burns, the part of the fill that goes in the next 10 s shimmers. **Пожиратель sip:** white flash of the lost part. Both rules are unchanged.
+- **Горнило:** the gauge drops once at the commit, not during the stream ([GORNILO_UPGRADE.md](GORNILO_UPGRADE.md)).
+- **Visibility:** shown while the player has a master item (`hud.display` default `master_item`, or `always`); hidden by F1, in spectator and in creative; drawn after the hotbar, so effects, subtitles and chat cover it.
+- **Overlaps accepted:** subtitles never touch the default corner (gauge top H-28, lowest subtitle box bottom H-30); the open chat bar covers H-14..H-2 (the text sits above it); the singleplayer autosave text covers the lowest rows for about 3 s.
+
+**Config** (client, no screen, no drag editor).
+- File keys:
+  - `hud.corner`: BOTTOM_RIGHT (default), TOP_RIGHT, BOTTOM_LEFT, TOP_LEFT;
+  - `hud.offset_x`, `hud.offset_y` in GUI px;
+  - `hud.text`: percent | units | off;
+  - `hud.display`: master_item | always;
+  - `hud.reduce_motion` (no blink, no pulse);
+  - `hud.scale`: auto | 1 | 2 (auto gives 2x when GUI scale is 1 and the window is at least 720 high).
+- Client command `/veldar hud <key> <value>` (client command API: verify in the fabric skill before coding).
+- TOP_RIGHT: y = 3 + (beneficial effect row ? 25 : 0) + (harmful row ? 26 : 0), eased over 6 ticks; toasts may cover it briefly.
+
+**Implementation.**
+- `HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Veldar.id("mana_gauge"), ManaHud::extract)`, like `ArmorCooldownHud`. It inherits F1 hiding and the spectator skip. `addLast` ignores F1: do not use.
+- Drawing:
+  - `fill` for lines; `blitSprite(RenderPipelines.GUI_TEXTURED, id, x, y, w, h)` and its partial and alpha overloads;
+  - `enableScissor/disableScissor` to clip the fill at the level row; `pose().scale` for 2x;
+  - colours need alpha (`0xFFRRGGBB`); `text(...)` with shadow false.
+  - Signatures exist in the 26.3 jar; behaviour not run in game.
+- State from the existing `ManaPayload`; reset on `ClientPlayConnectionEvents.DISCONNECT`; animate on client ticks, interpolate the level with `getGameTimeDeltaPartialTick(true)`.
+- Layout is a pure function `ManaHud.rect(W, H, config)`; `ArmorCooldownHud.layout` takes its result.
+- Item tooltip: `ArtifactTooltip`, costs in descriptions: `MasterDescArgs`.
 
 ### Drops (passives pay by the drop)
 
 Rules for the player: [MANA_CORE.md](../MANA_CORE.md), «Что платит эфир», «Пассивки».
 
-- **Call.** `ManaService.drip(ctx, trigger)` returns paid or вполсилы (the caller applies the weaker mode). The price is the share of the full reserve `Rп` (before the pledge) in hundredths: `price = share x Rп x 100`, fractional values are fine because Эфир is stored as `centi`. Road: `per_second_share x Rп x (bonus - 0.10) / scale` per second, settled once a second in the existing pass; zero at or below +10%.
-- **Line.** `L = max(drip.line_share x R, remainder rule)`, where `R` is the effective reserve (minus the pledge) and the remainder rule is the price of the cheapest ready event power of the loadout or one reaction. A drop is paid only if Эфир after paying stays at or above `L`; otherwise the passive is вполсилы and pays nothing.
+- **Call.** `ManaService.drip(player, power, trigger)` returns paid or вполсилы (the caller applies the weaker mode). The price is the share of the reserve `R` in hundredths: `price = share x R x 100`, fractional values are fine because Эфир is stored as `centi`. Road: `per_second_share x R x (bonus - 0.10) / scale` per second, settled once a second in the existing pass; zero at or below +10%.
+- **Line.** `L = max(drip.line_share x R, remainder rule)`, where `R` is the reserve and the remainder rule is the price of the cheapest ready event power of the loadout or one reaction. A drop is paid only if Эфир after paying stays at or above `L`; otherwise the passive is вполсилы and pays nothing.
 - **State.** Per player per power a flag `full/weak` with hysteresis: it goes weak at the first refused drop and returns to full when Эфир reaches `L + drip.wake_share x R`. Kept in memory, recomputed on login.
 - **Never refused, never a cooldown, never cold.** A drop cannot put the flask below the line, so it cannot cause cold or call a Мара. `drip` is never called from a death-save node (Набат edge, Порука rescue, Вернуть), a warning or a hook that another power triggers. Creative and spectator pay nothing.
 - **Own acts only.** Triggers are the owner's own hit, arrow, landing, step, swing or vein; the only exception is the chest rider (`iron_heart.heavy_hit`, a mob's hit taken, lock 30 ticks). A hit by a player never triggers or softens anything. Helpers do not touch drops: Амулет накопления, Подпитка, Огрех and Амулет возобновления skip the `drip` class; a crystal copy of a passive pays the same share.
@@ -65,16 +131,20 @@ Rules for the player: [MANA_CORE.md](../MANA_CORE.md), «Что платит э�
 
 ### Tests
 
-**`ManaGameTest`** checks: reserve (birth value 10, each increment, cap 100, items only one's own and on the player, best of a master's items, access does not raise it, armor change trims Эфир); rate (formula, Второе дыхание from 60 and not above 90% of the flask, Очаг x3 within 24 blocks and not at 25, not in another world, not during combat hours, places do not multiply); sensitivity (k at reserve 10, 24, 38, 49, 97, zones at 30%, 10% and 1 unit, effect list empty, 60 seconds without penalties, reactions not below 10%, «Вернуть» lower); Ether rites (fixed order, each once per player; a rite out of order does nothing; moving more than 3 blocks or damage during the hold breaks it and spends nothing; the structure check for each of the four; a built structure serves a second player once; the offering is spent only on completion; no Ether refill) and other sources (camp once, Частица эфира no more than 3 per day, Поминки not for a death from a player and not at one's own obelisk, once per obelisk and once per real day per person); obelisk drain (2% of Rп per second within 6 blocks, owner too, several obelisks do not stack, floor at 0, not in creative or spectator, not inside the Свеча circle, not with the shovel in the main hand, one message on entering, no noise-bus post); cost (spend only on success, message priority, double Z, a channel refunds on interruption, remainder rule); pledge (15% and 25%, not less than 3, not above 40%, recalculation on login); saving and packets (codec, logout and login without offline growth, `copyOnDeath`, death = 50% of the reserve, world change, the End; sleep: a real bed gives full Эфир, a straw one and an early wake-up give nothing, the order of `isSleepingLongEnough()` and `EntitySleepEvents.STOP_SLEEPING` is to be checked; zero packets with a full flask over 10 s).
+**`ManaGameTest`** checks: reserve (birth value 10, each increment, cap 100, items only one's own and on the player, best of a master's items, access does not raise it, armor change trims Эфир); rate (formula, Второе дыхание from 60 and not above 90% of the flask, Очаг x3 within 24 blocks and not at 25, not in another world, not during combat hours, places do not multiply); sensitivity (k at reserve 10, 24, 38, 49, 97, zones at 30%, 10% and 1 unit, effect list empty, 60 seconds without penalties, reactions not below 10%, «Вернуть» lower); Ether rites (fixed order, each once per player; a rite out of order does nothing; moving more than 3 blocks or damage during the hold breaks it and spends nothing; the structure check for each of the four; a built structure serves a second player once; the offering is spent only on completion; no Ether refill) and other sources (camp once, Частица эфира no more than 3 per day, Поминки not for a death from a player and not at one's own obelisk, once per obelisk and once per real day per person, at a Fresh, Open, Rooted and Memorial obelisk alike); obelisk drain (the share by power only: a FRESH, OPEN or ROOTED obelisk at power 100-67 the first band, lower bands at 66-34 and 33-1, nothing at power 0 (MEMORIAL); of `R` per second within the radius, owner too, several obelisks do not stack, floor at 0, not in creative or spectator, not inside the Свеча circle, not with the shovel in the main hand, not within 3 blocks of a burning Поминки candle, one message on entering, no noise-bus post); cost (spend only on success, message priority, double Z, a channel refunds on interruption, remainder rule); saving and packets (codec, logout and login without offline growth, `copyOnDeath`, death = 50% of the reserve, world change, the End; sleep: a real bed gives full Эфир, a straw one and an early wake-up give nothing, the order of `isSleepingLongEnough()` and `EntitySleepEvents.STOP_SLEEPING` is to be checked; zero packets with a full flask over 10 s).
 
-**Drops** (in `ManaGameTest` or a separate `DripGameTest`): Эфир never goes below the line from drops; the remainder rule raises the line; wake at line + 10% of the effective reserve (and no flicker around the line); no drop in creative or spectator; no drop from a player hit; Амулет накопления does not pay a drop; a drop never refuses a death save or a warning; coalescing (at most one packet per second); `/veldar mana stats` counts spend and time вполсилы.
+**Drops** (in `ManaGameTest` or a separate `DripGameTest`): Эфир never goes below the line from drops; the remainder rule raises the line; wake at line + 10% of the reserve (and no flicker around the line); no drop in creative or spectator; no drop from a player hit; Амулет накопления does not pay a drop; a drop never refuses a death save or a warning; coalescing (at most one packet per second); `/veldar mana stats` counts spend and time вполсилы.
 
-**Mutations for the verifier:** a drop below the line; missing hysteresis (flicker); a drop charged on a PvP trigger; a drop that refuses a death save; penalties without k; tier sum instead of the maximum; no channel refund; spend on refusal; offline growth; forgotten remainder rule; lost `copyOnDeath`; pledge not removed; rite applied twice; Ether rite accepted out of order; obelisk drain stacked for two obelisks; obelisk drain in the Свеча circle.
+**Recall price:** the tests are listed in the «Recall price» row above; the recall itself (every place it pulls from, every check, both crash orders) is tested as in [MASTER_POWERS.md](MASTER_POWERS.md), «Recall (Призыв)».
 
-**Client-side:** `ManaHud.rect(guiW, guiH)` and a unit test that it does not intersect the vanilla rectangles; screenshots at 480x270 and 320x240 (second slot, left-hander, underwater, mounted, 6 signs); F1 and spectator hide it.
+**Mutations for the verifier:** a drop below the line; missing hysteresis (flicker); a drop charged on a PvP trigger; a drop that refuses a death save; penalties without k; tier sum instead of the maximum; no channel refund; spend on refusal; offline growth; forgotten remainder rule; lost `copyOnDeath`; rite applied twice; Ether rite accepted out of order; obelisk drain stacked for two obelisks; obelisk drain in the Свеча circle; obelisk drain that picks the share by state instead of power, ignores power or drains from a MEMORIAL; a recall charged on a refusal; a recall counted in the remainder rule or the drip line; a recall cooldown kept in `CooldownService` (a relog resets it); a percent text that shows «0%» above zero; a cost preview that is not clamped to the level.
+
+**Client-side:**
+- Unit tests: the area tables are monotonic; `ManaHud.rect(W, H, config)` never intersects the vanilla rects or the sign row for any corner; the percent rule (floor, «1%» above zero, «99%» until full); config keys parse and bad values fall back to defaults.
+- Client screenshots at 320x240, 427x240, 480x270 and 640x360, each with effects, subtitles, open chat, a left-hander and 6 signs; F1, spectator and creative hide the gauge.
 
 **Live game only** (`CHECKLIST`): sleep until morning and refill, Очаг x3 by eye, readability of the flask and shadows, whether the cold is annoying, the «скупо» feel for the archer, whether Скок is too cheap.
 
 ### Size and versions
 
-The core (attachment, rules, dispatcher, HUD, commands, tests) is size M, sensitivity S-M, reserve rites M; all together about 1.5-2 steps. The core, flask, Очаг, the first Ether rite (structure check +0.3 in step 0.2.5), the obelisk drain (0.15 in step 0.2.7) and accounting are in 0.2; cold, Второе дыхание, camps and anchor in 0.3; rites 2 and 3 in 0.4.7 (+0.6); rite 4 in 0.6.11 (0.4); power costs are wired to the core as the powers ship (0.2, 0.3, 0.6). The drop class adds size M 0.6 to step 0.2.2 (0.2.2 becomes 1.6 steps); the hook of each passive is counted in the step of its power. Steps: [ROADMAP.md](../ROADMAP.md).
+The core (attachment, rules, dispatcher, commands, a client view object, tests) is size M, sensitivity S-M, reserve rites M; all together about 1.5-2 steps. The core with the client view and the action-bar line, Очаг, the obelisk drain (0.15 in step 0.2.7) and accounting are in 0.2; the drop gauge is not drawn in 0.2.2: it costs +0.25 (S) in step 0.2.5, together with the sign row (percent text, cost preview, `/veldar hud`). The first Ether rite (structure check +0.3) is also in step 0.2.5. Cold looks stay in step 0.3.5, the Амулет накопления column in 0.7. Cold, Второе дыхание, camps and anchor are in 0.3; rites 2 and 3 in 0.4.7 (+0.6); rite 4 in 0.6.11 (0.4); power costs are wired to the core as the powers ship (0.2, 0.3, 0.6); the recall price (a JSON block, one spend call and the attachment) ships inside step 0.3.15 with the recall itself. The drop class adds size M 0.6 to step 0.2.2 (0.2.2 stays 1.6 steps: the Ether core and the drop class feed a client view object and the action-bar line, no drawing); the hook of each passive is counted in the step of its power. Steps: [ROADMAP.md](../ROADMAP.md).

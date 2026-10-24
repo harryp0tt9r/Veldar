@@ -1,5 +1,6 @@
 package dev.veldar.item;
 
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -9,10 +10,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.level.Level;
 
+import dev.veldar.channel.HearthPath;
+
 /**
  * Путеводная Звезда, «звезда в оправе»: a star shard in a setting, raised over the head while the use key is held. The
- * pointer is the vanilla lodestone tracker read by the item model (minecraft:compass, target lodestone). Holding does
- * nothing in 0.1.7; the transfer to the Hearth becomes a hold-to-channel power later.
+ * pointer is the vanilla lodestone tracker read by the item model (minecraft:compass, target lodestone). Holding the use key
+ * with the star in the main hand starts the channel of «К огню» (0.2.13) through the same gate as X (HearthPath), and
+ * letting the key go cancels it; the offhand only raises the star, which then starts nothing.
  */
 public class LodestarItem extends Item {
 	// Held as long as the key is down, as a bow is
@@ -24,8 +28,17 @@ public class LodestarItem extends Item {
 
 	@Override
 	public InteractionResult use(Level level, Player player, InteractionHand hand) {
+		// The raise comes first: the channel of a held key lasts while the player is using the item
 		player.startUsingItem(hand);
+		if (hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer serverPlayer) HearthPath.startHeld(serverPlayer);
 		return InteractionResult.CONSUME;
+	}
+
+	// The key let go: a channel it started is cancelled (the player keeps the right to start again)
+	@Override
+	public boolean releaseUsing(ItemStack stack, Level level, LivingEntity entity, int remainingTime) {
+		if (entity instanceof ServerPlayer serverPlayer) HearthPath.released(serverPlayer);
+		return false;
 	}
 
 	// The trident pose: the arm with the star raised over the head

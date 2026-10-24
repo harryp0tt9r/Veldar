@@ -1,0 +1,9 @@
+{
+	"kind": "active",
+	"silent_in_combat": true,
+	"params": {
+		"duration": 50,
+		"column_at": 10,
+		"column_height": 12
+	}
+}

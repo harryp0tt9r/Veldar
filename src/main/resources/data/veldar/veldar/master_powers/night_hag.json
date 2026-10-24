@@ -1,0 +1,37 @@
+{
+	"grants": [
+		{
+			"power": "veldar:patrol",
+			"source": "master",
+			"key": "x",
+			"priority": 10,
+			"conditions": [
+				"empty_main_hand"
+			],
+			"min_stage": 1,
+			"cooldown": 400,
+			"mana": 2,
+			"mana_class": "work"
+		},
+		{
+			"power": "veldar:wicket",
+			"source": "master",
+			"key": "z",
+			"priority": 20,
+			"min_stage": 2,
+			"cooldown": 2400,
+			"mana": 12,
+			"mana_class": "event"
+		},
+		{
+			"power": "veldar:candle",
+			"source": "master",
+			"key": "h",
+			"priority": 30,
+			"min_stage": 3,
+			"cooldown": 900,
+			"mana": 8,
+			"mana_class": "event"
+		}
+	]
+}

@@ -1,0 +1,35 @@
+{
+	"kind": "passive",
+	"params": {
+		"landing_small": 5,
+		"landing_big": 10,
+		"ring_base": 1.0,
+		"ring_per_block": 0.2,
+		"ring_max": 5,
+		"ring_knockback": 0.4,
+		"ring_damage_over": 4,
+		"ring_damage_per_block": 0.4,
+		"ring_damage_max": 6,
+		"small_ticks": 2400,
+		"big_ticks": 4800,
+		"max_marks": 3,
+		"pad_radius": 1.0,
+		"bounce_min": 3,
+		"bounce_base": 0.5,
+		"bounce_per_block": 0.03,
+		"bounce_max": 1.1,
+		"bounce_pause": 20,
+		"toss_extra": 20,
+		"toss_max": 120
+	},
+	"drip": [
+		{
+			"trigger": "landing_small",
+			"share": 0.05
+		},
+		{
+			"trigger": "landing_big",
+			"share": 0.09
+		}
+	]
+}

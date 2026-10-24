@@ -219,7 +219,8 @@ public class RegistryGameTest {
 			helper.assertValueEqual(d.instance(), entry.instance(), Component.literal("the stack is the genuine instance"));
 			helper.assertValueEqual(d.master(), Optional.of(def.id()), Component.literal("master id"));
 			helper.assertValueEqual(d.owner(), Optional.of(Grant.of(owner)), Component.literal("owner"));
-			helper.assertValueEqual(d.stage(), 2, Component.literal("issued at stage 2"));
+			helper.assertValueEqual(d.stage(), 1, Component.literal("issued at stage 1"));
+			helper.assertValueEqual(d.stage(), MasterRegistry.ISSUED_STAGE, Component.literal("the issued stage constant"));
 			helper.assertValueEqual(d.accessRevision(), entry.revision(), Component.literal("snapshot revision"));
 			helper.assertTrue(first.stack().is(def.item()), "own item");
 			helper.assertTrue(EnchantmentHelper.getItemEnchantmentLevel(TestUtil.regs(helper).lookupOrThrow(Registries.ENCHANTMENT)

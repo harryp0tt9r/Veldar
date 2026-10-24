@@ -33,8 +33,9 @@ import dev.veldar.master.Masters;
  */
 public final class MasterRegistry extends SavedData {
 	public static final int FORMAT = 1;
-	// «узнала руку»: an issued master answers with both powers in 0.1 (Q3, Q5)
-	public static final int ISSUED_STAGE = 2;
+	// «очнулась»: an issued master answers with its stage 1 power; the higher stages come from the Горнило (0.3), and
+	// /veldar give names a higher one for tests (0.2.1, GORNILO_UPGRADE: the give command sets stage 1)
+	public static final int ISSUED_STAGE = 1;
 	// «очнулась»: after an owner change the master has to recognise the new hand again (A47)
 	public static final int OWNER_CHANGE_STAGE = 1;
 
@@ -108,7 +109,12 @@ public final class MasterRegistry extends SavedData {
 	 * twin). The revision continues from the earlier entry, so a reissue never repeats one.
 	 */
 	public MasterEntry issue(Identifier id, Grant owner, UUID instance, long tick) {
-		MasterEntry entry = new MasterEntry(instance, Optional.of(owner), List.of(), ISSUED_STAGE, nextRevision(id), tick, Optional.empty());
+		return issue(id, owner, instance, tick, ISSUED_STAGE);
+	}
+
+	// As issue, at the given stage (the give command's stage argument)
+	public MasterEntry issue(Identifier id, Grant owner, UUID instance, long tick, int stage) {
+		MasterEntry entry = new MasterEntry(instance, Optional.of(owner), List.of(), stage, nextRevision(id), tick, Optional.empty());
 		put(id, entry);
 		changed();
 		return entry;
