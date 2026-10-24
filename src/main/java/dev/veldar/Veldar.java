@@ -32,6 +32,7 @@ import dev.veldar.net.VersionCheck;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.protect.Protection;
+import dev.veldar.rite.RiteService;
 import dev.veldar.rescue.DeathSaves;
 import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Tocsin;
@@ -39,6 +40,7 @@ import dev.veldar.rumble.Trench;
 import dev.veldar.rumble.WideDig;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.serpent.VeinHeart;
+import dev.veldar.sign.SignService;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.TrailMemory;
 
@@ -94,6 +96,10 @@ public class Veldar implements ModInitializer {
 		LoadoutService.init();
 		// The Ether: after the join sweep and the loadout's listeners, since the login looks at the loadout
 		ManaService.init();
+		// The signs row's server side (what hangs on the player, told to his own client) and the Ether rites: the first one, in
+		// the «кострище» (a click on a campfire, the hold, the light pillar)
+		SignService.init();
+		RiteService.init();
 		// The Hearth's break gate (its own phase ahead of the default one) and the drop of its item
 		HearthService.init();
 		// Last: the argument types, the tree (with the dev helper in a development environment) and the admin watch

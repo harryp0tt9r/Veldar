@@ -16,6 +16,8 @@ import dev.veldar.Veldar;
 import dev.veldar.data.LodgeDebtState;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.text.Texts;
 
 /**
@@ -31,6 +33,8 @@ import dev.veldar.text.Texts;
  */
 public final class LodgeDebt {
 	public static final int PASS_PERIOD = 20;
+	// The whole of the sign's ring: ten minutes of play, the debt of Набат; a longer debt (Порука, 0.6.4) shows a full ring first
+	public static final int RING_TICKS = 12000;
 	private static final Identifier MODIFIER = Veldar.id("lodge_debt");
 
 	private LodgeDebt() {
@@ -59,6 +63,7 @@ public final class LodgeDebt {
 			: new LodgeDebtState(Math.max(old.cut(), cut), Math.max(old.remaining(), ticks));
 		player.setAttached(VeldarAttachments.LODGE_DEBT, next);
 		put(player, next);
+		sign(player, next);
 		Veldar.LOGGER.info("[Veldar] Долг Ложа на {}: максимум здоровья минус {} на {}", player.getPlainTextName(), next.cut(),
 			Texts.duration(next.remaining()).getString());
 		if (announce) tell(player, next);
@@ -74,12 +79,15 @@ public final class LodgeDebt {
 		if (state.remaining() <= ticks) {
 			player.removeAttached(VeldarAttachments.LODGE_DEBT);
 			remove(player);
+			SignService.remove(player, SignIds.LODGE_DEBT);
 			player.sendOverlayMessage(Texts.notice(Texts.LODGE_PAID).withStyle(ChatFormatting.GREEN));
 			return;
 		}
 		LodgeDebtState next = new LodgeDebtState(state.cut(), state.remaining() - ticks);
 		player.setAttached(VeldarAttachments.LODGE_DEBT, next);
 		put(player, next);
+		// A debt that was laid on while the sign was not there (a player who joined before the sign service did) is hung now
+		if (!SignService.has(player, SignIds.LODGE_DEBT)) sign(player, next);
 	}
 
 	// Login: the modifier was never saved, so it is put back from the attachment, and the player is told what he owes
@@ -88,9 +96,11 @@ public final class LodgeDebt {
 		if (state == null || state.remaining() <= 0) {
 			if (state != null) player.removeAttached(VeldarAttachments.LODGE_DEBT);
 			remove(player);
+			SignService.remove(player, SignIds.LODGE_DEBT);
 			return;
 		}
 		put(player, state);
+		sign(player, state);
 		tell(player, state);
 	}
 
@@ -98,6 +108,7 @@ public final class LodgeDebt {
 	public static void clear(ServerPlayer player) {
 		player.removeAttached(VeldarAttachments.LODGE_DEBT);
 		remove(player);
+		SignService.remove(player, SignIds.LODGE_DEBT);
 	}
 
 	public static boolean active(ServerPlayer player) {
@@ -108,6 +119,11 @@ public final class LodgeDebt {
 	public static int remaining(ServerPlayer player) {
 		LodgeDebtState state = player.getAttached(VeldarAttachments.LODGE_DEBT);
 		return state == null ? 0 : state.remaining();
+	}
+
+	// The chain: the hearts the maximum is lower by as its number and the time left as its ring; set again with the same end sends nothing
+	private static void sign(ServerPlayer player, LodgeDebtState state) {
+		SignService.set(player, SignIds.LODGE_DEBT, Math.max(RING_TICKS, state.remaining()), state.remaining(), state.cut() / 2);
 	}
 
 	private static void put(ServerPlayer player, LodgeDebtState state) {

@@ -36,6 +36,9 @@ public final class VeldarTags {
 	// The blocks that look put there by hand (planks, bricks, glass...): the Ров stops at them with «постройка»
 	public static final TagKey<Block> TRENCH_BUILT = TagKey.create(Registries.BLOCK, Veldar.id("trench_built"));
 
+	// The stone of the pillars of the first Ether rite's «кострище»: cobblestone and the stone bricks
+	public static final TagKey<Block> RITE_PILLAR = TagKey.create(Registries.BLOCK, Veldar.id("rite_pillar"));
+
 	private VeldarTags() {
 	}
 }

@@ -46,6 +46,9 @@ import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerKind;
 import dev.veldar.power.Powers;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.text.Texts;
 
 /**
@@ -79,16 +82,16 @@ import dev.veldar.text.Texts;
  * leave, so nobody is left at 1 health.
  * <p>
  * <b>Seen and heard.</b> A bell (block.bell.use at volume 3, about 48 blocks) every two seconds with a red dust ring of six
- * blocks on the ground in step with it, no pillar; the rescuer is told «Выручаю: <name>», a rescue rings an anvil and
- * throws sparks. The signs row is drawn by the HUD later (0.2.5); until then the player on the edge reads a line on the
- * action bar. The clock is the server tick counter (a seam for tests). Server thread only.
+ * blocks on the ground in step with it, no pillar; the rescuer wears «Выручаю», a rescue rings an anvil and
+ * throws sparks. What hangs on the player shows in the signs row (SignService, 0.2.5): a bell with the debt on it and the
+ * time left on the edge as its ring for the player on the edge, a palm with the two seconds of the crouch as its ring for the
+ * rescuer; there is no repeating line on the action bar. The clock is the server tick counter (a seam for tests). Server
+ * thread only.
  */
 public final class Tocsin {
 	public static final Identifier POWER = Veldar.id("tocsin");
 	// The pass runs on every second tick: the crouch is looked at at that rate
 	public static final int PASS_PERIOD = 2;
-	// The action bar line of the player on the edge is renewed every second
-	public static final int LINE_PERIOD = 20;
 	public static final double RING_RADIUS = 6.0;
 	public static final int RING_POINTS = 48;
 	// How long past the term a collection the game refused is tried again at every look, before the debt is let go
@@ -150,7 +153,9 @@ public final class Tocsin {
 			return amount;
 		}
 		if (!DeathSaves.saveable(source) || amount <= 0.0F) return amount;
-		player.setAttached(VeldarAttachments.EDGE, edge.withDebt(Math.min(rules().debtCap(), edge.debt() + amount)));
+		EdgeState next = edge.withDebt(Math.min(rules().debtCap(), edge.debt() + amount));
+		player.setAttached(VeldarAttachments.EDGE, next);
+		SignService.number(player, SignIds.TOCSIN, Mth.ceil(next.debt()));
 		return 0.0F;
 	}
 
@@ -168,13 +173,14 @@ public final class Tocsin {
 		boolean pvp = HitSources.byOtherPlayer(source, player);
 		float debt = Math.min(rules.debtCap(), VeldarAttachments.runtime(player).takeStrikeExcess());
 		int term = pvp ? rules.pvpEdgeTicks() : rules.edgeTicks();
-		EdgeState edge = new EdgeState(debt, pvp, now + term, now + rules.bellTicks(), now + LINE_PERIOD, Optional.empty(), 0L);
+		// The edge keeps no line schedule any more (the field stays for the saved data): the sign tells debt and time
+		EdgeState edge = new EdgeState(debt, pvp, now + term, now + rules.bellTicks(), 0L, Optional.empty(), 0L);
 		player.setAttached(VeldarAttachments.EDGE, edge);
 		player.setHealth(1.0F);
 		slow(player, rules);
 		CooldownService.start(PowerContext.of(player, entry));
 		pulse(player);
-		player.sendOverlayMessage(edgeLine(edge, now));
+		SignService.set(player, SignIds.TOCSIN, term, term, Mth.ceil(debt));
 		Veldar.LOGGER.info("[Veldar] Набат: {} на краю, долг {}{}", player.getPlainTextName(), Mth.ceil(debt), pvp ? ", удар игрока" : "");
 		return true;
 	}
@@ -211,10 +217,6 @@ public final class Tocsin {
 			pulse(player);
 			edge = edge.withSchedule(now + rules.bellTicks(), edge.nextLine());
 		}
-		if (now >= edge.nextLine()) {
-			player.sendOverlayMessage(edgeLine(edge, now));
-			edge = edge.withSchedule(edge.nextBell(), now + LINE_PERIOD);
-		}
 		player.setAttached(VeldarAttachments.EDGE, edge);
 	}
 
@@ -232,16 +234,18 @@ public final class Tocsin {
 			since = now;
 		}
 		if (current == null) {
-			if (edge.rescuer().isPresent()) victim.setAttached(VeldarAttachments.EDGE, edge.withRescuer(Optional.empty(), 0L));
+			if (edge.rescuer().isPresent()) {
+				victim.setAttached(VeldarAttachments.EDGE, edge.withRescuer(Optional.empty(), 0L));
+				dropRescueSign(victim, edge.rescuer().get());
+			}
 			return null;
 		}
 		if (edge.rescuer().isEmpty() || !edge.rescuer().get().equals(current.getUUID())) {
+			edge.rescuer().ifPresent(previous -> dropRescueSign(victim, previous));
 			victim.setAttached(VeldarAttachments.EDGE, edge.withRescuer(Optional.of(current.getUUID()), since));
 		}
-		// «Выручаю» at the start and then every second
-		if ((now - since) % LINE_PERIOD == 0 && now - since < rules.rescueTicks()) {
-			current.sendOverlayMessage(Texts.prefixed(Component.translatable(Texts.TOCSIN_RESCUING, victim.getName()).withStyle(ChatFormatting.GREEN)));
-		}
+		// «Выручаю»: the palm with the two seconds of the crouch as its ring, set at every look (the same end sends nothing)
+		SignService.set(current, SignIds.TOCSIN_RESCUE, rules.rescueTicks(), (int) (since + rules.rescueTicks() - now), Sign.NO_NUMBER);
 		return current;
 	}
 
@@ -321,9 +325,12 @@ public final class Tocsin {
 		if (onEdge(player)) abandon(player, "край найден при входе, сервер остановился на краю");
 	}
 
-	/** Takes the edge off with no outcome: the attachment and the slowdown. The health and the debt of the Lodge stay as they are. */
+	/** Takes the edge off with no outcome: the attachment, the signs and the slowdown. The health and the debt of the Lodge stay as they are. */
 	public static void release(ServerPlayer player) {
+		EdgeState edge = player.getAttached(VeldarAttachments.EDGE);
 		player.removeAttached(VeldarAttachments.EDGE);
+		SignService.remove(player, SignIds.TOCSIN);
+		if (edge != null) edge.rescuer().ifPresent(rescuer -> dropRescueSign(player, rescuer));
 		AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
 		if (speed != null && speed.hasModifier(SLOW)) speed.removeModifier(SLOW);
 	}
@@ -356,9 +363,10 @@ public final class Tocsin {
 
 	// ----- Seen and heard
 
-	private static Component edgeLine(EdgeState edge, long now) {
-		return Texts.prefixed(Component.translatable(Texts.TOCSIN_EDGE, Mth.ceil(edge.debt()), Texts.duration((int) Math.max(0L, edge.deadline() - now)))
-			.withStyle(ChatFormatting.RED));
+	// The palm comes off the player who was crouching beside the one on the edge (he stood up, went away, or the edge ended)
+	private static void dropRescueSign(ServerPlayer near, java.util.UUID rescuer) {
+		ServerPlayer player = near.level().getServer().getPlayerList().getPlayer(rescuer);
+		if (player != null) SignService.remove(player, SignIds.TOCSIN_RESCUE);
 	}
 
 	// The bell and the ring, in step; heard by whoever is within the sound's range

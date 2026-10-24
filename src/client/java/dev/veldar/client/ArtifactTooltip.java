@@ -85,7 +85,7 @@ public final class ArtifactTooltip {
 		List<Component> body = new ArrayList<>();
 		if (!data.sockets().isEmpty()) body.add(labelled("veldar.tooltip.sockets", sockets(data.sockets())));
 		memory(components, body::add);
-		// INTERIM until the drop gauge (0.2.5): the player's own Ether, from the payload, once the server told it
+		// The player's own Ether, from the payload, once the server told it (the flask draws the same numbers)
 		if (data.isMaster()) {
 			ClientMana.View mana = ClientMana.get();
 			if (mana != null) body.add(ClientMana.line(mana, ChatFormatting.GRAY));
@@ -105,8 +105,9 @@ public final class ArtifactTooltip {
 		List<Notch> shown = showAll ? all : all.subList(all.size() - VISIBLE_NOTCHES, all.size());
 		lines.accept(Component.translatable("veldar.tooltip.notches").withStyle(ChatFormatting.GRAY));
 		for (Notch notch : shown) {
-			lines.accept(Component.literal(" ").append(
-				Component.translatable("veldar.tooltip.notch_line", notch.text(), notch.day())).withStyle(ChatFormatting.WHITE));
+			// A notch whose text names the day itself (the first Ether rite) needs no «(день N)» after it
+			Component text = notch.selfDated() ? notch.text() : Component.translatable("veldar.tooltip.notch_line", notch.text(), notch.day());
+			lines.accept(Component.literal(" ").append(text).withStyle(ChatFormatting.WHITE));
 		}
 		if (!showAll) {
 			lines.accept(Component.translatable("veldar.tooltip.notches_more", all.size() - VISIBLE_NOTCHES, Component.literal("Shift"))

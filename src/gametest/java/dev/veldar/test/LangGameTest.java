@@ -33,6 +33,7 @@ import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.item.VeldarTags;
+import dev.veldar.hud.HudTexts;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryDef;
@@ -40,6 +41,9 @@ import dev.veldar.memory.MemoryRules;
 import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerKind;
 import dev.veldar.power.Powers;
+import dev.veldar.rite.RiteTexts;
+import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignIds;
 import dev.veldar.text.Texts;
 
 // Both lang files hold the same Russian strings, with no Latin outside placeholders, and every key the code uses
@@ -193,6 +197,11 @@ public class LangGameTest {
 		keys.addAll(Texts.DIMENSION_KEYS);
 		// The Ров: its refusals, its stop line and the words of its reasons (0.2.10)
 		keys.addAll(Texts.TRENCH_KEYS);
+		// The flask's settings, the Ether rite, the names of the signs (0.2.5)
+		keys.addAll(HudTexts.KEYS);
+		keys.addAll(RiteTexts.KEYS);
+		keys.add(Notch.translationKey(Notch.AWAKENING));
+		for (Identifier sign : SignIds.ALL) keys.add(Sign.nameKey(sign));
 		for (PowerDef def : Powers.all()) {
 			keys.add(PowerDef.nameKey(def.id()));
 			// A toggle goes by its sign in the notice of the flip (0.2.4)

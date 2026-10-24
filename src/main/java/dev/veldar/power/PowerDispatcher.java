@@ -32,6 +32,7 @@ import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaService;
+import dev.veldar.mana.PriceQuotes;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.power.DispatchReport.Outcome;
@@ -252,6 +253,8 @@ public final class PowerDispatcher {
 			EffectResult precheck = effect.precheck(ctx);
 			if (precheck.status() == EffectResult.Status.REFUSED) return new Gate(Outcome.REFUSED, ctx.stack(), access, precheck.notice().orElse(null));
 			if (!CooldownService.ready(player, power)) {
+				// The flask shows what the power would cost (the price quote of 0.2.5); a press that works says nothing
+				PriceQuotes.cooldown(player, ManaService.cost(ctx));
 				return new Gate(Outcome.ON_COOLDOWN, ctx.stack(), access, Notice.actionBar(CooldownService.remainingNotice(player, power)));
 			}
 			int cost = ManaService.cost(ctx);
@@ -277,6 +280,7 @@ public final class PowerDispatcher {
 			int have = ManaService.centi(player);
 			int price = cost * 100;
 			if (have < price) {
+				PriceQuotes.refused(player, cost);
 				Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
 				Component whole = Component.translatable(Texts.NO_MANA, name, ManaService.units(have), cost).withStyle(ChatFormatting.RED);
 				Component merged = Component.translatable(Texts.NO_MANA_SHORT, name, ManaService.units(have), cost).withStyle(ChatFormatting.RED);
@@ -287,6 +291,7 @@ public final class PowerDispatcher {
 			if (remainder == null) return null;
 			int floor = Math.min(remainder.centi(), Math.max(0, ManaService.maxCenti(player) - price));
 			if (have - price >= floor) return null;
+			PriceQuotes.refused(player, cost);
 			Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
 			Component kept = PowerDef.name(remainder.power()).withStyle(ChatFormatting.AQUA);
 			Component text = Component.translatable(Texts.REMAINDER, name, kept, (floor + 99) / 100).withStyle(ChatFormatting.RED);

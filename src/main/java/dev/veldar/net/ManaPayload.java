@@ -17,9 +17,13 @@ public record ManaPayload(int centi, int maxCenti, int rateCentiPerSec, byte zon
 	public static final Type<ManaPayload> TYPE = new Type<>(Veldar.id("mana"));
 
 	// Flags: this payload follows a spend, a drop or a drain (not a regeneration tick); the bed still warms
-	// (60 s after a respawn, «Ложе греет»). Bit 2 is reserved for the second wind (0.3.5)
+	// (60 s after a respawn, «Ложе греет»); the second wind is open (0.3.5, nothing sets it yet); this payload is the coalesced
+	// message of the drops, the flask's «тик платы» (0.2.5); the Hearth's x3 applies now (the flask's surface pulses)
 	public static final byte FLAG_SPENT = 1;
 	public static final byte FLAG_BED_WARM = 2;
+	public static final byte FLAG_SECOND_WIND = 4;
+	public static final byte FLAG_DRIP = 8;
+	public static final byte FLAG_HEARTH = 16;
 
 	public static final StreamCodec<ByteBuf, ManaPayload> STREAM_CODEC = StreamCodec.composite(
 		ByteBufCodecs.VAR_INT, ManaPayload::centi,
@@ -35,6 +39,18 @@ public record ManaPayload(int centi, int maxCenti, int rateCentiPerSec, byte zon
 
 	public boolean bedWarm() {
 		return (flags & FLAG_BED_WARM) != 0;
+	}
+
+	public boolean secondWind() {
+		return (flags & FLAG_SECOND_WIND) != 0;
+	}
+
+	public boolean drip() {
+		return (flags & FLAG_DRIP) != 0;
+	}
+
+	public boolean hearth() {
+		return (flags & FLAG_HEARTH) != 0;
 	}
 
 	public boolean full() {

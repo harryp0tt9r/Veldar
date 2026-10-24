@@ -53,6 +53,8 @@ import dev.veldar.mana.DripService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
 import dev.veldar.power.table.PowerTableLoader;
+import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignIds;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.Mark;
 import dev.veldar.trail.TrailMemory;
@@ -93,8 +95,10 @@ public class CatchFallGameTest {
 		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle().getType() == ParticleTypes.END_ROD).toList();
 	}
 
-	private static boolean padLine(List<String> lines, int n) {
-		return lines.contains("[Наследие] Падучих: " + n);
+	// The N of the sign «Падучих: N» in the player's row as the server told it, 0 when the sign is not there
+	private static int padSign(FallScene s, ServerPlayer player) {
+		Sign sign = s.signs.sign(player, SignIds.CATCH_FALL);
+		return sign == null ? 0 : sign.number();
 	}
 
 	/** The wearer's health after a fall damage of this distance, restored to full first. */
@@ -217,7 +221,9 @@ public class CatchFallGameTest {
 					near(helper, mark.pos().y, s.ground, EPS, "y");
 					near(helper, mark.pos().z, s.baseZ, EPS, "z");
 					helper.assertValueEqual(ManaStats.spentCenti(w.getUUID(), CATCH_FALL), (long) c.paid(), Component.literal("counted"));
-					helper.assertTrue(padLine(client.overlays(), 1), what + ": «Падучих: 1» on the action bar: " + client.overlays());
+					helper.assertValueEqual(padSign(s, w), 1, Component.literal(what + ": the sign «Падучих: 1»"));
+					helper.assertValueEqual(s.signs.sign(w, SignIds.CATCH_FALL), new Sign(SignIds.CATCH_FALL, 0, 0, 1), Component.literal(what + ": no ring on it"));
+					helper.assertTrue(client.overlays().stream().noneMatch(line -> line.contains("Падучих")), what + ": and no line on the action bar: " + client.overlays());
 					helper.assertTrue(!gold(client.log).isEmpty(), what + ": gold dust");
 					helper.assertTrue(TestUtil.Connected.only(client.log, ClientboundLevelParticlesPacket.class).stream().anyMatch(p -> p.particle().getType() == ParticleTypes.FLASH),
 						what + ": a flash");
@@ -255,7 +261,7 @@ public class CatchFallGameTest {
 					helper.assertValueEqual(TrailMemory.all(s.server).size(), e.paid() ? 1 : 0, Component.literal(what + ": the Падучая"));
 					helper.assertValueEqual(zombie.getHealth() < 20.0F, e.paid(), Component.literal(what + ": the ring"));
 					helper.assertValueEqual(gold(client.log).isEmpty(), !e.paid(), Component.literal(what + ": the dust"));
-					helper.assertValueEqual(client.overlays().stream().noneMatch(line -> line.contains("Падучих")), !e.paid(), Component.literal(what + ": the line"));
+					helper.assertValueEqual(padSign(s, w) > 0, e.paid(), Component.literal(what + ": the sign"));
 					if (e.paid()) {
 						helper.assertValueEqual(ManaService.centi(w), 300, Component.literal(what + ": left on the line"));
 					} else {
@@ -371,12 +377,12 @@ public class CatchFallGameTest {
 				for (int i = 0; i < 4; i++) {
 					FallScene.Client client = s.client(s.wearer, 8.0 * (i + 1), 0);
 					client.fall(heights[i]);
-					lines.addAll(client.overlays());
+					lines.add("Падучих: " + padSign(s, w));
 					landed.add(CatchFall.marksOf(w).getLast());
-					helper.assertTrue(client.overlays().size() == 1, "one line per landing: " + client.overlays());
+					helper.assertTrue(client.overlays().isEmpty(), "no line on the action bar: " + client.overlays());
 				}
-				helper.assertValueEqual(lines, List.of("[Наследие] Падучих: 1", "[Наследие] Падучих: 2", "[Наследие] Падучих: 3", "[Наследие] Падучих: 3"),
-					Component.literal("the line counts to three and stays"));
+				helper.assertValueEqual(lines, List.of("Падучих: 1", "Падучих: 2", "Падучих: 3", "Падучих: 3"),
+					Component.literal("the sign counts to three and stays"));
 				helper.assertValueEqual(CatchFall.marksOf(w).stream().map(Mark::id).toList(), landed.subList(1, 4).stream().map(Mark::id).toList(),
 					Component.literal("the first of the four faded, the newest three stand"));
 				helper.assertValueEqual(CatchFall.marksOf(w).stream().map(Mark::kind).toList(), List.of("big", "small", "big"), Component.literal("sizes of the three"));
@@ -668,7 +674,8 @@ public class CatchFallGameTest {
 				helper.assertValueEqual(zombie.getHealth(), zombieHealth, Component.literal("no second ring"));
 				helper.assertValueEqual(CatchFall.marksOf(w).size(), 1, Component.literal("no second Падучая"));
 				helper.assertValueEqual(w.getHealth(), HEALTH, Component.literal("unharmed"));
-				helper.assertValueEqual(client.overlays(), List.of("[Наследие] Падучих: 1"), Component.literal("the only line was the landing's"));
+				helper.assertValueEqual(padSign(s, w), 1, Component.literal("the sign still says one"));
+				helper.assertTrue(client.overlays().isEmpty(), "and the action bar never spoke: " + client.overlays());
 			}
 		}, "starfall");
 		helper.succeed();
