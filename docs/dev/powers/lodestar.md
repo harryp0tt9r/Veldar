@@ -10,7 +10,8 @@ Implementation notes for Claude and developers, split from [powers/lodestar.md](
 - Gifts (amethyst x16, Eye of Ender x3): their existence on 26.3 is to be checked against the jar before the code (not verified). Any gift is changed by a line in JSON.
 
 **К огню** (step 0.2.13 «Канал и К огню», 1.2 steps; size M, addition S; no art).
-- `ChannelService`, transfer to the Очаг, эфир 8 at the start of the channel and refund on interruption, ring and column made of particles.
+- `ChannelService`, transfer to the Очаг, эфир 8 at the start of the channel and refund on interruption, ring and column made of particles (built: `channel/HearthPath`). The ring, sparks and rising sound go to the traveller only; the column and both flashes to everyone near (`level.sendParticles`).
+- Damage interrupt: Fabric `AFTER_DAMAGE` `damageTaken` (after the shield, before armor and absorbers), item 2 of `CombatEvents.afterDamage`; kept before armor so that a hit on the Набат edge (after-armor amount zeroed) still interrupts.
 - Check: an interruption by damage refunds the эфир and does not start the cooldown; refusal in another world and while the combat clock runs; with tier 2 the cooldown is 135 s. Measure in the 0.2 game: whether эфир is enough for «К огню» (8 out of 10-18) and how often «К огню» is pressed per player-hour (watch list: above one use per 6 minutes, cooldown 180 to 240 s or Поводырь 30 to 45 XP, both in JSON). No nerf before the games.
 
 **Поводырь** (step 0.3.13 «Дымокур и Поводырь», 1.45 steps for both; size M; 1 icon).
