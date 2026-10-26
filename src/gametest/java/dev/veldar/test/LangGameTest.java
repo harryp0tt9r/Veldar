@@ -46,6 +46,9 @@ import dev.veldar.rite.RiteTexts;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 import dev.veldar.text.Texts;
+import eu.pb4.graves.GravesMod;
+import eu.pb4.graves.menu.GraveMenu;
+import eu.pb4.graves.registry.GravesRegistry;
 
 // Both lang files hold the same Russian strings, with no Latin outside placeholders, and every key the code uses
 public class LangGameTest {
@@ -186,6 +189,9 @@ public class LangGameTest {
 			for (int tier = 1; tier <= MemoryDef.MAX_TIER; tier++) keys.add(master.memory().tierKey(tier));
 		}
 		keys.add(VeldarBlocks.LAST_HEARTH.getDescriptionId());
+		// The obelisk of the module veldar-graves: its block name and the view title
+		keys.add(GravesRegistry.GRAVE_BLOCK.getDescriptionId());
+		keys.add(GraveMenu.TITLE_KEY);
 		keys.add(VeldarItems.LAST_HEARTH.getDescriptionId());
 		for (int line = 1; line <= HearthBlockItem.DESC_LINES; line++) keys.add(HearthBlockItem.descKey(line));
 		keys.add(VeldarCreativeTab.TITLE_KEY);
@@ -213,15 +219,21 @@ public class LangGameTest {
 		return keys;
 	}
 
+	// The lang files of the mod and of its nested module veldar-graves (the obelisk's own keys), merged
 	private static Map<String, String> load(GameTestHelper helper, String language) {
-		String file = "assets/" + Veldar.MOD_ID + "/lang/" + language + ".json";
-		Path path = FabricLoader.getInstance().getModContainer(Veldar.MOD_ID).orElseThrow().findPath(file).orElse(null);
-		if (path == null) helper.fail("no " + file);
+		Map<String, String> out = new TreeMap<>();
+		readContainer(helper, Veldar.MOD_ID, Veldar.MOD_ID, language, out);
+		readContainer(helper, "veldar-graves", GravesMod.ID, language, out);
+		return out;
+	}
+
+	private static void readContainer(GameTestHelper helper, String container, String namespace, String language, Map<String, String> out) {
+		String file = "assets/" + namespace + "/lang/" + language + ".json";
+		Path path = FabricLoader.getInstance().getModContainer(container).orElseThrow().findPath(file).orElse(null);
+		if (path == null) helper.fail("no " + file + " in " + container);
 		try {
 			JsonObject json = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
-			Map<String, String> out = new TreeMap<>();
 			for (Map.Entry<String, JsonElement> e : json.entrySet()) out.put(e.getKey(), e.getValue().getAsString());
-			return out;
 		} catch (IOException e) {
 			throw new IllegalStateException(e);
 		}

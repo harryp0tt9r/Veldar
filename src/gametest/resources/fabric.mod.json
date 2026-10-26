@@ -55,13 +55,17 @@
 			"dev.veldar.test.ManaGrowthGameTest",
 			"dev.veldar.test.ManaFlagsGameTest",
 			"dev.veldar.test.HudSettingsGameTest",
-			"dev.veldar.test.HudGameTest"
+			"dev.veldar.test.HudGameTest",
+			"dev.veldar.test.ObeliskDeathGameTest",
+			"dev.veldar.test.ObeliskViewGameTest",
+			"dev.veldar.test.ObeliskModuleGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"
 		]
 	},
 	"depends": {
-		"veldar": "*"
+		"veldar": "*",
+		"veldar-graves": "*"
 	}
 }

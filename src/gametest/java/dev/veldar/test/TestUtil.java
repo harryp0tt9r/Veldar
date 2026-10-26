@@ -327,6 +327,7 @@ public final class TestUtil {
 
 		public void leave() {
 			player.getInventory().clearContent();
+			ObeliskTestUtil.dispose(player.level().getServer(), player);
 			player.level().getServer().getPlayerList().remove(player);
 		}
 	}
@@ -347,6 +348,8 @@ public final class TestUtil {
 		server.getPlayerList().placeNewPlayer(connection, player, cookie);
 		Vec3 at = helper.absoluteVec(new Vec3(2.5, 1, 2.5));
 		player.snapTo(at.x, at.y, at.z);
+		// A death of this player is vanilla (no obelisk) unless a test opts in: ObeliskTestUtil.optIn
+		ObeliskTestUtil.optOut(player);
 		return new Connected(player, channel);
 	}
 

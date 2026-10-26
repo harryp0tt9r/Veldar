@@ -18,10 +18,18 @@ loom {
 	}
 }
 
+// The module veldar-graves (fork of Universal Graves, LGPL-3.0) is nested in the release jar.
+loom.mods.register("veldar-graves") {
+	sourceSet "main", ":veldar-graves"
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	implementation project(':veldar-graves')
+	include project(':veldar-graves')
 }
 
 // Game tests live in their own source set (src/gametest) with a separate test mod.
@@ -69,3 +77,37 @@ java {
 	sourceCompatibility = JavaVersion.VERSION_25
 	targetCompatibility = JavaVersion.VERSION_25
 }
+
+// Build check of the nested module: the release jar nests veldar-graves and the nested jar carries the licence files
+// (LGPL-3.0, the GPL-3.0 text, the notice with the upstream commit, the changes). Reads only the built jar.
+tasks.register('verifyNestedGraves') {
+	def rootJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+	inputs.file(rootJar)
+	doLast {
+		def required = ['LICENSE', 'COPYING-GPL-3.0.txt', 'NOTICE', 'CHANGES.md', 'fabric.mod.json']
+		def found = [:]
+		def nestedName = null
+		def modJson = null
+		new java.util.zip.ZipFile(rootJar.get().asFile).withCloseable { zip ->
+			def entry = zip.entries().toList().find { it.name.startsWith('META-INF/jars/veldar-graves-') && it.name.endsWith('.jar') }
+			if (entry == null) throw new GradleException('the release jar does not nest veldar-graves under META-INF/jars/')
+			nestedName = entry.name
+			modJson = new String(zip.getInputStream(zip.getEntry('fabric.mod.json')).readAllBytes(), 'UTF-8')
+			def nested = new java.util.zip.ZipInputStream(zip.getInputStream(entry))
+			def inner
+			while ((inner = nested.nextEntry) != null) {
+				def bytes = nested.readAllBytes()
+				if (required.contains(inner.name)) found[inner.name] = bytes
+			}
+		}
+		if (!modJson.contains(nestedName)) throw new GradleException("the root fabric.mod.json has no jars entry for ${nestedName}")
+		required.each { name ->
+			if (!found.containsKey(name) || found[name].length == 0) throw new GradleException("the nested jar ${nestedName} lacks ${name}")
+		}
+		def notice = new String(found['NOTICE'], 'UTF-8')
+		if (!notice.contains('7f7508e019b1dd845b54ff56e0cd140e150ddd93')) throw new GradleException('NOTICE lacks the upstream commit hash')
+		if (!new String(found['LICENSE'], 'UTF-8').contains('GNU LESSER GENERAL PUBLIC LICENSE')) throw new GradleException('LICENSE is not the LGPL')
+		if (!new String(found['COPYING-GPL-3.0.txt'], 'UTF-8').contains('GNU GENERAL PUBLIC LICENSE')) throw new GradleException('the GPL text is missing')
+	}
+}
+check.dependsOn 'verifyNestedGraves'

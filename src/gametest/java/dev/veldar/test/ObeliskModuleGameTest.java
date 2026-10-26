@@ -1,0 +1,104 @@
+package dev.veldar.test;
+
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+
+import net.fabricmc.api.EnvType;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
+
+import eu.pb4.graves.grave.Grave;
+import eu.pb4.graves.grave.GraveManager;
+import eu.pb4.graves.grave.GraveState;
+import eu.pb4.graves.grave.PositionedItemStack;
+
+/**
+ * The nested module (0.2.7 run 1): it is loaded as its own mod with the licence files in its root, and its record format
+ * survives a save and a load, a corrupt record is kept and not served. (The nested jar of the release build is checked
+ * by the Gradle task verifyNestedGraves.)
+ */
+public class ObeliskModuleGameTest {
+	@GameTest
+	public void moduleIsLoadedWithItsLicenseFiles(GameTestHelper helper) {
+		ModContainer module = FabricLoader.getInstance().getModContainer("veldar-graves").orElse(null);
+		helper.assertTrue(module != null, "the module is a mod of its own");
+		helper.assertTrue(module.getMetadata().getLicense().contains("LGPL-3.0-only"), "licence in the metadata: " + module.getMetadata().getLicense());
+		helper.assertTrue(module.getMetadata().getVersion().getFriendlyString().startsWith("3.13.0"), "the upstream tag is the base of its version");
+		for (String file : new String[] {"LICENSE", "COPYING-GPL-3.0.txt", "NOTICE", "CHANGES.md"}) {
+			helper.assertTrue(module.findPath(file).isPresent(), "the module root holds " + file);
+		}
+		helper.assertTrue(module.getMetadata().getEnvironment().matches(EnvType.SERVER) && module.getMetadata().getEnvironment().matches(EnvType.CLIENT), "environment *");
+		helper.succeed();
+	}
+
+	/** A record keeps every field through a save and a load: the stacks (a master item's components too), the cause, the state fields. */
+	@GameTest
+	public void recordRoundTrips(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			TestUtil.Connected c = ObeliskTestUtil.survivor(helper, 3.5, 1, 3.5);
+			try {
+				ServerPlayer p = c.player();
+				MinecraftServer server = helper.getLevel().getServer();
+				ItemStack master = TestUtil.master(helper, "iron_heart", p.nameAndId());
+				p.getInventory().setItem(4, master.copy());
+				ObeliskTestUtil.load(p);
+				p.experienceLevel = 3;
+				ObeliskTestUtil.die(p);
+				Grave grave = ObeliskTestUtil.only(helper, p);
+
+				CompoundTag saved = GraveManager.INSTANCE.writeNbt(new CompoundTag(), server.registryAccess());
+				GraveManager loaded = GraveManager.fromNbt(saved, server.registryAccess(), server.getFixerUpper());
+				Grave back = loaded.getId(grave.getId());
+				helper.assertTrue(back != null, "the record loads");
+				helper.assertValueEqual(back.getOwnerId(), grave.getOwnerId(), Component.literal("owner id"));
+				helper.assertValueEqual(back.getOwnerName(), grave.getOwnerName(), Component.literal("owner name"));
+				helper.assertValueEqual(back.getXp(), 21, Component.literal("xp"));
+				helper.assertValueEqual(back.getDeathCause().getString(), grave.getDeathCause().getString(), Component.literal("death cause"));
+				helper.assertFalse(back.getDeathCause().getString().isEmpty(), "the cause is there");
+				helper.assertValueEqual(back.getLocation(), grave.getLocation(), Component.literal("location"));
+				helper.assertValueEqual(back.getState(), GraveState.FRESH, Component.literal("state"));
+				helper.assertValueEqual(back.getPower(), 100, Component.literal("power"));
+				helper.assertFalse(back.isEngine(), "engine flag");
+				helper.assertFalse(back.isKillerPlayer(), "killer flag");
+				helper.assertValueEqual(back.getGameCreationTime(), grave.getGameCreationTime(), Component.literal("creation game time"));
+				helper.assertValueEqual(ObeliskTestUtil.counts(back), ObeliskTestUtil.counts(grave), Component.literal("stacks"));
+				boolean masterBack = false;
+				for (PositionedItemStack entry : back.getItems()) {
+					if (ItemStack.isSameItemSameComponents(entry.stack(), master)) masterBack = true;
+				}
+				helper.assertTrue(masterBack, "the master stack keeps its components");
+				for (int i = 0; i < grave.getItems().size(); i++) {
+					helper.assertValueEqual(back.getItems().get(i).slot(), grave.getItems().get(i).slot(), Component.literal("slot of entry " + i));
+				}
+
+				// A record that cannot be decoded is kept verbatim, logged, and never served half-loaded
+				ListTag list = saved.getListOrEmpty("Graves");
+				for (var tag : list) {
+					CompoundTag record = (CompoundTag) tag;
+					if (record.getLongOr("Id", -1) != grave.getId()) continue;
+					CompoundTag first = record.getListOrEmpty("Items").getCompoundOrEmpty(0).getCompoundOrEmpty("Item");
+					first.put("id", StringTag.valueOf("veldar:no_such_item"));
+				}
+				GraveManager damaged = GraveManager.fromNbt(saved, server.registryAccess(), server.getFixerUpper());
+				helper.assertTrue(damaged.getId(grave.getId()) == null, "the damaged record is not served");
+				helper.assertTrue(damaged.corruptCount() >= 1, "it is kept");
+				CompoundTag again = damaged.writeNbt(new CompoundTag(), server.registryAccess());
+				boolean kept = false;
+				for (var tag : again.getListOrEmpty("Graves")) {
+					if (((CompoundTag) tag).getLongOr("Id", -1) == grave.getId()) kept = true;
+				}
+				helper.assertTrue(kept, "and written back unchanged");
+			} finally {
+				c.leave();
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+}
