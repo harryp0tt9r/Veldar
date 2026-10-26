@@ -707,32 +707,38 @@ public class CombatGameTest {
 	@GameTest
 	public void xWalkLetsALaterActiveDecide(GameTestHelper helper) {
 		PowerEffect refusing = refusing("Обход: пока нечего обходить.");
-		try (Clock clock = new Clock()) {
-			TestUtil.withFreePowers(() -> TestUtil.withTable(table -> TestUtil.withMasterGrants(table, "starfall",
-					grants -> TestUtil.replace(grants, "leap", TestUtil.grant("leap", PowerKey.X, 5, 2, 120))),
-				() -> TestUtil.withMasters(helper, () -> {
-					FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-					PowerEffect previous = null;
-					try {
-						p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", p.nameAndId(), 2));
-						p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId()));
-						CombatClock.start(p);
-						DispatchReport fires = press(helper, p, PowerKey.X);
-						helper.assertValueEqual(steps(fires), List.of("leap SILENCED", "patrol FIRED"), Component.literal("the later active fired"));
-						helper.assertValueEqual(fires.line(), "[Наследие] Обход" + STUB, Component.literal("its line"));
-						helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("the silenced one started nothing"));
-						CooldownService.resetAll(p);
-						previous = PowerEffects.register(PATROL, refusing);
-						DispatchReport refused = press(helper, p, PowerKey.X);
-						helper.assertValueEqual(steps(refused), List.of("leap SILENCED", "patrol REFUSED"), Component.literal("the later precheck refused"));
-						helper.assertValueEqual(refused.line(), "[Наследие] Обход: пока нечего обходить.", Component.literal("its refusal decides"));
-					} finally {
-						if (previous != null) PowerEffects.register(PATROL, previous);
-						ManaTestUtil.done(p);
-					}
-				}, "starfall", "night_hag")));
+		// The walk is the subject, so the Обход answers with the stub (0.2.12: its real notice counts the mobs near)
+		PowerEffect real = PowerEffects.register(PATROL, PowerEffects.STUB);
+		try {
+			try (Clock clock = new Clock()) {
+				TestUtil.withFreePowers(() -> TestUtil.withTable(table -> TestUtil.withMasterGrants(table, "starfall",
+						grants -> TestUtil.replace(grants, "leap", TestUtil.grant("leap", PowerKey.X, 5, 2, 120))),
+					() -> TestUtil.withMasters(helper, () -> {
+						FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+						PowerEffect previous = null;
+						try {
+							p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", p.nameAndId(), 2));
+							p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId()));
+							CombatClock.start(p);
+							DispatchReport fires = press(helper, p, PowerKey.X);
+							helper.assertValueEqual(steps(fires), List.of("leap SILENCED", "patrol FIRED"), Component.literal("the later active fired"));
+							helper.assertValueEqual(fires.line(), "[Наследие] Обход" + STUB, Component.literal("its line"));
+							helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("the silenced one started nothing"));
+							CooldownService.resetAll(p);
+							previous = PowerEffects.register(PATROL, refusing);
+							DispatchReport refused = press(helper, p, PowerKey.X);
+							helper.assertValueEqual(steps(refused), List.of("leap SILENCED", "patrol REFUSED"), Component.literal("the later precheck refused"));
+							helper.assertValueEqual(refused.line(), "[Наследие] Обход: пока нечего обходить.", Component.literal("its refusal decides"));
+						} finally {
+							if (previous != null) PowerEffects.register(PATROL, previous);
+							ManaTestUtil.done(p);
+						}
+					}, "starfall", "night_hag")));
+			}
+			helper.assertTrue(PowerEffects.isStub(PATROL), "the stub is back");
+		} finally {
+			PowerEffects.register(PATROL, real);
 		}
-		helper.assertTrue(PowerEffects.isStub(PATROL), "the stub is back");
 		helper.succeed();
 	}
 

@@ -64,6 +64,7 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.power.GrantSource;
+import dev.veldar.power.ManaClass;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerCondition;
 import dev.veldar.power.PowerDef;
@@ -404,6 +405,29 @@ public final class TestUtil {
 		Map<Identifier, List<PowerGrant>> masters = new LinkedHashMap<>(base.masters());
 		masters.put(Veldar.id(master), edit.apply(base.masterGrants(Veldar.id(master))));
 		return new PowerTable(base.defs(), masters, base.rules(), base.revision());
+	}
+
+	/**
+	 * The grant the shipped axe had until it was switched off for play (0.2.13): the Подруб on H, stage 1, 160 ticks, 2 of the
+	 * Ether, class work. The tests of the Подруб put it back by hand; the shipped table does not have it.
+	 */
+	public static final PowerGrant AXE_UNDERCUT = new PowerGrant(Veldar.id("undercut"), GrantSource.MASTER, PowerKey.H, 10, List.of(), 1, 160,
+		Map.of(), 2, Optional.of(ManaClass.WORK));
+
+	// The table with the Подруб on the axe again, in front of its other grants
+	public static PowerTable withAxeUndercut(PowerTable base) {
+		return withMasterGrants(base, "windfall", grants -> {
+			if (grants.stream().anyMatch(g -> g.power().equals(AXE_UNDERCUT.power()))) return grants;
+			List<PowerGrant> out = new ArrayList<>();
+			out.add(AXE_UNDERCUT);
+			out.addAll(grants);
+			return out;
+		});
+	}
+
+	/** Runs body on the server's table with the Подруб on the axe again; the table is put back after. */
+	public static void withAxeUndercut(Runnable body) {
+		withTable(TestUtil::withAxeUndercut, body);
 	}
 
 	// Every grant of the power in the server's table, over all masters

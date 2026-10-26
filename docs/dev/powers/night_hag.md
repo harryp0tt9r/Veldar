@@ -4,15 +4,15 @@ Implementation notes for Claude and developers, split from [powers/night_hag.md]
 
 ### How to implement
 
-**Обход** (step 0.2.12 together with Гон, 1.25 steps; size S-M, 1 sign; the shared marks and the Warden mark are +0.2 of it). Cut rule for 0.2: if steps 0.2.1-0.2.7 cost more than 10.25 steps, first move the shared Обход and the Warden mark to 0.3 (minus 0.2); only if that is not enough, Гон and Обход go to 0.3 (minus 1.3), and Змееуст and Ночница have no stage-1 power in the first game.
-- Pressing `PowerKey.X` with an empty hand. There is no vanilla Glowing: the marks are custom, visible to the wearer and to allies within 16 blocks. `ObhodService` keeps one session per viewer in memory for 120 ticks; at the press the marks are also sent to the allies within 16 blocks who are not in combat hours. Every 5 ticks `level.getEntitiesOfClass(Mob.class, box, filter)`, the filter is `CanAffect.isEnemy`, not a boss (`#veldar:bosses`).
-- Warden: a separate dark particle mark for every viewer; the Warden stays excluded from every effect by `CanAffect` (it is only seen, no power touches it).
-- The mark: `ServerLevel.sendParticles(ServerPlayer, T, boolean, boolean, x, y, z, count, dx, dy, dz, speed)` with `DustParticleOptions(0xB9C6F2, 1.0f)`. Both signatures were verified with javap on 26.3.
+**Обход** (step 0.2.12 together with Гон, 1.25 steps; size S-M, 1 sign; the shared marks and the Warden mark are +0.2 of it). Built in 0.2.12 (`patrol/Patrol`, `patrol/NightWatch`, params in `power/patrol.json`); the 0.2 cut rule no longer applies.
+- Pressing `PowerKey.X` with an empty hand. There is no vanilla Glowing: the marks are custom, visible to the wearer and to allies within 16 blocks. `Patrol` keeps one session per presser in server memory for 120 ticks; its viewers are the presser and every other player within 16 blocks who is not in combat hours at the press. Every 5 ticks (and at the press) the session looks for the 12 nearest enemies (`CanAffect.enemy`, never a boss) in its reach.
+- Warden: a mark of its own dark kind on top of the 12, only seen; the Warden stays excluded from every effect by `CanAffect` (no power touches it).
+- The mark: not server particles (the client depth-tests them, so they cannot show «даже за стеной»). The server sends `PatrolMarksPayload` (entity ids, kinds, time left) to each viewer, and the client outlines those entities for itself alone: `ClientPatrol` plus the client mixins `PatrolMinecraftMixin` (`Minecraft.shouldEntityAppearGlowing`) and `PatrolEntityMixin` (`Entity.getTeamColor`: moon `0xB9C6F2`, dark for the Warden). The Glowing effect and the shared flag are not touched. A session that ends sends an empty payload.
 - Cost and lock: `ManaService.cost(ctx)` and `CooldownService`; the lock is not drawn in the row. There is no block.
 
 **Право караула** (step 0.2.12; size S).
 - Право караула works only in the Overworld: in the Nether and the End the bed explodes, so there is nowhere to sleep.
-- `EntitySleepEvents.ALLOW_NEARBY_MONSTERS` (verified): if an awake player in a helmet is within 24 blocks of the sleeper, sleep is allowed. A sweep over the sleeping players once every 20 ticks (`PlayerLookup.around`).
+- `EntitySleepEvents.ALLOW_NEARBY_MONSTERS` (verified): if an awake player in a helmet is within 24 blocks of the sleeper, sleep is allowed. The guard is looked up at that event (`NightWatch`), there is no sweep over the sleeping players; the line «Ночница в карауле: спите» is sent at the end of the same tick, after vanilla's sleep-status line.
 - The mixin `SleepStatus.update` (a wrapper around the `isSpectator` call, verified in the bytecode) is deferred until playtesting. Without it the night is skipped if `playersSleepingPercentage` on the server is at most 50 (record this in the server README and in `CHECKLIST`).
 - The helmet gives no light: natural spawning is impossible closer than 24 blocks to any player (`NaturalSpawner.isRightDistanceToPlayerAndSpawnPoint`, the constant 576 = 24 squared, verified in the bytecode).
 

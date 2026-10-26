@@ -1,0 +1,29 @@
+{
+	"values": [
+		"#minecraft:planks",
+		"#minecraft:slabs",
+		"#minecraft:stairs",
+		"#minecraft:walls",
+		"#minecraft:fences",
+		"#minecraft:fence_gates",
+		"#minecraft:doors",
+		"#minecraft:trapdoors",
+		"#minecraft:wool",
+		"#minecraft:stone_bricks",
+		"#minecraft:concrete",
+		"#minecraft:impermeable",
+		"minecraft:bricks",
+		"minecraft:nether_bricks",
+		"minecraft:red_nether_bricks",
+		"minecraft:mud_bricks",
+		"minecraft:glowstone",
+		"minecraft:torch",
+		"minecraft:wall_torch",
+		"minecraft:lantern",
+		"minecraft:iron_block",
+		"minecraft:gold_block",
+		"minecraft:diamond_block",
+		"minecraft:bookshelf",
+		"minecraft:tnt"
+	]
+}

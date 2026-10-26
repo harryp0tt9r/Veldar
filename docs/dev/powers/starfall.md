@@ -15,17 +15,17 @@ Implementation notes for Claude and developers, split from [powers/starfall.md](
 **Подхват** (step 0.2.8 «След и Подхват», 1.55 steps for both; size M, the star drop is +0.05; one of the four 0.2 hooks with an error cost of "death or loss of items", done in the first half).
 - `ALLOW_DAMAGE` cancels `FALL` and `STALAGMITE`; `fallDistance` is measured on the owner every tick; the Падучие are stored in trail memory. The landing is always painless, whatever the flask holds.
 - Drop for the ring and the Падучая in the landing handler through the core ([dev/MANA_CORE.md](../MANA_CORE.md)): triggers `landing_small` (5% of the full reserve) and `landing_big` (9%). Below the line the handler cancels the damage only: no ring, no Падучая. The drop is skipped for Скок landings (the star is inside Скок's 6 Эфир) and for bounces on any Падучая (free for everyone). Амулет накопления does not pay it.
-- For a player above a Падучая the server resets the fall in advance (`resetFallDistance`) and sets the velocity (`setDeltaMovement`, `syncVelocity`), so ping cannot get the friend smashed. While the "tossed up" mark is alive, `fallDistance` is zeroed every tick.
+- For a player above a Падучая the server resets the fall in advance (`resetFallDistance`) and sets the velocity (`setDeltaMovement`, then a `ClientboundSetEntityMotionPacket` sent straight to him: in 26.3 `syncVelocity` is a field read a tick late, not a call), so ping cannot get the friend smashed. The throw starts up to a tick of fall above the pad, so the real apex is above the formula's (the measured range is in the Russian card, accepted 26.10). While the "tossed up" mark is alive, `fallDistance` is zeroed every tick.
 - Mace cap: damage mixin M3 on the damage helpers `getDamageAfterArmorAbsorb` / `getDamageAfterMagicAbsorb` (`LivingEntityMixin`, 0.2.4: the after-armor amount exists only there in 26.3), type `mace_smash`, the target is a player; the cap applies after armor; the mace formula was verified from the bytecode of `MaceItem.getAttackDamageBonus`. The ring target goes through `CanAffect`.
 - Autotests: a mace hit on a player deals at most 10; the bounce chain breaks at 2.34; a bounce on a lagging client; Подхват on Велдар is refused (boss by tag). Drop: a small landing pays 5% and a big one 9%; below the line no ring and no Падучая, the landing stays painless (also with an empty flask); a Скок landing pays no extra drop; a bounce is free.
 
 **Скок** (step 0.3.11 «Вешки и Скок», 0.85 for both; size S).
-- Z, `setDeltaMovement` + `syncVelocity`, Эфир via `ManaService`, `setIgnoreFallDamageFromCurrentImpulse`, combat clock.
+- Z, `setDeltaMovement` + a `ClientboundSetEntityMotionPacket` to the player (as in Подхват, `CatchFall`), Эфир via `ManaService`, `setIgnoreFallDamageFromCurrentImpulse`, combat clock.
 - Calculation of an unobstructed vanilla flight: speed 1.5 forward and 1.0 up give 15.09 blocks over 25 ticks, apex 5.92 at the 12th tick.
 - Only in live play: whether Скок is too cheap.
 
 **Звёздная дорога** (step 0.6.3 «Звёздная дорога одним звеном»; size M; the full chain is moved beyond 1.0).
-- Storage of the Падучие from Подхват (owner field, duration), the arc solver is the same as for Скок (apex no higher than 8 blocks above the upper node), `setDeltaMovement` and `syncVelocity`.
+- Storage of the Падучие from Подхват (owner field, duration), the arc solver is the same as for Скок (apex no higher than 8 blocks above the upper node), `setDeltaMovement` and a `ClientboundSetEntityMotionPacket` to the player.
 - Tests: the chain breaks at 3 jumps; a mace on the chain deals at most 10; a player on the combat clock and another player get one bounce; pinned Падучие are not displaced by landings; the end point is not lava; the arc on lag.
 
 **Эфир balance.** Скок over a greedy 10 minutes: 28 jumps for an average player, 57 for a late-game player. «Заронить» (11, lock 10 s) for a late-game player: 8 in a row, then once every 27 s. By time Звездопад is second after Путеводная Звезда; it enriches no one with items.

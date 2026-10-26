@@ -40,27 +40,37 @@ public final class ManaSync {
 	}
 
 	private static ManaPayload payload(ServerPlayer player, ManaRuntime runtime, boolean spent, long now) {
-		return new ManaPayload(ManaService.centi(player), ManaService.maxCenti(player), ManaRules.rateCenti(player), (byte) 0,
-			(byte) (flags(runtime, now) | (spent ? ManaPayload.FLAG_SPENT : 0)));
+		return payload(player, runtime, spent, false, now);
 	}
 
-	// The flags that describe the state, not the cause of a payload: «Ложе греет» for now
-	private static int flags(ManaRuntime runtime, long now) {
-		return runtime.warm(now) ? ManaPayload.FLAG_BED_WARM : 0;
+	private static ManaPayload payload(ServerPlayer player, ManaRuntime runtime, boolean spent, boolean drip, long now) {
+		return new ManaPayload(ManaService.centi(player), ManaService.maxCenti(player), ManaRules.rateCenti(player), (byte) 0,
+			(byte) (flags(player, runtime, now) | (spent ? ManaPayload.FLAG_SPENT : 0) | (drip ? ManaPayload.FLAG_DRIP : 0)));
+	}
+
+	// The flags that describe the state, not the cause of a payload: «Ложе греет» and the Hearth's x3 (the flask's surface pulses)
+	private static int flags(ServerPlayer player, ManaRuntime runtime, long now) {
+		int flags = runtime.warm(now) ? ManaPayload.FLAG_BED_WARM : 0;
+		if (ManaRules.placeFactor(player) == ManaRules.HEARTH_FACTOR) flags |= ManaPayload.FLAG_HEARTH;
+		return flags;
 	}
 
 	/**
-	 * Sends the current state now. spent marks a payload that follows a spend, a drop or a drain; the client shows its
-	 * Ether line for those. Whatever was waiting for the drops' window is told in this one.
+	 * Sends the current state now. spent marks a payload that follows a spend, a drop or a drain; the flask flashes its
+	 * surface for the drops' one (drip). Whatever was waiting for the drops' window is told in this one.
 	 */
 	public static void send(ServerPlayer player, boolean spent) {
+		send(player, spent, false);
+	}
+
+	static void send(ServerPlayer player, boolean spent, boolean drip) {
 		ManaRuntime runtime = ManaService.runtime(player);
 		long now = ManaService.now(player);
-		ManaPayload payload = payload(player, runtime, spent, now);
+		ManaPayload payload = payload(player, runtime, spent, drip, now);
 		runtime.sentCenti = payload.centi();
 		runtime.sentMax = payload.maxCenti();
 		runtime.sentRate = payload.rateCentiPerSec();
-		runtime.sentFlags = flags(runtime, now);
+		runtime.sentFlags = flags(player, runtime, now);
 		runtime.sentTick = now;
 		runtime.pendingDrop = false;
 		sender.accept(player, payload);
@@ -73,7 +83,7 @@ public final class ManaSync {
 	static void drop(ServerPlayer player) {
 		ManaRuntime runtime = ManaService.runtime(player);
 		if (runtime.sinceSent(ManaService.now(player)) >= DROP_WINDOW) {
-			send(player, true);
+			send(player, true, true);
 		} else {
 			runtime.pendingDrop = true;
 		}
@@ -86,12 +96,12 @@ public final class ManaSync {
 	static void afterPass(ServerPlayer player, ManaRuntime runtime, long now) {
 		int max = ManaService.maxCenti(player);
 		int centi = ManaService.centi(player);
-		boolean changed = max != runtime.sentMax || ManaRules.rateCenti(player) != runtime.sentRate || flags(runtime, now) != runtime.sentFlags;
+		boolean changed = max != runtime.sentMax || ManaRules.rateCenti(player) != runtime.sentRate || flags(player, runtime, now) != runtime.sentFlags;
 		long since = runtime.sinceSent(now);
 		if (changed) {
-			send(player, runtime.pendingDrop);
+			send(player, runtime.pendingDrop, runtime.pendingDrop);
 		} else if (runtime.pendingDrop && since >= DROP_WINDOW) {
-			send(player, true);
+			send(player, true, true);
 		} else if (centi < max && since >= REFRESH_PERIOD) {
 			send(player, false);
 		} else if (centi >= max && centi != runtime.sentCenti && !runtime.pendingDrop) {

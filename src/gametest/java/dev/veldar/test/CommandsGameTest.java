@@ -981,9 +981,9 @@ public class CommandsGameTest {
 			for (String command : List.of("veldar help", "veldar")) {
 				List<Component> components = new ArrayList<>();
 				TestUtil.Reply help = TestUtil.command(server, plain, command, components);
-				helper.assertTrue(help.succeeded() && help.lines().size() == 6, command + ": " + help);
-				helper.assertValueEqual(help.lines().subList(4, 6), List.of("  /veldar help - эта справка.",
-					"  Владелец и допуск вещи видны в её подсказке."), Component.literal(command + " player lines"));
+				helper.assertTrue(help.succeeded() && help.lines().size() == 7, command + ": " + help);
+				helper.assertValueEqual(help.lines().subList(4, 7), List.of("  /veldar help - эта справка.",
+					"  Владелец и допуск вещи видны в её подсказке.", "  /veldar hud <что> <значение> - настройки флакона."), Component.literal(command + " player lines"));
 				helper.assertTrue(keybind(components.get(1), "key.veldar.ability") && keybind(components.get(2), "key.veldar.armor_ability")
 					&& keybind(components.get(3), "key.veldar.reserve_1"), "X, Z and H are keybinds");
 				helper.assertTrue(help.lines().stream().noneMatch(line -> line.contains("/veldar give")), "no admin lines: " + help);
@@ -1007,7 +1007,8 @@ public class CommandsGameTest {
 		helper.assertValueEqual(help.lines().subList(4, help.lines().size()), List.of(
 			"  /veldar help - эта справка.",
 			"  Владелец и допуск вещи видны в её подсказке.",
-			"  Для админов: вместо вещи можно имя, hand - вещь в руке (кроме give), all - все выданные (в allow и deny).",
+			"  /veldar hud <что> <значение> - настройки флакона.",
+			"  Админам: вещь - имя, hand (не give), all (allow, deny).",
 			"  /veldar give <вещь> [1-3] [ник] [reissue] - вручить вещь.",
 			"  /veldar frame [ник] - сделать артефакт из вещи в руке.",
 			"  /veldar owner <вещь> <ник> - назначить владельца.",
@@ -1024,7 +1025,7 @@ public class CommandsGameTest {
 		CommandNode<CommandSourceStack> root = server.getCommands().getDispatcher().getRoot().getChild(Texts.CMD_ROOT);
 		List<String> clicks = new ArrayList<>();
 		for (Component line : components) clicks.addAll(TestUtil.clickCommands(line));
-		helper.assertValueEqual(clicks.size(), 14, Component.literal("commands named in the admin help: " + clicks));
+		helper.assertValueEqual(clicks.size(), 15, Component.literal("commands named in the admin help: " + clicks));
 		for (String click : clicks) {
 			String[] words = click.substring(1).trim().split(" ");
 			helper.assertTrue(words[0].equals(Texts.CMD_ROOT) && root.getChild(words[1]) != null, click + " names a subcommand");
@@ -1032,12 +1033,38 @@ public class CommandsGameTest {
 		helper.assertTrue(clicks.contains("/veldar list") && TestUtil.parses(server, admin(p), "/veldar list"), "the full command parses");
 
 		TestUtil.Reply player = TestUtil.command(server, p.createCommandSourceStack(), "veldar help");
-		helper.assertValueEqual(player.lines(), help.lines().subList(0, 6), Component.literal("a player gets the first six lines"));
+		helper.assertValueEqual(player.lines(), help.lines().subList(0, 7), Component.literal("a player gets the first seven lines"));
 		helper.succeed();
 	}
 
 	/**
-	 * The tree a client gets (encoded and decoded): only help under /veldar for a player; every subcommand, with the two
+	 * The whole admin help fits the 20 rows of the chat at its default width (0.2.5; the client test counts the rows the chat
+	 * really draws, with the real font: «the admin help takes 20 of 20 chat rows»). The server has no font, so this is its
+	 * estimate, calibrated on that measurement: a row holds a line of up to 60 characters (the longest line that fitted, the
+	 * «deny» line, is 60 characters and 320 px; the lines of 55 to 59 take 281 to 306 px), and a longer one wraps. The count is the
+	 * lines plus the wraps; a line added, or one grown past a row, breaks it. Adding a help line means shortening another first.
+	 */
+	@GameTest
+	public void adminHelpFitsTwentyChatRows(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		TestUtil.Reply help = TestUtil.command(server, admin(p), "veldar help");
+		int rows = 0;
+		for (String line : help.lines()) {
+			// The server prints the keybinds as their raw ids; the client shows the one letter of the key
+			String plain = (line.startsWith("[Наследие] ") ? line.substring("[Наследие] ".length()) : line).replaceAll("key\\.veldar\\.[a-z_0-9]+", "Я");
+			rows += (plain.length() + 59) / 60;
+			helper.assertTrue(plain.length() <= 60, "a help line of " + plain.length() + " characters would wrap: " + plain);
+		}
+		helper.assertTrue(rows <= 20, "the admin help takes " + rows + " rows of 20");
+		helper.assertTrue(help.lines().size() <= 20, "and has " + help.lines().size() + " lines");
+		TestUtil.Reply player = TestUtil.command(server, p.createCommandSourceStack(), "veldar help");
+		helper.assertTrue(player.lines().size() == 7, "the player's help is 7 lines: " + player.lines().size());
+		helper.succeed();
+	}
+
+	/**
+	 * The tree a client gets (encoded and decoded): only help and hud under /veldar for a player; every subcommand, with the two
 	 * target types, once opped (vanilla resends it) or granted veldar:admin (the watch resends it); back on removal.
 	 */
 	@GameTest
@@ -1047,10 +1074,13 @@ public class CommandsGameTest {
 		ServerPlayer player = a.player();
 		List<String> admin = new ArrayList<>(ADMIN_SUBCOMMANDS);
 		admin.add(Texts.CMD_HELP);
+		admin.add(Texts.CMD_HUD);
 		if (FabricLoader.getInstance().isDevelopmentEnvironment()) admin.add(Texts.CMD_DEV);
 		List<String> adminTree = admin.stream().sorted().toList();
+		// What everyone has: help, and the flask's settings (0.2.5), which his own client answers
+		List<String> playerTree = List.of(Texts.CMD_HELP, Texts.CMD_HUD);
 		try {
-			helper.assertValueEqual(subcommands(server, a.sent()), List.of(Texts.CMD_HELP), Component.literal("the join tree of a player"));
+			helper.assertValueEqual(subcommands(server, a.sent()), playerTree, Component.literal("the join tree of a player"));
 
 			TestUtil.op(server, player.nameAndId(), LevelBasedPermissionSet.GAMEMASTER);
 			List<Object> opped = a.sent();
@@ -1063,7 +1093,7 @@ public class CommandsGameTest {
 				"allow takes veldar:target_or_all");
 			helper.assertTrue(veldar.getCommand() != null && veldar.getChild(Texts.CMD_HELP).getCommand() != null, "/veldar and help run");
 			TestUtil.deop(server, player.nameAndId());
-			helper.assertValueEqual(subcommands(server, a.sent()), List.of(Texts.CMD_HELP), Component.literal("deopped"));
+			helper.assertValueEqual(subcommands(server, a.sent()), playerTree, Component.literal("deopped"));
 
 			GRANTED.add(player.getUUID());
 			helper.assertTrue(VeldarCommands.watchAdmins(server) >= 1, "the watch saw the new permission");
@@ -1071,7 +1101,7 @@ public class CommandsGameTest {
 			helper.assertValueEqual(VeldarCommands.watchAdmins(server), 0, Component.literal("nothing changed since"));
 			GRANTED.remove(player.getUUID());
 			VeldarCommands.watchAdmins(server);
-			helper.assertValueEqual(subcommands(server, a.sent()), List.of(Texts.CMD_HELP), Component.literal("permission taken"));
+			helper.assertValueEqual(subcommands(server, a.sent()), playerTree, Component.literal("permission taken"));
 		} finally {
 			GRANTED.remove(player.getUUID());
 			TestUtil.deop(server, player.nameAndId());

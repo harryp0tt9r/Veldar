@@ -1,5 +1,7 @@
 package dev.veldar.mana;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,7 +17,10 @@ import dev.veldar.combat.CombatClock;
 import dev.veldar.data.HearthData;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.data.ManaGrowth;
+import dev.veldar.data.VeldarAttachments;
 import dev.veldar.memory.MemoryRules;
+import dev.veldar.rite.EtherRites;
 
 /**
  * The numbers of the Ether core (docs/MANA_CORE.md, «Резерв: откуда он берётся» and «Восстановление»), as pure rules:
@@ -23,8 +28,9 @@ import dev.veldar.memory.MemoryRules;
  * <p>
  * reserve = min(100, 10 + items + growth) - pledge. Items in 0.2 are the memory of the player's own master items: +3 per
  * tier 1-3, at most 9, taken from the best single item on the player (worn or in the inventory), never the sum; an item
- * the player only has access to (a guest's) raises nothing, nor does a twin or a blank. Growth (the rites, step 0.2.5)
- * and the pledge (the Домовина's land, later) are seams that answer 0 until their steps. Second wind (0.3.5) is not here.
+ * the player only has access to (a guest's) raises nothing, nor does a twin or a blank. Growth is what
+ * the Ether rites gave (step 0.2.5, the veldar:mana_growth attachment); the pledge (land a later power holds back) is a seam that
+ * answers 0 until its step. Second wind (0.3.5) is not here.
  * <p>
  * rate = 0.05 + 0.003 x the full reserve per second, times 3 within 24 blocks of the lit Последний Очаг in the same
  * world; the places are silent during the combat clock and never multiply. Kept as whole tenths of a hundredth.
@@ -90,6 +96,19 @@ public final class ManaRules {
 		return Math.min(ITEMS_CAP, TIER_STEP * best);
 	}
 
+	// The master stacks the player owns (genuine instance, his own) on him: worn or in the inventory, in slot order
+	public static List<ItemStack> ownMasters(ServerPlayer player) {
+		MasterRegistry registry = MasterRegistry.get(player.level().getServer());
+		UUID who = player.getUUID();
+		List<ItemStack> out = new ArrayList<>();
+		Inventory inventory = player.getInventory();
+		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+			ItemStack stack = inventory.getItem(slot);
+			if (!stack.isEmpty() && ownGenuineMaster(stack, registry, who)) out.add(stack);
+		}
+		return out;
+	}
+
 	// A master stack that is the registry's genuine instance and whose owner is this player (not merely allowed)
 	private static boolean ownGenuineMaster(ItemStack stack, MasterRegistry registry, UUID who) {
 		ArtifactData data = Artifacts.data(stack);
@@ -98,12 +117,18 @@ public final class ManaRules {
 		return entry != null && entry.instance().equals(data.instance()) && entry.isOwner(who);
 	}
 
-	// 0.2.5: the rites and camps of the veldar:mana_growth attachment
+	// The rites of the veldar:mana_growth attachment, each at its gain from the data, for good; a rite counts only when every
+	// rite before it was done. Camps, the anchor and the particles join here when their steps come
 	public static int growth(ServerPlayer player) {
-		return 0;
+		ManaGrowth growth = VeldarAttachments.growth(player);
+		int sum = 0;
+		for (int order = 1; order <= ManaGrowth.RITES; order++) {
+			if (growth.counts(order)) sum += EtherRites.gain(order);
+		}
+		return sum;
 	}
 
-	// Later: land the Домовина holds back from the reserve
+	// Later: land a power holds back from the reserve
 	public static int pledge(ServerPlayer player) {
 		return 0;
 	}

@@ -216,7 +216,7 @@ public class DispatchGameTest {
 		helper.succeed();
 	}
 
-	// A toggle as the player gets it: its line, nothing else (the 0.1 toggle sounds went with the 22 Skript powers)
+	// A toggle as the player gets it: its line, and for the Подруб the stroke of the axe (0.2.11; the other toggles are silent)
 	@GameTest
 	public void toggleLine(GameTestHelper helper) {
 		TestUtil.Connected connected = TestUtil.connect(helper);
@@ -228,12 +228,12 @@ public class DispatchGameTest {
 				press(helper, p, PowerKey.X);
 				List<Object> off = connected.sent();
 				helper.assertValueEqual(overlays(off), List.of("[Наследие] Подруб: выключен"), Component.literal("off line"));
-				helper.assertValueEqual(sounds(off), List.of(), Component.literal("no sound"));
+				helper.assertValueEqual(sounds(off), List.of("minecraft:item.axe.strip 0.7 1.0"), Component.literal("the axe strikes"));
 				helper.assertValueEqual(chats(off), List.of(), Component.literal("no chat"));
 				press(helper, p, PowerKey.X);
 				List<Object> on = connected.sent();
 				helper.assertValueEqual(overlays(on), List.of("[Наследие] Подруб: включён"), Component.literal("on line"));
-				helper.assertValueEqual(sounds(on), List.of(), Component.literal("no sound"));
+				helper.assertValueEqual(sounds(on), List.of("minecraft:item.axe.strip 0.7 1.0"), Component.literal("and again"));
 			}, "storm_petrel"));
 		} finally {
 			connected.leave();
@@ -439,9 +439,11 @@ public class DispatchGameTest {
 		helper.succeed();
 	}
 
-	// The shipped X of a helmet: Обход answers an empty hand only, with its lock, and a stick in the hand leaves it silent
+	// The shipped X of a helmet: Обход answers an empty hand only, with its lock, and a stick in the hand leaves it silent. The walk
+	// is the subject, so the Обход answers with the stub (0.2.12: its real notice counts the mobs near, and tests run side by side)
 	@GameTest
 	public void xPatrolOnEmptyHand(GameTestHelper helper) {
+		PowerEffect real = PowerEffects.register(PATROL, PowerEffects.STUB);
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
@@ -459,6 +461,7 @@ public class DispatchGameTest {
 				helper.assertTrue(CooldownService.ready(p, PATROL), "nothing started");
 			} finally {
 				forget(p);
+				PowerEffects.register(PATROL, real);
 			}
 		}, "night_hag");
 		helper.succeed();
@@ -1007,12 +1010,13 @@ public class DispatchGameTest {
 				int builds = VeldarAttachments.runtime(p).loadoutBuilds();
 				p.setItemSlot(EquipmentSlot.MAINHAND, axe);
 				helper.assertFalse(LoadoutService.isDirty(p), "no event");
-				DispatchReport report = press(helper, p, PowerKey.X);
+				// The Дымокур is on H since the Берсерк took X (0.2.13)
+				DispatchReport report = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(report), List.of("smoke FIRED"), Component.literal("the axe's power"));
 				helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("rebuilt once"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "the old stack's power did not fire");
 				helper.assertValueEqual(CooldownService.remainingTicks(p, SMOKE), 300, Component.literal("smoke cooldown"));
-				press(helper, p, PowerKey.X);
+				press(helper, p, PowerKey.H);
 				helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("no more rebuilds"));
 			} finally {
 				forget(p);

@@ -58,6 +58,8 @@ final class FallScene implements AutoCloseable {
 	final double baseX;
 	final double baseZ;
 	long now = 100_000;
+	// The signs the server told (the sign «Падучих: N» of the owner): their clock is the scene's too
+	final SignTestUtil.Rig signs = new SignTestUtil.Rig(server -> now);
 	TestUtil.Connected wearer;
 	private final List<TestUtil.Connected> everyone = new ArrayList<>();
 	private final List<Entity> spawned = new ArrayList<>();
@@ -221,6 +223,7 @@ final class FallScene implements AutoCloseable {
 		TrailMemory.restore(marks);
 		CatchFall.setClock(catchClock);
 		TrailMemory.setClock(trailClock);
+		signs.close();
 	}
 
 	/** One player's game against the server of the scene. */
