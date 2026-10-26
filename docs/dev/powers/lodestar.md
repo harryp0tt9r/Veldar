@@ -35,6 +35,6 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 |---|---|
 | К огню | hold 2.5 s; column of 12 blocks 2 s before arrival; эфир 8; cooldown 180 s (tier 2: 135 s) |
 | Поводырь | invitation within 6 blocks; sneak 1.5 s; companion not farther than 4 blocks; up to 3 companions (up to 5 with the refinement); +0.5 s per companion, channel not longer than 4 s; `mana_per_companion` 2 and 30 experience points per companion (a companion that cannot be paid stays) |
-| Сполох | volume 12 (about 192 blocks); «Тревога»: a mob targets a player within 24 blocks, or damage within 5 s; column of 16 blocks for 4 s; sculk within 16 blocks; arrow 60 s; эфир 11; cooldown 60 s (tier 2: 45 s) |
+| Сполох | volume 12 (about 192 blocks); «Тревога»: a mob targets a player within 24 blocks, or damage within 5 s; column of 16 blocks for 4 s; sculk within 16 blocks; arrow 60 s; эфир 11; cooldown 60 s |
 | Малый сполох | volume 3 (about 48 blocks); cooldown 120 s; эфир 11; for a trio, a column of 8 blocks for 2 s; no arrow for the copy |
 | Listeners to Сполох | 3 nearest, up to 64 blocks, 6 s of running, +30% speed, once per 10 s per mob |

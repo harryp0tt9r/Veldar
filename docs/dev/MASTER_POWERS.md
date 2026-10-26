@@ -168,9 +168,9 @@ The stage-2 rule of all ten master items: from stage 2 the owner presses V and h
 ### Price and order of checks
 
 - **A press, not a hold:** one server tick, no state across ticks (where dupes live), nothing for damage to interrupt.
-- **Class and price:** event class, 12 Ether (a third of the stage-2 entry reserve 38) and cooldown 2400 ticks (tier 2: 1800, the shared `memory_tier 2` / `memory_factor 0.75` of the recalled master), both charged only on success (the item delivered). Every refusal, a full inventory included, spends nothing and starts no cooldown.
+- **Class and price:** event class, 12 Ether (a third of the stage-2 entry reserve 38) and cooldown 2400 ticks with no memory-tier cut (Призыв exists only from stage 2, and from stage 2 only the stage cooldown applies: user 26.10, docs/QUESTIONS.md «Твои ответы 26.10»), both charged only on success (the item delivered). Every refusal, a full inventory included, spends nothing and starts no cooldown.
 - **Outside the remainder rule and the drip line:** `recall` is not in the `event_reserve` set, work powers never keep Ether back for it, and it does not raise the passive line. No amulet, Подпитка, Огрех or crystal copy touches it.
-- **Ether check:** 12 / 0,164 = 73 s at reserve 38, 61 s at 49, 38 s at 72 with Второе дыхание: the 120 s cooldown binds everywhere, tier 2 included. After death an owner at stage 2 has at least 15 Ether (half of gate 30), so a recall right after the respawn is affordable.
+- **Ether check:** 12 / 0,164 = 73 s at reserve 38, 61 s at 49, 38 s at 72 with Второе дыхание: the 120 s cooldown binds everywhere. After death an owner at stage 2 has at least 15 Ether (half of gate 30), so a recall right after the respawn is affordable.
 - **Combat hours: silent** (no weapon summoned mid-duel); only the owner's own clock counts.
 - **Cooldown store:** a persistent player attachment `veldar:recall` holding the ready game time (overworld clock), kept through death and relog. **Not** `CooldownService`: its static map is pruned on LEAVE since 0.1.9 (A57), so a relog would reset it.
 - **Order of checks** (the first failure answers, nothing spent):
@@ -209,7 +209,7 @@ Nothing is fetched: the item is **reissued in place**. The registry switches to 
 - **`RecallPurge.strip`** deletes a stack whose instance is retired, at every point of the table above and in the sweep; the holder gets one line. A retired id pushed out after 16 recalls is still an inert twin, reported as in 0.1.8.
 - **Delivery:** the place found by check 8 (the selected hotbar slot if empty, so the hammer lands in the hand, else a free slot), checked before inserting (creative `Inventory.add` deletes overflow).
 - **Ether:** `ManaService.spend(player, recall.mana)` after delivery; `recall` is not in the `event_reserve` set.
-- **JSON** (`power_rules.json`): `recall {min_stage 2, mana 12, cooldown_ticks 2400, thunder_delay_ticks 2, volume 1.5, pitch 1.2, retired_max 16}`; the tier cut comes from the shared `memory_tier 2` / `memory_factor 0.75` of the recalled master.
+- **JSON** (`power_rules.json`): `recall {min_stage 2, mana 12, cooldown_ticks 2400, thunder_delay_ticks 2, volume 1.5, pitch 1.2, retired_max 16}`; no tier cut (stage 2+).
 - **Log line** with owner, last holder, old and new instance. Admins remove a master through the registry, not `/clear`.
 - **Module API** ("Hooks" above): `removeStack(obeliskId, instanceUuid)` and the capture hook that reports each master stack put into an obelisk.
 
@@ -233,7 +233,7 @@ Nothing is fetched: the item is **reissued in place**. The registry switches to 
 - Full inventory (survival and creative): refused with the line, registry instance unchanged, old stack still in place, no Ether spent, cooldown not started, nothing on the ground; delivery into the empty selected slot; creative overflow not deleted.
 - Mirror carry-over: damage, enchantments, trims, memory, notches and sockets equal before and after; nothing grown on the old stack after the last refresh carries over.
 - Both crash orders (registry saved alone, player file saved alone).
-- The cooldown is kept through death and relog; tier 2 gives 1800 ticks; 12 Ether charged only on success; the remainder line of a stage-2 player ignores `recall`.
+- The cooldown is kept through death and relog; no tier cut; 12 Ether charged only on success; the remainder line of a stage-2 player ignores `recall`.
 - A real V press screenshot (client test) with the action-bar line.
 
 ### Size and step
