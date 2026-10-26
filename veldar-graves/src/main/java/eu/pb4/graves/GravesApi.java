@@ -50,6 +50,7 @@ public final class GravesApi {
     public static Event<GraveRemovedEvent> REMOVED = GraveRemovedEvent.EVENT;
     public static Event<GraveTickEvent> OBELISK_TICK = GraveTickEvent.EVENT;
     public static Event<GraveStackCapturedEvent> STACK_CAPTURED = GraveStackCapturedEvent.EVENT;
+    public static Event<GraveStackTakenEvent> TAKEN = GraveStackTakenEvent.EVENT;
 
     private static Function<Grave, GraveState> rootCheck = grave -> GraveState.OPEN;
     private static BiFunction<ServerPlayer, ServerLevel, BlockPos> lastGround = (player, level) -> null;
@@ -83,6 +84,23 @@ public final class GravesApi {
 
     public static Collection<Grave> getAllGraves() {
         return GraveManager.INSTANCE != null ? ImmutableList.copyOf(GraveManager.INSTANCE.getAll()) : List.of();
+    }
+
+    /**
+     * The record of this player's latest death, if it is still standing: the id is kept in his data across a respawn and a
+     * restart (the main mod hands the death compass and the coordinates to the owner from it).
+     */
+    public static Optional<Grave> getLastGraveOf(ServerPlayer player) {
+        long id = ((eu.pb4.graves.other.PlayerAdditions) player).graves$lastGrave();
+        return id < 0 ? Optional.empty() : getGraveById(id).filter(grave -> !grave.isRemoved());
+    }
+
+    /**
+     * Whether this player's death would make an obelisk right now: keepInventory off, the registry up, nobody vetoing, at
+     * least one stack on him (menus and the grid included). Changes nothing (the void move asks it before the death).
+     */
+    public static boolean wouldCreateGrave(ServerPlayer player) {
+        return eu.pb4.graves.other.GraveUtils.wouldCreate(player);
     }
 
     /** Records in this dimension whose lower cell is within radius blocks (3D, to the centre of the lower block, inclusive). */
@@ -189,7 +207,13 @@ public final class GravesApi {
     }
 
     public static void adminDrop(ServerLevel level, BlockPos pos, ItemStack stack) {
-        adminDrop.drop(level, pos, stack);
+        try {
+            adminDrop.drop(level, pos, stack);
+        } catch (Throwable e) {
+            // the record is gone by now: a stack on the ground beats a lost one
+            GravesMod.LOGGER.error("[Veldar Graves] the admin drop failed, dropping {} plainly", stack, e);
+            Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack.copy());
+        }
     }
 
     @FunctionalInterface

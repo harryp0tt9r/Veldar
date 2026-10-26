@@ -11,6 +11,7 @@ import eu.pb4.graves.registry.GraveBlock;
 import eu.pb4.graves.registry.GravesRegistry;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -36,6 +37,13 @@ public class GravesMod implements ModInitializer {
             GraveManager.INSTANCE.setServer(server);
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> GraveManager.INSTANCE = null);
+
+        // A chunk loaded late: the FRESH time of the obelisks in it is checked on the next tick, not up to a second later
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
+            if (GraveManager.INSTANCE != null) {
+                GraveManager.INSTANCE.onChunkLoaded(level.dimension().identifier(), chunk.getPos().x(), chunk.getPos().z());
+            }
+        });
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (GraveManager.INSTANCE != null) {

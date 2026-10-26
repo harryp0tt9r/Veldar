@@ -13,10 +13,14 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+
+import java.util.List;
 
 /**
  * The chest-like view of an obelisk: a 9x6 chest layout (the client opens its vanilla chest screen) whose 54 slots are
@@ -56,6 +60,16 @@ public final class GraveMenu extends AbstractContainerMenu {
 
     public Grave getGrave() {
         return this.grave;
+    }
+
+    /** Every way a stack leaves (click, shift-click, hotbar swap, drop) goes through here: report what left once the click is done. */
+    @Override
+    public void clicked(int slotIndex, int buttonNum, ContainerInput input, Player player) {
+        List<ItemStack> before = this.grave.snapshot();
+        super.clicked(slotIndex, buttonNum, input, player);
+        if (player instanceof ServerPlayer serverPlayer) {
+            this.grave.reportTaken(serverPlayer, before);
+        }
     }
 
     @Override

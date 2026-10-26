@@ -33,7 +33,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import net.minecraft.client.input.KeyEvent;
@@ -111,6 +113,12 @@ import net.fabricmc.fabric.api.permission.v1.PermissionContext;
 import net.fabricmc.fabric.api.permission.v1.PermissionEvents;
 import net.fabricmc.fabric.api.permission.v1.PermissionNode;
 
+import eu.pb4.graves.GravesApi;
+import eu.pb4.graves.grave.Grave;
+import eu.pb4.graves.grave.GraveManager;
+import eu.pb4.graves.registry.GraveBlockEntity;
+import eu.pb4.graves.registry.GravesRegistry;
+
 import dev.veldar.Veldar;
 import dev.veldar.VeldarPermissions;
 import dev.veldar.access.AccessResult;
@@ -151,6 +159,7 @@ import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.drought.Drought;
+import dev.veldar.grave.ObeliskDeath;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.hearth.HearthStatus;
 import dev.veldar.item.VeldarBlocks;
@@ -341,6 +350,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			drought(context, singleplayer);
 			patrol(context, singleplayer);
 			chase(context, singleplayer);
+			obelisk(context, singleplayer);
 			// 0.2.2: the accounting of the Ether is there while the server runs
 			check(ManaStats.spentCenti(reopenedPlayer, BINDWEED) > 0, "the press of Вьюн was counted: " + ManaStats.spentBy(reopenedPlayer));
 		}
@@ -354,6 +364,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		// 0.2.12: the След left on a living mob and the sessions of the Обход are gone with the server
 		check(Chase.size() == 0, "a След kept past the server stop: " + Chase.size());
 		check(Patrol.sessions() == 0, "a session of the Обход kept past the server stop: " + Patrol.sessions());
+		// 0.2.7: the obelisks of a world are in its saved data; the registry of the module is dropped with the server
+		check(GraveManager.INSTANCE == null, "the obelisk registry kept past the server stop");
 	}
 
 	/**
@@ -3396,6 +3408,163 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	// Tooltip text of an inventory stack, built on the client thread as the inventory screen builds it
 	private static List<String> tooltip(ClientGameTestContext context, int inventorySlot) {
 		return context.computeOnClient(mc -> tooltipLines(mc, inventorySlot));
+	}
+
+	/**
+	 * 0.2.7: the death obelisk as the player sees it, through the real client. The Железное Сердце is taken off the chest first (a
+	 * worn one only puts the player on the Набат edge), a lethal hit kills him, the death screen's own request respawns him, and
+	 * the new life has «Компас к обелиску» and one chat line with the coordinates. The obelisk stands where he died, carved with
+	 * his name and the cause of death on its faces; the shots are by day (noon) and by night (time 18000, the letters glow), the
+	 * third is its view opened by the use key with sneaking (the owner's plain use restores everything). The restore by the same
+	 * key is checked at the end: his things are back in their slots, the compass is gone, the obelisk with it.
+	 */
+	private static void obelisk(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		UUID who = singleplayer.getServer().computeOnServer(server -> singleplayer.getConnection().getServerPlayer().getUUID());
+		BlockPos feet = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			return BlockPos.containing(player.getX() + 34.0, player.getY(), player.getZ() + 6.0);
+		});
+		Map<Integer, ItemStack> carried = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.setGameMode(GameType.SURVIVAL);
+			CooldownService.resetAll(player);
+			CombatClock.clear(player);
+			// The Железное Сердце off the chest into a free slot: it goes into the obelisk with everything else
+			ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+			if (!chest.isEmpty()) {
+				player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+				player.getInventory().setItem(player.getInventory().getFreeSlot(), chest);
+			}
+			ManaService.fill(player);
+			player.setHealth(player.getMaxHealth());
+			player.experienceLevel = 12;
+			player.teleportTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 6000");
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "weather clear");
+			Map<Integer, ItemStack> saved = new LinkedHashMap<>();
+			for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+				if (!player.getInventory().getItem(slot).isEmpty()) saved.put(slot, player.getInventory().getItem(slot).copy());
+			}
+			return saved;
+		});
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitFor(mc -> mc.player.blockPosition().equals(feet), 40);
+		check(carried.size() >= 10, "he carries the masters and the rest: " + carried.size());
+
+		// The lethal hit: nothing saves him now, and the obelisk is made in the same tick
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.hurtServer(player.level(), player.level().damageSources().generic(), 1000.0F);
+		});
+		context.waitFor(mc -> mc.gui.screen() instanceof DeathScreen, 60);
+		record Made(long id, BlockPos lower, String name, String cause, int stacks, int xp, boolean pvp) {
+		}
+		Made made = singleplayer.getServer().computeOnServer(server -> {
+			List<Grave> graves = List.copyOf(GravesApi.getGravesOf(who));
+			if (graves.size() != 1) return null;
+			Grave grave = graves.get(0);
+			return new Made(grave.getId(), grave.getLocation().blockPos(), grave.getOwnerName(), grave.getDeathCause().getString(), grave.stackCount(), grave.getXp(), grave.isKillerPlayer());
+		});
+		check(made != null, "one obelisk of the player after the death");
+		check(made.lower().equals(feet) && made.stacks() == carried.size() && made.xp() == 84 && !made.pvp(),
+			"the obelisk stands where he died with all he carried and 12 levels of XP: " + made);
+		BlockPos lower = made.lower();
+		context.waitFor(mc -> mc.level.getBlockState(lower).is(GravesRegistry.GRAVE_BLOCK) && mc.level.getBlockEntity(lower) instanceof GraveBlockEntity entity
+			&& entity.getOwnerName().equals(made.name()), 40);
+		context.takeScreenshot("obelisk_death_screen");
+
+		// The death screen's own request: the new life
+		OVERLAY.clear();
+		CHAT.clear();
+		context.runOnClient(mc -> mc.player.respawn());
+		context.waitFor(mc -> mc.gui.screen() == null && mc.player.isAlive() && mc.player.getHealth() > 0.0F, 80);
+		String where = "[Наследие] Твой обелиск: " + lower.getX() + " " + lower.getY() + " " + lower.getZ() + ", Верхний мир.";
+		context.waitFor(mc -> CHAT.contains(where), 40);
+		context.waitFor(mc -> mc.player.getInventory().getItem(0).is(Items.COMPASS), 40);
+		ItemStack compass = context.computeOnClient(mc -> mc.player.getInventory().getItem(0).copy());
+		LodestoneTracker pointer = compass.get(DataComponents.LODESTONE_TRACKER);
+		check(pointer != null && pointer.target().equals(Optional.of(GlobalPos.of(Level.OVERWORLD, lower))) && !pointer.tracked(), "the compass points at the obelisk: " + pointer);
+		check(compass.getHoverName().getString().equals("Компас к обелиску"), "its name: " + compass.getHoverName().getString());
+		check(context.computeOnClient(mc -> mc.player.getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).count()) == 1L, "and he carries nothing else");
+
+		// By day, two and a half blocks from the south face, looking at the letters
+		Vec3 camera = new Vec3(lower.getX() + 0.5, lower.getY(), lower.getZ() + 2.9);
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.teleportTo(camera.x, camera.y, camera.z);
+			ManaService.fill(player);
+		});
+		context.waitFor(mc -> mc.player.position().distanceTo(camera) < 0.5, 40);
+		selectHotbar(context, 8);
+		// A little under the letters, so that the crosshair is not on them and the whole obelisk is in the picture
+		Vec3 letters = new Vec3(lower.getX() + 0.5, lower.getY() + 0.6, lower.getZ() + 0.375);
+		context.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			// The toasts of the advancements the earlier scenes earned would cover the corner of the shots
+			mc.gui.toastManager().clear();
+			mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, letters);
+		});
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitTicks(10);
+		BlockHitResult aimed = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult block ? block : null);
+		check(aimed != null && aimed.getBlockPos().equals(lower), "the crosshair is on the obelisk's lower half: " + (aimed == null ? null : aimed.getBlockPos()));
+		String carved = context.computeOnClient(mc -> {
+			GraveBlockEntity entity = (GraveBlockEntity) mc.level.getBlockEntity(lower);
+			return entity.getOwnerName() + " | " + entity.getDeathCause().getString() + " | " + entity.getGraveState();
+		});
+		check(carved.startsWith(made.name() + " | ") && carved.endsWith(" | FRESH") && !carved.contains("veldar"), "the client holds the name, the cause and the state: " + carved);
+		context.takeScreenshot("obelisk_day");
+
+		// By night: the same view at time 18000; the letters glow
+		singleplayer.getServer().runOnServer(server -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 18000"));
+		context.waitTicks(15);
+		context.runOnClient(mc -> mc.gui.toastManager().clear());
+		context.takeScreenshot("obelisk_night");
+
+		// Its view, opened by the use key with sneaking (the owner's plain use restores everything instead)
+		context.getInput().holdKey(options -> options.keyShift);
+		context.waitTicks(3);
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 40);
+		context.waitTicks(5);
+		String title = context.computeOnClient(mc -> mc.gui.screen().getTitle().getString());
+		check(title.equals("Обелиск: " + made.name()), "the view's title: " + title);
+		long shown = context.computeOnClient(mc -> {
+			ContainerScreen screen = (ContainerScreen) mc.gui.screen();
+			long n = 0;
+			for (int i = 0; i < 54; i++) if (screen.getMenu().getSlot(i).hasItem()) n++;
+			return n;
+		});
+		check(shown == carried.size(), "every stack is in the view: " + shown + " of " + carried.size());
+		context.runOnClient(mc -> mc.gui.toastManager().clear());
+		context.waitTicks(2);
+		context.takeScreenshot("obelisk_view");
+		context.runOnClient(mc -> mc.player.closeContainer());
+		context.getInput().releaseKey(options -> options.keyShift);
+		context.waitFor(mc -> mc.gui.screen() == null, 20);
+		check(singleplayer.getServer().computeOnServer(server -> GravesApi.getGraveById(made.id()).isPresent()), "looking takes nothing: the obelisk stands");
+
+		// The owner's plain use: everything back in its own slot (the compass first away), the obelisk gone
+		context.waitTicks(5);
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitFor(mc -> !mc.level.getBlockState(lower).is(GravesRegistry.GRAVE_BLOCK), 40);
+		String restored = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			if (GravesApi.getGraveById(made.id()).isPresent()) return "the obelisk still stands";
+			for (Map.Entry<Integer, ItemStack> entry : carried.entrySet()) {
+				if (!ItemStack.matches(player.getInventory().getItem(entry.getKey()), entry.getValue())) {
+					return "slot " + entry.getKey() + " holds " + player.getInventory().getItem(entry.getKey()) + " instead of " + entry.getValue();
+				}
+			}
+			for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+				if (ObeliskDeath.isCompass(player.getInventory().getItem(slot))) return "the compass is still there";
+			}
+			return player.totalExperience >= 84 ? "" : "XP " + player.totalExperience;
+		});
+		check(restored.isEmpty(), "the owner's use put everything back: " + restored);
+		context.getInput().releaseKey(options -> options.keyShift);
 	}
 
 	private static List<String> tooltipLines(Minecraft mc, int inventorySlot) {

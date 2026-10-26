@@ -9,6 +9,7 @@ import com.mojang.datafixers.DataFixer;
 import eu.pb4.graves.GravesApi;
 import eu.pb4.graves.GravesMod;
 import eu.pb4.graves.event.GraveRemovedEvent;
+import eu.pb4.graves.event.GraveStackTakenEvent;
 import eu.pb4.graves.menu.GraveMenu;
 import eu.pb4.graves.other.GraveUtils;
 import eu.pb4.graves.other.Location;
@@ -117,6 +118,12 @@ public final class Grave {
      * never loaded with only part of its items.
      */
     public static Grave readNbt(CompoundTag nbt, HolderLookup.Provider lookup, DataFixer dataFixer, int dataVersion, int currentDataVersion) {
+        // A record written by a newer format is not served by this code: it is kept verbatim (GraveManager) until a
+        // build that understands it is back. No version means a record written before the field was read (version 1).
+        int version = nbt.getIntOr("RecordVersion", 1);
+        if (version < 1 || version > FORMAT_VERSION) {
+            throw new IllegalStateException("record format " + version + " is not understood (this code reads up to " + FORMAT_VERSION + ")");
+        }
         Grave grave = new Grave();
         grave.id = nbt.getLongOr("Id", -1);
         if (grave.id < 0) {
@@ -129,7 +136,7 @@ public final class Grave {
         grave.gameCreationTime = nbt.getLongOr("TickCreationTime", 0);
         grave.deathCause = nbt.read("DeathCause", ComponentSerialization.CODEC, lookup.createSerializationContext(NbtOps.INSTANCE)).orElse(DEFAULT_DEATH_CAUSE);
         grave.killerIsPlayer = nbt.getBooleanOr("KillerIsPlayer", false);
-        grave.state = GraveState.byName(nbt.getStringOr("State", "FRESH"));
+        grave.state = GraveState.parse(nbt.getStringOr("State", "FRESH"));
         grave.power = nbt.getIntOr("Power", 100);
         grave.engine = nbt.getBooleanOr("Engine", false);
         grave.location = Location.readData(nbt);
@@ -290,6 +297,34 @@ public final class Grave {
         return removed;
     }
 
+    /** Copies of the entries as they are now (an empty stack for an empty entry), to tell later what left. */
+    public List<ItemStack> snapshot() {
+        List<ItemStack> copy = new ArrayList<>(this.items.size());
+        for (var entry : this.items) {
+            copy.add(entry.isEmpty() ? ItemStack.EMPTY : entry.stack().copy());
+        }
+        return copy;
+    }
+
+    /** Fires TAKEN for every stack (or part of one) that left the record since the snapshot. */
+    public void reportTaken(ServerPlayer player, List<ItemStack> before) {
+        for (int i = 0; i < before.size(); i++) {
+            ItemStack was = before.get(i);
+            if (was.isEmpty()) {
+                continue;
+            }
+            ItemStack now = i < this.items.size() ? this.items.get(i).stack() : ItemStack.EMPTY;
+            int gone = now.isEmpty() || !ItemStack.isSameItemSameComponents(was, now) ? was.getCount() : was.getCount() - now.getCount();
+            if (gone > 0) {
+                try {
+                    GraveStackTakenEvent.EVENT.invoker().onTaken(this, player, was.copyWithCount(gone));
+                } catch (Throwable e) {
+                    GravesMod.LOGGER.error("[Veldar Graves] a listener of TAKEN failed for obelisk {}", this.id, e);
+                }
+            }
+        }
+    }
+
     /** XP is paid once, to the first opener; stored XP is 0 afterwards. */
     public int takeXp() {
         int amount = this.xp;
@@ -324,6 +359,7 @@ public final class Grave {
         if (this.isRemoved || !player.isAlive()) {
             return;
         }
+        List<ItemStack> before = this.snapshot();
         try {
             for (var item : this.items) {
                 if (!item.isEmpty() && item.inventoryMask() != null) {
@@ -346,6 +382,7 @@ public final class Grave {
             player.containerMenu.broadcastChanges();
             player.inventoryMenu.broadcastChanges();
         }
+        this.reportTaken(player, before);
         this.removeIfEmpty(player.level().getServer());
     }
 

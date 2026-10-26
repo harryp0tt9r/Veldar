@@ -24,8 +24,11 @@ import net.minecraft.world.phys.Vec3;
 import eu.pb4.graves.GravesApi;
 import eu.pb4.graves.event.PlayerGraveCreationEvent;
 import eu.pb4.graves.grave.Grave;
+import eu.pb4.graves.grave.GraveManager;
 import eu.pb4.graves.grave.GraveRemoval;
 import eu.pb4.graves.grave.PositionedItemStack;
+import eu.pb4.graves.other.Location;
+import eu.pb4.graves.other.VanillaInventoryMask;
 
 /**
  * The test seam of the death obelisk (0.2.7). A connected test player is opted out of the obelisk by default, so the
@@ -64,6 +67,46 @@ public final class ObeliskTestUtil {
 	public static void clear(MinecraftServer server, Grave grave) {
 		grave.getItems().clear();
 		grave.destroyGrave(server, GraveRemoval.EMPTIED);
+	}
+
+	/**
+	 * A record with these stacks and no block yet, as a death far from every player leaves it (the chunk is not loaded): created
+	 * at this game time, owned by this player (his leaving takes it). For the tests of the record, the time and the unloaded chunk.
+	 */
+	static Grave record(ServerLevel level, ServerPlayer owner, BlockPos lower, long gameTime, ItemStack... stacks) {
+		return build(level, owner, lower, 0, gameTime, stacks);
+	}
+
+	private static Grave build(ServerLevel level, ServerPlayer owner, BlockPos lower, int xp, long gameTime, ItemStack... stacks) {
+		List<PositionedItemStack> entries = new java.util.ArrayList<>();
+		for (int i = 0; i < stacks.length; i++) entries.add(new PositionedItemStack(stacks[i], i, VanillaInventoryMask.INSTANCE, null));
+		Grave grave = Grave.create(GraveManager.INSTANCE, owner, new Location(level.dimension().identifier(), lower.immutable()), xp,
+			net.minecraft.network.chat.Component.literal("тест"), false, entries, gameTime);
+		GraveManager.INSTANCE.add(grave);
+		return grave;
+	}
+
+	/** As make, with this much XP stored in it (the owner's death paid it in). */
+	static Grave makeWithXp(ServerLevel level, ServerPlayer owner, BlockPos lower, int xp, ItemStack... stacks) {
+		Grave grave = build(level, owner, lower, xp, level.getServer().overworld().getGameTime(), stacks);
+		if (!grave.placeBlocks(level)) throw new IllegalStateException("the obelisk's blocks were not placed at " + lower);
+		return grave;
+	}
+
+	/** A standing obelisk (record and both halves) at this absolute cell, created now, with these stacks. */
+	static Grave make(ServerLevel level, ServerPlayer owner, BlockPos lower, ItemStack... stacks) {
+		return make(level, owner, lower, level.getServer().overworld().getGameTime(), stacks);
+	}
+
+	static Grave make(ServerLevel level, ServerPlayer owner, BlockPos lower, long gameTime, ItemStack... stacks) {
+		Grave grave = record(level, owner, lower, gameTime, stacks);
+		if (!grave.placeBlocks(level)) throw new IllegalStateException("the obelisk's blocks were not placed at " + lower);
+		return grave;
+	}
+
+	/** A cell far from the world's centre, in a chunk nobody loads: the same salt gives the same chunk, so each test takes its own. */
+	static BlockPos far(int salt) {
+		return new BlockPos(1_600_000 + salt * 64, 80, 1_600_000 + salt * 64);
 	}
 
 	/** What a test player carries: diamonds in the hotbar, coal in the main inventory, a helmet and a shield. */
@@ -127,9 +170,12 @@ public final class ObeliskTestUtil {
 		for (ExperienceOrb orb : helper.getLevel().getEntitiesOfClass(ExperienceOrb.class, area)) orb.discard();
 	}
 
-	/** True when nothing is left on the player: every Inventory slot, the cursors and the 2x2 grid. */
+	/** True when nothing is left on the player: every Inventory slot, the cursors and the 2x2 grid (the death compass of a new life is not a possession). */
 	static boolean bare(ServerPlayer player) {
-		for (int i = 0; i < player.getInventory().getContainerSize(); i++) if (!player.getInventory().getItem(i).isEmpty()) return false;
+		for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+			ItemStack stack = player.getInventory().getItem(i);
+			if (!stack.isEmpty() && !dev.veldar.grave.ObeliskDeath.isCompass(stack)) return false;
+		}
 		if (!player.containerMenu.getCarried().isEmpty() || !player.inventoryMenu.getCarried().isEmpty()) return false;
 		for (int i = 0; i < player.inventoryMenu.getCraftSlots().getContainerSize(); i++) {
 			if (!player.inventoryMenu.getCraftSlots().getItem(i).isEmpty()) return false;

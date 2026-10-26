@@ -23,6 +23,7 @@ import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.drought.Drought;
+import dev.veldar.grave.ObeliskService;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
@@ -123,6 +124,8 @@ public class Veldar implements ModInitializer {
 		LoadoutService.init();
 		// The Ether: after the join sweep and the loadout's listeners, since the login looks at the loadout
 		ManaService.init();
+		// The death obelisk's glue (0.2.7): its drain after the Ether's own accrual, the void move, the guards, the seams
+		ObeliskService.init();
 		// The signs row's server side (what hangs on the player, told to his own client) and the Ether rites: the first one, in
 		// the «кострище» (a click on a campfire, the hold, the light pillar)
 		SignService.init();

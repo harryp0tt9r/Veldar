@@ -22,10 +22,11 @@ import java.util.function.Function;
 public interface GravesRegistry {
     /**
      * The obelisk, a real 2-high block (the lower half holds the block entity). Unbreakable in survival (hardness -1),
-     * blast-proof, immovable by pistons, no loot table.
+     * blast-proof, immovable by pistons, no loot table. Its model is not a full cube (a plinth, a shaft, a stepped tip), so it
+     * does not occlude the faces of its neighbours.
      */
     GraveBlock GRAVE_BLOCK = register("death_obelisk", BlockBehaviour.Properties.of()
-            .mapColor(MapColor.STONE).sound(SoundType.STONE).strength(-1.0F, 3_600_000F).noLootTable()
+            .mapColor(MapColor.STONE).sound(SoundType.STONE).strength(-1.0F, 3_600_000F).noLootTable().noOcclusion()
             .pushReaction(PushReaction.IMMOVEABLE).lightLevel(state -> GraveSettings.obelisk.lightLevel), GraveBlock::new);
 
     static <T extends Block> T register(String path, BlockBehaviour.Properties settings, Function<BlockBehaviour.Properties, T> function) {

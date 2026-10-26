@@ -12,10 +12,10 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * The seams where later steps close a block to the powers that break blocks through the node (BlockBreaker). A guard answers
- * with the lang key of the reason a block is closed (a Texts.TRENCH_* word), or null when it has nothing against it. Nothing
- * is registered yet: the obelisk of the death grave (0.2.7) registers an ALL guard, since no power breaks an obelisk, and the
- * Оберег zone (0.7) a ZONES guard, since the powers that cut whole columns (Ров, Обкоп, Западня) leave its circle alone and the
- * 3x3 digging does not. The Hearth's circle is checked by Columns itself.
+ * with the lang key of the reason a block is closed (a Texts.TRENCH_* word), or null when it has nothing against it. The
+ * obelisk of the death grave (0.2.7, ObeliskGuards) registers an ALL guard, since no power breaks an obelisk; the Оберег zone (0.7)
+ * will add a ZONES guard, since the powers that cut whole columns (Ров, Обкоп, Западня) leave its circle alone and the 3x3
+ * digging does not. The Hearth's circle is checked by Columns itself.
  */
 public final class BlockGuards {
 	/** ALL: every power that breaks extra blocks (the 3x3 digging included); ZONES: only the ones that cut columns. */

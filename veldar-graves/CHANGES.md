@@ -31,6 +31,10 @@ back into its slots; an emptied obelisk is removed. The record of the stacks liv
 
 - Package kept (`eu.pb4.graves`), registry namespace is `veldar_graves` (upstream `universal_graves`), mod id
   `veldar-graves`.
+- `GravesMod`: rewritten (upstream's startup, config, command, compat and Polymer wiring are gone): registers the block, the vanilla
+  inventory mask, the manager's life with the server (rebuilt at start, cleared at stop), the per-tick pass, the use gestures and the
+  delivery of the stacks that found no obelisk at a respawn; run 2 adds the chunk-load mark (`ServerChunkEvents.CHUNK_LOAD`) that
+  makes the FRESH time of the records in a late chunk checked on its first tick.
 - `LivingEntityMixin`: still injects before `dropEquipment` in `LivingEntity.dropAllDeathLoot`; the failure net now
   logs the stack list and relies on `GraveUtils.createGrave` having undone its record.
 - `GraveUtils`: creation is atomic in one tick (find the spot, write the record with the stacks, set the block and its
@@ -64,6 +68,20 @@ back into its slots; an emptied obelisk is removed. The record of the stacks liv
 - `ServerLevelMixin` (mayInteract): players may always interact with the obelisk, other entities may not.
 - `EndPlatformFeatureMixin`: spares the obelisk (both halves are one block).
 - `OutputSlot`: unchanged in behaviour (take-only slots).
+- `Grave` (run 2): `readNbt` checks the record version (a newer or nonsense version and a state nobody knows are refused, and the
+  manager keeps the raw record instead of serving it), `snapshot` and `reportTaken` tell what left a record; the owner's restore
+  reports its takes too.
+- `GraveManager` (run 2): the per-second pass is guarded record by record (a listener that throws for one record stops nothing
+  behind it); the FRESH time is also checked on the first tick after a chunk with the record loads (`ServerChunkEvents.CHUNK_LOAD`
+  marks it); `checkFresh` is public; the end of FRESH sends the block entity's data again (the clients carve and light the obelisk by
+  its state) and a throwing FRESH_ENDED listener cannot undo that.
+- `GraveMenu` (run 2): every click is wrapped, and what left the record because of it is reported (`GraveStackTakenEvent`).
+- `GraveBlock` and `GravesRegistry` (run 2): the voxel shapes follow the models (a plinth and a shaft below, a shaft and a stepped
+  tip above) and the block does not occlude its neighbours' faces.
+- `GravesApi.adminDrop` (run 2): a drop callback that throws is caught and the stack is dropped plainly (the record is gone by then).
+- `GravesApi` and `GraveUtils` (run 2): `getLastGraveOf(player)` (the record of the latest death, from the id kept in the player's
+  data) and `wouldCreateGrave(player)` (the checks of `createGrave` without touching the player; the main mod asks it before it
+  moves a player out of the void).
 
 ## Added
 
@@ -73,4 +91,9 @@ back into its slots; an emptied obelisk is removed. The record of the stacks liv
 - The use gestures on a `UseBlockCallback` (both halves): owner = restore, owner sneaking and everyone else = view.
 - Block tags `veldar_graves:replaceable` and `veldar_graves:unreplaceable` (portals, bedrock, End gateway, barriers...).
 - Lang files `ru_ru.json` and `en_us.json` with the same Russian values (the module's own keys only).
+- Run 2: `GraveStackTakenEvent` (a take by a click or by the owner's restore, with the count), `ServerGamePacketListenerImplMixin`
+  (the use of an obelisk is exempt from `MinecraftServer.isUnderSpawnProtection` in `handleUseItemOn`: on a dedicated server with
+  spawn-protection above 0 and an operator listed, nobody else could open an obelisk near the world spawn; breaking and placing stay
+  protected), the block tags `minecraft:dragon_immune`, `minecraft:wither_immune` and `minecraft:blocks_motion_no_leaves` (the
+  heightmaps, so rain and the surface see the obelisk), the block's textures and models of our own (a stone obelisk).
 - This file, `NOTICE`, `LICENSE` (LGPL-3.0, unchanged) and `COPYING-GPL-3.0.txt`, packed in the jar root.

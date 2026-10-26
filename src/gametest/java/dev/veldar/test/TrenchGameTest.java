@@ -57,7 +57,7 @@ public class TrenchGameTest {
 	private static final String PREFIX = "[Наследие] ";
 
 	/** A field of ground x 0..12, z 0..6 (or more), stone at the bottom, dirt up to the top at each place. */
-	private static final class Field {
+	static final class Field {
 		final BlockScene scene;
 		final int maxX;
 		final int maxZ;
@@ -97,7 +97,7 @@ public class TrenchGameTest {
 	}
 
 	/** A connected player in survival with the master shovel, standing on the field at x = 1.5, looking at the top of the column (3, 3). */
-	private static final class Digger {
+	static final class Digger {
 		final TestUtil.Connected connected;
 		final ServerPlayer player;
 

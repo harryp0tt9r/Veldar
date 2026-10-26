@@ -107,6 +107,33 @@ public class GraveUtils {
         }
     }
 
+    /**
+     * Whether a death now would make an obelisk: the same checks as createGrave, without touching the player. Stacks that sit
+     * only in the 2x2 grid or in the inputs of an open menu count (createGrave closes the menus and takes them).
+     */
+    public static boolean wouldCreate(ServerPlayer player) {
+        if (player.level().getGameRules().get(GameRules.KEEP_INVENTORY) || GraveManager.INSTANCE == null
+                || !PlayerGraveCreationEvent.EVENT.invoker().shouldCreate(player).canCreate()) {
+            return false;
+        }
+        if (!collect(player).isEmpty()) {
+            return true;
+        }
+        for (ItemStack craft : craftStacks(player)) {
+            if (GravesApi.canAddItem(player, craft)) {
+                return true;
+            }
+        }
+        if (player.containerMenu != player.inventoryMenu) {
+            for (var slot : player.containerMenu.slots) {
+                if (slot.container != player.getInventory() && GravesApi.canAddItem(player, slot.getItem())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Copies of everything every mask holds. Changes nothing on the player. */
     public static List<PositionedItemStack> collect(ServerPlayer player) {
         List<PositionedItemStack> items = new ArrayList<>();

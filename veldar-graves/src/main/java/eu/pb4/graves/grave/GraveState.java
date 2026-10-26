@@ -14,6 +14,7 @@ public enum GraveState {
     ROOTED,
     MEMORIAL;
 
+    /** Lenient: for the display fields the client reads (an unknown name reads as FRESH). */
     public static GraveState byName(String name) {
         for (GraveState state : values()) {
             if (state.name().equals(name)) {
@@ -21,5 +22,15 @@ public enum GraveState {
             }
         }
         return FRESH;
+    }
+
+    /** Strict: for the stored record, where a name nobody knows means a format this code does not understand. */
+    public static GraveState parse(String name) {
+        for (GraveState state : values()) {
+            if (state.name().equals(name)) {
+                return state;
+            }
+        }
+        throw new IllegalArgumentException("unknown obelisk state " + name);
     }
 }

@@ -99,8 +99,10 @@ public final class Texts {
 	public static final String TRENCH_CLAIM = "veldar.trench.reason.claim";
 	public static final String TRENCH_PEOPLE = "veldar.trench.reason.people";
 	public static final String TRENCH_CLIFF = "veldar.trench.reason.cliff";
+	// The death obelisk (0.2.7): the guard of grave/ObeliskGuards closes both its halves to every power of the node
+	public static final String TRENCH_OBELISK = "veldar.trench.reason.obelisk";
 	public static final List<String> TRENCH_KEYS = List.of(TRENCH_NO_GROUND, TRENCH_FIRST, TRENCH_STOP, TRENCH_STONE, TRENCH_ORE, TRENCH_LOGS,
-		TRENCH_LIQUID, TRENCH_BUILT, TRENCH_CHEST, TRENCH_BED, TRENCH_PATH, TRENCH_HEARTH, TRENCH_CLAIM, TRENCH_PEOPLE, TRENCH_CLIFF);
+		TRENCH_LIQUID, TRENCH_BUILT, TRENCH_CHEST, TRENCH_BED, TRENCH_PATH, TRENCH_HEARTH, TRENCH_CLAIM, TRENCH_PEOPLE, TRENCH_CLIFF, TRENCH_OBELISK);
 
 	// Key presses (0.1.10), action bar: a stage too low for the power, a held artifact without a power on the key, no worn
 	// armor with a power on Z, a toggle flipped; chat: the admin's hint after a refusal (master, player artifact)

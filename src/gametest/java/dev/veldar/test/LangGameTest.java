@@ -30,6 +30,7 @@ import dev.veldar.artifact.SocketState;
 import dev.veldar.channel.ChannelTexts;
 import dev.veldar.command.CommandTexts;
 import dev.veldar.item.HearthBlockItem;
+import dev.veldar.grave.ObeliskTexts;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
@@ -206,6 +207,8 @@ public class LangGameTest {
 		keys.addAll(Texts.DIMENSION_KEYS);
 		// The Ров: its refusals, its stop line and the words of its reasons (0.2.10)
 		keys.addAll(Texts.TRENCH_KEYS);
+		// The death obelisk's lines (0.2.7)
+		keys.addAll(ObeliskTexts.KEYS);
 		// The flask's settings, the Ether rite, the names of the signs (0.2.5)
 		keys.addAll(HudTexts.KEYS);
 		keys.addAll(RiteTexts.KEYS);

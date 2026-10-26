@@ -58,7 +58,13 @@
 			"dev.veldar.test.HudGameTest",
 			"dev.veldar.test.ObeliskDeathGameTest",
 			"dev.veldar.test.ObeliskViewGameTest",
-			"dev.veldar.test.ObeliskModuleGameTest"
+			"dev.veldar.test.ObeliskModuleGameTest",
+			"dev.veldar.test.ObeliskStateGameTest",
+			"dev.veldar.test.ObeliskGuardGameTest",
+			"dev.veldar.test.ObeliskDrainGameTest",
+			"dev.veldar.test.ObeliskRecordGameTest",
+			"dev.veldar.test.ObeliskVoidGameTest",
+			"dev.veldar.test.ObeliskSeamsGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"

@@ -454,8 +454,8 @@ public class CooldownGameTest {
 			helper.assertFalse(TestUtil.command(server, admin, gone).succeeded(), gone + " is refused");
 		}
 		CommandNode<CommandSourceStack> dev = server.getCommands().getDispatcher().getRoot().getChild(Texts.CMD_ROOT).getChild(Texts.CMD_DEV);
-		helper.assertValueEqual(dev.getChildren().stream().map(CommandNode::getName).sorted().toList(), List.of("all", "cooldown", "stranger"),
-			Component.literal("what the helper keeps"));
+		helper.assertValueEqual(dev.getChildren().stream().map(CommandNode::getName).sorted().toList(), List.of("all", "cooldown", "obelisk", "stranger"),
+			Component.literal("what the helper keeps (the obelisk helpers of 0.2.7 included)"));
 		helper.assertTrue(server.getCommands().getDispatcher().getRoot().getChild("veldar-dev") == null, "no old root");
 		helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 2250, Component.literal("the gone reset did nothing"));
 

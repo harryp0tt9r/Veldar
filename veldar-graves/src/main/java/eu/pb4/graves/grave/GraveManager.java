@@ -10,6 +10,7 @@ import eu.pb4.graves.GravesMod;
 import eu.pb4.graves.event.GraveFreshEndedEvent;
 import eu.pb4.graves.event.GraveTickEvent;
 import eu.pb4.graves.other.Location;
+import eu.pb4.graves.registry.GraveBlockEntity;
 import eu.pb4.graves.registry.GravesRegistry;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -50,6 +51,8 @@ public final class GraveManager extends SavedData {
     private final Map<Long, Location> tombstones = new LinkedHashMap<>();
     private final Set<Long> needsBlock = new LinkedHashSet<>();
     private final Set<Long> emptyChecks = new LinkedHashSet<>();
+    /** FRESH records whose chunk loaded since the last tick: their time is checked on the first tick after the load. */
+    private final Set<Long> freshChecks = new LinkedHashSet<>();
     private long ticker;
     private long currentGraveId = 0;
 
@@ -93,6 +96,7 @@ public final class GraveManager extends SavedData {
             }
             this.needsBlock.remove(info.getId());
             this.emptyChecks.remove(info.getId());
+            this.freshChecks.remove(info.getId());
             this.setDirty();
         }
     }
@@ -212,7 +216,27 @@ public final class GraveManager extends SavedData {
         this.emptyChecks.add(grave.getId());
     }
 
+    /** A chunk of this dimension loaded: the FRESH records in it get their time checked on the next tick. */
+    public void onChunkLoaded(Identifier world, int chunkX, int chunkZ) {
+        for (Grave grave : this.graves) {
+            Location at = grave.getLocation();
+            if (grave.getState() == GraveState.FRESH && at.world().equals(world)
+                    && (at.x() >> 4) == chunkX && (at.z() >> 4) == chunkZ) {
+                this.freshChecks.add(grave.getId());
+            }
+        }
+    }
+
     public void tick(MinecraftServer server) {
+        if (!this.freshChecks.isEmpty()) {
+            for (long id : new ArrayList<>(this.freshChecks)) {
+                Grave grave = this.byId.get(id);
+                if (grave != null && this.isLoaded(server, grave)) {
+                    this.freshChecked(server, grave);
+                }
+            }
+            this.freshChecks.clear();
+        }
         if (!this.emptyChecks.isEmpty()) {
             for (long id : new ArrayList<>(this.emptyChecks)) {
                 Grave grave = this.byId.get(id);
@@ -240,25 +264,25 @@ public final class GraveManager extends SavedData {
     }
 
     private void secondPass(MinecraftServer server) {
-        try {
-            for (var grave : this.graves.toArray(new Grave[0])) {
-                if (grave.isRemoved()) {
+        // One record at a time: a listener that throws for one record must not stop the repair, the FRESH end and the tick
+        // event of every record after it (it would, every second, until the listener is fixed)
+        for (var grave : this.graves.toArray(new Grave[0])) {
+            try {
+                if (grave.isRemoved() || !this.isLoaded(server, grave)) {
                     continue;
                 }
                 ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, grave.getLocation().world()));
-                if (level == null || !level.hasChunkAt(grave.getLocation().blockPos()) || !level.hasChunkAt(grave.getLocation().blockPos().above())) {
-                    continue;
-                }
                 if (!grave.hasBlocks(level)) {
                     this.needsBlock.add(grave.getId());
                 }
-                if (grave.getState() == GraveState.FRESH
-                        && server.overworld().getGameTime() >= grave.getGameCreationTime() + GraveSettings.obelisk.freshTicks) {
-                    this.endFresh(grave);
-                }
+                this.freshChecked(server, grave);
                 GraveTickEvent.EVENT.invoker().onTick(grave, level);
+            } catch (Throwable e) {
+                GravesMod.LOGGER.error("[Veldar Graves] the per-second pass failed for obelisk {}", grave.getId(), e);
             }
+        }
 
+        try {
             if (!this.tombstones.isEmpty()) {
                 var it = this.tombstones.entrySet().iterator();
                 while (it.hasNext()) {
@@ -276,15 +300,51 @@ public final class GraveManager extends SavedData {
                 }
             }
         } catch (Exception e) {
-            GravesMod.LOGGER.error("Failed to tick graves!", e);
+            GravesMod.LOGGER.error("Failed to clear tombstones!", e);
         }
     }
 
-    private void endFresh(Grave grave) {
+    /** Whether the record's chunk (both cells of its column) is loaded: only then its block, time and tick event are looked at. */
+    private boolean isLoaded(MinecraftServer server, Grave grave) {
+        ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, grave.getLocation().world()));
+        return level != null && level.hasChunkAt(grave.getLocation().blockPos()) && level.hasChunkAt(grave.getLocation().blockPos().above());
+    }
+
+    private void freshChecked(MinecraftServer server, Grave grave) {
+        try {
+            this.checkFresh(server, grave);
+        } catch (Throwable e) {
+            GravesMod.LOGGER.error("[Veldar Graves] ending the FRESH time of obelisk {} failed", grave.getId(), e);
+        }
+    }
+
+    /**
+     * Ends the FRESH time when it is up: the overworld's game time has reached creation + obelisk.fresh_ticks (game time, so a
+     * stopped server counts nothing and real time never matters). Returns true when it ended now.
+     */
+    public boolean checkFresh(MinecraftServer server, Grave grave) {
+        if (grave.isRemoved() || grave.getState() != GraveState.FRESH
+                || server.overworld().getGameTime() < grave.getGameCreationTime() + GraveSettings.obelisk.freshTicks) {
+            return false;
+        }
+        this.endFresh(server.getLevel(ResourceKey.create(Registries.DIMENSION, grave.getLocation().world())), grave);
+        return true;
+    }
+
+    private void endFresh(@org.jetbrains.annotations.Nullable ServerLevel level, Grave grave) {
         // 0.2: the outcome is OPEN for good. The root check of 0.3.14 plugs in through GravesApi.
         GraveState outcome = eu.pb4.graves.GravesApi.rootCheck(grave);
         grave.setState(outcome, grave.getPower());
-        GraveFreshEndedEvent.EVENT.invoker().onFreshEnded(grave, outcome);
+        // the clients carve and light the obelisk by the state the block entity holds: send the new one
+        if (level != null && level.hasChunkAt(grave.getLocation().blockPos())
+                && level.getBlockEntity(grave.getLocation().blockPos()) instanceof GraveBlockEntity entity && entity.getGraveId() == grave.getId()) {
+            entity.setGrave(grave);
+        }
+        try {
+            GraveFreshEndedEvent.EVENT.invoker().onFreshEnded(grave, outcome);
+        } catch (Throwable e) {
+            GravesMod.LOGGER.error("[Veldar Graves] a listener of FRESH_ENDED failed for obelisk {}", grave.getId(), e);
+        }
     }
 
     /** Puts a missing block back: in place when the column is free, else on the next valid column by the ladder. */
