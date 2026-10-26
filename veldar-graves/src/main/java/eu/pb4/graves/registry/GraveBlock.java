@@ -113,7 +113,7 @@ public class GraveBlock extends Block implements EntityBlock, SimpleWaterloggedB
     }
 
     /**
-     * The use gestures (both halves): the owner's use restores everything into its slots, the owner sneaking and
+     * The use gestures (both halves): the owner sneaking restores everything into its slots, the owner's plain use and
      * everyone else get the take-only view. Called from the UseBlockCallback seam first (it fires before vanilla's
      * hand and sneak checks); this is the net for any other path.
      */
@@ -130,7 +130,7 @@ public class GraveBlock extends Block implements EntityBlock, SimpleWaterloggedB
             return InteractionResult.SUCCESS_SERVER;
         }
         try {
-            if (grave.isOwner(player) && !player.isShiftKeyDown()) {
+            if (grave.isOwner(player) && player.isShiftKeyDown()) {
                 grave.quickEquip(player);
             } else {
                 grave.openUi(player);

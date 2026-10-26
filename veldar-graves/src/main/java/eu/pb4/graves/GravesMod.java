@@ -61,7 +61,7 @@ public class GravesMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> GraveUtils.clearPending());
 
         // Both gestures go through here: it fires before vanilla's hand and sneak checks, so the owner holding the compass
-        // (and a sneaking one) still reach the obelisk
+        // (sneaking or not) still reach the obelisk
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             var state = level.getBlockState(hit.getBlockPos());
             if (!state.is(GravesRegistry.GRAVE_BLOCK)) {

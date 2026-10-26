@@ -36,7 +36,7 @@ import eu.pb4.graves.registry.GravesRegistry;
 
 /**
  * Opening and taking at the obelisk (0.2.7 run 1): anyone opens it at any time, the view is take-only, the first opener
- * gets the XP, the owner's use restores everything into its slots, an emptied obelisk is gone. The gestures are driven
+ * gets the XP, the owner sneaking restores everything into its slots (his plain use opens the view), an emptied obelisk is gone. The gestures are driven
  * through the UseBlockCallback seam like a real use; the clicks through the menu's own click handler.
  */
 public class ObeliskViewGameTest {
@@ -251,7 +251,7 @@ public class ObeliskViewGameTest {
 
 	// ----- The owner's restore
 
-	/** The owner's use puts everything back into its slots (armor, offhand), with the compass in his hand; the XP comes too. */
+	/** The owner sneaking puts everything back into its slots (armor, offhand), with the compass in his hand; the XP comes too. */
 	@GameTest
 	@SuppressWarnings("removal")
 	public void ownerRestoresExactly(GameTestHelper helper) {
@@ -267,7 +267,8 @@ public class ObeliskViewGameTest {
 			// the compass of the death is in his main hand
 			fresh.getInventory().setSelectedSlot(8);
 			fresh.getInventory().setItem(8, new ItemStack(Items.COMPASS));
-			helper.assertValueEqual(use(fresh, grave.getLocation().blockPos().above()), InteractionResult.SUCCESS_SERVER, Component.literal("the owner's use is taken"));
+			fresh.setShiftKeyDown(true);
+			helper.assertValueEqual(use(fresh, grave.getLocation().blockPos().above()), InteractionResult.SUCCESS_SERVER, Component.literal("the owner's sneaking use is taken"));
 			helper.assertValueEqual(fresh.getInventory().getItem(0).getCount(), 3, Component.literal("diamonds in the hotbar slot they came from"));
 			helper.assertTrue(fresh.getInventory().getItem(0).is(Items.DIAMOND), "diamonds");
 			helper.assertValueEqual(fresh.getInventory().getItem(12).getCount(), 20, Component.literal("coal in its slot"));
@@ -287,10 +288,10 @@ public class ObeliskViewGameTest {
 		helper.succeed();
 	}
 
-	/** The owner sneaking gets the view, not the restore (also with the compass in his hand). */
+	/** The owner's plain use (not sneaking) gets the view, not the restore (also with the compass in his hand); strangers see the same. */
 	@GameTest
 	@SuppressWarnings("removal")
-	public void ownerSneakingOpensTheView(GameTestHelper helper) {
+	public void ownerPlainUseOpensTheView(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		TestUtil.Connected o = ObeliskTestUtil.survivor(helper, 3.5, 1, 3.5);
 		ServerPlayer fresh = null;
@@ -301,9 +302,10 @@ public class ObeliskViewGameTest {
 			fresh.snapTo(at.x, at.y, at.z);
 			fresh.getInventory().setSelectedSlot(8);
 			fresh.getInventory().setItem(8, new ItemStack(Items.COMPASS));
-			fresh.setShiftKeyDown(true);
+			fresh.setShiftKeyDown(false);
 			use(fresh, grave.getLocation().blockPos());
 			helper.assertTrue(fresh.containerMenu instanceof GraveMenu, "the view is open");
+			helper.assertTrue(fresh.getInventory().getItem(8).is(Items.COMPASS), "his compass is untouched");
 			helper.assertValueEqual(held(fresh, Items.DIAMOND), 0, Component.literal("nothing restored"));
 			helper.assertValueEqual(ObeliskTestUtil.counts(grave).get(Items.DIAMOND), 3, Component.literal("still inside"));
 		} finally {
@@ -335,6 +337,7 @@ public class ObeliskViewGameTest {
 			for (int i = 0; i < 36; i++) fresh.getInventory().setItem(i, ObeliskTestUtil.stack(Items.COBBLESTONE, 64));
 			fresh.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.GOLDEN_HELMET));
 			fresh.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.LEVER));
+			fresh.setShiftKeyDown(true);
 			use(fresh, grave.getLocation().blockPos());
 			var inside = ObeliskTestUtil.counts(grave);
 			helper.assertValueEqual(inside.get(Items.DIAMOND), 3, Component.literal("diamonds kept inside"));

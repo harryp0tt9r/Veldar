@@ -3413,10 +3413,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	/**
 	 * 0.2.7: the death obelisk as the player sees it, through the real client. The Железное Сердце is taken off the chest first (a
 	 * worn one only puts the player on the Набат edge), a lethal hit kills him, the death screen's own request respawns him, and
-	 * the new life has «Компас к обелиску» and one chat line with the coordinates. The obelisk stands where he died, carved with
+	 * the new life has «Компас к обелиску» and no chat line (the old coordinates line is gone). The obelisk stands where he died, carved with
 	 * his name and the cause of death on its faces; the shots are by day (noon) and by night (time 18000, the letters glow), the
-	 * third is its view opened by the use key with sneaking (the owner's plain use restores everything). The restore by the same
-	 * key is checked at the end: his things are back in their slots, the compass is gone, the obelisk with it.
+	 * third is its view opened by the plain use key (the owner sneaking restores everything). The restore by the same
+	 * key held with Shift is checked at the end: his things are back in their slots, the compass is gone, the obelisk with it.
 	 */
 	private static void obelisk(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		UUID who = singleplayer.getServer().computeOnServer(server -> singleplayer.getConnection().getServerPlayer().getUUID());
@@ -3478,9 +3478,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		CHAT.clear();
 		context.runOnClient(mc -> mc.player.respawn());
 		context.waitFor(mc -> mc.gui.screen() == null && mc.player.isAlive() && mc.player.getHealth() > 0.0F, 80);
-		String where = "[Наследие] Твой обелиск: " + lower.getX() + " " + lower.getY() + " " + lower.getZ() + ", Верхний мир.";
-		context.waitFor(mc -> CHAT.contains(where), 40);
 		context.waitFor(mc -> mc.player.getInventory().getItem(0).is(Items.COMPASS), 40);
+		check(CHAT.stream().noneMatch(line -> line.contains("обелиск")), "the respawn says nothing about the obelisk in chat: " + CHAT);
 		ItemStack compass = context.computeOnClient(mc -> mc.player.getInventory().getItem(0).copy());
 		LodestoneTracker pointer = compass.get(DataComponents.LODESTONE_TRACKER);
 		check(pointer != null && pointer.target().equals(Optional.of(GlobalPos.of(Level.OVERWORLD, lower))) && !pointer.tracked(), "the compass points at the obelisk: " + pointer);
@@ -3515,6 +3514,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			return entity.getOwnerName() + " | " + entity.getDeathCause().getString() + " | " + entity.getGraveState();
 		});
 		check(carved.startsWith(made.name() + " | ") && carved.endsWith(" | FRESH") && !carved.contains("veldar"), "the client holds the name, the cause and the state: " + carved);
+		context.runOnClient(mc -> mc.particleEngine.clearParticles());
 		context.takeScreenshot("obelisk_day");
 
 		// By night: the same view at time 18000; the letters glow
@@ -3523,9 +3523,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.runOnClient(mc -> mc.gui.toastManager().clear());
 		context.takeScreenshot("obelisk_night");
 
-		// Its view, opened by the use key with sneaking (the owner's plain use restores everything instead)
-		context.getInput().holdKey(options -> options.keyShift);
-		context.waitTicks(3);
+		// Its view, opened by the plain use key (the owner sneaking restores everything instead)
 		context.getInput().pressKey(options -> options.keyUse);
 		context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 40);
 		context.waitTicks(5);
@@ -3542,12 +3540,13 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		context.takeScreenshot("obelisk_view");
 		context.runOnClient(mc -> mc.player.closeContainer());
-		context.getInput().releaseKey(options -> options.keyShift);
 		context.waitFor(mc -> mc.gui.screen() == null, 20);
 		check(singleplayer.getServer().computeOnServer(server -> GravesApi.getGraveById(made.id()).isPresent()), "looking takes nothing: the obelisk stands");
 
-		// The owner's plain use: everything back in its own slot (the compass first away), the obelisk gone
+		// The owner sneaking: everything back in its own slot (the compass first away), the obelisk gone
 		context.waitTicks(5);
+		context.getInput().holdKey(options -> options.keyShift);
+		context.waitTicks(3);
 		context.getInput().pressKey(options -> options.keyUse);
 		context.waitFor(mc -> !mc.level.getBlockState(lower).is(GravesRegistry.GRAVE_BLOCK), 40);
 		String restored = singleplayer.getServer().computeOnServer(server -> {
@@ -3563,7 +3562,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			}
 			return player.totalExperience >= 84 ? "" : "XP " + player.totalExperience;
 		});
-		check(restored.isEmpty(), "the owner's use put everything back: " + restored);
+		check(restored.isEmpty(), "the owner's sneaking use put everything back: " + restored);
 		context.getInput().releaseKey(options -> options.keyShift);
 	}
 

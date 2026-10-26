@@ -10,10 +10,17 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.network.chat.Component;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -44,20 +51,29 @@ import dev.veldar.scheduler.VeldarScheduler;
  * 0.4.9: they add exemptions here). The radius is measured in 3D from the player's feet to the centre of the lower block of the
  * obelisk, inclusive.
  * <p>
- * The line «Обелиск тянет эфир.» goes to the action bar when a player who was outside every draining radius is inside one, at
- * most once per 60 seconds per player. The numbers are in power_rules.json (obelisk.drain_radius, obelisk.drain_share_by_power,
+ * No text is said. When a player who was outside every draining radius is inside one, at most once per 60 seconds per player, he
+ * alone hears a low respawn-anchor hum and sees a short trail of soul motes flow from him toward the obelisk (DrainEffect). The numbers are in power_rules.json (obelisk.drain_radius, obelisk.drain_share_by_power,
  * obelisk.drain_period). The task is registered after the Ether's own, so it runs after the accrual of the same tick.
  */
 public final class ObeliskDrain {
 	// The passive of the Гул Земли that stops the drain while the shovel is in the main hand
 	public static final Identifier GRAVEDIGGER = Veldar.id("gravedigger");
-	// Between two entry lines for one player: 60 seconds
+	// Between two entry effects for one player: 60 seconds
 	public static final long LINE_WINDOW_TICKS = 1200;
+	// The trail: motes from the chest toward the obelisk's centre, spread over the first stretch of the line (at most this far)
+	public static final int TRAIL_MOTES = 5;
+	public static final double TRAIL_LENGTH = 3.0;
 
 	/** Names the players a given obelisk does not drain (Свеча, Поминки). Asked for every player in its radius, every pass. */
 	@FunctionalInterface
 	public interface Exemption {
 		boolean exempt(ServerPlayer player, Grave grave);
+	}
+
+	/** What the player alone gets on entering: the sound and the trail. center is the middle of the obelisk's lower block. */
+	@FunctionalInterface
+	public interface DrainEffect {
+		void play(ServerPlayer player, Vec3 center);
 	}
 
 	private static final class Presence {
@@ -68,6 +84,7 @@ public final class ObeliskDrain {
 	private static final List<Exemption> EXEMPTIONS = new CopyOnWriteArrayList<>();
 	private static final Map<UUID, Presence> PRESENCE = new HashMap<>();
 	private static volatile ToLongFunction<MinecraftServer> clock = MinecraftServer::getTickCount;
+	private static volatile DrainEffect effect = ObeliskDrain::playEffect;
 
 	private ObeliskDrain() {
 	}
@@ -98,6 +115,13 @@ public final class ObeliskDrain {
 		return before;
 	}
 
+	// Replaces the effect (null: the real one), for tests; returns the one that was there
+	public static DrainEffect setEffect(@Nullable DrainEffect replacement) {
+		DrainEffect before = effect;
+		effect = replacement != null ? replacement : ObeliskDrain::playEffect;
+		return before;
+	}
+
 	/** One pass over every online player now, whatever the tick (the scheduler calls it once per period). */
 	public static void pass(MinecraftServer server) {
 		pass(server, server.getPlayerList().getPlayers());
@@ -116,7 +140,8 @@ public final class ObeliskDrain {
 	}
 
 	private static void pass(MinecraftServer server, ServerPlayer player, PowerRules rules) {
-		double share = share(player, rules);
+		Grave source = strongest(player, rules);
+		double share = source != null ? shareOf(source, rules) : 0.0;
 		Presence presence = PRESENCE.computeIfAbsent(player.getUUID(), id -> new Presence());
 		if (share <= 0.0) {
 			presence.inside = false;
@@ -127,7 +152,8 @@ public final class ObeliskDrain {
 			long now = clock.applyAsLong(server);
 			if (presence.lastLine == Long.MIN_VALUE || now - presence.lastLine >= LINE_WINDOW_TICKS || now < presence.lastLine) {
 				presence.lastLine = now;
-				player.sendOverlayMessage(Component.translatable(ObeliskTexts.DRAIN));
+				BlockPos at = source.getLocation().blockPos();
+				effect.play(player, new Vec3(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5));
 			}
 		}
 		ManaService.leak(player, amountCenti(share, ManaRules.reserve(player), rules.obeliskDrainPeriod()));
@@ -138,8 +164,15 @@ public final class ObeliskDrain {
 	 * (or he is exempt from all of them).
 	 */
 	public static double share(ServerPlayer player, PowerRules rules) {
-		if (!player.isAlive() || player.isCreative() || player.isSpectator()) return 0.0;
+		Grave source = strongest(player, rules);
+		return source != null ? shareOf(source, rules) : 0.0;
+	}
+
+	// The obelisk with the largest share that drains this player (the first found on a tie), or null when none does
+	private static @Nullable Grave strongest(ServerPlayer player, PowerRules rules) {
+		if (!player.isAlive() || player.isCreative() || player.isSpectator()) return null;
 		double best = 0.0;
+		Grave found = null;
 		boolean checkedDigger = false;
 		boolean digger = false;
 		for (Grave grave : GravesApi.getGravesNear(player.level().dimension().identifier(), player.getX(), player.getY(), player.getZ(),
@@ -152,8 +185,29 @@ public final class ObeliskDrain {
 			}
 			if (digger || exempt(player, grave)) continue;
 			best = share;
+			found = grave;
 		}
-		return best;
+		return found;
+	}
+
+	// The real effect: to this player only (a packet to him, not a broadcast), cheap: one sound, one particle call
+	private static void playEffect(ServerPlayer player, Vec3 center) {
+		player.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.RESPAWN_ANCHOR_AMBIENT), SoundSource.AMBIENT,
+			player.getX(), player.getY(), player.getZ(), 0.35F, 0.5F, player.getRandom().nextLong()));
+		if (!(player.level() instanceof ServerLevel level)) return;
+		Vec3 from = new Vec3(player.getX(), player.getY() + player.getBbHeight() * 0.7, player.getZ());
+		Vec3 line = center.subtract(from);
+		double distance = line.length();
+		if (distance < 1.0E-3) return;
+		Vec3 step = line.scale(1.0 / distance);
+		double length = Math.min(distance, TRAIL_LENGTH);
+		// The trail starts a little ahead of the camera: a mote right at the eyes fills the screen
+		double start = Math.min(1.0, length * 0.3);
+		for (int i = 1; i <= TRAIL_MOTES; i++) {
+			Vec3 at = from.add(step.scale(start + (length - start) * i / TRAIL_MOTES));
+			// Count 0: the offsets are the direction of travel, scaled by the speed
+			level.sendParticles(player, ParticleTypes.SOUL, false, true, at.x, at.y, at.z, 0, step.x, step.y, step.z, 0.08);
+		}
 	}
 
 	/** The share an obelisk drains by its power band: 100-67 the first entry, 66-34 the second, 33-1 the third, 0 none. */

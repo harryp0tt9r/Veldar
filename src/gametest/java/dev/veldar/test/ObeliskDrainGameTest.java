@@ -7,7 +7,11 @@ import java.util.function.ToLongFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,13 +37,12 @@ import dev.veldar.scheduler.VeldarScheduler;
 /**
  * «Обелиск тянет эфир» (0.2.7 run 2, docs/MASTER_POWERS.md, docs/MANA_CORE.md): every player within 6 blocks of an obelisk, its
  * owner too, loses 2% of his reserve per second, down to 0; the largest share counts, obelisks do not add up; creative and
- * spectator players, and the owner of the Гул Земли while his shovel is in the main hand, are not drained; the line comes once on
- * entering; the loss is its own counter and never a spend. A pass is run by hand (ObeliskDrain.pass over the scene's own players),
+ * spectator players, and the owner of the Гул Земли while his shovel is in the main hand, are not drained; the sound and the trail come
+ * once on entering (no text); the loss is its own counter and never a spend. A pass is run by hand (ObeliskDrain.pass over the scene's own players),
  * so a test sees exactly one second at a time. The scene: an obelisk, players placed round the centre of its lower block at the same height.
  */
 public class ObeliskDrainGameTest {
 	private static final int ONE_PASS = 20;
-	private static final String LINE = "Обелиск тянет эфир.";
 
 	private static final class Scene implements AutoCloseable {
 		final GameTestHelper helper;
@@ -96,9 +99,8 @@ public class ObeliskDrainGameTest {
 		}
 	}
 
-	private static List<String> lines(TestUtil.Connected c) {
-		return TestUtil.Connected.only(c.sent(), ClientboundSystemChatPacket.class).stream().filter(ClientboundSystemChatPacket::overlay)
-			.map(packet -> packet.content().getString()).toList();
+	// The effect calls of a test: who, toward which centre (the effect itself is replaced for the test)
+	private record Played(java.util.UUID who, Vec3 center) {
 	}
 
 	/**
@@ -298,47 +300,115 @@ public class ObeliskDrainGameTest {
 	}
 
 	/**
-	 * The line: «Обелиск тянет эфир.» when a player comes in from outside every radius, once; not while he stays; not again if he
-	 * goes out and comes back within 60 seconds; again after the minute. The window runs on the clock of the tick count, moved by hand.
+	 * The effect (a low hum and a trail of motes toward the obelisk): when a player comes in from outside every radius, once; not
+	 * while he stays; not again if he goes out and comes back within 60 seconds; again after the minute. It names the centre of the
+	 * obelisk that drains him. The window runs on the clock of the tick count, moved by hand.
 	 */
 	@GameTest
-	public void theLineComesOncePerEntry(GameTestHelper helper) {
+	public void theEffectComesOncePerEntry(GameTestHelper helper) {
 		long[] now = {1_000_000};
 		ToLongFunction<MinecraftServer> before = ObeliskDrain.setClock(server -> now[0]);
+		List<Played> played = new ArrayList<>();
+		ObeliskDrain.DrainEffect real = ObeliskDrain.setEffect((player, center) -> played.add(new Played(player.getUUID(), center)));
 		try (Scene s = new Scene(helper)) {
 			TestUtil.Connected c = s.owner;
-			c.sent();
+			Vec3 centre = new Vec3(s.lower.getX() + 0.5, s.lower.getY() + 0.5, s.lower.getZ() + 0.5);
 			s.put(c, 20, 0);
 			s.pass();
-			helper.assertValueEqual(lines(c), List.of(), Component.literal("outside: no line"));
+			helper.assertValueEqual(played.size(), 0, Component.literal("outside: no effect"));
 			s.put(c, 3, 0);
 			s.pass();
-			helper.assertValueEqual(lines(c), List.of(LINE), Component.literal("entering: the line"));
+			helper.assertValueEqual(played, List.of(new Played(c.player().getUUID(), centre)), Component.literal("entering: the effect, toward the obelisk's centre"));
+			played.clear();
 			s.pass();
 			s.pass();
-			helper.assertValueEqual(lines(c), List.of(), Component.literal("staying: no line"));
+			helper.assertValueEqual(played.size(), 0, Component.literal("staying: no effect"));
 			now[0] += 600;
 			s.put(c, 20, 0);
 			s.pass();
 			s.put(c, 3, 0);
 			s.pass();
-			helper.assertValueEqual(lines(c), List.of(), Component.literal("back within 30 seconds: no second line"));
+			helper.assertValueEqual(played.size(), 0, Component.literal("back within 30 seconds: no second effect"));
 			now[0] += 1300;
 			s.put(c, 20, 0);
 			s.pass();
 			s.put(c, 3, 0);
 			s.pass();
-			helper.assertValueEqual(lines(c), List.of(LINE), Component.literal("back after the minute: the line again"));
-			// An exempt player is not «entering»: he is not drained, so he is told nothing; and the creative one neither
+			helper.assertValueEqual(played.size(), 1, Component.literal("back after the minute: the effect again"));
+			played.clear();
+			// An exempt player is not «entering»: he is not drained, so he gets nothing; and the creative one neither
 			s.put(c, 20, 0);
 			s.pass();
 			now[0] += 5000;
 			c.player().setGameMode(GameType.CREATIVE);
 			s.put(c, 3, 0);
 			s.pass();
-			helper.assertValueEqual(lines(c), List.of(), Component.literal("creative: no line"));
+			helper.assertValueEqual(played.size(), 0, Component.literal("creative: no effect"));
 		} finally {
+			ObeliskDrain.setEffect(real);
 			ObeliskDrain.setClock(before);
+		}
+		helper.succeed();
+	}
+
+	/** With several obelisks in reach the effect points at the one whose share counts (the stronger band), not at the nearer. */
+	@GameTest
+	public void theEffectPointsAtTheStrongerObelisk(GameTestHelper helper) {
+		List<Played> played = new ArrayList<>();
+		ObeliskDrain.DrainEffect real = ObeliskDrain.setEffect((player, center) -> played.add(new Played(player.getUUID(), center)));
+		try (Scene s = new Scene(helper)) {
+			Grave weak = s.another(3, 0);
+			weak.setState(GraveState.OPEN, 20);
+			TestUtil.Connected c = s.player();
+			// 1 block from the weak one, 4 from the strong one: the strong one (power 100, 2%) beats the weak one (0.5%)
+			s.put(c, 4, 0);
+			s.pass();
+			played.removeIf(p -> !p.who().equals(c.player().getUUID()));
+			helper.assertValueEqual(played.size(), 1, Component.literal("one effect"));
+			helper.assertValueEqual(played.get(0).center(), new Vec3(s.lower.getX() + 0.5, s.lower.getY() + 0.5, s.lower.getZ() + 0.5),
+				Component.literal("toward the obelisk that drains him"));
+		} finally {
+			ObeliskDrain.setEffect(real);
+		}
+		helper.succeed();
+	}
+
+	/**
+	 * The real effect, no replacement: the entering player gets one sound packet and a trail of particle packets, no chat line of
+	 * any kind, and a bystander in the same room gets none of it. The sound is the low hum and quiet.
+	 */
+	@GameTest
+	public void theRealEffectIsForHimAloneAndSaysNothing(GameTestHelper helper) {
+		try (Scene s = new Scene(helper)) {
+			TestUtil.Connected c = s.owner;
+			TestUtil.Connected bystander = s.player();
+			s.put(bystander, 20, 0);
+			s.put(c, 20, 0);
+			s.pass();
+			c.sent();
+			bystander.sent();
+			// West of the obelisk, so that it lies in the +x direction
+			s.put(c, -3, 0);
+			s.pass();
+			List<Object> sent = c.sent();
+			List<ClientboundSoundPacket> sounds = TestUtil.Connected.only(sent, ClientboundSoundPacket.class);
+			List<ClientboundLevelParticlesPacket> motes = TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class);
+			helper.assertValueEqual(sounds.size(), 1, Component.literal("one sound"));
+			helper.assertTrue(sounds.get(0).getSound().value().equals(SoundEvents.RESPAWN_ANCHOR_AMBIENT), "the low respawn-anchor hum");
+			helper.assertTrue(sounds.get(0).getVolume() <= 0.5F && sounds.get(0).getPitch() < 1.0F, "quiet and low");
+			helper.assertValueEqual(motes.size(), ObeliskDrain.TRAIL_MOTES, Component.literal("the trail"));
+			helper.assertTrue(motes.stream().allMatch(m -> m.particle().equals(ParticleTypes.SOUL)), "soul motes");
+			// the motes lie on the line from the player to the centre, ahead of him and no farther than the cap
+			Vec3 centre = new Vec3(s.lower.getX() + 0.5, s.lower.getY() + 0.5, s.lower.getZ() + 0.5);
+			for (ClientboundLevelParticlesPacket m : motes) {
+				double toward = m.x() - c.player().getX();
+				helper.assertTrue(m.count() == 0 && m.xDist() > 0.0F, "a flowing mote: count 0, moving toward the obelisk");
+				helper.assertTrue(toward > 0.0 && toward <= ObeliskDrain.TRAIL_LENGTH + 1.0E-6 && m.x() < centre.x, "mote " + m.x() + " is between him and the obelisk");
+			}
+			helper.assertValueEqual(TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).size(), 0, Component.literal("no chat or action-bar line"));
+			List<Object> other = bystander.sent();
+			helper.assertValueEqual(TestUtil.Connected.only(other, ClientboundSoundPacket.class).size()
+				+ TestUtil.Connected.only(other, ClientboundLevelParticlesPacket.class).size(), 0, Component.literal("nothing for the one outside"));
 		}
 		helper.succeed();
 	}

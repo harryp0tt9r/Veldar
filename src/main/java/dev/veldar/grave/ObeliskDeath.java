@@ -44,7 +44,7 @@ import dev.veldar.rescue.DebtDamage;
  * another player (HitSources.byOtherPlayer), or, for the Lodge's debt (veldar:debt, a source with no entity behind it), the
  * Набат edge's own pvp flag, since the edge is still on him when the debt is collected inside die();</li>
  * <li>the death compass: a vanilla compass that points at the obelisk (LODESTONE_TRACKER, not tracked: no lodestone stands
- * there), named «Компас к обелиску», given to the owner after the respawn together with one chat line with the coordinates. A
+ * there), named «Компас к обелиску», given to the owner after the respawn (no chat line: the compass is the only pointer). A
  * later death never takes it into its obelisk: the compass is cut out of the record when the obelisk is made, and a death with
  * nothing but the compass makes no obelisk, so the owner gets that compass again after the respawn;</li>
  * <li>the lines of the log, in Russian like the other [Veldar] lines: every creation, take and removal.</li>
@@ -70,10 +70,10 @@ public final class ObeliskDeath {
 		// The End platform's arrival cell is never an obelisk's: the ladder moves on to the next column
 		GravesApi.VALID_POS_CHECK_EVENT.register((level, pos) -> !LastGround.blocksArrival(level.dimension().identifier(), pos));
 		ServerPlayerEvents.AFTER_RESPAWN.register(ObeliskDeath::afterRespawn);
-		// The owner's restore puts every stack back into its slot: the compass that led him here has done its work and must not
+		// The owner's restore (sneaking) puts every stack back into its slot: the compass that led him here has done its work and must not
 		// sit in the slot of one of them
 		ObeliskSeams.USE.register((player, grave, pos) -> {
-			if (grave.isOwner(player) && !player.isShiftKeyDown()) takeCompasses(player, grave);
+			if (grave.isOwner(player) && player.isShiftKeyDown()) takeCompasses(player, grave);
 		});
 	}
 
@@ -175,7 +175,7 @@ public final class ObeliskDeath {
 			Artifacts.label(stack).getString());
 	}
 
-	/** After a death: the owner gets the compass and one line with the coordinates (nobody else is told where the obelisk is). */
+	/** After a death: the owner gets the compass and nothing is said in chat (nobody else is told where the obelisk is). */
 	private static void afterRespawn(ServerPlayer oldPlayer, ServerPlayer player, boolean alive) {
 		if (alive) return;
 		Optional<Grave> grave = GravesApi.getLastGraveOf(oldPlayer).filter(g -> g.isOwner(player));
@@ -185,7 +185,6 @@ public final class ObeliskDeath {
 		}
 		if (grave.isEmpty()) return;
 		Grave owned = grave.get();
-		player.sendSystemMessage(ObeliskTexts.where(owned.getLocation().world(), owned.getLocation().blockPos()));
 		Delivery.giveOrDrop(player, compass(owned));
 	}
 }

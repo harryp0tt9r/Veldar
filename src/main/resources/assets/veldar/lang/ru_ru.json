@@ -188,8 +188,6 @@
 	"veldar.trench.reason.people": "люди",
 	"veldar.trench.reason.cliff": "обрыв",
 	"veldar.trench.reason.obelisk": "обелиск",
-	"veldar.obelisk.drain": "Обелиск тянет эфир.",
-	"veldar.obelisk.where": "Твой обелиск: %1$s %2$s %3$s, %4$s.",
 	"veldar.obelisk.compass": "Компас к обелиску",
 	"veldar.obelisk.break_refused": "Обелиск ломает только администратор.",
 	"veldar.admin.obelisk_removed": "Обелиск игрока %1$s убран администратором %2$s: %3$s.",

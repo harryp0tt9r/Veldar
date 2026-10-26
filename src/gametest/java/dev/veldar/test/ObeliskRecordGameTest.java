@@ -79,9 +79,9 @@ public class ObeliskRecordGameTest {
 		return UseBlockCallback.EVENT.invoker().interact(player, player.level(), InteractionHand.MAIN_HAND, hit(pos));
 	}
 
-	/** The chat lines (not the action bar) the player has been sent since the last call. */
+	/** The text lines (chat and action bar alike) the player has been sent since the last call. */
 	private static List<String> chat(TestUtil.Connected c) {
-		return TestUtil.Connected.only(c.sent(), ClientboundSystemChatPacket.class).stream().filter(packet -> !packet.overlay())
+		return TestUtil.Connected.only(c.sent(), ClientboundSystemChatPacket.class).stream()
 			.map(packet -> packet.content().getString()).toList();
 	}
 
@@ -106,15 +106,15 @@ public class ObeliskRecordGameTest {
 		server.getPlayerList().remove(last);
 	}
 
-	// ----- The compass and the line
+	// ----- The compass, and no line
 
 	/**
 	 * After the respawn the owner has «Компас к обелиску»: a vanilla compass that points at the obelisk (not tracked, no lodestone
-	 * stands there), and one chat line with the coordinates; nobody else is told. A second death does not take the first compass
+	 * stands there); no chat line of any kind goes to anyone (the owner is not told the coordinates, the compass is the pointer). A second death does not take the first compass
 	 * into its obelisk (nothing lies on the ground), and gives a new compass that points at the new obelisk.
 	 */
 	@GameTest
-	public void theCompassLeadsTheOwnerAndNobodyElseIsTold(GameTestHelper helper) {
+	public void theCompassLeadsTheOwnerAndNobodyGetsAChatLine(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		TestUtil.Connected c = ObeliskTestUtil.survivor(helper, 3.5, 1, 3.5);
 		TestUtil.Connected bystander = TestUtil.connect(helper);
@@ -129,9 +129,8 @@ public class ObeliskRecordGameTest {
 			bystander.sent();
 			ServerPlayer fresh = respawn(p);
 			last = fresh;
-			String line = PREFIX + "Твой обелиск: " + at.getX() + " " + at.getY() + " " + at.getZ() + ", Верхний мир.";
-			helper.assertTrue(chat(c).contains(line), "the owner is told where it stands: " + line);
-			helper.assertTrue(chat(bystander).stream().noneMatch(text -> text.contains("Твой обелиск")), "nobody else is");
+			helper.assertValueEqual(chat(c), List.of(), Component.literal("the owner gets no line after the respawn"));
+			helper.assertValueEqual(chat(bystander), List.of(), Component.literal("nor does anybody else"));
 			List<ItemStack> given = compasses(fresh);
 			helper.assertValueEqual(given.size(), 1, Component.literal("one compass"));
 			ItemStack compass = given.get(0);
@@ -155,8 +154,10 @@ public class ObeliskRecordGameTest {
 			helper.assertFalse(ObeliskTestUtil.counts(second).containsKey(Items.COMPASS), "and no compass");
 			helper.assertValueEqual(ObeliskTestUtil.onGround(helper), 0, Component.literal("nothing lies on the ground"));
 			helper.assertTrue(ObeliskTestUtil.bare(fresh), "he is bare");
+			c.sent();
 			ServerPlayer again = respawn(fresh);
 			last = again;
+			helper.assertValueEqual(chat(c), List.of(), Component.literal("the second respawn is silent too"));
 			List<ItemStack> next = compasses(again);
 			helper.assertValueEqual(next.size(), 1, Component.literal("one compass again"));
 			helper.assertValueEqual(next.get(0).get(DataComponents.LODESTONE_TRACKER).target(),
@@ -190,9 +191,11 @@ public class ObeliskRecordGameTest {
 			helper.assertValueEqual(GravesApi.getGravesOf(fresh.getUUID()).size(), 1, Component.literal("only the first obelisk stands: the compass made no second"));
 			helper.assertValueEqual(ObeliskTestUtil.onGround(helper), 0, Component.literal("and the compass did not drop"));
 			helper.assertTrue(log.with(fresh.getPlainTextName() + " умер, имея лишь компас к обелиску " + first.getId()).size() == 1, "the log tells it");
-			// The compass went with the record: the respawn gives it again, still leading to the first obelisk
+			// The compass went with the record: the respawn gives it again, still leading to the first obelisk, and says nothing
+			c.sent();
 			ServerPlayer again = respawn(fresh);
 			last = again;
+			helper.assertValueEqual(chat(c), List.of(), Component.literal("the re-issue sends no line"));
 			List<ItemStack> given = compasses(again);
 			helper.assertValueEqual(given.size(), 1, Component.literal("a compass again"));
 			helper.assertValueEqual(given.get(0).get(DataComponents.LODESTONE_TRACKER).target(),
@@ -218,7 +221,12 @@ public class ObeliskRecordGameTest {
 			ServerPlayer fresh = respawn(p);
 			last = fresh;
 			helper.assertValueEqual(compasses(fresh).size(), 1, Component.literal("the compass is in the first slot"));
+			// A plain use only opens the view: the compass stays and nothing is restored
 			helper.assertTrue(useSeam(fresh, grave.getLocation().blockPos()).consumesAction(), "the owner uses the obelisk");
+			helper.assertValueEqual(compasses(fresh).size(), 1, Component.literal("a plain use leaves the compass"));
+			fresh.closeContainer();
+			fresh.setShiftKeyDown(true);
+			helper.assertTrue(useSeam(fresh, grave.getLocation().blockPos()).consumesAction(), "the owner sneaking uses the obelisk");
 			helper.assertValueEqual(compasses(fresh).size(), 0, Component.literal("the compass is gone"));
 			helper.assertTrue(fresh.getInventory().getItem(0).is(Items.DIAMOND), "the diamonds are back in their own slot");
 			helper.assertTrue(fresh.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET), "and the helmet on his head");
@@ -245,6 +253,7 @@ public class ObeliskRecordGameTest {
 			ServerPlayer fresh = respawn(p);
 			last = fresh;
 			helper.assertValueEqual(compasses(fresh).size(), 1, Component.literal("the compass"));
+			fresh.setShiftKeyDown(true);
 			fresh.setGameMode(GameType.SPECTATOR);
 			helper.assertFalse(useSeam(fresh, grave.getLocation().blockPos()).consumesAction(), "the module does not answer a spectator");
 			helper.assertValueEqual(compasses(fresh).size(), 1, Component.literal("the compass is still on him"));
@@ -472,7 +481,8 @@ public class ObeliskRecordGameTest {
 				last = fresh;
 				helper.assertValueEqual(ManaRules.reserve(fresh), 10, Component.literal("the master is in the obelisk: the bare reserve"));
 				helper.assertValueEqual(ManaService.centi(fresh), 500, Component.literal("half of 10, rounded up"));
-				helper.assertTrue(useSeam(fresh, grave.getLocation().blockPos()).consumesAction(), "the owner takes everything back");
+				fresh.setShiftKeyDown(true);
+				helper.assertTrue(useSeam(fresh, grave.getLocation().blockPos()).consumesAction(), "the owner (sneaking) takes everything back");
 				helper.assertValueEqual(ManaRules.reserve(fresh), 19, Component.literal("the reserve is 19 again"));
 				helper.assertValueEqual(ManaService.centi(fresh), 500, Component.literal("the flask is not refilled"));
 			} finally {
