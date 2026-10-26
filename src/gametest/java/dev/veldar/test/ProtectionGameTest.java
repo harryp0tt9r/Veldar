@@ -106,6 +106,7 @@ import dev.veldar.master.Masters;
 import dev.veldar.protect.Protection;
 import dev.veldar.protect.ProtectionNotice;
 import dev.veldar.text.AdminChannel;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * The protections of 0.1.12 (§9): dropped protected stacks, the void, shulker slots and bundles, hoppers and droppers,
@@ -116,9 +117,6 @@ import dev.veldar.text.AdminChannel;
  */
 public class ProtectionGameTest {
 	private static final int INFINITE_AGE = -32768;
-	private static final String CONTAINER_TEXT = "[Наследие] Вещь мастера нельзя спрятать в шалкер или мешочек.";
-	private static final String MODIFY_TEXT = "[Наследие] Вещи мастеров нельзя изменять в этом интерфейсе.";
-	private static final String MODIFY_HEARTH_TEXT = "[Наследие] Последний Очаг нельзя изменять в этом интерфейсе.";
 	private static final String MERGE_TEXT = "[Наследие] Артефакт пропал бы при слиянии: положите его в первую ячейку.";
 
 	// Lava, fire and cactus cells, an explosion and lightning: the masters and a bow with a master id survive (the bow
@@ -411,9 +409,9 @@ public class ProtectionGameTest {
 
 	/**
 	 * Shulker box slots and bundles take no protected stack (the master and Hearth items by their item, a master id on
-	 * a vanilla item through the mixins), plain netherite gear goes in. A refused click tells the player in the action bar,
+	 * a vanilla item through the mixins), plain netherite gear goes in. A refused click sounds the REFUSE cue to the player,
 	 * at most once per 20 ticks (a refusal half a window later tells nothing): shulker slot, bundle, then the Hearth item
-	 * with its own text. Outside a click nobody is told: the clicker is put back once the click is over.
+	 * too. Outside a click nobody is told: the clicker is put back once the click is over.
 	 */
 	@GameTest(maxTicks = 80)
 	public void shulkerSlotAndBundle(GameTestHelper helper) {
@@ -452,7 +450,8 @@ public class ProtectionGameTest {
 				"shift-click moved a master id on a vanilla sword");
 			helper.assertTrue(VeldarAttachments.runtime(player).noticesSent() == 1
 				&& VeldarAttachments.runtime(player).lastNotice() == ProtectionNotice.Kind.CONTAINER, "one notice in the window");
-			helper.assertValueEqual(overlays(a.sent()), List.of(CONTAINER_TEXT), Component.literal("the action bar"));
+			helper.assertValueEqual(overlays(a.sent()), List.of(), Component.literal("no line on the action bar"));
+			helper.assertValueEqual(CueLog.heard(player), List.of(Cue.REFUSE), Component.literal("the refusal sounds once"));
 			helper.assertTrue(ProtectionNotice.CLICKER.get() == null, "the clicker kept after the click: " + ProtectionNotice.CLICKER.get());
 			menu.setCarried(ItemStack.EMPTY);
 		} catch (Throwable t) {
@@ -469,6 +468,7 @@ public class ProtectionGameTest {
 				helper.assertTrue(!menu.getSlot(0).hasItem() && VeldarAttachments.runtime(player).noticesSent() == 1,
 					"a notice within the window: " + VeldarAttachments.runtime(player).noticesSent());
 				helper.assertValueEqual(overlays(a.sent()), List.of(), Component.literal("the action bar within the window"));
+				helper.assertValueEqual(CueLog.heard(player), List.of(), Component.literal("and no sound within the window"));
 				menu.setCarried(ItemStack.EMPTY);
 			} catch (Throwable t) {
 				a.leave();
@@ -487,7 +487,7 @@ public class ProtectionGameTest {
 					ItemStack bundle = player.getInventory().getItem(10);
 					helper.assertTrue(bundle.getOrDefault(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS, BundleContents.EMPTY).isEmpty()
 						&& menu.getCarried().is(VeldarItems.NIGHT_HAG), "the bundle took the master");
-					helper.assertValueEqual(overlays(a.sent()), List.of(CONTAINER_TEXT), Component.literal("the bundle notice"));
+					helper.assertValueEqual(CueLog.heard(player), List.of(Cue.REFUSE), Component.literal("the bundle refusal sounds"));
 					menu.setCarried(ItemStack.EMPTY);
 				} catch (Throwable t) {
 					a.leave();
@@ -498,8 +498,7 @@ public class ProtectionGameTest {
 						menu.setCarried(new ItemStack(VeldarItems.LAST_HEARTH));
 						menu.clicked(0, 0, ContainerInput.PICKUP, player);
 						helper.assertFalse(menu.getSlot(0).hasItem(), "the shulker slot took the Hearth item");
-						helper.assertValueEqual(overlays(a.sent()), List.of("[Наследие] Последний Очаг нельзя спрятать в шалкер или мешочек."),
-							Component.literal("the Hearth notice"));
+						helper.assertValueEqual(CueLog.heard(player), List.of(Cue.REFUSE), Component.literal("the Hearth refusal sounds"));
 						helper.assertValueEqual(VeldarAttachments.runtime(player).noticesSent(), 3, Component.literal("one notice per window"));
 					} finally {
 						menu.setCarried(ItemStack.EMPTY);
@@ -851,8 +850,8 @@ public class ProtectionGameTest {
 				player.connection.handleRenameItem(new ServerboundRenameItemPacket("Змей"));
 				List<Object> sent = a.sent();
 				helper.assertTrue(!open.getSlot(AnvilMenu.RESULT_SLOT).hasItem() && open.getCost() == 0, "renamed by the packet: " + what);
-				helper.assertValueEqual(chats(sent), List.of(probe.is(VeldarItems.LAST_HEARTH) ? MODIFY_HEARTH_TEXT : MODIFY_TEXT),
-					Component.literal("the chat line for " + what));
+				helper.assertValueEqual(chats(sent), List.of(), Component.literal("no chat line for " + what));
+				helper.assertValueEqual(CueLog.heard(player), List.of(Cue.REFUSE), Component.literal("the refusal sounds for " + what));
 				helper.assertTrue(TestUtil.Connected.only(sent, ClientboundContainerSetSlotPacket.class).stream()
 					.noneMatch(packet -> packet.getSlot() == AnvilMenu.RESULT_SLOT && !packet.getItem().isEmpty()), "the client was sent the result for " + what);
 				helper.assertTrue(ProtectionNotice.CLICKER.get() == null, "the renamer kept after the packet");
@@ -880,7 +879,8 @@ public class ProtectionGameTest {
 			helper.assertTrue(menu.getSlot(GrindstoneMenu.INPUT_SLOT).hasItem() && !menu.getSlot(GrindstoneMenu.RESULT_SLOT).hasItem(), "a master ground");
 			helper.assertTrue(VeldarAttachments.runtime(clicker).lastNotice() == ProtectionNotice.Kind.MODIFY, "MODIFY told");
 			List<Object> sent = a.sent();
-			helper.assertValueEqual(chats(sent), List.of(MODIFY_TEXT), Component.literal("the chat line"));
+			helper.assertValueEqual(chats(sent), List.of(), Component.literal("no chat line"));
+			helper.assertValueEqual(CueLog.heard(clicker), List.of(Cue.REFUSE), Component.literal("the refusal sounds"));
 			helper.assertValueEqual(overlays(sent), List.of(), Component.literal("the action bar"));
 		} finally {
 			a.leave();

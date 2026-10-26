@@ -11,18 +11,16 @@ import dev.veldar.text.Texts;
 
 /**
  * The words of the death obelisk that the main mod says (0.2.7): the
- * death compass's name, the refusal of a creative break and the admin report of a removal. The block's own name and the
+ * death compass's name and the admin report of a removal (the refusal of a creative break is the REFUSE cue). The block's own name and the
  * title of its view are the module's keys (veldar_graves lang files).
  */
 public final class ObeliskTexts {
 	// The name of the death compass
 	public static final String COMPASS = "veldar.obelisk.compass";
-	// A creative player who is no admin tried to break an obelisk
-	public static final String BREAK_REFUSED = "veldar.obelisk.break_refused";
 	// Admin report: an obelisk was removed by an admin's break
 	public static final String ADMIN_REMOVED = "veldar.admin.obelisk_removed";
 
-	public static final List<String> KEYS = List.of(COMPASS, BREAK_REFUSED, ADMIN_REMOVED);
+	public static final List<String> KEYS = List.of(COMPASS, ADMIN_REMOVED);
 
 	private ObeliskTexts() {
 	}

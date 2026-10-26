@@ -80,6 +80,11 @@ import dev.veldar.power.table.PowerTables;
  * cases use FakePlayers too.
  */
 public final class TestUtil {
+	static {
+		// The shared record of the cues (CueLog) is listening before any test can make one
+		CueLog.global();
+	}
+
 	private TestUtil() {
 	}
 

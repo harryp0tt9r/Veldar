@@ -68,6 +68,7 @@ import dev.veldar.grave.LastGround;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.text.AdminChannel;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.windfall.Undercut;
 
 /**
@@ -78,7 +79,6 @@ import dev.veldar.windfall.Undercut;
  */
 public class ObeliskGuardGameTest {
 	private static final TagKey<Block> BLOCKS_MOTION_NO_LEAVES = TagKey.create(Registries.BLOCK, Identifier.withDefaultNamespace("blocks_motion_no_leaves"));
-	private static final String PREFIX = "[Наследие] ";
 
 	private static BlockPos at(GameTestHelper helper, int x, int y, int z) {
 		return helper.absolutePos(new BlockPos(x, y, z));
@@ -369,12 +369,12 @@ public class ObeliskGuardGameTest {
 				scene.setAbs(scene.abs(6, 2, 3), Blocks.AIR.defaultBlockState());
 				Grave grave = ObeliskTestUtil.make(scene.level, owner.player(), scene.abs(6, 1, 3), ObeliskTestUtil.stack(Items.APPLE, 1));
 				d.stand(scene, 1, 3, 3, 3, 2, 3);
-				d.lines();
+				d.cues();
 				d.press(helper);
 				d.run(12);
 				helper.assertTrue(scene.air(scene.abs(5, 2, 3)) && scene.air(scene.abs(5, 1, 4)), "three columns are cut");
 				helper.assertTrue(scene.is(scene.abs(6, 2, 4), Blocks.DIRT) && scene.is(scene.abs(6, 1, 4), Blocks.DIRT), "the column with the obelisk is not");
-				helper.assertValueEqual(d.lines(), List.of(PREFIX + "Ров: обелиск, 3 из 8"), Component.literal("the stop line names the obelisk"));
+				helper.assertValueEqual(d.cues(), List.of(Cue.INTERRUPT), Component.literal("the cut stops short with the interrupt"));
 				assertStands(helper, scene.level, grave, "the Ров");
 			} finally {
 				d.close();
@@ -385,7 +385,7 @@ public class ObeliskGuardGameTest {
 		helper.succeed();
 	}
 
-	/** A trench whose very first column holds an obelisk's cell is refused before anything is cut or paid: «первый столбец не взять: обелиск». */
+	/** A trench whose very first column holds an obelisk's cell is refused before anything is cut or paid: with the REFUSE cue. */
 	@GameTest(skyAccess = true)
 	public void theTrenchCannotStartBesideIt(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
@@ -400,9 +400,9 @@ public class ObeliskGuardGameTest {
 				scene.setAbs(scene.abs(3, 2, 4), Blocks.AIR.defaultBlockState());
 				Grave grave = ObeliskTestUtil.make(scene.level, owner.player(), scene.abs(3, 1, 4), ObeliskTestUtil.stack(Items.APPLE, 1));
 				d.stand(scene, 1, 3, 3, 3, 2, 3);
-				d.lines();
+				d.cues();
 				DispatchReport refused = d.press(helper);
-				helper.assertValueEqual(refused.line(), PREFIX + "Ров: первый столбец не взять: обелиск.", Component.literal("refused at the first column"));
+				helper.assertValueEqual(refused.cues(), List.of(Cue.REFUSE), Component.literal("refused at the first column"));
 				helper.assertValueEqual(ManaService.centi(d.player), 1000, Component.literal("nothing spent"));
 				helper.assertTrue(CooldownService.ready(d.player, TestUtil.id("trench")), "no lock");
 				helper.assertTrue(scene.is(scene.abs(3, 2, 3), Blocks.DIRT), "nothing cut");
@@ -461,18 +461,21 @@ public class ObeliskGuardGameTest {
 			Grave grave = pair(helper, p, 3, 3);
 			BlockPos lower = grave.getLocation().blockPos();
 			c.sent();
+			CueLog.heard(p);
 			for (BlockPos half : List.of(lower, lower.above())) {
 				helper.assertFalse(p.gameMode.destroyBlock(half), "survival: the break of " + half + " is refused");
 				assertStands(helper, level, grave, "survival");
+				helper.assertValueEqual(CueLog.heard(p), List.of(Cue.REFUSE), Component.literal("survival: the refusal sounds at " + half));
 			}
 			p.setGameMode(GameType.CREATIVE);
 			for (BlockPos half : List.of(lower, lower.above())) {
 				helper.assertFalse(p.gameMode.destroyBlock(half), "creative without rights: the break of " + half + " is refused");
 				assertStands(helper, level, grave, "creative non-admin");
+				helper.assertValueEqual(CueLog.heard(p), List.of(Cue.REFUSE), Component.literal("creative non-admin: the refusal sounds at " + half));
 			}
 			List<String> told = TestUtil.Connected.only(c.sent(), ClientboundSystemChatPacket.class).stream()
 				.filter(ClientboundSystemChatPacket::overlay).map(packet -> packet.content().getString()).toList();
-			helper.assertTrue(told.contains(PREFIX + "Обелиск ломает только администратор."), "he is told: " + told);
+			helper.assertTrue(told.isEmpty(), "and no line on the action bar: " + told);
 			helper.assertValueEqual(ObeliskTestUtil.onGround(helper), 0, Component.literal("nothing fell out"));
 		} finally {
 			c.leave();

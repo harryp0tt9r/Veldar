@@ -32,6 +32,7 @@ import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
 import dev.veldar.power.Powers;
 import dev.veldar.serpent.VeinHeart;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * Сердце жилы (0.2.10): the vein a master pickaxe pulls when an ore is broken. A scene is a row of ore along x, the pickaxe
@@ -222,8 +223,8 @@ public class VeinHeartGameTest {
 
 	/**
 	 * Under the line the vein is three blocks at most and has no heart: the Ether at 3.20 cannot pay 0.25 and stay at 3.00, so the first
-	 * drop is refused; three blocks are pulled for nothing, the Ether stays, no thread; the weak flag stands; the player reads the hourly
-	 * «Сердце жилы: ниже черты, вполсилы» once.
+	 * drop is refused; three blocks are pulled for nothing, the Ether stays, no thread; the weak flag stands; the player hears the hourly
+	 * NOT_ENOUGH cue once.
 	 */
 	@GameTest(skyAccess = true)
 	public void belowTheLinePullsThreeAndNoHeart(GameTestHelper helper) {
@@ -238,6 +239,7 @@ public class VeinHeartGameTest {
 				List<BlockPos> row = scene.line(0, 2, 3, Direction.EAST, 9, Blocks.IRON_ORE);
 				int threads = VeinHeart.threads();
 				c.sent();
+				CueLog.heard(p);
 				p.gameMode.destroyBlock(row.getFirst());
 				run(p, 20);
 				helper.assertValueEqual(scene.count(row, Blocks.IRON_ORE), 5, Component.literal("the broken block and three pulled: five of nine left"));
@@ -246,11 +248,9 @@ public class VeinHeartGameTest {
 				helper.assertValueEqual(ManaService.centi(p), 320, Component.literal("nothing paid"));
 				helper.assertTrue(DripService.isWeak(p, POWER), "weak");
 				helper.assertValueEqual(VeinHeart.threads(), threads, Component.literal("no thread"));
-				List<String> lines = new ArrayList<>();
-				for (ClientboundSystemChatPacket packet : TestUtil.Connected.only(c.sent(), ClientboundSystemChatPacket.class)) {
-					if (packet.overlay()) lines.add(packet.content().getString());
-				}
-				helper.assertTrue(lines.contains("[Наследие] Сердце жилы: ниже черты, вполсилы"), "the hourly line: " + lines);
+				helper.assertTrue(TestUtil.Connected.only(c.sent(), ClientboundSystemChatPacket.class).stream().noneMatch(ClientboundSystemChatPacket::overlay),
+					"no line on the action bar");
+				helper.assertValueEqual(CueLog.heard(p), List.of(Cue.NOT_ENOUGH), Component.literal("the hourly cue"));
 				// A vein of three: all three are pulled, the heart with them (there is no heart under the line)
 				VeinHeart.forget(p);
 				List<BlockPos> three = scene.line(0, 2, 5, Direction.EAST, 4, Blocks.IRON_ORE);

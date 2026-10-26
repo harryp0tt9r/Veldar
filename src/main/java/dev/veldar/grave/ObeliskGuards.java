@@ -26,9 +26,10 @@ import eu.pb4.graves.registry.GravesRegistry;
 import dev.veldar.Veldar;
 import dev.veldar.VeldarPermissions;
 import dev.veldar.block.BlockGuards;
+import dev.veldar.block.Columns;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.text.AdminChannel;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
 
 /**
  * The obelisk is closed to everything that breaks blocks (docs/MASTER_POWERS.md «Обелиск смертника»): no power breaks it, and a
@@ -49,7 +50,7 @@ public final class ObeliskGuards {
 	}
 
 	public static void init() {
-		BlockGuards.register(BlockGuards.Scope.ALL, (level, player, pos, state) -> state.is(GravesRegistry.GRAVE_BLOCK) ? Texts.TRENCH_OBELISK : null);
+		BlockGuards.register(BlockGuards.Scope.ALL, (level, player, pos, state) -> state.is(GravesRegistry.GRAVE_BLOCK) ? Columns.Stop.OBELISK.key() : null);
 		PlayerBlockBreakEvents.BEFORE.addPhaseOrdering(HearthService.GATE, Event.DEFAULT_PHASE);
 		PlayerBlockBreakEvents.BEFORE.register(HearthService.GATE, ObeliskGuards::beforeBreak);
 		GravesApi.setAdminDrop(ObeliskGuards::adminDrop);
@@ -59,7 +60,7 @@ public final class ObeliskGuards {
 		if (!state.is(GravesRegistry.GRAVE_BLOCK) || !(level instanceof ServerLevel serverLevel)) return true;
 		ServerPlayer admin = player instanceof ServerPlayer sp && sp.isCreative() && VeldarPermissions.isAdmin(sp) ? sp : null;
 		if (admin == null) {
-			if (player instanceof ServerPlayer sp) sp.sendOverlayMessage(Texts.notice(ObeliskTexts.BREAK_REFUSED));
+			if (player instanceof ServerPlayer sp) Cues.play(sp, Cues.Cue.REFUSE);
 			return false;
 		}
 		Optional<Grave> grave = GravesApi.getGraveAtCell(serverLevel.dimension().identifier(), pos);

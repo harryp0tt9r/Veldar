@@ -1,15 +1,19 @@
 package dev.veldar.data;
 
+import java.util.EnumMap;
+import java.util.Map;
+
 import org.jspecify.annotations.Nullable;
 
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.Loadout;
 import dev.veldar.protect.ProtectionNotice;
+import dev.veldar.text.Cues;
 
 /**
  * Per-player state that lives as long as the player entity and its respawns (attachment veldar:runtime: not saved,
  * copied on death, gone on relog). Mutable and server thread only: the cached loadout (0.1.9), the key press throttle,
- * the admin deny hint timer and the last dispatch (0.1.10), the protection notice throttle (0.1.12), the last hit as the
+ * the admin deny hint timer and the last dispatch (0.1.10), the protection notice throttle (0.1.12), the cue rate limit, the last hit as the
  * end of the damage chain saw it and the lock of the heavy-hit rider (0.2.6). Times are server
  * tick counts, which start over from 0 when an integrated server is reopened in the same JVM, so a time in the future
  * counts as long past.
@@ -32,6 +36,8 @@ public final class RuntimeState {
 	private long noticeTick = -1;
 	private ProtectionNotice.@Nullable Kind lastNotice;
 	private int noticesSent;
+	// When each cue went to the player last (Cues): the window of its rate limit
+	private final Map<Cues.Cue, Long> cueTicks = new EnumMap<>(Cues.Cue.class);
 	// The last hit the damage chain finished with (Tocsin.observe): the damage that will be taken and the health and
 	// absorption it meets; taken once by the death node, so a stale hit never gives a debt to a later death
 	private boolean strikePending;
@@ -113,6 +119,14 @@ public final class RuntimeState {
 
 	public int noticesSent() {
 		return noticesSent;
+	}
+
+	// True (and the tick recorded) when this cue did not go to the player in the last window ticks
+	public boolean takeCue(Cues.Cue cue, long now, int window) {
+		Long last = cueTicks.get(cue);
+		if (last != null && now >= last && now - last < window) return false;
+		cueTicks.put(cue, now);
+		return true;
 	}
 
 	public void noteStrike(float dealt, float life) {

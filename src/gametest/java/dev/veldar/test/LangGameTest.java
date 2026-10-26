@@ -27,7 +27,6 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactGroup;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.SocketState;
-import dev.veldar.channel.ChannelTexts;
 import dev.veldar.command.CommandTexts;
 import dev.veldar.item.HearthBlockItem;
 import dev.veldar.grave.ObeliskTexts;
@@ -140,10 +139,9 @@ public class LangGameTest {
 		helper.assertValueEqual(ru.get(VeldarBlocks.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth block name"));
 		helper.assertValueEqual(ru.get(VeldarItems.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth item name"));
 		helper.assertValueEqual(ru.get(VeldarCreativeTab.TITLE_KEY), "Наследие Велдаров", Component.literal("tab title"));
-		// Power names and the texts of cooldowns, stubs and memory (0.1.9), rendered on the server
+		// Power names and the time of a cooldown (0.1.9), rendered on the server
 		helper.assertValueEqual(PowerDef.name(Veldar.id("hearth_path")).getString(), "К огню", Component.literal("power name"));
-		helper.assertValueEqual(Component.translatable(Texts.COOLDOWN, "Вьюн", Texts.duration(1800)).getString(), "Вьюн: 1 мин 30 с",
-			Component.literal("cooldown line"));
+		helper.assertValueEqual(Texts.duration(1800).getString(), "1 мин 30 с", Component.literal("duration"));
 		// Key presses and the handshake (0.1.10): the names of the keys and their category, a key press notice
 		helper.assertValueEqual(ru.get(Texts.KEY_CATEGORY), "Наследие Велдаров", Component.literal("key category"));
 		helper.assertValueEqual(List.of(ru.get(Texts.KEY_THIRD), ru.get(Texts.KEY_RESERVE_2), ru.get(Texts.KEY_RESERVE_3)),
@@ -202,11 +200,7 @@ public class LangGameTest {
 		keys.addAll(Texts.KEYS);
 		// Commands and help (0.1.11); the Hearth's lines are in Texts.KEYS, the dimension names it shows here (0.1.13)
 		keys.addAll(CommandTexts.KEYS);
-		// The channel and «К огню» (0.2.13)
-		keys.addAll(ChannelTexts.KEYS);
 		keys.addAll(Texts.DIMENSION_KEYS);
-		// The Ров: its refusals, its stop line and the words of its reasons (0.2.10)
-		keys.addAll(Texts.TRENCH_KEYS);
 		// The death obelisk's lines (0.2.7)
 		keys.addAll(ObeliskTexts.KEYS);
 		// The flask's settings, the Ether rite, the names of the signs (0.2.5)

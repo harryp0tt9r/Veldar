@@ -101,7 +101,7 @@ public class CooldownGameTest {
 		helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime(), Map.of(BINDWEED, started + 160), Component.literal("stored end"));
 		helper.assertTrue(displayed(p, BINDWEED), "display group started");
 		helper.assertValueEqual(p.getCooldowns().getCooldownPercent(CooldownService.probe(BINDWEED), 0F), 1F, Component.literal("full sweep"));
-		helper.assertValueEqual(CooldownService.remainingNotice(p, BINDWEED).getString(), "Вьюн: 8 с", Component.literal("remaining notice"));
+		helper.assertValueEqual(Texts.duration(CooldownService.remainingTicks(p, BINDWEED)).getString(), "8 с", Component.literal("remaining time"));
 
 		// A three-tick grant of another power: ready again after it ran out, and the next write drops it
 		PowerGrant shortGrant = new PowerGrant(ADDER, grant(pick[0], BINDWEED).source(), grant(pick[0], BINDWEED).key(), 10, List.of(), 0, 3, Map.of());

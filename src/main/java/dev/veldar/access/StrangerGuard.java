@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,14 +31,14 @@ import dev.veldar.artifact.Artifacts;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.scheduler.VeldarScheduler;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
 
 /**
  * A master that does not answer to the player gives a stranger nothing (A45): no melee hit, no mining, no use (the bow
  * does not draw or, drawn before it stopped answering, shoots nothing; the star is not raised, an axe strips nothing),
  * and a worn piece slips off into the inventory, or to the feet when it is full. The same holds for a twin and a blank
- * master, for anyone. Creative mode is no exception and admins have no bypass (D15). Every refusal sends the deny, twin
- * or blank notice. Server side only: the client only predicts the use refusal (client StrangerPrediction).
+ * master, for anyone. Creative mode is no exception and admins have no bypass (D15). Every refusal plays the REFUSE
+ * cue. Server side only: the client only predicts the use refusal (client StrangerPrediction).
  * <p>
  * Worn pieces are checked at the start of every tick for online players (before the level tick and the equipment
  * detection, so a piece put back on between two ticks never counts), at the end of a tick for any player whose
@@ -79,10 +78,7 @@ public final class StrangerGuard {
 		ServerTickEvents.START_SERVER_TICK.register(server -> {
 			for (ServerPlayer player : server.getPlayerList().getPlayers()) enforceWorn(player);
 		});
-		ServerPlayerEvents.LEAVE.register(player -> {
-			PENDING.remove(player);
-			AccessService.forget(player.getUUID());
-		});
+		ServerPlayerEvents.LEAVE.register(PENDING::remove);
 	}
 
 	/**
@@ -94,7 +90,7 @@ public final class StrangerGuard {
 		if (!AccessService.isMasterStack(stack)) return InteractionResult.PASS;
 		AccessResult result = AccessService.canUse(serverPlayer, stack);
 		if (result.granted()) return InteractionResult.PASS;
-		AccessService.refuse(serverPlayer, stack, result);
+		AccessService.refuse(serverPlayer, result);
 		return InteractionResult.FAIL;
 	}
 
@@ -129,18 +125,16 @@ public final class StrangerGuard {
 			player.setItemSlot(slot, ItemStack.EMPTY);
 			Inventory inventory = player.getInventory();
 			int free = inventory.getFreeSlot();
-			boolean silent = result.silent();
 			if (free >= 0) {
 				inventory.setItem(free, worn);
-				AccessService.notice(player, silent ? Texts.ARMOR_OFF_SILENT : Texts.ARMOR_OFF_DENY, worn, color(result));
 			} else {
 				UUID keeper = player.hasInfiniteMaterials() ? keeper(player, worn, result) : null;
 				dropAtFeet(player, worn).ifPresent(item -> {
 					item.setUnlimitedLifetime();
 					if (keeper != null) item.setTarget(keeper);
 				});
-				AccessService.notice(player, silent ? Texts.ARMOR_DROP_SILENT : Texts.ARMOR_DROP_DENY, worn, color(result));
 			}
+			Cues.play(player, Cues.Cue.REFUSE);
 			moved = true;
 		}
 		return moved;
@@ -169,11 +163,6 @@ public final class StrangerGuard {
 			if (entry != null && entry.owner().isPresent()) return entry.owner().get().id();
 		}
 		return UUID.randomUUID();
-	}
-
-	// Red for a stranger, gray for a silent twin or blank, as the refusal notices
-	private static ChatFormatting color(AccessResult result) {
-		return result.silent() ? ChatFormatting.GRAY : ChatFormatting.RED;
 	}
 
 	private static Optional<ItemEntity> dropAtFeet(ServerPlayer player, ItemStack stack) {

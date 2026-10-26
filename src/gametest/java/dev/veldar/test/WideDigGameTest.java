@@ -29,6 +29,7 @@ import dev.veldar.mana.DripService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
 import dev.veldar.rumble.WideDig;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * Копание 3x3 (0.2.10): a swing at the ground with the master shovel digs the 8 blocks round the one broken, in the plane across the
@@ -243,6 +244,7 @@ public class WideDigGameTest {
 				BlockPos centre = scene.abs(3, 3, 3);
 				ManaService.set(p, 305);
 				c.sent();
+				CueLog.heard(p);
 				face(p, centre, Direction.WEST);
 				p.gameMode.destroyBlock(centre);
 				helper.assertValueEqual(BlockBreaker.jobsOf(p).size(), 0, Component.literal("no job"));
@@ -250,11 +252,9 @@ public class WideDigGameTest {
 				helper.assertValueEqual(scene.count(cube, Blocks.DIRT), 26, Component.literal("only the centre"));
 				helper.assertValueEqual(ManaService.centi(p), 305, Component.literal("nothing taken"));
 				helper.assertTrue(DripService.isWeak(p, POWER), "weak");
-				List<String> lines = new ArrayList<>();
-				for (ClientboundSystemChatPacket packet : TestUtil.Connected.only(c.sent(), ClientboundSystemChatPacket.class)) {
-					if (packet.overlay()) lines.add(packet.content().getString());
-				}
-				helper.assertTrue(lines.contains("[Наследие] Копание 3x3: ниже черты, вполсилы"), "the hourly line: " + lines);
+				helper.assertTrue(TestUtil.Connected.only(c.sent(), ClientboundSystemChatPacket.class).stream().noneMatch(ClientboundSystemChatPacket::overlay),
+					"no line on the action bar");
+				helper.assertValueEqual(CueLog.heard(p), List.of(Cue.NOT_ENOUGH), Component.literal("the hourly cue"));
 				// 3.99 is still weak, 4.00 is not
 				BlockPos second = scene.abs(3, 3, 3);
 				scene.setAbs(second, Blocks.DIRT.defaultBlockState());

@@ -767,7 +767,7 @@ public class PatrolGameTest {
 		helper.succeed();
 	}
 
-	/** The three lines are in both lang files, with the card's words. */
+	/** The two lines are in both lang files, with the card's words. */
 	@GameTest
 	public void theTextsAreInBothLangFiles(GameTestHelper helper) {
 		try {
@@ -777,7 +777,6 @@ public class PatrolGameTest {
 					StandardCharsets.UTF_8)).getAsJsonObject();
 				helper.assertValueEqual(json.get(PatrolTexts.NEAR).getAsString(), "Обход: врагов рядом - %s.", Component.literal(language + " near"));
 				helper.assertValueEqual(json.get(PatrolTexts.QUIET).getAsString(), "Обход: вокруг тихо.", Component.literal(language + " quiet"));
-				helper.assertValueEqual(json.get(PatrolTexts.WATCH_SLEEP).getAsString(), "Ночница в карауле: спите", Component.literal(language + " sleep"));
 			}
 		} catch (java.io.IOException e) {
 			throw new IllegalStateException(e);

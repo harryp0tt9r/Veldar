@@ -4,13 +4,11 @@ import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -30,6 +28,7 @@ import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerEffect;
 import dev.veldar.power.PowerEffects;
 import dev.veldar.power.Powers;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * К огню, stage 1 of the Путеводная Звезда (docs/powers/lodestar.md, docs/dev/powers/lodestar.md): 2.5 seconds of channel
@@ -39,7 +38,7 @@ import dev.veldar.power.Powers;
  * <p>
  * What must hold, at the start (the precheck, before the cooldown) and again at the completion: a Hearth is lit and its
  * block stands (None, Missing), it is in the player's world, both blocks over it are free of collision and neither is lava,
- * and it is inside the world border. No safe spot is searched for: a refusal is a refusal. A second start while the channel
+ * and it is inside the world border. No safe spot is searched for: a refusal is a refusal (a sound, not a line since 27.10). A second start while the channel
  * runs is the cancel. The arrival is at the middle of the block over the Hearth, in the same rotation, the fall forgotten,
  * the player off whatever he rode.
  * <p>
@@ -64,10 +63,20 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	// How far the ring turns in a tick, radians
 	private static final double RING_STEP = 0.35;
 
-	// Where the channel ends, or the text of what stands in the way
-	private record Target(@Nullable String refusal, @Nullable ServerLevel level, @Nullable BlockPos hearth) {
-		static Target refused(String key) {
-			return new Target(key, null, null);
+	// What stands in the way of «К огню», at the start and again at the completion (the player hears a cue; the log has the word)
+	private enum Block {
+		NO_HEARTH,
+		MISSING,
+		OTHER_WORLD,
+		BLOCKED,
+		LAVA,
+		BORDER
+	}
+
+	// Where the channel ends, or what stands in the way
+	private record Target(@Nullable Block refusal, @Nullable ServerLevel level, @Nullable BlockPos hearth) {
+		static Target refused(Block block) {
+			return new Target(block, null, null);
 		}
 
 		boolean ok() {
@@ -101,10 +110,10 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		ServerPlayer player = ctx.player();
 		// A second start while one runs is the cancel: the price comes back, no cooldown starts, the dispatcher says the line
 		if (ChannelService.end(player, ChannelService.Reason.CANCEL, false)) {
-			return EffectResult.refused(Notice.actionBar(Objects.requireNonNull(ChannelService.Reason.CANCEL.text())));
+			return EffectResult.refused(Notice.cue(Objects.requireNonNull(ChannelService.Reason.CANCEL.cue())));
 		}
 		Target target = check(player);
-		return target.ok() ? EffectResult.PROCEED : EffectResult.refused(Notice.actionBar(text(Objects.requireNonNull(target.refusal()))));
+		return target.ok() ? EffectResult.PROCEED : EffectResult.refused(Notice.cue(Cue.REFUSE));
 	}
 
 	@Override
@@ -173,9 +182,9 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	}
 
 	@Override
-	public @Nullable Component recheck(Channel channel) {
+	public @Nullable String recheck(Channel channel) {
 		Target target = check(channel.player());
-		return target.ok() ? null : text(Objects.requireNonNull(target.refusal()));
+		return target.ok() ? null : Objects.requireNonNull(target.refusal()).name();
 	}
 
 	@Override
@@ -202,7 +211,6 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		Vec3 at = player.position();
 		flash(level, at);
 		Ambience.HEARTH_PATH.playAt(level, at);
-		Notice.actionBar(Component.translatable(ChannelTexts.ARRIVED).withStyle(ChatFormatting.LIGHT_PURPLE)).send(player);
 	}
 
 	// An amethyst flash and a burst of dust and sparks, seen by everyone near the point
@@ -222,22 +230,18 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	private static Target check(ServerPlayer player) {
 		MinecraftServer server = player.level().getServer();
 		HearthStatus status = HearthService.status(server);
-		if (status instanceof HearthStatus.None) return Target.refused(ChannelTexts.NO_HEARTH);
-		if (!(status instanceof HearthStatus.Valid(GlobalPos point))) return Target.refused(ChannelTexts.MISSING);
+		if (status instanceof HearthStatus.None) return Target.refused(Block.NO_HEARTH);
+		if (!(status instanceof HearthStatus.Valid(GlobalPos point))) return Target.refused(Block.MISSING);
 		ServerLevel level = player.level();
-		if (!point.dimension().equals(level.dimension())) return Target.refused(ChannelTexts.OTHER_WORLD);
+		if (!point.dimension().equals(level.dimension())) return Target.refused(Block.OTHER_WORLD);
 		BlockPos hearth = point.pos();
 		BlockPos feet = hearth.above();
 		BlockPos head = hearth.above(2);
 		if (!level.getBlockState(feet).getCollisionShape(level, feet).isEmpty() || !level.getBlockState(head).getCollisionShape(level, head).isEmpty()) {
-			return Target.refused(ChannelTexts.BLOCKED);
+			return Target.refused(Block.BLOCKED);
 		}
-		if (level.getFluidState(feet).is(FluidTags.LAVA) || level.getFluidState(head).is(FluidTags.LAVA)) return Target.refused(ChannelTexts.LAVA);
-		if (!level.getWorldBorder().isWithinBounds(hearth.getX() + 0.5, hearth.getZ() + 0.5)) return Target.refused(ChannelTexts.BORDER);
+		if (level.getFluidState(feet).is(FluidTags.LAVA) || level.getFluidState(head).is(FluidTags.LAVA)) return Target.refused(Block.LAVA);
+		if (!level.getWorldBorder().isWithinBounds(hearth.getX() + 0.5, hearth.getZ() + 0.5)) return Target.refused(Block.BORDER);
 		return new Target(null, level, hearth);
-	}
-
-	private static Component text(String key) {
-		return Component.translatable(key).withStyle(ChatFormatting.RED);
 	}
 }

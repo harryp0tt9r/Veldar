@@ -79,6 +79,7 @@ import dev.veldar.rescue.Tocsin;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * Набат and the death node (0.2.6, docs/powers/iron_heart.md, docs/dev/powers/iron_heart.md): a lethal hit leaves 1 health and
@@ -373,7 +374,7 @@ public class TocsinGameTest {
 	 * (1) Выручка: another player within 3 blocks who crouches without a break for 2 s (looked at every 2 ticks) stands the
 	 * wearer up with 6 health. The debt is forgiven by the smaller of the debt and 20 and the rest is collected, never taking
 	 * the health under 1: debts of 15, 24, 30 and 40 leave 6, 2, 1 and 1 health, and the rescue at debt 30 does not kill. The
-	 * rescuer reads «Выручаю», both read the end, an anvil rings and sparks fly, the slowdown goes, «Долг Ложа» comes.
+	 * rescuer sees «Выручаю» as a sign, both hear the end, an anvil rings and sparks fly, the slowdown goes, «Долг Ложа» comes.
 	 */
 	@GameTest
 	public void rescueForgivesTheDebtAndNeverKills(GameTestHelper helper) {
@@ -391,6 +392,8 @@ public class TocsinGameTest {
 					helper.assertValueEqual(edge(w).debt(), row[0], Component.literal("the debt to start with"));
 					s.wearer.sent();
 					helperC.sent();
+					CueLog.heard(w);
+					CueLog.heard(r);
 					s.passes(40);
 					helper.assertTrue(edge(w) != null, "after 40 ticks of the pass the 2 s are not yet through (debt " + row[0] + ")");
 					helper.assertTrue(edge(w).rescuer().equals(Optional.of(r.getUUID())), "and the rescuer is the one who crouches");
@@ -405,13 +408,14 @@ public class TocsinGameTest {
 						"two hearts off the maximum through a modifier of its own id: " + lodge);
 					helper.assertValueEqual(w.getMaxHealth(), 16.0F, Component.literal("so the maximum is 16"));
 					List<Object> toWearer = s.wearer.sent();
-					helper.assertTrue(overlays(toWearer).contains("[Наследие] Набат: выручка, на ногах."), "the wearer's line: " + overlays(toWearer));
+					helper.assertTrue(overlays(toWearer).isEmpty(), "no line to the wearer: " + overlays(toWearer));
+					helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK, Cue.DONE), Component.literal("the wearer hears the Lodge's debt laid on, then the rescue"));
 					helper.assertValueEqual(sounds(toWearer, SoundEvents.ANVIL_USE).size(), 1, Component.literal("an anvil rings"));
 					helper.assertTrue(TestUtil.Connected.only(toWearer, ClientboundLevelParticlesPacket.class).stream()
 						.anyMatch(packet -> packet.particle().getType() == ParticleTypes.ELECTRIC_SPARK), "sparks");
 					List<String> toRescuer = overlays(helperC.sent());
-					helper.assertTrue(toRescuer.stream().noneMatch(line -> line.contains("Выручаю")), "no repeating «Выручаю» line: " + toRescuer);
-					helper.assertTrue(toRescuer.contains("[Наследие] Выручка: " + w.getPlainTextName() + " на ногах."), "and the end: " + toRescuer);
+					helper.assertTrue(toRescuer.isEmpty(), "no line to the rescuer, neither «Выручаю» nor the end: " + toRescuer);
+					helper.assertValueEqual(CueLog.heard(r), List.of(Cue.DONE), Component.literal("the rescuer hears the end"));
 					// The palm of the rescuer came with the first look and went with the rescue; the wearer's bell went too
 					List<SignsPayload> palm = s.signs.to(r);
 					helper.assertTrue(palm.stream().anyMatch(p -> p.signs().contains(new Sign(SignIds.TOCSIN_RESCUE, 40, 40, Sign.NO_NUMBER))),
@@ -622,6 +626,7 @@ public class TocsinGameTest {
 				s.passes(158);
 				helper.assertTrue(edge(w) != null, "still on the edge at 158 ticks");
 				s.wearer.sent();
+				CueLog.heard(w);
 				s.pass();
 				helper.assertTrue(w.isAlive(), "alive: 6 is more than 3");
 				assertEdgeGone(helper, w, "the term");
@@ -629,8 +634,8 @@ public class TocsinGameTest {
 				helper.assertTrue(w.getLastDamageSource().is(DebtDamage.DEBT), "as veldar:debt damage");
 				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа»");
 				List<Object> told = s.wearer.sent();
-				helper.assertTrue(overlays(told).contains("[Наследие] Набат: срок вышел, долг взыскан."), "the term line: " + overlays(told));
-				helper.assertTrue(chats(told).contains("[Наследие] Долг Ложа на 10 мин. Сердец меньше: 2."), "the Lodge's line, in hearts and not health points: " + chats(told));
+				helper.assertTrue(overlays(told).isEmpty() && chats(told).isEmpty(), "no line: " + overlays(told) + chats(told));
+				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK, Cue.INTERRUPT), Component.literal("the Lodge's debt laid on, then the term over"));
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -803,12 +808,15 @@ public class TocsinGameTest {
 				s.pass();
 				helper.assertTrue(edge(w) != null, "10 is not above 6 + 4");
 				w.setHealth(11.0F);
+				s.wearer.sent();
+				CueLog.heard(w);
 				s.pass();
 				assertEdgeGone(helper, w, "recovered");
 				helper.assertValueEqual(w.getHealth(), 5.0F, Component.literal("11 - 6, never under 4"));
 				helper.assertTrue(w.getLastDamageSource().is(DebtDamage.DEBT), "collected as debt damage");
 				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа»");
-				helper.assertTrue(overlays(s.wearer.sent()).contains("[Наследие] Набат: на ногах, долг взыскан."), "told");
+				helper.assertTrue(overlays(s.wearer.sent()).isEmpty(), "no line");
+				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK, Cue.DONE), Component.literal("the Lodge's debt laid on, then the recovery"));
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -829,7 +837,8 @@ public class TocsinGameTest {
 				TestUtil.Connected back = s.swap(s.wearer, ManaTestUtil.relog(helper, s.wearer));
 				ServerPlayer w = back.player();
 				List<Object> login = back.sent();
-				helper.assertTrue(chats(login).contains("[Наследие] Долг Ложа на 10 мин. Сердец меньше: 2."), "told of the debt at login: " + chats(login));
+				helper.assertTrue(chats(login).isEmpty(), "no line at login: " + chats(login));
+				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK), Component.literal("told of the debt at login by a cue"));
 
 				helper.assertTrue(w.isAlive(), "back alive");
 				assertEdgeGone(helper, w, "after a leave");
@@ -844,12 +853,12 @@ public class TocsinGameTest {
 				LodgeDebt.advance(w, 6000);
 				back = s.swap(s.wearer, ManaTestUtil.relog(helper, s.wearer));
 				w = back.player();
-				helper.assertTrue(chats(back.sent()).contains("[Наследие] Долг Ложа на 5 мин. Сердец меньше: 2."), "and told what is left");
+				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK), Component.literal("and told again at the next login"));
 				helper.assertValueEqual(LodgeDebt.remaining(w), 6000, Component.literal("a relog neither ends the debt nor lengthens it"));
 				helper.assertValueEqual(w.getMaxHealth(), 16.0F, Component.literal("still two hearts off"));
 				helper.assertValueEqual(s.signs.sign(w, SignIds.LODGE_DEBT), new Sign(SignIds.LODGE_DEBT, 12000, 6000, 2), Component.literal("the chain shows the half that is left"));
 				LodgeDebt.advance(w, 6000);
-				helper.assertTrue(overlays(back.sent()).contains("[Наследие] Долг Ложа выплачен."), "told that it is paid");
+				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.DONE), Component.literal("told that it is paid"));
 				helper.assertTrue(s.signs.sign(w, SignIds.LODGE_DEBT) == null, "the chain comes off when it is paid");
 				helper.assertFalse(LodgeDebt.active(w), "paid after 10 minutes of play");
 				helper.assertValueEqual(w.getMaxHealth(), 20.0F, Component.literal("the maximum is back"));

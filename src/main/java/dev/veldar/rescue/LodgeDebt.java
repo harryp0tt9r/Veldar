@@ -2,8 +2,6 @@ package dev.veldar.rescue;
 
 import java.util.List;
 
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -18,6 +16,8 @@ import dev.veldar.data.VeldarAttachments;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
+import dev.veldar.text.Cues;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
 
 /**
@@ -55,7 +55,7 @@ public final class LodgeDebt {
 
 	/**
 	 * Lays the debt on: cut health points off the maximum for ticks of play. Over a debt that runs the larger cut and the
-	 * longer time stand. The player is told when announce is set.
+	 * longer time stand. The player hears the ACK cue when announce is set.
 	 */
 	public static void apply(ServerPlayer player, int cut, int ticks, boolean announce) {
 		LodgeDebtState old = player.getAttached(VeldarAttachments.LODGE_DEBT);
@@ -66,7 +66,7 @@ public final class LodgeDebt {
 		sign(player, next);
 		Veldar.LOGGER.info("[Veldar] Долг Ложа на {}: максимум здоровья минус {} на {}", player.getPlainTextName(), next.cut(),
 			Texts.duration(next.remaining()).getString());
-		if (announce) tell(player, next);
+		if (announce) tell(player);
 	}
 
 	/** Takes ticks of play off the debt; it ends at 0 (the modifier goes, the player is told), else the modifier is made sure of. */
@@ -80,7 +80,7 @@ public final class LodgeDebt {
 			player.removeAttached(VeldarAttachments.LODGE_DEBT);
 			remove(player);
 			SignService.remove(player, SignIds.LODGE_DEBT);
-			player.sendOverlayMessage(Texts.notice(Texts.LODGE_PAID).withStyle(ChatFormatting.GREEN));
+			Cues.play(player, Cue.DONE);
 			return;
 		}
 		LodgeDebtState next = new LodgeDebtState(state.cut(), state.remaining() - ticks);
@@ -101,7 +101,7 @@ public final class LodgeDebt {
 		}
 		put(player, state);
 		sign(player, state);
-		tell(player, state);
+		tell(player);
 	}
 
 	/** The debt is cancelled (a test, and a death that ends it). */
@@ -140,9 +140,8 @@ public final class LodgeDebt {
 		if (maxHealth != null && maxHealth.hasModifier(MODIFIER)) maxHealth.removeModifier(MODIFIER);
 	}
 
-	// In the chat, not on the action bar: the line of the outcome that laid the debt on is on the action bar in the same tick
-	private static void tell(ServerPlayer player, LodgeDebtState state) {
-		player.sendSystemMessage(Texts.prefixed(Component.translatable(Texts.LODGE_APPLIED, Texts.duration(state.remaining()),
-			state.cut() / 2).withStyle(ChatFormatting.GOLD)));
+	// The chain sign carries the hearts and the time; the player hears that the debt is laid on
+	private static void tell(ServerPlayer player) {
+		Cues.play(player, Cue.ACK);
 	}
 }

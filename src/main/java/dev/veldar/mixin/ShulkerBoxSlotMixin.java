@@ -21,7 +21,7 @@ public abstract class ShulkerBoxSlotMixin {
 	@ModifyReturnValue(method = "mayPlace", at = @At("RETURN"))
 	private boolean veldar$refuseProtected(boolean original, ItemStack stack) {
 		if (!Protection.isProtected(stack)) return original;
-		ProtectionNotice.refuse(ProtectionNotice.Kind.CONTAINER, stack);
+		ProtectionNotice.refuse(ProtectionNotice.Kind.CONTAINER);
 		return false;
 	}
 }

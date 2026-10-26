@@ -8,7 +8,7 @@ import net.minecraft.world.item.ItemStack;
 
 import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
 
 /**
  * Give-or-drop (FT-C6), the one way commands hand an item to a player. The free slot is checked before Inventory.add,
@@ -37,7 +37,7 @@ public final class Delivery {
 			}
 		}
 		drop(target, stack);
-		target.sendSystemMessage(Texts.notice(CommandTexts.GIVE_FULL, name));
+		Cues.play(target, Cues.Cue.REFUSE);
 		Veldar.LOGGER.info("[Veldar] инвентарь {} полон: {} лежит под ногами", target.getPlainTextName(), name.getString());
 		return Result.DROPPED;
 	}

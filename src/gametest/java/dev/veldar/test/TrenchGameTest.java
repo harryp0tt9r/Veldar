@@ -43,6 +43,7 @@ import dev.veldar.power.DispatchReport;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.rumble.Trench;
 
 /**
@@ -54,7 +55,6 @@ import dev.veldar.rumble.Trench;
  */
 public class TrenchGameTest {
 	private static final Identifier TRENCH = TestUtil.id("trench");
-	private static final String PREFIX = "[Наследие] ";
 
 	/** A field of ground x 0..12, z 0..6 (or more), stone at the bottom, dirt up to the top at each place. */
 	static final class Field {
@@ -123,13 +123,12 @@ public class TrenchGameTest {
 			connected.leave();
 		}
 
-		// The action bar lines the player has been sent since the last call
-		List<String> lines() {
-			List<String> out = new ArrayList<>();
+		// The cues the player has heard since the last call (and no line on the action bar: the packets are read for that)
+		List<Cue> cues() {
 			for (ClientboundSystemChatPacket packet : TestUtil.Connected.only(connected.sent(), ClientboundSystemChatPacket.class)) {
-				if (packet.overlay()) out.add(packet.content().getString());
+				if (packet.overlay()) throw new AssertionError("a line on the action bar: " + packet.content().getString());
 			}
-			return out;
+			return CueLog.heard(player);
 		}
 
 		DispatchReport press(GameTestHelper helper) {
@@ -180,7 +179,7 @@ public class TrenchGameTest {
 			try {
 				Field f = Field.flat(scene);
 				d.stand(scene, 1, 3, 3, 3, 2, 3);
-				d.lines();
+				d.cues();
 				DispatchReport report = d.press(helper);
 				helper.assertValueEqual(report.fired(), List.of(TRENCH), Component.literal("X fired the Ров"));
 				helper.assertValueEqual(ManaService.centi(d.player), 1000 - 300, Component.literal("the price of 3"));
@@ -193,7 +192,7 @@ public class TrenchGameTest {
 				d.run(10);
 				helper.assertValueEqual(fieldAfter(f, 7), "", Component.literal("the 32 blocks and no other"));
 				helper.assertValueEqual(scene.items(scene.abs(7, 2, 3), 5.0), 32, Component.literal("a dirt for each, on the ground"));
-				helper.assertValueEqual(d.lines(), List.of(), Component.literal("a whole trench says nothing"));
+				helper.assertValueEqual(d.cues(), List.of(), Component.literal("a whole trench says nothing"));
 				helper.assertValueEqual(BlockBreaker.jobsOf(d.player).size(), 0, Component.literal("the job is over"));
 				helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("the price was taken once"));
 			} finally {
@@ -214,7 +213,7 @@ public class TrenchGameTest {
 				Field f = Field.flat(scene);
 				scene.set(8, 2, 3, Blocks.STONE);
 				d.stand(scene, 1, 3, 3, 3, 2, 3);
-				d.lines();
+				d.cues();
 				d.press(helper);
 				d.run(12);
 				for (int x = 3; x <= 7; x++) {
@@ -222,7 +221,7 @@ public class TrenchGameTest {
 				}
 				helper.assertTrue(scene.is(scene.abs(8, 2, 3), Blocks.STONE) && scene.is(scene.abs(8, 2, 4), Blocks.DIRT) && scene.is(scene.abs(9, 2, 3), Blocks.DIRT),
 					"the sixth column is whole: the stone and the dirt beside it");
-				helper.assertValueEqual(d.lines(), List.of(PREFIX + "Ров: камень, 5 из 8"), Component.literal("the line says why and how far"));
+				helper.assertValueEqual(d.cues(), List.of(Cue.INTERRUPT), Component.literal("the interrupt sounds: it stopped short"));
 				helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("a partial trench costs the price"));
 				helper.assertValueEqual(CooldownService.remainingTicks(d.player, TRENCH), 160, Component.literal("and the lock"));
 			} finally {
@@ -247,34 +246,34 @@ public class TrenchGameTest {
 				// The sky
 				d.stand(scene, 1, 3, 3, 3, 2, 3);
 				d.player.setXRot(-30.0F);
-				d.lines();
+				d.cues();
 				DispatchReport sky = d.press(helper);
-				refused(helper, d, sky, "no ground in the aim: the sky", PREFIX + "Ров: нужна земля в прицеле.");
+				refused(helper, d, sky, "no ground in the aim: the sky");
 				// Out of range: the ground 9 blocks away is out of reach of 6
 				d.stand(scene, 1, 3, 3, 10, 2, 3);
-				refused(helper, d, d.press(helper), "out of range", PREFIX + "Ров: нужна земля в прицеле.");
+				refused(helper, d, d.press(helper), "out of range");
 				// Stone in the aim
 				scene.set(3, 2, 3, Blocks.STONE);
 				d.stand(scene, 1, 3, 3, 3, 2, 3);
-				refused(helper, d, d.press(helper), "stone in the aim", PREFIX + "Ров: нужна земля в прицеле.");
+				refused(helper, d, d.press(helper), "stone in the aim");
 				// A fluid in the aim: the ray hits the water, not the bed under it
 				scene.set(3, 2, 3, Blocks.WATER);
-				refused(helper, d, d.press(helper), "water in the aim", PREFIX + "Ров: нужна земля в прицеле.");
+				refused(helper, d, d.press(helper), "water in the aim");
 				// A block that is no ground
 				scene.set(3, 2, 3, Blocks.FARMLAND);
-				refused(helper, d, d.press(helper), "farmland in the aim", PREFIX + "Ров: нужна земля в прицеле.");
+				refused(helper, d, d.press(helper), "farmland in the aim");
 				// Ground in the aim but the first column cannot be cut: stone in the right neighbour
 				scene.set(3, 2, 3, Blocks.DIRT);
 				scene.set(3, 2, 4, Blocks.STONE);
-				refused(helper, d, d.press(helper), "the first column cannot be cut", PREFIX + "Ров: первый столбец не взять: камень.");
+				refused(helper, d, d.press(helper), "the first column cannot be cut");
 				// ...or under the top
 				scene.set(3, 2, 4, Blocks.DIRT);
 				scene.set(3, 1, 3, Blocks.IRON_ORE);
-				refused(helper, d, d.press(helper), "ore under the top", PREFIX + "Ров: первый столбец не взять: руда.");
+				refused(helper, d, d.press(helper), "ore under the top");
 				scene.set(3, 1, 3, Blocks.DIRT);
 				// The combat hours: the clock of the player runs
 				CombatClock.startAt(d.player, d.player.level().getServer().getTickCount());
-				refused(helper, d, d.press(helper), "combat hours", PREFIX + "Ров: молчит в бою.");
+				refused(helper, d, d.press(helper), "combat hours");
 				CombatClock.clear(d.player);
 				helper.assertValueEqual(scene.items(scene.abs(5, 2, 3), 6.0), 0, Component.literal("nothing was dug in all that"));
 				// And with all of that put right, the press works
@@ -289,13 +288,14 @@ public class TrenchGameTest {
 		helper.succeed();
 	}
 
-	private static void refused(GameTestHelper helper, Digger d, DispatchReport report, String what, String line) {
+	private static void refused(GameTestHelper helper, Digger d, DispatchReport report, String what) {
 		helper.assertValueEqual(report.fired(), List.of(), Component.literal(what + ": nothing fired"));
-		helper.assertValueEqual(report.line(), line, Component.literal(what + ": its line"));
+		helper.assertValueEqual(report.cues(), List.of(Cue.REFUSE), Component.literal(what + ": the refusal sounds"));
+		helper.assertValueEqual(report.line(), "", Component.literal(what + ": and no line"));
 		helper.assertValueEqual(ManaService.centi(d.player), 1000, Component.literal(what + ": nothing spent"));
 		helper.assertTrue(CooldownService.ready(d.player, TRENCH), what + ": no lock");
 		helper.assertValueEqual(BlockBreaker.jobsOf(d.player).size(), 0, Component.literal(what + ": no job"));
-		d.lines();
+		d.cues();
 	}
 
 	/**
@@ -306,24 +306,24 @@ public class TrenchGameTest {
 	public void theGroundIsFollowedByThree(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			// A rise of 3 at the second column (x = 4) and a drop of 3 at the fifth (x = 7), back to the level of the start
-			followed(helper, (x, z) -> x < 4 ? 2 : x < 7 ? 5 : 2, 8, "", 2);
+			followed(helper, (x, z) -> x < 4 ? 2 : x < 7 ? 5 : 2, 8, false, 2);
 			// A rise of 4 at the fourth column (x = 6): stopped after three
-			followed(helper, (x, z) -> x < 6 ? 2 : 6, 3, "обрыв", 2);
+			followed(helper, (x, z) -> x < 6 ? 2 : 6, 3, true, 2);
 			// A drop of 4 at the fourth column
-			followed(helper, (x, z) -> x < 6 ? 5 : 1, 3, "обрыв", 5);
+			followed(helper, (x, z) -> x < 6 ? 5 : 1, 3, true, 5);
 			// A drop of 3 at the fourth column is followed
-			followed(helper, (x, z) -> x < 6 ? 5 : 2, 8, "", 5);
+			followed(helper, (x, z) -> x < 6 ? 5 : 2, 8, false, 5);
 		}, "earth_rumble");
 		helper.succeed();
 	}
 
-	private static void followed(GameTestHelper helper, IntBinaryOperator top, int columns, String why, int startTop) {
+	private static void followed(GameTestHelper helper, IntBinaryOperator top, int columns, boolean stopped, int startTop) {
 		BlockScene scene = new BlockScene(helper);
 		Digger d = new Digger(helper, GameType.CREATIVE);
 		try {
 			Field f = new Field(scene, 12, 6, top);
 			d.stand(scene, 1, startTop + 1, 3, 3, startTop, 3);
-			d.lines();
+			d.cues();
 			d.press(helper);
 			d.run(12);
 			String where = " (profile after column 1: " + top.applyAsInt(3, 3) + ", " + top.applyAsInt(4, 3) + ", " + top.applyAsInt(5, 3) + ", " + top.applyAsInt(6, 3) + ")";
@@ -336,11 +336,11 @@ public class TrenchGameTest {
 				if (gone) helper.assertTrue(scene.is(scene.abs(x, h - 2, 3), f.built(x, h - 2, 3).getBlock()), "two deep and no deeper at column " + (x - 2));
 			}
 			helper.assertValueEqual(cut, columns, Component.literal("columns cut" + where));
-			List<String> lines = d.lines();
-			if (why.isEmpty()) {
-				helper.assertValueEqual(lines, List.of(), Component.literal("nothing said" + where));
+			List<Cue> heard = d.cues();
+			if (!stopped) {
+				helper.assertValueEqual(heard, List.of(), Component.literal("nothing said" + where));
 			} else {
-				helper.assertValueEqual(lines, List.of(PREFIX + "Ров: " + why + ", " + columns + " из 8"), Component.literal("the stop line" + where));
+				helper.assertValueEqual(heard, List.of(Cue.INTERRUPT), Component.literal("the interrupt sounds" + where));
 			}
 		} finally {
 			d.close();
@@ -406,18 +406,19 @@ public class TrenchGameTest {
 		helper.succeed();
 	}
 
-	/** The words the player reads for the reasons, all twelve, are the documented ones (a swap of two lang values or a misspelling would pass the other tests). */
+	/** The reasons keep their documented words, all twelve, which the log and the tests name them by (a swap of two keys or a misspelling would pass the other tests). */
 	@GameTest
-	public void theReasonsAreSaidInTheDocumentedWords(GameTestHelper helper) {
-		Map<Columns.Stop, String> words = Map.ofEntries(Map.entry(Columns.Stop.STONE, "камень"), Map.entry(Columns.Stop.ORE, "руда"),
-			Map.entry(Columns.Stop.LOGS, "брёвна"), Map.entry(Columns.Stop.LIQUID, "жидкость"), Map.entry(Columns.Stop.BUILT, "постройка"),
-			Map.entry(Columns.Stop.CHEST, "ящик"), Map.entry(Columns.Stop.BED, "грядка"), Map.entry(Columns.Stop.PATH, "тропа"),
-			Map.entry(Columns.Stop.HEARTH, "Очаг"), Map.entry(Columns.Stop.CLAIM, "приват"), Map.entry(Columns.Stop.PEOPLE, "люди"),
-			Map.entry(Columns.Stop.CLIFF, "обрыв"));
+	public void theReasonsHaveTheirDocumentedWords(GameTestHelper helper) {
+		Map<Columns.Stop, String> words = Map.ofEntries(Map.entry(Columns.Stop.STONE, "stone"), Map.entry(Columns.Stop.ORE, "ore"),
+			Map.entry(Columns.Stop.LOGS, "logs"), Map.entry(Columns.Stop.LIQUID, "liquid"), Map.entry(Columns.Stop.BUILT, "built"),
+			Map.entry(Columns.Stop.CHEST, "chest"), Map.entry(Columns.Stop.BED, "bed"), Map.entry(Columns.Stop.PATH, "path"),
+			Map.entry(Columns.Stop.HEARTH, "hearth"), Map.entry(Columns.Stop.CLAIM, "claim"), Map.entry(Columns.Stop.PEOPLE, "people"),
+			Map.entry(Columns.Stop.CLIFF, "cliff"));
 		helper.assertValueEqual(words.size(), 12, Component.literal("a word for each of the twelve reasons"));
 		for (Map.Entry<Columns.Stop, String> word : words.entrySet()) {
-			helper.assertValueEqual(word.getKey().word().getString(), word.getValue(), Component.literal("the word of " + word.getKey().key()));
+			helper.assertValueEqual(word.getKey().key(), word.getValue(), Component.literal("the word of " + word.getValue()));
 		}
+		helper.assertValueEqual(Columns.Stop.OBELISK.key(), "obelisk", Component.literal("the obelisk's word"));
 		helper.succeed();
 	}
 
@@ -482,13 +483,13 @@ public class TrenchGameTest {
 				scene.set(3, 3, 3, Blocks.SHORT_GRASS);
 				scene.set(3, 3, 4, Blocks.SNOW);
 				scene.set(7, 3, 3, Blocks.POPPY);
-				d.lines();
+				d.cues();
 				DispatchReport report = d.press(helper);
 				helper.assertValueEqual(report.fired(), List.of(TRENCH), Component.literal("fired with the plants on the ground"));
 				helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("the price of 3"));
 				d.run(12);
 				helper.assertValueEqual(fieldAfter(f, 7), "", Component.literal("the 32 blocks and the three plants, no other"));
-				helper.assertValueEqual(d.lines(), List.of(), Component.literal("and nothing is said"));
+				helper.assertValueEqual(d.cues(), List.of(), Component.literal("and nothing is said"));
 			} finally {
 				d.close();
 				scene.close();
@@ -514,16 +515,16 @@ public class TrenchGameTest {
 				BlockPos first = scene.abs(3, 2, 3);
 				scene.withBorder(first.getX() - 1000.0, first.getZ() + 0.5, 2000.0, () -> {
 					helper.assertTrue(!scene.level.mayInteract(d.player, first) && scene.level.mayInteract(d.player, scene.abs(2, 2, 3)), "the border ends at the first column");
-					refused(helper, d, d.press(helper), "the first column outside the border", PREFIX + "Ров: первый столбец не взять: приват.");
+					refused(helper, d, d.press(helper), "the first column outside the border");
 				});
 				BlockPos fourth = scene.abs(6, 2, 3);
 				scene.withBorder(fourth.getX() - 1000.0, fourth.getZ() + 0.5, 2000.0, () -> {
 					helper.assertTrue(!scene.level.mayInteract(d.player, fourth) && scene.level.mayInteract(d.player, scene.abs(5, 2, 4)), "the border ends at the fourth column");
-					d.lines();
+					d.cues();
 					d.press(helper);
 					d.run(12);
 					helper.assertValueEqual(fieldAfter(f, 2), "", Component.literal("three columns cut and no other"));
-					helper.assertValueEqual(d.lines(), List.of(PREFIX + "Ров: приват, 3 из 8"), Component.literal("the line says why and how far"));
+					helper.assertValueEqual(d.cues(), List.of(Cue.INTERRUPT), Component.literal("the interrupt sounds: it stopped short"));
 					helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("the price stands"));
 				});
 			} finally {
@@ -600,12 +601,12 @@ public class TrenchGameTest {
 				Villager standing = helper.spawn(EntityTypes.VILLAGER, new BlockPos(7, 3, 3));
 				spawned.add(standing);
 				standing.setNoAi(true);
-				d.lines();
+				d.cues();
 				d.press(helper);
 				d.run(12);
 				helper.assertTrue(scene.air(scene.abs(3, 2, 3)) && scene.air(scene.abs(4, 2, 4)), "the first two columns are cut");
 				helper.assertTrue(scene.is(scene.abs(5, 2, 3), Blocks.DIRT), "and the third is not: the villager is within 2 blocks of it");
-				helper.assertValueEqual(d.lines(), List.of(PREFIX + "Ров: люди, 2 из 8"), Component.literal("the line"));
+				helper.assertValueEqual(d.cues(), List.of(Cue.INTERRUPT), Component.literal("the interrupt sounds"));
 				helper.assertValueEqual(standing.getHealth(), standing.getMaxHealth(), Component.literal("nobody is hurt"));
 				helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("a trench stopped by people costs the price"));
 			} finally {
@@ -631,12 +632,12 @@ public class TrenchGameTest {
 				zombie = helper.spawn(EntityTypes.ZOMBIE, new BlockPos(6, 3, 3));
 				zombie.setNoAi(true);
 				d.stand(scene, 1, 3, 3, 3, 2, 3);
-				d.lines();
+				d.cues();
 				d.press(helper);
 				d.run(12);
 				helper.assertValueEqual(fieldAfter(f, 7), "", Component.literal("the whole trench"));
 				helper.assertValueEqual(zombie.getHealth(), zombie.getMaxHealth(), Component.literal("the zombie over the line is untouched"));
-				helper.assertValueEqual(d.lines(), List.of(), Component.literal("and nothing is said"));
+				helper.assertValueEqual(d.cues(), List.of(), Component.literal("and nothing is said"));
 			} finally {
 				if (zombie != null) zombie.discard();
 				d.close();
@@ -662,11 +663,11 @@ public class TrenchGameTest {
 					BlockPos hearth = scene.set(12, 25, 3, VeldarBlocks.LAST_HEARTH.defaultBlockState());
 					HearthData.get(helper.getLevel().getServer()).set(GlobalPos.of(helper.getLevel().dimension(), hearth), Grant.of(d.player));
 					d.stand(scene, 1, 3, 3, 3, 2, 3);
-					d.lines();
+					d.cues();
 					d.press(helper);
 					d.run(12);
 					helper.assertTrue(scene.air(scene.abs(5, 2, 3)) && scene.is(scene.abs(6, 2, 3), Blocks.DIRT), "three columns are cut: the fourth is in the circle");
-					helper.assertValueEqual(d.lines(), List.of(PREFIX + "Ров: Очаг, 3 из 8"), Component.literal("the line"));
+					helper.assertValueEqual(d.cues(), List.of(Cue.INTERRUPT), Component.literal("the interrupt sounds"));
 					helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("the price stands"));
 					// The circle is 24 blocks: the cell at 24 is in, the one at 25 out (by the centres)
 					BlockPos point = hearth;
@@ -689,7 +690,7 @@ public class TrenchGameTest {
 						scene.set(x, 1, 4, Blocks.DIRT);
 					}
 					DispatchReport refused = d.press(helper);
-					helper.assertValueEqual(refused.line(), PREFIX + "Ров: первый столбец не взять: Очаг.", Component.literal("refused in the circle"));
+					helper.assertValueEqual(refused.cues(), List.of(Cue.REFUSE), Component.literal("refused in the circle"));
 					helper.assertValueEqual(ManaService.centi(d.player), 1000, Component.literal("nothing spent"));
 					helper.assertTrue(CooldownService.ready(d.player, TRENCH), "no lock");
 					});
@@ -711,7 +712,7 @@ public class TrenchGameTest {
 				Field.flat(scene);
 				d.stand(scene, 1, 3, 3, 3, 2, 3);
 				DispatchReport report = d.press(helper);
-				helper.assertValueEqual(report.line(), PREFIX + "Ров: первый столбец не взять: приват.", Component.literal("the line"));
+				helper.assertValueEqual(report.cues(), List.of(Cue.REFUSE), Component.literal("refused: a claim"));
 				helper.assertValueEqual(ManaService.centi(d.player), 1000, Component.literal("nothing spent"));
 				helper.assertTrue(CooldownService.ready(d.player, TRENCH), "no lock");
 			} finally {
@@ -788,7 +789,7 @@ public class TrenchGameTest {
 				// A whole press facing south: the line runs south from the aimed column, the second line on his right, the west one
 				Field f = new Field(scene, 6, 12, (x, z) -> 2);
 				d.stand(scene, 3, 3, 1, 3, 2, 3);
-				d.lines();
+				d.cues();
 				d.press(helper);
 				d.run(12);
 				for (int z = 3; z <= 10; z++) {

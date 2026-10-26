@@ -197,7 +197,7 @@ public class BerserkGameTest {
 	// ----- The press
 
 	/**
-	 * X with the stage-1 axe in the hand: the rage runs for 200 ticks, the notice says 10 s, the Ether takes 3, the lock is 20 s,
+	 * X with the stage-1 axe in the hand: the rage runs for 200 ticks, the roar and the sign tell it, the Ether takes 3, the lock is 20 s,
 	 * the attack speed is up by a quarter (ADD_MULTIPLIED_TOTAL) and the sign «Ярость» hangs with the 10 s as its ring.
 	 */
 	@GameTest
@@ -205,7 +205,8 @@ public class BerserkGameTest {
 		scene(helper, s -> {
 			DispatchReport report = s.press();
 			helper.assertValueEqual(steps(report), List.of("berserk FIRED"), Component.literal("X fired the Берсерк"));
-			helper.assertValueEqual(report.line(), "[Наследие] Берсерк: ярость на 10 с.", Component.literal("the notice"));
+			helper.assertValueEqual(report.line(), "", Component.literal("no line: the roar and the sign tell it"));
+			helper.assertValueEqual(report.cues(), List.of(), Component.literal("and no refusal cue"));
 			helper.assertValueEqual(ManaService.centi(s.player()), 700, Component.literal("3 Ether"));
 			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), BERSERK), 400, Component.literal("the lock of 20 s"));
 			helper.assertTrue(Berserk.raging(s.player()), "the rage runs");
@@ -461,7 +462,7 @@ public class BerserkGameTest {
 
 	// ----- Texts
 
-	/** The notice, the power's name, the sign's name and the axe's first line are in both lang files. */
+	/** The power's name, the sign's name and the axe's first line are in both lang files. */
 	@GameTest
 	public void theTextsAreInBothLangFiles(GameTestHelper helper) {
 		try {
@@ -469,7 +470,6 @@ public class BerserkGameTest {
 				String file = "assets/" + Veldar.MOD_ID + "/lang/" + language + ".json";
 				JsonObject json = JsonParser.parseString(Files.readString(FabricLoader.getInstance().getModContainer(Veldar.MOD_ID).orElseThrow().findPath(file).orElseThrow(),
 					StandardCharsets.UTF_8)).getAsJsonObject();
-				helper.assertValueEqual(json.get(Berserk.RAGE).getAsString(), "Берсерк: ярость на %s с.", Component.literal(language + " notice"));
 				helper.assertValueEqual(json.get("veldar.power.berserk").getAsString(), "Берсерк", Component.literal(language + " name"));
 				helper.assertValueEqual(json.get(Sign.nameKey(SignIds.BERSERK)).getAsString(), "Ярость", Component.literal(language + " sign"));
 				helper.assertValueEqual(json.get("veldar.master.windfall.desc.1").getAsString(), "Ступень 1: Берсерк", Component.literal(language + " axe line"));

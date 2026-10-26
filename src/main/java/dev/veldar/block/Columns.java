@@ -6,7 +6,6 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,7 +24,6 @@ import dev.veldar.hearth.HearthService;
 import dev.veldar.hearth.HearthStatus;
 import dev.veldar.item.VeldarTags;
 import dev.veldar.mana.ManaRules;
-import dev.veldar.text.Texts;
 
 /**
  * The column checks that every power cutting a column of blocks shares (docs/dev/powers/earth_rumble.md): the Ров now, the
@@ -37,24 +35,21 @@ import dev.veldar.text.Texts;
  * shovel does not dig. A person near a column stops the cut before it (people).
  */
 public final class Columns {
-	/** The reason a cut stops: the lang key of its word (Texts.TRENCH_*), «камень» or «Очаг». */
+	/** The reason a cut stops: its word, «камень» or «Очаг» (the player hears a cue; the word is for the log and the tests). */
 	public record Stop(String key) {
-		public static final Stop STONE = new Stop(Texts.TRENCH_STONE);
-		public static final Stop ORE = new Stop(Texts.TRENCH_ORE);
-		public static final Stop LOGS = new Stop(Texts.TRENCH_LOGS);
-		public static final Stop LIQUID = new Stop(Texts.TRENCH_LIQUID);
-		public static final Stop BUILT = new Stop(Texts.TRENCH_BUILT);
-		public static final Stop CHEST = new Stop(Texts.TRENCH_CHEST);
-		public static final Stop BED = new Stop(Texts.TRENCH_BED);
-		public static final Stop PATH = new Stop(Texts.TRENCH_PATH);
-		public static final Stop HEARTH = new Stop(Texts.TRENCH_HEARTH);
-		public static final Stop CLAIM = new Stop(Texts.TRENCH_CLAIM);
-		public static final Stop PEOPLE = new Stop(Texts.TRENCH_PEOPLE);
-		public static final Stop CLIFF = new Stop(Texts.TRENCH_CLIFF);
-
-		public Component word() {
-			return Component.translatable(key);
-		}
+		public static final Stop STONE = new Stop("stone");
+		public static final Stop ORE = new Stop("ore");
+		public static final Stop LOGS = new Stop("logs");
+		public static final Stop LIQUID = new Stop("liquid");
+		public static final Stop BUILT = new Stop("built");
+		public static final Stop CHEST = new Stop("chest");
+		public static final Stop BED = new Stop("bed");
+		public static final Stop PATH = new Stop("path");
+		public static final Stop HEARTH = new Stop("hearth");
+		public static final Stop CLAIM = new Stop("claim");
+		public static final Stop PEOPLE = new Stop("people");
+		public static final Stop CLIFF = new Stop("cliff");
+		public static final Stop OBELISK = new Stop("obelisk");
 	}
 
 	/** The surface of a column: its height, or none; fluid is true when the range held a fluid (then none means «жидкость»). */

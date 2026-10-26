@@ -8,7 +8,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,7 +22,7 @@ import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerSlot;
 import dev.veldar.scheduler.VeldarScheduler;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
 
 /**
  * Право караула, the free part of stage 1 of the Ночница helmet (docs/powers/night_hag.md): while a guard stands watch, a friend
@@ -83,7 +82,7 @@ public final class NightWatch {
 		if (!ALLOWED.remove(id)) return;
 		ServerPlayer sleeper = server.getPlayerList().getPlayer(id);
 		if (sleeper != null && sleeper.isSleeping() && guard(sleeper) != null) {
-			sleeper.sendOverlayMessage(Texts.prefixed(Component.translatable(PatrolTexts.WATCH_SLEEP)));
+			Cues.play(sleeper, Cues.Cue.ACK);
 		}
 	}
 
