@@ -402,8 +402,8 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void theRiderIsWiredAtItsPlaceInTheChain(GameTestHelper helper) {
 		List<String> names = DamageHooks.names(DamageHooks.Stage.AFTER_ARMOR);
-		helper.assertValueEqual(names, List.of("heavy_hit", "drought_dried", "chase_bonus", "mace_cap", "tocsin_edge"),
-			Component.literal("the shipped chain: the rider, the bonuses on a dried mob (0.2.11) and on a marked one (0.2.12), the ceiling, the edge"));
+		helper.assertValueEqual(names, List.of("heavy_hit", "drought_dried", "berserk_blow", "berserk_price", "chase_bonus", "mace_cap", "tocsin_edge"),
+			Component.literal("the shipped chain: the rider, the bonuses on a dried mob (0.2.11), of the Берсерк both ways (0.2.13) and on a marked one (0.2.12), the ceiling, the edge"));
 		helper.assertTrue(DamageHooks.ORDER_HEAVY_HIT < DamageHooks.ORDER_CAP && DamageHooks.ORDER_CAP < DamageHooks.ORDER_EDGE, "and by the order numbers");
 		helper.succeed();
 	}

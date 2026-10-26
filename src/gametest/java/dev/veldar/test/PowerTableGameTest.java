@@ -95,7 +95,8 @@ import dev.veldar.power.table.PowerTables;
  */
 public class PowerTableGameTest {
 	/**
-	 * The 33 powers of docs/MASTER_POWERS.md (the 30 and three named parts), typed out on their own so a typo in a JSON
+	 * The 33 powers of docs/MASTER_POWERS.md (the 30 and three named parts) and the Подруб, kept for the axe's skill and granted
+	 * to nobody, typed out on their own so a typo in a JSON
 	 * file fails here: master, power, name, kind, key, stage, cooldown in ticks (seconds x 20), Ether price, cost class
 	 * (null = free), conditions and the params of the definition. Priority is 10 x stage.
 	 */
@@ -111,7 +112,7 @@ public class PowerTableGameTest {
 	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin", "trench", "pitfall");
 
 	// The toggles that read off until their first flip (0.2.4): Подруб (windfall.md «по умолчанию выключен»); Отвод reads on
-	// Defined, but granted to nobody: the axe's Подруб is switched off for play (0.2.13), its code and tests stay
+	// Defined, but granted to nobody: the axe's Подруб gave stage 1 to the Берсерк (0.2.13), its code and tests stay for the skill
 	private static final Set<String> NOT_GRANTED = Set.of("undercut");
 	private static final Set<String> OFF_BY_DEFAULT = Set.of("undercut");
 
@@ -164,11 +165,13 @@ public class PowerTableGameTest {
 		row("great_serpent", "bindweed", "Вьюн", PowerKind.ACTIVE, PowerKey.X, 2, 160, 6, ManaClass.ROAD, List.of(),
 			Map.of("search_cost_low", 6F, "search_cost_mid", 8F, "search_cost_high", 12F, "drain_per_s", 0.5F)),
 		row("great_serpent", "wary", "Сторожкий", PowerKind.ACTIVE, PowerKey.H, 3, 400, 14, ManaClass.WORK, List.of(), Map.of()),
+		row("windfall", "berserk", "Берсерк", PowerKind.ACTIVE, PowerKey.X, 1, 400, 3, ManaClass.WORK, List.of(),
+			Map.of("ticks", 200F, "attack_speed", 0.25F, "damage_bonus", 0.3F, "damage_taken", 0.4F)),
 		row("windfall", "undercut", "Подруб", PowerKind.TOGGLE, PowerKey.H, 1, 160, 2, ManaClass.WORK, List.of(),
 			Map.ofEntries(Map.entry("min_height", 4F), Map.entry("max_logs", 40F), Map.entry("min_leaves", 8F), Map.entry("leaf_radius", 2F),
 				Map.entry("max_foreign", 2F), Map.entry("warn_ticks", 12F), Map.entry("step_ticks", 2F), Map.entry("damage", 6F), Map.entry("warn_radius", 24F),
 				Map.entry("chop_speed", 0.5F), Map.entry("kept_trunks", 4F), Map.entry("kept_ticks", 12000F))),
-		row("windfall", "smoke", "Дымокур", PowerKind.ACTIVE, PowerKey.X, 2, 300, 11, ManaClass.WORK, List.of(), Map.of()),
+		row("windfall", "smoke", "Дымокур", PowerKind.ACTIVE, PowerKey.H, 2, 300, 11, ManaClass.WORK, List.of(), Map.of()),
 		row("windfall", "once_human", "Был человек", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 0, null, List.of(), Map.of("mercy", 6F, "return", 8F)),
 		row("earth_rumble", "trench", "Ров", PowerKind.ACTIVE, PowerKey.X, 1, 160, 3, ManaClass.WORK, List.of(),
 			Map.of("range", 6F, "length", 8F, "width", 2F, "depth", 2F, "follow", 3F, "wear", 8F, "fence_reach", 24F, "people_margin", 2F)),
@@ -539,7 +542,7 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(stubs.errors(), 0, Component.literal("no errors"));
 		helper.assertValueEqual(stubs.warnings(), 1, Component.literal("one warning line"));
 		String line = stubs.problems().getFirst().message();
-		helper.assertTrue(line.contains("(19)") && line.contains("veldar:bulwark") && line.contains("veldar:flare"), line);
+		helper.assertTrue(line.contains("(20)") && line.contains("veldar:bulwark") && line.contains("veldar:flare"), line);
 		helper.assertFalse(line.contains("veldar:tocsin") || line.contains("veldar:atonement"), "passives and toggles need no effect: " + line);
 		PowerTableValidator.Result coded = PowerTableValidator.validate(shipped.defs(), shipped.masters(), shipped.rules(), allMasters(), id -> true);
 		helper.assertValueEqual(coded.problems(), List.of(), Component.literal("all coded: nothing to say"));

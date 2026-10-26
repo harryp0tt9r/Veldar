@@ -191,6 +191,7 @@ import dev.veldar.starfall.CatchFall;
 import dev.veldar.text.Texts;
 import dev.veldar.trail.Mark;
 import dev.veldar.trail.TrailMemory;
+import dev.veldar.windfall.Berserk;
 import dev.veldar.windfall.Undercut;
 
 // Client game tests: `./gradlew runClientGameTest` (locally, and in CI under xvfb-run, see
@@ -336,6 +337,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			beatenPath(context, singleplayer);
 			trenchPress(context, singleplayer);
 			windfall(context, singleplayer);
+			berserk(context, singleplayer);
 			drought(context, singleplayer);
 			patrol(context, singleplayer);
 			chase(context, singleplayer);
@@ -709,6 +711,69 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mc.particleEngine.clearParticles();
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
 		});
+	}
+
+	/**
+	 * 0.2.13: the Берсерк as the player sees it. In survival, with the genuine Бурелом at stage 1 in the hand, a real press of X
+	 * starts the rage: the action bar reads «Берсерк: ярость на 10 с.», the sign «Ярость» hangs in the row with its ring, the
+	 * client's own attack speed carries the modifier, the Ether is 3 less and the 20 s lock runs. The picture is taken with the
+	 * angry puff over the head. Put back after: the rage, the lock, the Ether.
+	 */
+	private static void berserk(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// The numbers below are exact: regeneration stands still for the scene
+		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
+		try {
+			berserkSteps(context, singleplayer);
+		} finally {
+			ManaHooks.setRegenPause(realPause);
+		}
+	}
+
+	private static void berserkSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.setGameMode(GameType.SURVIVAL);
+			ItemStack axe = MasterService.reissue(server, Masters.byId(Veldar.id("windfall")).orElseThrow(), player.nameAndId(), 1).stack();
+			player.getInventory().setItem(MASTER_SLOTS.get("windfall"), axe);
+			CooldownService.resetAll(player);
+			CombatClock.clear(player);
+			ManaService.fill(player);
+			player.setHealth(player.getMaxHealth());
+		});
+		selectHotbar(context, MASTER_SLOTS.get("windfall"));
+		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.WINDFALL), 20);
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.player.setXRot(10F);
+		});
+		check(!context.computeOnClient(mc -> mc.player.getAttribute(Attributes.ATTACK_SPEED).hasModifier(Berserk.SPEED)), "no rage before the press");
+		OVERLAY.clear();
+		int accepted = pressesAccepted(singleplayer);
+		context.getInput().pressKey(VeldarKeys.ABILITY);
+		context.waitFor(mc -> OVERLAY.stream().anyMatch(l -> l.equals("[Наследие] Берсерк: ярость на 10 с.")), 20);
+		check(pressesAccepted(singleplayer) == accepted + 1, "the press reached the server");
+		check(lastReport(singleplayer).fired().equals(List.of(Berserk.POWER)), "X fired the Берсерк: " + lastReport(singleplayer));
+		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.BERSERK) && shown.sign().total() == 200), 20);
+		context.waitFor(mc -> mc.player.getAttribute(Attributes.ATTACK_SPEED).hasModifier(Berserk.SPEED), 20);
+		check(singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			return Berserk.raging(player) && ManaService.centi(player) == ManaService.maxCenti(player) - 300 && CooldownService.remainingTicks(player, Berserk.POWER) > 300;
+		}), "the rage runs, 3 Ether and the lock");
+		context.waitTicks(12);
+		context.takeScreenshot("berserk_rage");
+
+		// Put back
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			Berserk.end(player);
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+		});
+		context.waitFor(mc -> !mc.player.getAttribute(Attributes.ATTACK_SPEED).hasModifier(Berserk.SPEED)
+			&& ClientSigns.get().stream().noneMatch(shown -> shown.sign().id().equals(SignIds.BERSERK)), 20);
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 	}
 
 	/**
@@ -1985,14 +2050,14 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	/**
 	 * 0.2.1: the power table reaches the client with the join: not EMPTY, the very table the server published (revision and
-	 * all), with the 33 powers and the 10 master files.
+	 * all), with the 34 powers (the 33 of the docs and the Подруб kept for the axe's skill) and the 10 master files.
 	 */
 	private static void powerTableSync(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		context.waitFor(mc -> ClientPowerTable.get() != PowerTable.EMPTY, 40);
 		PowerTable client = context.computeOnClient(mc -> ClientPowerTable.get());
 		PowerTable server = singleplayer.getServer().computeOnServer(s -> PowerTables.server());
 		check(client.revision() > 0, "the client's table is a published one: revision " + client.revision());
-		check(client.defs().size() == 33 && client.masters().size() == 10, "33 powers and 10 master files: " + client.defs().size() + ", " + client.masters().size());
+		check(client.defs().size() == 34 && client.masters().size() == 10, "34 powers and 10 master files: " + client.defs().size() + ", " + client.masters().size());
 		check(client.equals(server), "the client holds what the server published");
 		check(client != server, "a copy, not the server's own object");
 	}

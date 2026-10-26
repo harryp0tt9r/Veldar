@@ -144,7 +144,7 @@ public class PowersGameTest {
 				helper.assertTrue(PowerEffects.get(def.id()).isEmpty(), "no effect for " + def.kind() + " " + def.id());
 			}
 		}
-		helper.assertValueEqual(stubs.size(), 19, Component.literal("active powers"));
+		helper.assertValueEqual(stubs.size(), 20, Component.literal("active powers"));
 		ItemStack stack = new ItemStack(TestUtil.def("great_serpent").item());
 		PowerContext ctx = PowerContext.of(p, stack, Powers.masterGrants(TestUtil.id("great_serpent")).get(1));
 		PowerEffect stub = PowerEffects.get(TestUtil.id("bindweed")).orElseThrow();

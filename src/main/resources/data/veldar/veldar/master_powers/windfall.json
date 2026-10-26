@@ -1,9 +1,19 @@
 {
 	"grants": [
 		{
-			"power": "veldar:smoke",
+			"power": "veldar:berserk",
 			"source": "master",
 			"key": "x",
+			"priority": 10,
+			"min_stage": 1,
+			"cooldown": 400,
+			"mana": 3,
+			"mana_class": "work"
+		},
+		{
+			"power": "veldar:smoke",
+			"source": "master",
+			"key": "h",
 			"priority": 20,
 			"min_stage": 2,
 			"cooldown": 300,

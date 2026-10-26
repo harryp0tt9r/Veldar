@@ -43,6 +43,8 @@ public enum Ambience {
 	UNDERCUT_FLIP(sound("item.axe.strip", 0.7F, 1.0F)),
 	UNDERCUT_CREAK(sound("entity.creaking.ambient", 1.5F, 0.6F)),
 	DROUGHT_WHEEZE(sound("entity.wither_skeleton.ambient", 0.4F, 0.7F)),
+	// The Берсерк (0.2.13): a short high roar at the press (volume 1: about 16 blocks)
+	BERSERK_ROAR(sound("entity.ravager.roar", 1.0F, 1.4F)),
 	// The Гон (0.2.12): the dull squelch of a След laid (volume 0.9: about 14 blocks) and the faint hiss of a turned arrow
 	// (volume 0.5: about 8 blocks)
 	CHASE_MARK(sound("block.mud.break", 0.9F, 0.8F)),

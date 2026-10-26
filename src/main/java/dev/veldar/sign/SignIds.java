@@ -16,8 +16,10 @@ public final class SignIds {
 	public static final Identifier LODGE_DEBT = Veldar.id("lodge_debt");
 	// «Падучих: N» of the Подхват: a star with N on it, no ring
 	public static final Identifier CATCH_FALL = Veldar.id("catch_fall");
+	// «Ярость» of the Берсерк: an axe, the 10 s of the rage as its ring
+	public static final Identifier BERSERK = Veldar.id("berserk");
 
-	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL);
+	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL, BERSERK);
 
 	private SignIds() {
 	}

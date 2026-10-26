@@ -208,6 +208,26 @@ STAR = [
 ]
 STAR_COLORS = {"y": (0xE8, 0xB6, 0x3C), "W": (0xFF, 0xF1, 0xB0)}
 
+AXE = [
+    "................",
+    "................",
+    "......eBBBB..hh.",
+    ".....eBBBBBBhh..",
+    "....eBBBBBBhh...",
+    "....eBBBBBhh....",
+    "....eBBBBhh.....",
+    ".....eBBhhB.....",
+    "......ehhB......",
+    "......hh........",
+    ".....hh.........",
+    "....hh..........",
+    "...hh...........",
+    "..hh............",
+    "................",
+    "................",
+]
+AXE_COLORS = {"B": (0xC8, 0x48, 0x30), "e": (0xF0, 0x9A, 0x7A), "h": (0x7A, 0x5C, 0x34)}
+
 UNKNOWN = [
     "................",
     "................",
@@ -233,6 +253,7 @@ SIGNS = {
     "tocsin_rescue": (PALM, PALM_COLORS),
     "lodge_debt": (CHAIN, CHAIN_COLORS),
     "catch_fall": (STAR, STAR_COLORS),
+    "berserk": (AXE, AXE_COLORS),
     "unknown": (UNKNOWN, UNKNOWN_COLORS),
 }
 

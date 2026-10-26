@@ -73,7 +73,7 @@ public class LangGameTest {
 		Map.entry("dry_wind", List.of("drought", "thirst", "census")),
 		Map.entry("snake_tongue", List.of("chase", "adder", "atonement")),
 		Map.entry("great_serpent", List.of("vein_heart", "bindweed", "wary")),
-		Map.entry("windfall", List.of("undercut", "smoke", "once_human")),
+		Map.entry("windfall", List.of("berserk", "smoke", "once_human")),
 		Map.entry("earth_rumble", List.of("trench", "pitfall", "radunitsa")),
 		Map.entry("lodestar", List.of("hearth_path", "guide", "flare")));
 
@@ -124,8 +124,7 @@ public class LangGameTest {
 				int stage = i + 1;
 				Identifier power = Veldar.id(ids.get(i));
 				helper.assertValueEqual(lines.get(i), "Ступень " + stage + ": " + ru.get(PowerDef.nameKey(power)), Component.literal("stage line " + stage + " of " + def.id()));
-				// The axe's Подруб is switched off for play (0.2.13): its line stays in the description, its grant is not shipped
-				helper.assertTrue(power.equals(Veldar.id("undercut")) || Powers.masterGrants(def.id()).stream().anyMatch(g -> g.power().equals(power) && g.minStage() == stage),
+				helper.assertTrue(Powers.masterGrants(def.id()).stream().anyMatch(g -> g.power().equals(power) && g.minStage() == stage),
 					power + " is a stage " + stage + " grant of " + def.id());
 			}
 		}

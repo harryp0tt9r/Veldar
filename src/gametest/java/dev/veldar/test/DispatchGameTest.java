@@ -1010,12 +1010,13 @@ public class DispatchGameTest {
 				int builds = VeldarAttachments.runtime(p).loadoutBuilds();
 				p.setItemSlot(EquipmentSlot.MAINHAND, axe);
 				helper.assertFalse(LoadoutService.isDirty(p), "no event");
-				DispatchReport report = press(helper, p, PowerKey.X);
+				// The Дымокур is on H since the Берсерк took X (0.2.13)
+				DispatchReport report = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(report), List.of("smoke FIRED"), Component.literal("the axe's power"));
 				helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("rebuilt once"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "the old stack's power did not fire");
 				helper.assertValueEqual(CooldownService.remainingTicks(p, SMOKE), 300, Component.literal("smoke cooldown"));
-				press(helper, p, PowerKey.X);
+				press(helper, p, PowerKey.H);
 				helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("no more rebuilds"));
 			} finally {
 				forget(p);
