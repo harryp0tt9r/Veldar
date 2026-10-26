@@ -47,19 +47,21 @@ Rules and look for the player: [MANA_CORE.md](../MANA_CORE.md), «HUD: флак�
 | Element | Rule |
 |---|---|
 | Drop | bottom-right corner, rect x = W-20, y = H-28, 18x26 (2 px from the right and bottom edges); glass interior 14x22 |
-| Fill | bottom-up by area: the level row comes from an area table built from the sprite mask (example: 10/30/50/70/90% at rows 3/6/10/13/18 of 22); the same table places every mark below |
+| Fill | bottom-up by area, light blue to blue (see Palette): the level row comes from an area table built from the sprite mask (example: 10/30/50/70/90% at rows 3/6/10/13/18 of 22); the same table places every mark below |
 | «Черта» 30% | full-width engraved line across the glass |
 | 10% | half-width line |
 | Quarters 25/50/75% | 2 px ticks on the inner rim only, never across the liquid |
 | Remainder tick | 3 px tick outside the left rim at the height of the cheapest ready event price (by the area table) |
-| Percent text | left of the drop, right-aligned at x = W-24, text top y = H-28 (above the open chat bar), up to 24 px wide; footprint with the drop 46x26 |
+| Number text | left of the drop, right-aligned at x = W-24, text top y = H-28 (above the open chat bar). Default view up to 44 px wide (`ManaHudLayout.TEXT_UNITS_W`; widest string «99.9/100»: digits 6 px, «/» 6, «.» 2); percent view up to 24 px (`TEXT_PERCENT_W`). Footprint with the drop 66x26 (46x26 with percent). At W 320 the default number touches the attack icon even 1 px from the drop, so `ManaHudLayout.layout` puts it above the drop (zone `W-46, H-37`, 44x9); the percent still fits beside it 1 px from the drop |
 | Sign row | left of the hotbar, first at `cx-148, H-19`, step -18, up to 6, wraps up by 18 at left edge 2; it never meets the gauge |
-| Armor cooldown row | `ArmorCooldownHud.layout` treats the gauge footprint as blocked and wraps up by 18: 2 icons per row at W 427, 3 at 480; at W 320 the row lifts to y = H-55 |
+| Armor cooldown row | `ArmorCooldownHud.layout` treats the gauge footprint as blocked and wraps up by 18: with the default number 1 icon per row beside the gauge at W 427, 2 at 480 (with percent 2 and 3); at W 320 the default number sits above the drop, so the first icon stays at y = H-19 and the next ones go up to y = H-55 (with percent the whole row lifts to H-55) |
 
 **Text.**
 - Cream `FFF1D6` with a 1 px `1A120B` outline (4 offset draws, no shadow): readable on any background. Digits 7 rows inside the 9 px line, 6 px advance.
-- Value floored; never «0%» while Эфир is above zero (show 1%), never «100%» unless full (99% until full).
-- Modes: percent (default), units «36/49», off.
+- Modes: units (default) «14.6/67», percent «21%», off.
+- **Units view.** `centi` is hundredths and the reserve is a whole number by construction (`maxCenti` = reserve x 100). `tenths = centi / 10` (integer division, so it floors), whole part `tenths / 10`, decimal digit `tenths % 10`. Text = whole part, plus «.» and the digit only when the digit is not 0, then «/» and `maxCenti / 100`. Examples: 1460 of 6700 -> «14.6/67»; 1498 -> «14.9/67»; 1500 -> «15/67»; 5 -> «0/67» (no minimum-1 rule in this view); full -> «67/67». The separator is always a dot, never the locale's (build the string from integers, no `String.format` or `NumberFormat`). Never rounds up, so the flask never shows more than the player has.
+- **Percent view.** Value floored; never «0%» while Эфир is above zero (show 1%), never «100%» unless full (99% until full).
+- The item tooltip line «Эфир: N из M» and the figures in the refusal text (the action-bar line was removed in 0.2.5) use the units rule for N and M: «Эфир: 14.6 из 67», «Эфир: 15 из 67». One pure function in `HudNumbers` builds both strings; `ClientMana.line` (the tooltip, `veldar.mana.line`) and `PowerDispatcher` (the refusals `veldar.msg.no_mana`, `veldar.msg.no_mana_short`) take it instead of whole units, so the flask and the line cannot disagree.
 
 **Palette.**
 
@@ -68,12 +70,16 @@ Rules and look for the player: [MANA_CORE.md](../MANA_CORE.md), «HUD: флак�
 | Outline | `1A120B` |
 | Inner rim | `A88C6A` |
 | Empty | `3A2A20` |
-| Fill | `E8913A` |
-| Surface glint | `FFD27A` |
+| Fill, top of the glass | `6FD3F7` (light blue) |
+| Fill, bottom of the glass | `2F78E8` (blue) |
+| Surface glint | `E3F7FF` |
+| Gold spark (Второе дыхание) | `FFD27A` |
 | Notch line | dark `2B1B10` over cream `FFF1D6` (one of them always shows) |
 | Refusal red | `FF5A44` (kept light enough to read on the empty colour) |
 
-Amount rides on brightness, not on hue.
+The fill is a vertical gradient fixed to the glass: row colour = linear mix of the top and bottom colours by the row's place in the interior (the middle is `4FA6F0`), so a pixel keeps its colour while the level moves and the level shows as a slice of the gradient. The surface row is that row's colour mixed 40% toward the surface glint. Amount rides on brightness, not on hue.
+
+Readability (WCAG contrast ratios computed from these values, not seen in game): the bottom colour against the empty colour 3.3:1, the top colour 8.1:1; against the dark outline 4.4:1 and 10.9:1; against the inner rim 1.3:1 and 1.9:1 (a weak luminance step, held by the hue: blue against tan); the notch line always has one visible half (dark `2B1B10` is 3.9:1 on the bottom colour and 9.7:1 on the top one, cream `FFF1D6` is 3.8:1 on the bottom one). On snow and sand the dark outline carries the edge (11.5:1 and more); at night and in the Nether the blue and the rim do. The honey column of the Амулет накопления and the gold spark are orange and gold, so they stay apart from the blue.
 
 **Behaviour.**
 - **Cost preview:** while a power key is pressed on cooldown or refused, on a Shift+Z quote, and during a channel: a cream 50% slice from the level down to level minus price, for 30 ticks; the text shows «-14». If the level is below the price the slice reaches into the empty zone outlined red, so the shortfall is visible. Prices come from the synced power data (0.2.1).
@@ -85,23 +91,23 @@ Amount rides on brightness, not on hue.
   - Пустота (below 1 unit): dark lid `CC140D08` over the interior, alpha breathing 70-90% over 60 ticks, text grey;
   - edge shadows (`ChillOverlay`) are separate and keep their own settings.
 - **Full and empty:** at full the gauge fades to 35% after 200 ticks and returns at once on any change; empty never fades.
-- **Второе дыхание:** a gold spark at the tip of the drop (not the right rim, which belongs to the Амулет накопления).
+- **Второе дыхание:** a gold spark `FFD27A` at the tip of the drop (not the right rim, which belongs to the Амулет накопления); it stays gold on the blue fill: its blink dims the gold and never mixes it with the fill colour.
 - **Амулет накопления (0.7):** a 1 px honey column `E0A040` just inside the right outline, bottom-up by charge / 20 through the area table; it blinks when the amulet pays.
 - **Очаг:** the surface row pulses ±8% brightness over 40 ticks.
 - **Вьюн:** while the road burns, the part of the fill that goes in the next 10 s shimmers. **Пожиратель sip:** white flash of the lost part. Both rules are unchanged.
 - **Горнило:** the gauge drops once at the commit, not during the stream ([GORNILO_UPGRADE.md](GORNILO_UPGRADE.md)).
 - **Visibility:** shown while the player has a master item (`hud.display` default `master_item`, or `always`); hidden by F1, in spectator and in creative; drawn after the hotbar, so effects, subtitles and chat cover it.
-- **Overlaps accepted:** subtitles never touch the default corner (gauge top H-28, lowest subtitle box bottom H-30); the open chat bar covers H-14..H-2 (the text sits above it); the singleplayer autosave text covers the lowest rows for about 3 s.
+- **Overlaps accepted:** subtitles never touch the default corner (gauge top H-28, lowest subtitle box bottom H-30), except at W 320, where the default number sits above the drop (top H-37) and the lowest subtitle can cover it; the open chat bar covers H-14..H-2 (the text sits above it); the singleplayer autosave text covers the lowest rows for about 3 s.
 
 **Config** (client, no screen, no drag editor).
 - File keys:
   - `hud.corner`: BOTTOM_RIGHT (default), TOP_RIGHT, BOTTOM_LEFT, TOP_LEFT;
   - `hud.offset_x`, `hud.offset_y` in GUI px;
-  - `hud.text`: percent | units | off;
+  - `hud.text`: units (default) | percent | off (the Russian words `числа`, `проценты`, `нет` are taken for them);
   - `hud.display`: master_item | always;
   - `hud.reduce_motion` (no blink, no pulse);
   - `hud.scale`: auto | 1 | 2 (auto gives 2x when GUI scale is 1 and the window is at least 720 high).
-- Client command `/veldar hud <key> <value>` (client command API: verify in the fabric skill before coding).
+- Command `/veldar hud <key> <value>`, not a Fabric client command: the server tree has the node (`HudCommand`: completion, help), and `HudSettingsCommand` answers the line in the player's own chat on `ClientSendMessageEvents.ALLOW_COMMAND` and cancels the sending.
 - TOP_RIGHT: y = 3 + (beneficial effect row ? 25 : 0) + (harmful row ? 26 : 0), eased over 6 ticks; toasts may cover it briefly.
 
 **Implementation.**
@@ -112,8 +118,8 @@ Amount rides on brightness, not on hue.
   - colours need alpha (`0xFFRRGGBB`); `text(...)` with shadow false.
   - Signatures exist in the 26.3 jar; behaviour not run in game.
 - State from the existing `ManaPayload`; reset on `ClientPlayConnectionEvents.DISCONNECT`; animate on client ticks, interpolate the level with `getGameTimeDeltaPartialTick(true)`.
-- Layout is a pure function `ManaHud.rect(W, H, config)`; `ArmorCooldownHud.layout` takes its result.
-- Item tooltip: `ArtifactTooltip`, costs in descriptions: `MasterDescArgs`.
+- Layout is pure: `ManaHudLayout.layout(W, H, config, scale, leftHanded, effectsOffset)`, footprint `ManaHudLayout.rect(W, H, config)`; `ArmorCooldownHud.layout` and `SignRow` take the blocked rects from `ManaHud.footprint(W, H)`.
+- Item tooltip: `ArtifactTooltip`, costs in descriptions: `MasterDescArgs`; the Эфир figures in it go through the units rule above.
 
 ### Drops (passives pay by the drop)
 
@@ -137,14 +143,14 @@ Rules for the player: [MANA_CORE.md](../MANA_CORE.md), «Что платит э�
 
 **Recall price:** the tests are listed in the «Recall price» row above; the recall itself (every place it pulls from, every check, both crash orders) is tested as in [MASTER_POWERS.md](MASTER_POWERS.md), «Recall (Призыв)».
 
-**Mutations for the verifier:** a drop below the line; missing hysteresis (flicker); a drop charged on a PvP trigger; a drop that refuses a death save; penalties without k; tier sum instead of the maximum; no channel refund; spend on refusal; offline growth; forgotten remainder rule; lost `copyOnDeath`; rite applied twice; Ether rite accepted out of order; obelisk drain stacked for two obelisks; obelisk drain in the Свеча circle; obelisk drain that picks the share by state instead of power, ignores power or drains from a MEMORIAL; a recall charged on a refusal; a recall counted in the remainder rule or the drip line; a recall cooldown kept in `CooldownService` (a relog resets it); a percent text that shows «0%» above zero; a cost preview that is not clamped to the level.
+**Mutations for the verifier:** a drop below the line; missing hysteresis (flicker); a drop charged on a PvP trigger; a drop that refuses a death save; penalties without k; tier sum instead of the maximum; no channel refund; spend on refusal; offline growth; forgotten remainder rule; lost `copyOnDeath`; rite applied twice; Ether rite accepted out of order; obelisk drain stacked for two obelisks; obelisk drain in the Свеча circle; obelisk drain that picks the share by state instead of power, ignores power or drains from a MEMORIAL; a recall charged on a refusal; a recall counted in the remainder rule or the drip line; a recall cooldown kept in `CooldownService` (a relog resets it); a percent text that shows «0%» above zero; a units text that rounds up (14.98 as «15/67») or keeps a «.0» («15.0/67») or uses a comma; the action-bar line in another format than the flask; a cost preview that is not clamped to the level.
 
 **Client-side:**
-- Unit tests: the area tables are monotonic; `ManaHud.rect(W, H, config)` never intersects the vanilla rects or the sign row for any corner; the percent rule (floor, «1%» above zero, «99%» until full); config keys parse and bad values fall back to defaults.
+- Unit tests: the area tables are monotonic; `ManaHudLayout.rect(W, H, config)` never intersects the vanilla rects or the sign row for any corner; the percent rule (floor, «1%» above zero, «99%» until full); the units rule (1460 of 6700 -> «14.6/67», 1498 -> «14.9/67», 1500 -> «15/67», 5 -> «0/67», full -> «67/67», a dot under every default locale, the reserve never has a decimal part); the widest units string fits 44 px; config keys parse and bad values fall back to defaults.
 - Client screenshots at 320x240, 427x240, 480x270 and 640x360, each with effects, subtitles, open chat, a left-hander and 6 signs; F1, spectator and creative hide the gauge.
 
 **Live game only** (`CHECKLIST`): sleep until morning and refill, Очаг x3 by eye, readability of the flask and shadows, whether the cold is annoying, the «скупо» feel for the archer, whether Скок is too cheap.
 
 ### Size and versions
 
-The core (attachment, rules, dispatcher, commands, a client view object, tests) is size M, sensitivity S-M, reserve rites M; all together about 1.5-2 steps. The core with the client view and the action-bar line, Очаг, the obelisk drain (0.15 in step 0.2.7) and accounting are in 0.2; the drop gauge is not drawn in 0.2.2: it costs +0.25 (S) in step 0.2.5, together with the sign row (percent text, cost preview, `/veldar hud`). The first Ether rite (structure check +0.3) is also in step 0.2.5. Cold looks stay in step 0.3.5, the Амулет накопления column in 0.7. Cold, Второе дыхание, camps and anchor are in 0.3; rites 2 and 3 in 0.4.7 (+0.6); rite 4 in 0.6.11 (0.4); power costs are wired to the core as the powers ship (0.2, 0.3, 0.6); the recall price (a JSON block, one spend call and the attachment) ships inside step 0.3.15 with the recall itself. The drop class adds size M 0.6 to step 0.2.2 (0.2.2 stays 1.6 steps: the Ether core and the drop class feed a client view object and the action-bar line, no drawing); the hook of each passive is counted in the step of its power. Steps: [ROADMAP.md](../ROADMAP.md).
+The core (attachment, rules, dispatcher, commands, a client view object, tests) is size M, sensitivity S-M, reserve rites M; all together about 1.5-2 steps. The core with the client view and the action-bar line, Очаг, the obelisk drain (0.15 in step 0.2.7) and accounting are in 0.2; the drop gauge is not drawn in 0.2.2: it costs +0.25 (S) in step 0.2.5, together with the sign row (number text, cost preview, `/veldar hud`); the blue fill and the «14.6/67» number as the default view ship in step 0.2.14 (+0.15). The first Ether rite (structure check +0.3) is also in step 0.2.5. Cold looks stay in step 0.3.5, the Амулет накопления column in 0.7. Cold, Второе дыхание, camps and anchor are in 0.3; rites 2 and 3 in 0.4.7 (+0.6); rite 4 in 0.6.11 (0.4); power costs are wired to the core as the powers ship (0.2, 0.3, 0.6); the recall price (a JSON block, one spend call and the attachment) ships inside step 0.3.15 with the recall itself. The drop class adds size M 0.6 to step 0.2.2 (0.2.2 stays 1.6 steps: the Ether core and the drop class feed a client view object and the action-bar line, no drawing); the hook of each passive is counted in the step of its power. Steps: [ROADMAP.md](../ROADMAP.md).
