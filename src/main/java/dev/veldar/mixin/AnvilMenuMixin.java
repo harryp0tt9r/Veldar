@@ -38,6 +38,6 @@ public abstract class AnvilMenuMixin {
 		if (refusal == null) return;
 		menu.getSlot(AnvilMenu.RESULT_SLOT).set(ItemStack.EMPTY);
 		cost.set(0);
-		ProtectionNotice.refuse(refusal, Protection.isProtected(first) ? first : second);
+		ProtectionNotice.refuse(refusal);
 	}
 }

@@ -1,0 +1,48 @@
+// Veldar fork of Universal Graves 3.13.0+26.3 by Patbox (LGPL-3.0-only), nested in the main mod jar.
+// Depends on Minecraft, Fabric Loader and Fabric API only. Own file, not upstream's build script.
+plugins {
+	id 'net.fabricmc.fabric-loom'
+}
+
+base {
+	archivesName = 'veldar-graves'
+}
+
+// Upstream tag plus a Veldar build number; semantic (build metadata) for Fabric Loader.
+version = '3.13.0+veldar.1'
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+// The licence files travel in the jar root (and in the sources jar): LGPL-3.0 unchanged, the GPL-3.0 text that LGPL
+// section 4 needs, the notice with the upstream commit, the dated list of changes.
+def licenseFiles = layout.projectDirectory.files('LICENSE', 'COPYING-GPL-3.0.txt', 'NOTICE', 'CHANGES.md')
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	from licenseFiles
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(Jar).matching { it.name == 'sourcesJar' }.configureEach {
+	from licenseFiles
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = "UTF-8"
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}

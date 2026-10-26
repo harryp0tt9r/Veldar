@@ -38,6 +38,7 @@ import dev.veldar.power.Powers;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTable;
 import dev.veldar.power.table.PowerTableValidator;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * Class П, the passives that pay by the drop (0.2.2, docs/dev/MANA_CORE.md, «Drops»): the price is a share of the full
@@ -262,27 +263,31 @@ public class DripGameTest {
 				p.setGameMode(GameType.SURVIVAL);
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 1));
 				c.sent();
+				CueLog.heard(p);
 				ManaService.set(p, 320);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("falls weak"));
-				helper.assertValueEqual(overlays(c.sent()), List.of("[Наследие] Тяжёлый удар слабее: ниже черты, вполсилы"), Component.literal("the line"));
+				helper.assertValueEqual(CueLog.heard(p), List.of(Cue.NOT_ENOUGH), Component.literal("the cue"));
+				helper.assertValueEqual(overlays(c.sent()), List.of(), Component.literal("and no line"));
 
 				// Awake and weak again within the hour: silent
 				ManaService.set(p, 400);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("awake"));
 				ManaService.set(p, 320);
 				c.sent();
+				CueLog.heard(p);
 				wall[0] += 3_599_999L;
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("weak again"));
-				helper.assertValueEqual(overlays(c.sent()), List.of(), Component.literal("no second line within the hour"));
+				helper.assertValueEqual(CueLog.heard(p), List.of(), Component.literal("no second cue within the hour"));
 
 				// An hour after the first
 				ManaService.set(p, 400);
 				ManaService.drip(p, HEAVY_HIT, HIT);
 				ManaService.set(p, 320);
 				c.sent();
+				CueLog.heard(p);
 				wall[0] += 1L;
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("weak a third time"));
-				helper.assertValueEqual(overlays(c.sent()), List.of("[Наследие] Тяжёлый удар слабее: ниже черты, вполсилы"), Component.literal("the line after an hour"));
+				helper.assertValueEqual(CueLog.heard(p), List.of(Cue.NOT_ENOUGH), Component.literal("the cue after an hour"));
 			} finally {
 				DripService.setWallClock(before);
 				c.leave();

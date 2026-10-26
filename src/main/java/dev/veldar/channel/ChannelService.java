@@ -7,8 +7,6 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -21,8 +19,6 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 import dev.veldar.Veldar;
 import dev.veldar.access.AccessResult;
-import dev.veldar.access.AccessService;
-import dev.veldar.artifact.Artifacts;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
@@ -31,10 +27,10 @@ import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.Notice;
 import dev.veldar.power.PowerContext;
-import dev.veldar.power.PowerDef;
 import dev.veldar.power.Powers;
 import dev.veldar.scheduler.VeldarScheduler;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * The channel (0.2.13, docs/MANA_CORE.md «Как списывается», docs/dev/powers/lodestar.md): a power that takes time. One
@@ -49,33 +45,31 @@ import dev.veldar.text.Texts;
  * cancelled by the player: a second start of the power, the use key let go (a channel the held key started), or the main
  * hand no longer holding the same item instance. Every end but the completion gives back exactly what the start took,
  * once, and starts no cooldown; the channel is out of the map before anything is given back or done, so nothing runs
- * twice. A refusal at the completion is an end of that kind with its own text. Movement does not interrupt.
+ * twice. A refusal at the completion is an end of that kind, with the INTERRUPT cue. Movement does not interrupt.
  * <p>
  * A press by the key asks for the instance in the main hand and a held use key for the use state too; both are looked at
  * every tick. The state is server memory, dropped when the server stops and started. Server thread only.
  */
 public final class ChannelService {
-	/** Why a channel ended without completing, and what the player is told (nothing for the last three). */
+	/** Why a channel ended without completing, and what the player hears (nothing for the last three). */
 	public enum Reason {
-		DAMAGE(ChannelTexts.INTERRUPTED, ChatFormatting.RED),
-		WORLD(ChannelTexts.INTERRUPTED, ChatFormatting.RED),
-		CANCEL(ChannelTexts.CANCELLED, ChatFormatting.GRAY),
+		DAMAGE(Cue.INTERRUPT),
+		WORLD(Cue.INTERRUPT),
+		CANCEL(Cue.INTERRUPT),
 		// Dead, gone or no longer the same player: nobody to tell
-		DEATH(null, null),
-		LEAVE(null, null),
-		GONE(null, null);
+		DEATH(null),
+		LEAVE(null),
+		GONE(null);
 
-		private final @Nullable String key;
-		private final @Nullable ChatFormatting color;
+		private final @Nullable Cue cue;
 
-		Reason(@Nullable String key, @Nullable ChatFormatting color) {
-			this.key = key;
-			this.color = color;
+		Reason(@Nullable Cue cue) {
+			this.cue = cue;
 		}
 
-		// The line the player reads, without the prefix; null when this end is silent
-		public @Nullable Component text() {
-			return key == null ? null : Component.translatable(key).withStyle(color);
+		// The sound the player hears; null when this end is silent
+		public @Nullable Cue cue() {
+			return cue;
 		}
 	}
 
@@ -114,15 +108,13 @@ public final class ChannelService {
 		int charged = ManaService.cost(ctx) * 100;
 		if (charged > 0 && !ManaService.spend(player, charged, ctx.power().id())) {
 			// The gate checked the Ether this tick: nothing to do here but not to start
-			Component name = PowerDef.name(ctx.power().id()).withStyle(ChatFormatting.AQUA);
-			return EffectResult.refused(Notice.actionBar(Component.translatable(Texts.NO_MANA, name, ManaService.units(ManaService.centi(player)),
-				charged / 100).withStyle(ChatFormatting.RED)));
+			return EffectResult.refused(Notice.cue(Cue.NOT_ENOUGH));
 		}
 		UUID instance = LoadoutService.instanceIn(player, ctx.slot());
 		if (instance == null) {
 			// The slot holds no artifact any more: the gate looked at it a moment ago, so this is a race
 			ManaService.refund(player, charged, ctx.power().id());
-			return EffectResult.refused(Notice.actionBar(Component.translatable(Texts.NO_POWER, PowerDef.name(ctx.power().id())).withStyle(ChatFormatting.GRAY)));
+			return EffectResult.refused(Notice.cue(Cue.REFUSE));
 		}
 		Channel channel = new Channel(player, ctx, behaviour, instance, charged, Math.max(1, behaviour.duration(ctx)));
 		CHANNELS.put(player.getUUID(), channel);
@@ -153,9 +145,9 @@ public final class ChannelService {
 	// ----- Ending
 
 	/**
-	 * Ends the player's channel without completing it: out of the map, the price given back whole, the text of the reason
+	 * Ends the player's channel without completing it: out of the map, the price given back whole, the cue of the reason
 	 * to the player if it has one. False when none was running. A second press of the power uses this with notify false
-	 * (the dispatcher says the line).
+	 * (the dispatcher plays the cue).
 	 */
 	public static boolean end(ServerPlayer player, Reason reason) {
 		return end(player, reason, true);
@@ -167,8 +159,7 @@ public final class ChannelService {
 		giveBack(player, channel);
 		Veldar.LOGGER.info("[Veldar] {}: канал {} прерван ({}, прошло {} из {} тиков)", player.getPlainTextName(), channel.context().power().id(),
 			reason, channel.age(), channel.duration());
-		Component text = reason.text();
-		if (notify && text != null) Notice.actionBar(text).send(player);
+		if (notify && reason.cue() != null) Cues.play(player, reason.cue());
 		return true;
 	}
 
@@ -257,10 +248,10 @@ public final class ChannelService {
 			return;
 		}
 		ItemStack stack = player.getItemBySlot(entry.slot().equipmentSlot());
-		Component refusal;
+		String refusal;
 		boolean carried = false;
 		try {
-			refusal = refusalAtCompletion(player, entry, stack);
+			refusal = refusalAtCompletion(player, entry);
 			if (refusal == null) refusal = channel.behaviour().recheck(channel);
 			if (refusal == null) carried = channel.behaviour().complete(channel);
 		} catch (RuntimeException e) {
@@ -269,9 +260,9 @@ public final class ChannelService {
 			throw e;
 		}
 		if (refusal != null) {
-			Veldar.LOGGER.info("[Veldar] {}: канал {} отказан при завершении: {}", player.getPlainTextName(), started.power().id(), refusal.getString());
+			Veldar.LOGGER.info("[Veldar] {}: канал {} отказан при завершении: {}", player.getPlainTextName(), started.power().id(), refusal);
 			giveBack(player, channel);
-			Notice.actionBar(refusal).send(player);
+			Cues.play(player, Cue.INTERRUPT);
 			return;
 		}
 		if (!carried) {
@@ -285,18 +276,12 @@ public final class ChannelService {
 
 	/**
 	 * What the dispatcher checked at the start, asked again at the end, in its order: access, then the stage, then the combat
-	 * hours. The text the player is told, or null when all of it still holds.
+	 * hours. A short word for the log, or null when all of it still holds.
 	 */
-	private static @Nullable Component refusalAtCompletion(ServerPlayer player, LoadoutEntry entry, ItemStack stack) {
-		if (entry.access() != AccessResult.GRANTED) {
-			Component text = AccessService.refusalText(stack, entry.access());
-			return text != null ? text : Component.translatable(Texts.DENY, Artifacts.label(stack)).withStyle(ChatFormatting.RED);
-		}
-		if (!entry.sounding()) return Component.translatable(Texts.STAGE, Artifacts.label(stack)).withStyle(ChatFormatting.GRAY);
-		if (CombatClock.silences(player, entry.power())) {
-			Component name = PowerDef.name(entry.power().id()).withStyle(ChatFormatting.AQUA);
-			return Component.translatable(Texts.SILENT_IN_COMBAT, name).withStyle(ChatFormatting.RED);
-		}
+	private static @Nullable String refusalAtCompletion(ServerPlayer player, LoadoutEntry entry) {
+		if (entry.access() != AccessResult.GRANTED) return "access";
+		if (!entry.sounding()) return "stage";
+		if (CombatClock.silences(player, entry.power())) return "combat";
 		return null;
 	}
 

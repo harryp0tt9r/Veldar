@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "veldar-graves",
+	"version": "${version}",
+	"name": "Veldar Graves",
+	"description": "Death obelisks for Veldar: a fork of Universal Graves by Patbox, without Polymer.",
+	"authors": [
+		"Patbox",
+		"Veldar changes"
+	],
+	"license": "LGPL-3.0-only",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"eu.pb4.graves.GravesMod"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	},
+	"mixins": [
+		"veldar-graves.mixins.json"
+	]
+}

@@ -11,3 +11,5 @@ pluginManagement {
 
 // Must match the mod id
 rootProject.name = 'veldar'
+
+include 'veldar-graves'

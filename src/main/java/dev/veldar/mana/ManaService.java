@@ -288,6 +288,23 @@ public final class ManaService {
 		return whole;
 	}
 
+	/**
+	 * What a place takes from the flask (the death obelisk's drain, 0.2.7): up to this many hundredths, never below 0, and not a
+	 * spend: no price, no remainder rule, no tier, no power in the accounting (ManaStats.spent stays as it was; the loss counts
+	 * as drained) and no client message of its own (the drop path coalesces the sync to one a second). The lost Ether is gone,
+	 * not refunded. Returns what was really taken; a creative or spectator player loses nothing.
+	 */
+	public static int leak(ServerPlayer player, int centi) {
+		if (player.isCreative() || player.isSpectator() || centi <= 0) return 0;
+		int now = centi(player);
+		int taken = Math.min(centi, now);
+		if (taken <= 0) return 0;
+		store(player, now - taken);
+		ManaStats.drained(player.getUUID(), taken);
+		ManaSync.drop(player);
+		return taken;
+	}
+
 	// ----- Events and the once-per-second pass
 
 	private static void onJoin(ServerPlayer player) {

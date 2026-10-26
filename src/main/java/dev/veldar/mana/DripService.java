@@ -5,8 +5,6 @@ import java.util.function.LongSupplier;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -19,7 +17,7 @@ import dev.veldar.power.PowerDef;
 import dev.veldar.power.Powers;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTables;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
 
 /**
  * Class П: passives pay by the drop (docs/dev/MANA_CORE.md, «Drops»). A passive calls drip when it does its paid act
@@ -200,10 +198,9 @@ public final class DripService {
 		return entry.grant().manaClass().orElse(null) == ManaClass.DRIP;
 	}
 
-	// The first fall into weak per power per real hour: one action bar line
+	// The first fall into weak per power per real hour: one NOT_ENOUGH cue
 	private static void tellWeak(ServerPlayer player, Identifier power) {
 		if (!ManaStats.takeWeakNotice(player.getUUID(), power, wallClock.getAsLong(), WEAK_NOTICE_WINDOW_MILLIS)) return;
-		player.sendOverlayMessage(Texts.prefixed(Component.translatable(Texts.DRIP_WEAK, PowerDef.name(power).withStyle(ChatFormatting.AQUA))
-			.withStyle(ChatFormatting.GRAY)));
+		Cues.play(player, Cues.Cue.NOT_ENOUGH);
 	}
 }

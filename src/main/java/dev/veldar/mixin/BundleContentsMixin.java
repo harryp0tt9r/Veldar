@@ -22,7 +22,7 @@ public abstract class BundleContentsMixin {
 	@ModifyReturnValue(method = "canItemBeInBundle", at = @At("RETURN"))
 	private static boolean veldar$refuseProtected(boolean original, ItemStack stack) {
 		if (!Protection.isProtected(stack)) return original;
-		ProtectionNotice.refuse(ProtectionNotice.Kind.CONTAINER, stack);
+		ProtectionNotice.refuse(ProtectionNotice.Kind.CONTAINER);
 		return false;
 	}
 }

@@ -37,6 +37,8 @@ import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.power.Ambience;
 import dev.veldar.text.AdminChannel;
+import dev.veldar.text.Cues;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
 
 /**
@@ -120,7 +122,7 @@ public final class HearthService {
 		// Not in the End: the dragon respawn and the exit podium remove blocks there without any event (assumption 17.10)
 		if (level.dimension() == Level.END) {
 			if (player instanceof ServerPlayer serverPlayer) {
-				serverPlayer.sendSystemMessage(Texts.notice(Texts.HEARTH_END));
+				Cues.play(serverPlayer, Cue.REFUSE);
 				serverPlayer.containerMenu.sendAllDataToRemote();
 			}
 			return true;
@@ -135,7 +137,7 @@ public final class HearthService {
 
 	/**
 	 * Lights the Hearth just placed (HearthBlock.setPlacedBy, server side): the point and its keeper, the sound for
-	 * everyone near, the line to the keeper, the admin report and the log. A block placed by no player, or by a path that
+	 * everyone near (the keeper's confirmation), the admin report and the log. A block placed by no player, or by a path that
 	 * passed by the gate while another Hearth is Valid, lights nothing and stays an unlit Hearth block.
 	 */
 	public static void light(ServerLevel level, BlockPos pos, @Nullable LivingEntity placer) {
@@ -157,7 +159,6 @@ public final class HearthService {
 		bind(server, point, keeper);
 		Ambience.HEARTH_BIND.playAt(level, Vec3.atCenterOf(pos));
 		ServerPlayer serverPlayer = player instanceof ServerPlayer p ? p : null;
-		if (serverPlayer != null) serverPlayer.sendSystemMessage(Texts.notice(Texts.HEARTH_LIT));
 		AdminChannel.send(server, Component.translatable(Texts.ADMIN_HEARTH_LIT, where(point), Texts.player(keeper)), serverPlayer);
 	}
 
@@ -172,7 +173,7 @@ public final class HearthService {
 		if (!state.is(VeldarBlocks.LAST_HEARTH) || !(level instanceof ServerLevel serverLevel)) return true;
 		if (mayBreak(serverLevel, pos, player)) return true;
 		if (player instanceof ServerPlayer serverPlayer) {
-			serverPlayer.sendSystemMessage(Texts.notice(isPoint(serverLevel, pos) ? Texts.HEARTH_FOREIGN : Texts.HEARTH_UNLIT));
+			Cues.play(serverPlayer, Cue.REFUSE);
 		}
 		return false;
 	}
@@ -190,7 +191,7 @@ public final class HearthService {
 			Optional<Grant> keeper = keeper(server);
 			clear(server);
 			ServerPlayer serverPlayer = player instanceof ServerPlayer p ? p : null;
-			if (serverPlayer != null) serverPlayer.sendSystemMessage(Texts.notice(Texts.HEARTH_OUT));
+			if (serverPlayer != null) Cues.play(serverPlayer, Cue.ACK);
 			tellKeeper(server, keeper, player.getUUID());
 			AdminChannel.send(server, Component.translatable(Texts.ADMIN_HEARTH_OUT, where(GlobalPos.of(serverLevel.dimension(), pos)),
 				Texts.player(Grant.of(player))), serverPlayer);
@@ -202,11 +203,11 @@ public final class HearthService {
 		}
 	}
 
-	// The keeper learns that someone else put the Hearth out (a break or /veldar hearth clear), when online
+	// The keeper hears that someone else put the Hearth out (a break or /veldar hearth clear), when online
 	public static void tellKeeper(MinecraftServer server, Optional<Grant> keeper, @Nullable UUID actor) {
 		if (keeper.isEmpty() || keeper.get().id().equals(actor)) return;
 		ServerPlayer online = server.getPlayerList().getPlayer(keeper.get().id());
-		if (online != null) online.sendSystemMessage(Texts.notice(Texts.HEARTH_OUT_KEEPER));
+		if (online != null) Cues.play(online, Cue.INTERRUPT);
 	}
 
 	// The lodestar's pointer as the kept point says (stack of the lodestar only); true when the stack changed

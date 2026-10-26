@@ -27,9 +27,9 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactGroup;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.SocketState;
-import dev.veldar.channel.ChannelTexts;
 import dev.veldar.command.CommandTexts;
 import dev.veldar.item.HearthBlockItem;
+import dev.veldar.grave.ObeliskTexts;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
@@ -46,6 +46,9 @@ import dev.veldar.rite.RiteTexts;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 import dev.veldar.text.Texts;
+import eu.pb4.graves.GravesMod;
+import eu.pb4.graves.menu.GraveMenu;
+import eu.pb4.graves.registry.GravesRegistry;
 
 // Both lang files hold the same Russian strings, with no Latin outside placeholders, and every key the code uses
 public class LangGameTest {
@@ -136,10 +139,9 @@ public class LangGameTest {
 		helper.assertValueEqual(ru.get(VeldarBlocks.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth block name"));
 		helper.assertValueEqual(ru.get(VeldarItems.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth item name"));
 		helper.assertValueEqual(ru.get(VeldarCreativeTab.TITLE_KEY), "Наследие Велдаров", Component.literal("tab title"));
-		// Power names and the texts of cooldowns, stubs and memory (0.1.9), rendered on the server
+		// Power names and the time of a cooldown (0.1.9), rendered on the server
 		helper.assertValueEqual(PowerDef.name(Veldar.id("hearth_path")).getString(), "К огню", Component.literal("power name"));
-		helper.assertValueEqual(Component.translatable(Texts.COOLDOWN, "Вьюн", Texts.duration(1800)).getString(), "Вьюн: 1 мин 30 с",
-			Component.literal("cooldown line"));
+		helper.assertValueEqual(Texts.duration(1800).getString(), "1 мин 30 с", Component.literal("duration"));
 		// Key presses and the handshake (0.1.10): the names of the keys and their category, a key press notice
 		helper.assertValueEqual(ru.get(Texts.KEY_CATEGORY), "Наследие Велдаров", Component.literal("key category"));
 		helper.assertValueEqual(List.of(ru.get(Texts.KEY_THIRD), ru.get(Texts.KEY_RESERVE_2), ru.get(Texts.KEY_RESERVE_3)),
@@ -186,6 +188,9 @@ public class LangGameTest {
 			for (int tier = 1; tier <= MemoryDef.MAX_TIER; tier++) keys.add(master.memory().tierKey(tier));
 		}
 		keys.add(VeldarBlocks.LAST_HEARTH.getDescriptionId());
+		// The obelisk of the module veldar-graves: its block name and the view title
+		keys.add(GravesRegistry.GRAVE_BLOCK.getDescriptionId());
+		keys.add(GraveMenu.TITLE_KEY);
 		keys.add(VeldarItems.LAST_HEARTH.getDescriptionId());
 		for (int line = 1; line <= HearthBlockItem.DESC_LINES; line++) keys.add(HearthBlockItem.descKey(line));
 		keys.add(VeldarCreativeTab.TITLE_KEY);
@@ -195,11 +200,9 @@ public class LangGameTest {
 		keys.addAll(Texts.KEYS);
 		// Commands and help (0.1.11); the Hearth's lines are in Texts.KEYS, the dimension names it shows here (0.1.13)
 		keys.addAll(CommandTexts.KEYS);
-		// The channel and «К огню» (0.2.13)
-		keys.addAll(ChannelTexts.KEYS);
 		keys.addAll(Texts.DIMENSION_KEYS);
-		// The Ров: its refusals, its stop line and the words of its reasons (0.2.10)
-		keys.addAll(Texts.TRENCH_KEYS);
+		// The death obelisk's lines (0.2.7)
+		keys.addAll(ObeliskTexts.KEYS);
 		// The flask's settings, the Ether rite, the names of the signs (0.2.5)
 		keys.addAll(HudTexts.KEYS);
 		keys.addAll(RiteTexts.KEYS);
@@ -213,15 +216,21 @@ public class LangGameTest {
 		return keys;
 	}
 
+	// The lang files of the mod and of its nested module veldar-graves (the obelisk's own keys), merged
 	private static Map<String, String> load(GameTestHelper helper, String language) {
-		String file = "assets/" + Veldar.MOD_ID + "/lang/" + language + ".json";
-		Path path = FabricLoader.getInstance().getModContainer(Veldar.MOD_ID).orElseThrow().findPath(file).orElse(null);
-		if (path == null) helper.fail("no " + file);
+		Map<String, String> out = new TreeMap<>();
+		readContainer(helper, Veldar.MOD_ID, Veldar.MOD_ID, language, out);
+		readContainer(helper, "veldar-graves", GravesMod.ID, language, out);
+		return out;
+	}
+
+	private static void readContainer(GameTestHelper helper, String container, String namespace, String language, Map<String, String> out) {
+		String file = "assets/" + namespace + "/lang/" + language + ".json";
+		Path path = FabricLoader.getInstance().getModContainer(container).orElseThrow().findPath(file).orElse(null);
+		if (path == null) helper.fail("no " + file + " in " + container);
 		try {
 			JsonObject json = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
-			Map<String, String> out = new TreeMap<>();
 			for (Map.Entry<String, JsonElement> e : json.entrySet()) out.put(e.getKey(), e.getValue().getAsString());
-			return out;
 		} catch (IOException e) {
 			throw new IllegalStateException(e);
 		}

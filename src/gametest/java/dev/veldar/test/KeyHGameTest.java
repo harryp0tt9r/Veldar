@@ -35,9 +35,13 @@ import dev.veldar.mana.ManaStats;
 import dev.veldar.master.Masters;
 import dev.veldar.net.KeyPressPayload;
 import dev.veldar.power.DispatchReport;
+import dev.veldar.power.EffectResult;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.ManaClass;
+import dev.veldar.power.Notice;
 import dev.veldar.power.PowerDef;
+import dev.veldar.power.PowerEffect;
+import dev.veldar.power.PowerEffects;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerKind;
@@ -45,6 +49,7 @@ import dev.veldar.power.Powers;
 import dev.veldar.power.Toggles;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTableValidator;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * The key H (0.2.4): the walk of X over the H grants (the main hand first, a master held in it keeps the press from the
@@ -58,7 +63,13 @@ public class KeyHGameTest {
 	private static final Identifier ATONEMENT = TestUtil.id("atonement");
 	private static final Identifier SURETY = TestUtil.id("surety");
 	private static final Identifier CANDLE = TestUtil.id("candle");
-	private static final String STUB = ": пока не действует.";
+
+	// A press told by sound alone: exactly these cues were asked for, no action bar line, no chat
+	private static void assertCues(GameTestHelper helper, DispatchReport report, String what, Cue... cues) {
+		helper.assertValueEqual(report.cues(), List.of(cues), Component.literal(what + ": cues"));
+		helper.assertValueEqual(report.line(), "", Component.literal(what + ": no line"));
+		helper.assertTrue(report.chat().isEmpty(), what + ": no chat");
+	}
 
 	private static DispatchReport press(GameTestHelper helper, ServerPlayer player, PowerKey key) {
 		DispatchReport report = KeyPressHandler.handle(player, key);
@@ -118,7 +129,7 @@ public class KeyHGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, bow);
 				DispatchReport early = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(early), List.of("atonement STAGE"), Component.literal("stage 2 has no Отвод yet"));
-				helper.assertTrue(early.line().contains("вещь ещё не пробудилась"), "and says so: " + early.line());
+				assertCues(helper, early, "the stage refusal", Cue.REFUSE);
 				helper.assertTrue(Toggles.state(p, ATONEMENT) && VeldarAttachments.toggles(p).states().isEmpty(), "the toggle is untouched, still on");
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3));
 				DispatchReport off = press(helper, p, PowerKey.H);
@@ -186,7 +197,7 @@ public class KeyHGameTest {
 				// An empty hand: the armor answers, the helmet first
 				DispatchReport bare = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(bare), List.of("candle FIRED"), Component.literal("the helmet decides"));
-				helper.assertValueEqual(bare.line(), "[Наследие] Свеча" + STUB, Component.literal("with its stub"));
+				assertCues(helper, bare, "its stub", Cue.REFUSE);
 				helper.assertFalse(CooldownService.ready(p, CANDLE), "Свеча cooling down");
 				helper.assertTrue(CooldownService.ready(p, SURETY), "Порука untouched");
 				rest(p);
@@ -197,9 +208,18 @@ public class KeyHGameTest {
 				// The helmet is not awake yet: its refusal is remembered silently and the chest answers
 				p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
-				DispatchReport walk = press(helper, p, PowerKey.H);
+				// The chest answers with a line of its own, so that its notice and the remembered refusal cannot be taken for one another
+				PowerEffect says = ctx -> EffectResult.success(Notice.actionBar(Component.literal("Порука встала.")));
+				PowerEffect stub = PowerEffects.register(SURETY, says);
+				DispatchReport walk;
+				try {
+					walk = press(helper, p, PowerKey.H);
+				} finally {
+					PowerEffects.register(SURETY, stub);
+				}
 				helper.assertValueEqual(steps(walk), List.of("candle STAGE", "surety FIRED"), Component.literal("the walk goes on past a refusal"));
-				helper.assertValueEqual(walk.line(), "[Наследие] Порука" + STUB, Component.literal("and says only the one that fired"));
+				helper.assertValueEqual(walk.line(), "[Наследие] Порука встала.", Component.literal("and says only the one that fired"));
+				helper.assertValueEqual(walk.cues(), List.of(), Component.literal("the remembered refusal is silent"));
 				rest(p);
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 3));
 
@@ -211,17 +231,17 @@ public class KeyHGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", p.nameAndId(), 1));
 				DispatchReport early = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(early), List.of("census STAGE"), Component.literal("Перепись wants stage 3"));
-				helper.assertTrue(early.line().contains("вещь ещё не пробудилась"), "and the master says so: " + early.line());
+				assertCues(helper, early, "the master says so", Cue.REFUSE);
 				// A stranger's master
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", TestUtil.player(), 3));
 				DispatchReport stranger = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(stranger), List.of("wary DENIED"), Component.literal("a stranger's pickaxe stops the press"));
-				helper.assertValueEqual(stranger.line(), "[Наследие] Полоз не признаёт вас: нужен допуск.", Component.literal("with its refusal"));
+				assertCues(helper, stranger, "its refusal", Cue.REFUSE);
 				// A blank master (its own item, never issued)
 				p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Masters.byId(TestUtil.id("earth_rumble")).orElseThrow().item()));
 				DispatchReport blank = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(blank), List.of(), Component.literal("a blank walks no entry"));
-				helper.assertTrue(blank.line().contains("Гул Земли молчит"), "and answers like a twin: " + blank.line());
+				assertCues(helper, blank, "and answers like a twin", Cue.REFUSE);
 				helper.assertTrue(CooldownService.ready(p, CANDLE) && CooldownService.ready(p, SURETY), "the armor was never reached");
 			} finally {
 				ManaTestUtil.done(p);
@@ -237,17 +257,19 @@ public class KeyHGameTest {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				DispatchReport nothing = press(helper, p, PowerKey.H);
-				helper.assertTrue(nothing.steps().isEmpty() && nothing.actionBar().isEmpty() && nothing.chat().isEmpty(), "bare: silence");
+				helper.assertTrue(nothing.steps().isEmpty(), "bare: no entries");
+				assertCues(helper, nothing, "bare: silence");
 				ItemStack sword = TestUtil.framed(helper, Items.DIAMOND_SWORD, p.nameAndId());
 				p.setItemSlot(EquipmentSlot.MAINHAND, sword);
 				DispatchReport held = press(helper, p, PowerKey.H);
-				helper.assertTrue(held.steps().isEmpty() && held.line().contains("у вещи нет силы на эту клавишу"), "a framed sword: " + held.line());
+				helper.assertTrue(held.steps().isEmpty(), "a framed sword walks no entry");
+				assertCues(helper, held, "a framed sword", Cue.REFUSE);
 				p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
 				// A stranger's worn armor is refused silently along the walk and said when nothing else answers
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", TestUtil.player(), 3));
 				DispatchReport denied = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(denied), List.of("surety DENIED"), Component.literal("the stranger's piece is walked"));
-				helper.assertValueEqual(denied.line(), "[Наследие] Железное Сердце не признаёт вас: нужен допуск.", Component.literal("and said at the end"));
+				assertCues(helper, denied, "and sounded at the end", Cue.REFUSE);
 				helper.assertTrue(CooldownService.ready(p, SURETY), "no cooldown for a refusal");
 			} finally {
 				ManaTestUtil.done(p);

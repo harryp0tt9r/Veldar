@@ -46,6 +46,7 @@ import dev.veldar.mana.ManaSleep;
 import dev.veldar.master.MasterService;
 import dev.veldar.patrol.NightWatch;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * Право караула (0.2.12, docs/powers/night_hag.md «Приписка без кнопки», docs/dev/powers/night_hag.md): where vanilla refuses a
@@ -58,7 +59,6 @@ import dev.veldar.scheduler.VeldarScheduler;
  */
 public class NightWatchGameTest {
 	private static final double SKY = 250.0;
-	private static final String SLEEP_LINE = "[Наследие] Ночница в карауле: спите";
 
 	private static final class Scene implements AutoCloseable {
 		final GameTestHelper helper;
@@ -167,10 +167,10 @@ public class NightWatchGameTest {
 				.map(packet -> packet.content().getString()).toList();
 		}
 
-		// The lines about the watch he was sent by the end of the tick (the guard's word comes then, after vanilla's status line)
-		List<String> overlays() {
+		// The cues about the watch he heard by the end of the tick (the guard's word comes then, after vanilla's status line)
+		List<Cue> cues() {
 			NightWatch.passOf(server, player().getUUID());
-			return allOverlays().stream().filter(line -> line.contains("караул")).toList();
+			return CueLog.heard(player());
 		}
 
 		@Override
@@ -219,7 +219,7 @@ public class NightWatchGameTest {
 			Either<Player.BedSleepingProblem, Unit> result = s.sleep();
 			helper.assertTrue(refused(result) && result.left().get() == Player.BedSleepingProblem.NOT_SAFE, "the monsters near refuse the sleep: " + result);
 			helper.assertFalse(s.player().isSleeping(), "he is not asleep");
-			helper.assertTrue(s.overlays().isEmpty(), "and no line about a guard");
+			helper.assertTrue(s.cues().isEmpty(), "and no cue about a guard");
 			// 8 blocks horizontally and 5 vertically are vanilla's box: a zombie outside it does not refuse
 			z.snapTo(s.x + 9, SKY, s.z);
 			helper.assertFalse(refused(s.sleep()), "a zombie 9 blocks off: the bed is free");
@@ -229,8 +229,8 @@ public class NightWatchGameTest {
 	}
 
 	/**
-	 * An awake player in the genuine helmet within 24 blocks lets the sleeper lie down where vanilla refuses; the sleeper reads
-	 * «Ночница в карауле: спите» once. Exactly 24 blocks is in, 24.1 is out.
+	 * An awake player in the genuine helmet within 24 blocks lets the sleeper lie down where vanilla refuses; the sleeper hears
+	 * the ACK cue once. Exactly 24 blocks is in, 24.1 is out.
 	 */
 	@GameTest
 	public void aGuardLetsAFriendSleep(GameTestHelper helper) {
@@ -242,33 +242,34 @@ public class NightWatchGameTest {
 			// The event only remembers him: vanilla announces the sleep status on the action bar after the event and would cover a line sent from it
 			List<String> atTheBed = s.allOverlays();
 			helper.assertFalse(atTheBed.isEmpty(), "vanilla has already announced the sleep status");
-			helper.assertFalse(atTheBed.stream().anyMatch(line -> line.contains("караул")), "nothing is said from inside the event: " + atTheBed);
+			helper.assertTrue(CueLog.heard(s.player()).isEmpty(), "nothing is sounded from inside the event");
 			helper.assertTrue(NightWatch.waiting(s.player().getUUID()), "he waits for the end of the tick");
 			NightWatch.passOf(s.server, s.player().getUUID());
 			helper.assertFalse(NightWatch.waiting(s.player().getUUID()), "and does not wait after it");
-			helper.assertValueEqual(s.allOverlays(), List.of(SLEEP_LINE), Component.literal("at the end of the tick he reads the line, once, after vanilla's"));
+			helper.assertValueEqual(CueLog.heard(s.player()), List.of(Cue.ACK), Component.literal("at the end of the tick he hears the cue, once"));
+			helper.assertTrue(s.allOverlays().stream().noneMatch(line -> line.contains("караул")), "and reads no line");
 			NightWatch.passOf(s.server, s.player().getUUID());
-			helper.assertTrue(s.allOverlays().isEmpty(), "and it is not said again");
+			helper.assertTrue(CueLog.heard(s.player()).isEmpty(), "and it is not sounded again");
 			s.wake();
 			guard.player().snapTo(s.x + 24.0, SKY, s.z + 2.5);
 			helper.assertFalse(refused(s.sleep()), "a guard at 24 blocks");
 			s.wake();
-			s.overlays();
+			s.cues();
 			guard.player().snapTo(s.x + 24.1, SKY, s.z + 2.5);
 			helper.assertTrue(refused(s.sleep()), "a guard at 24.1 blocks does not");
-			helper.assertTrue(s.overlays().isEmpty(), "and the sleeper is told nothing");
+			helper.assertTrue(s.cues().isEmpty(), "and the sleeper is told nothing");
 			// Not for a bed that vanilla allows anyway: nothing is said
 			guard.player().snapTo(s.x + 5, SKY, s.z + 2.5);
 			s.level.getEntitiesOfClass(Zombie.class, s.player().getBoundingBox().inflate(30)).forEach(Entity::discard);
 			helper.assertFalse(refused(s.sleep()), "no monster near: the bed is free");
-			helper.assertTrue(s.overlays().isEmpty(), "and the guard is not mentioned when none was needed");
+			helper.assertTrue(s.cues().isEmpty(), "and the guard is not mentioned when none was needed");
 			s.wake();
 		});
 		helper.succeed();
 	}
 
 	/**
-	 * The line is for a sleeper who lies in the bed and still has a guard at the end of the tick: one who got up, or whose guard took
+	 * The cue is for a sleeper who lies in the bed and still has a guard at the end of the tick: one who got up, or whose guard took
 	 * the helmet off or left between the event and the end of the tick, is told nothing; a sleep that failed after the event for
 	 * another reason is not told either.
 	 */
@@ -282,36 +283,36 @@ public class NightWatchGameTest {
 			s.allOverlays();
 			s.wake();
 			NightWatch.passOf(s.server, s.player().getUUID());
-			helper.assertTrue(s.allOverlays().stream().noneMatch(line -> line.contains("караул")), "not asleep any more: no line");
+			helper.assertTrue(CueLog.heard(s.player()).isEmpty(), "not asleep any more: no cue");
 			// Allowed, then the guard takes the helmet off
 			helper.assertFalse(refused(s.sleep()), "allowed again");
 			s.allOverlays();
 			ItemStack helmet = guard.player().getItemBySlot(EquipmentSlot.HEAD).copy();
 			guard.player().setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
 			NightWatch.passOf(s.server, s.player().getUUID());
-			helper.assertTrue(s.allOverlays().stream().noneMatch(line -> line.contains("караул")), "no guard any more: no line");
+			helper.assertTrue(CueLog.heard(s.player()).isEmpty(), "no guard any more: no cue");
 			s.wake();
 			// With the guard back the same sleep is told once
 			guard.player().setItemSlot(EquipmentSlot.HEAD, helmet);
 			helper.assertFalse(refused(s.sleep()), "allowed once more");
 			s.allOverlays();
 			NightWatch.passOf(s.server, s.player().getUUID());
-			helper.assertValueEqual(s.allOverlays(), List.of(SLEEP_LINE), Component.literal("told"));
+			helper.assertValueEqual(CueLog.heard(s.player()), List.of(Cue.ACK), Component.literal("told"));
 			s.wake();
 			// The event alone, with nobody in the bed: remembered, and forgotten at the end of the tick without a word
 			helper.assertValueEqual(EntitySleepEvents.ALLOW_NEARBY_MONSTERS.invoker().allowNearbyMonsters(s.player(), s.head, false), EventResult.ALLOW,
 				Component.literal("the event allows"));
 			NightWatch.passOf(s.server, s.player().getUUID());
-			helper.assertTrue(s.allOverlays().stream().noneMatch(line -> line.contains("караул")), "but he is not in the bed: no line");
+			helper.assertTrue(CueLog.heard(s.player()).isEmpty(), "but he is not in the bed: no cue");
 		});
 		helper.succeed();
 	}
 
 	/**
-	 * The task that tells the sleeper is registered with the scheduler: without it the line is never sent. (A test that sleeps in one
-	 * tick and reads the line in the next would hold players and the helmet's registry entry across a tick boundary, where the other
+	 * The task that tells the sleeper is registered with the scheduler: without it the cue is never sent. (A test that sleeps in one
+	 * tick and hears the cue in the next would hold players and the helmet's registry entry across a tick boundary, where the other
 	 * tests' steps, which are all synchronous, could meet them; the pass is driven by hand in the others. Run once by hand with the real
-	 * scheduler for 0.2.12: the line arrived at the end of the tick, after vanilla's status line.)
+	 * scheduler for 0.2.12: the cue arrived at the end of the tick, after vanilla's status line.)
 	 */
 	@GameTest
 	public void theEndOfTickTaskIsRegistered(GameTestHelper helper) {
@@ -404,9 +405,10 @@ public class NightWatchGameTest {
 		scene(helper, s -> {
 			s.zombie(5, 0);
 			MasterService.allow(s.server, TestUtil.id("night_hag"), s.player().nameAndId());
+			CueLog.heard(s.player());
 			s.player().setItemSlot(EquipmentSlot.HEAD, s.helmet.copy());
 			helper.assertTrue(refused(s.sleep()), "the sleeper in the helmet is no guard for himself");
-			helper.assertTrue(s.overlays().isEmpty(), "and is told nothing");
+			helper.assertTrue(s.cues().isEmpty(), "and is told nothing");
 			// With another in the helmet, both are guards of each other
 			TestUtil.Connected guard = s.guard(4);
 			helper.assertFalse(refused(s.sleep()), "another guard allows it");
@@ -436,7 +438,7 @@ public class NightWatchGameTest {
 			helper.assertValueEqual(EntitySleepEvents.ALLOW_NEARBY_MONSTERS.invoker().allowNearbyMonsters(s.player(), bed, true), EventResult.PASS,
 				Component.literal("the Overworld: nothing to allow when vanilla found no monster"));
 			NightWatch.forget(s.player().getUUID());
-			s.overlays();
+			s.cues();
 			for (ServerLevel other : List.of(nether, end)) {
 				String name = other.dimension().identifier().toString();
 				try {
@@ -469,7 +471,7 @@ public class NightWatchGameTest {
 			s.zombie(5, 0);
 			s.player().setGameMode(GameType.CREATIVE);
 			helper.assertFalse(refused(s.sleep()), "vanilla does not look for monsters near a creative player");
-			helper.assertTrue(s.overlays().isEmpty(), "and no guard is mentioned");
+			helper.assertTrue(s.cues().isEmpty(), "and no guard is mentioned");
 			s.wake();
 		});
 		helper.succeed();

@@ -7,11 +7,9 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,7 +40,8 @@ import dev.veldar.power.PowerEffect;
 import dev.veldar.power.PowerEffects;
 import dev.veldar.power.PowerKind;
 import dev.veldar.power.Powers;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * Ров, stage 1 of the Гул Земли shovel, X (docs/powers/earth_rumble.md, docs/dev/powers/earth_rumble.md): a trench of 8
@@ -52,15 +51,15 @@ import dev.veldar.text.Texts;
  * <p>
  * The checks, in order: the shovel in the main hand and the combat hours (the grant and the flag silent_in_combat: the
  * dispatcher), then here, in precheck, before the cooldown and the Ether: the ray from the eyes (range 6; plants are looked
- * through, a fluid is hit as a fluid) hits a block of #veldar:dig_ground, else «нужна земля в прицеле»; the first column can be
- * cut, else a refusal that names the reason. A refusal spends nothing and starts no lock. Then the dispatcher takes the price
+ * through, a fluid is hit as a fluid) hits a block of #veldar:dig_ground, else the REFUSE cue; the first column can be
+ * cut, else the same cue. A refusal spends nothing and starts no lock. Then the dispatcher takes the price
  * and starts the lock and apply wears the shovel once and starts the job.
  * <p>
  * The job is a plan of the block node (BlockBreaker): one column a tick, asked at the moment it is cut, so the ground, the
  * people and the claims are looked at then. A column is the cells of its 2x2 and the cover over its top (a replaceable plant,
  * a snow layer, a flower), which goes first. Only blocks of #veldar:dig_ground are cut; a cell of air or a plant inside the
- * 2x2 is passed over. The cut ends at the first column it cannot take and says why with the number of columns cut («Ров: камень,
- * 5 из 8»); a whole trench says nothing (the dust and the sound are the answer). The reasons are Columns.Stop: stone (anything
+ * 2x2 is passed over. The cut ends at the first column it cannot take with the INTERRUPT cue (the reason and the count are not told); a whole
+ * trench says nothing (the dust and the sound are the answer). The reasons are Columns.Stop: stone (anything
  * solid not named below), ore, logs, a fluid, a building block, a block entity, farmland, a path, the Hearth's circle, a claim,
  * a person within people_margin blocks of the column (another player, a villager, a trader, a tamed pet), and a cliff (no ground
  * within follow blocks of the last). The wear (8) is the vanilla wear once, at the press; the master shovels are unbreakable, so
@@ -71,6 +70,8 @@ import dev.veldar.text.Texts;
  */
 public final class Trench implements PowerEffect {
 	public static final Identifier POWER = Veldar.id("trench");
+	// The word of a refusal when the aim holds no ground (the others are the Columns.Stop keys)
+	public static final String NO_GROUND = "no_ground";
 	// The dust colour of the Гул Земли (docs/MASTER_POWERS.md): slate
 	public static final int SLATE = 0x5C6B7A;
 
@@ -93,10 +94,10 @@ public final class Trench implements PowerEffect {
 	public record Halt(Stop stop) implements Column {
 	}
 
-	/** The start of a cut: the first column and where the line runs, or the line to say instead. */
-	record Start(@Nullable Component refusal, Direction dir, BlockPos line, int around) {
-		static Start refused(Component line) {
-			return new Start(line, Direction.NORTH, BlockPos.ZERO, 0);
+	/** The start of a cut: the first column and where the line runs, or the word of the refusal (the player hears a cue). */
+	record Start(@Nullable String refusal, Direction dir, BlockPos line, int around) {
+		static Start refused(String word) {
+			return new Start(word, Direction.NORTH, BlockPos.ZERO, 0);
 		}
 	}
 
@@ -116,7 +117,7 @@ public final class Trench implements PowerEffect {
 	@Override
 	public EffectResult precheck(PowerContext ctx) {
 		Start start = open(ctx.player(), rules());
-		return start.refusal() == null ? EffectResult.PROCEED : EffectResult.refused(Notice.actionBar(start.refusal()));
+		return start.refusal() == null ? EffectResult.PROCEED : EffectResult.refused(Notice.cue(Cue.REFUSE));
 	}
 
 	@Override
@@ -124,9 +125,9 @@ public final class Trench implements PowerEffect {
 		ServerPlayer player = ctx.player();
 		Rules rules = rules();
 		Start start = open(player, rules);
-		if (start.refusal() != null) return EffectResult.refused(Notice.actionBar(start.refusal()));
+		if (start.refusal() != null) return EffectResult.refused(Notice.cue(Cue.REFUSE));
 		ArtifactData data = Artifacts.data(ctx.stack());
-		if (data == null) return EffectResult.refused(Notice.actionBar(refusal(Texts.TRENCH_NO_GROUND)));
+		if (data == null) return EffectResult.refused(Notice.cue(Cue.REFUSE));
 		UUID instance = data.instance();
 		// The vanilla wear, once per use: nothing for an unbreakable master shovel
 		ctx.stack().hurtAndBreak(rules.wear(), player, EquipmentSlot.MAINHAND);
@@ -145,19 +146,14 @@ public final class Trench implements PowerEffect {
 	static Start open(ServerPlayer player, Rules rules) {
 		ServerLevel level = player.level();
 		BlockPos aimed = aimed(player, rules.range());
-		if (aimed == null) return Start.refused(refusal(Texts.TRENCH_NO_GROUND));
+		if (aimed == null) return Start.refused(NO_GROUND);
 		Direction dir = facing(player);
 		Start start = new Start(null, dir, aimed, aimed.getY());
 		Column first = column(level, player, rules, start.line(), start.around(), dir.getClockWise());
 		if (first instanceof Halt halt) {
-			return Start.refused(Component.translatable(Texts.TRENCH_FIRST, PowerDef.name(POWER).withStyle(ChatFormatting.AQUA), halt.stop().word())
-				.withStyle(ChatFormatting.RED));
+			return Start.refused(halt.stop().key());
 		}
 		return start;
-	}
-
-	private static Component refusal(String key) {
-		return Component.translatable(key, PowerDef.name(POWER).withStyle(ChatFormatting.AQUA)).withStyle(ChatFormatting.RED);
 	}
 
 	/** The block of the ground the eyes look at within range, or null: a miss, a fluid, or a block that is not diggable ground. */
@@ -285,8 +281,7 @@ public final class Trench implements PowerEffect {
 		@Override
 		public void ended(BlockBreaker.Job job, BlockBreaker.End how) {
 			if (how != BlockBreaker.End.DONE || halt == null) return;
-			player.sendOverlayMessage(Texts.prefixed(Component.translatable(Texts.TRENCH_STOP, PowerDef.name(POWER).withStyle(ChatFormatting.AQUA),
-				halt.word(), cut, rules.length()).withStyle(ChatFormatting.YELLOW)));
+			Cues.play(player, Cue.INTERRUPT);
 		}
 	}
 

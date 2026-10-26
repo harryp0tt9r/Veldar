@@ -2,8 +2,6 @@ package dev.veldar.channel;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.network.chat.Component;
-
 import dev.veldar.power.PowerContext;
 
 /**
@@ -26,10 +24,11 @@ public interface ChannelBehaviour {
 	}
 
 	/**
-	 * What stops the channel from completing now, as the text the player is told; null when it may. Asked at the
-	 * completion for the checks that the world can change while the channel runs (the same ones the start made).
+	 * What stops the channel from completing now, as a short word for the log (the player hears the INTERRUPT cue); null
+	 * when it may. Asked at the completion for the checks that the world can change while the channel runs (the same ones
+	 * the start made).
 	 */
-	@Nullable Component recheck(Channel channel);
+	@Nullable String recheck(Channel channel);
 
 	/**
 	 * The effect, at the completion after every check passed. False when it did not happen after all: the price comes back,
@@ -37,7 +36,7 @@ public interface ChannelBehaviour {
 	 */
 	boolean complete(Channel channel);
 
-	// After the cooldown started: what the player is told and shown on arrival
+	// After the cooldown started: what the player hears and sees on arrival
 	default void arrived(Channel channel) {
 	}
 }

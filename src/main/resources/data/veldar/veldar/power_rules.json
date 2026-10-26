@@ -10,5 +10,8 @@
 	"mace_player_cap": 10,
 	"marks.per_player": 64,
 	"marks.per_server": 256,
-	"marks.crowd": 6
+	"marks.crowd": 6,
+	"obelisk.drain_radius": 6,
+	"obelisk.drain_share_by_power": [0.02, 0.01, 0.005],
+	"obelisk.drain_period": 20
 }

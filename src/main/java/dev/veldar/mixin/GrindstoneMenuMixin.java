@@ -29,6 +29,6 @@ public abstract class GrindstoneMenuMixin {
 		if (refusal == null) return;
 		menu.getSlot(GrindstoneMenu.RESULT_SLOT).set(ItemStack.EMPTY);
 		menu.broadcastChanges();
-		ProtectionNotice.refuse(refusal, Protection.isProtected(first) ? first : second);
+		ProtectionNotice.refuse(refusal);
 	}
 }

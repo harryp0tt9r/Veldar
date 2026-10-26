@@ -218,6 +218,10 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(table.rules().marksPerServer(), 256, Component.literal("marks per server"));
 		helper.assertValueEqual(table.rules().marksCrowd(), 6, Component.literal("players near a mark before it thins its particles"));
 		helper.assertValueEqual(table.rules().macePlayerCap(), 10.0F, Component.literal("the mace ceiling of docs/MASTER_POWERS.md «PvP»"));
+		// 0.2.7: the death obelisk's drain (docs/MASTER_POWERS.md «Обелиск тянет эфир»): 6 blocks, 2%, 1%, 0.5% of the reserve a second by the power band, every 20 ticks
+		helper.assertValueEqual(table.rules().obeliskDrainRadius(), 6, Component.literal("obelisk.drain_radius"));
+		helper.assertValueEqual(table.rules().obeliskDrainShares(), List.of(0.02, 0.01, 0.005), Component.literal("obelisk.drain_share_by_power"));
+		helper.assertValueEqual(table.rules().obeliskDrainPeriod(), 20, Component.literal("obelisk.drain_period"));
 		for (MasterDef master : Masters.all()) {
 			List<Row> expected = rowsOf(master.path()).stream().filter(r -> !NOT_GRANTED.contains(r.power())).toList();
 			List<PowerGrant> grants = table.masterGrants(master.id());
@@ -313,6 +317,18 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(marks.marksCrowd(), 0, Component.literal("crowd of 0: every mark thins"));
 		helper.assertValueEqual(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"marks.crowd\":3}")).getOrThrow().marksPerServer(), 256,
 			Component.literal("the other limits stay at the defaults"));
+		// 0.2.7: the obelisk's drain, each key alone, flat dotted keys like drip.* and marks.*
+		PowerRules drain = PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"obelisk.drain_radius\":3,\"obelisk.drain_share_by_power\":[0.5,0.25,0.125],\"obelisk.drain_period\":40}")).getOrThrow();
+		helper.assertValueEqual(drain.obeliskDrainRadius(), 3, Component.literal("drain radius"));
+		helper.assertValueEqual(drain.obeliskDrainShares(), List.of(0.5, 0.25, 0.125), Component.literal("drain shares"));
+		helper.assertValueEqual(drain.obeliskDrainPeriod(), 40, Component.literal("drain period"));
+		helper.assertValueEqual(drain.marksCrowd(), 6, Component.literal("the other numbers stay at the defaults"));
+		helper.assertValueEqual(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"obelisk.drain_radius\":9}")).getOrThrow().obeliskDrainShares(),
+			List.of(0.02, 0.01, 0.005), Component.literal("shares alone stay at the defaults"));
+		for (String bad : List.of("{\"obelisk.drain_radius\":0}", "{\"obelisk.drain_period\":0}", "{\"obelisk.drain_share_by_power\":[0.02,0.01]}",
+				"{\"obelisk.drain_share_by_power\":[0.02,0.01,2]}", "{\"obelisk.drain_share_by_power\":[0.02,0.01,-0.1]}", "{\"obelisk.drain_share_by_power\":0.02}")) {
+			helper.assertTrue(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(bad)).isError(), "refused: " + bad);
+		}
 		for (String bad : List.of("{\"memory_tier\":0}", "{\"memory_factor\":1.5}", "{\"cooldown_floor\":-0.1}", "{\"combat_ticks\":0}",
 				"{\"mace_player_cap\":0}", "{\"mace_player_cap\":-3}", "{\"mace_player_cap\":\"ten\"}", "{\"marks.per_player\":0}",
 				"{\"marks.per_server\":-5}", "{\"marks.crowd\":-1}")) {
