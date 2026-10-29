@@ -1,8 +1,10 @@
 package dev.veldar.test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
@@ -11,7 +13,13 @@ import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.chicken.Chicken;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.monster.zombie.Zombie;
@@ -23,6 +31,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.artifact.ArtifactMemory;
@@ -78,6 +87,12 @@ public class MemoryHooksGameTest {
 	private static void rise(ServerPlayer p, int amount) {
 		MemoryHooks.note(p, "great_serpent", amount);
 		MemoryHooks.flush(p, true);
+	}
+
+	// One second of a player who is playing: the view turns by 10 degrees (a minute of an AFK player is no minute)
+	private static void playSecond(ServerPlayer p) {
+		p.setYRot(p.getYRot() + 10.0F);
+		MemoryHooks.second(p);
 	}
 
 	private static BlockPos at(GameTestHelper helper, int x, int y, int z) {
@@ -340,23 +355,23 @@ public class MemoryHooksGameTest {
 			try {
 				ItemStack helmet = TestUtil.master(helper, "night_hag", p.nameAndId(), 1);
 				p.setItemSlot(EquipmentSlot.HEAD, helmet);
-				for (int i = 0; i < 59; i++) MemoryHooks.second(p);
+				for (int i = 0; i < 59; i++) playSecond(p);
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_WORN), 0, Component.literal("59 seconds"));
-				MemoryHooks.second(p);
+				playSecond(p);
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_WORN), 1, Component.literal("the sixtieth"));
-				for (int i = 0; i < 120; i++) MemoryHooks.second(p);
+				for (int i = 0; i < 120; i++) playSecond(p);
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_WORN), 3, Component.literal("two more minutes"));
 				p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
 				p.getInventory().setItem(12, helmet);
-				for (int i = 0; i < 59; i++) MemoryHooks.second(p);
+				for (int i = 0; i < 59; i++) playSecond(p);
 				p.getInventory().setItem(12, ItemStack.EMPTY);
 				p.setItemSlot(EquipmentSlot.HEAD, helmet);
-				for (int i = 0; i < 59; i++) MemoryHooks.second(p);
+				for (int i = 0; i < 59; i++) playSecond(p);
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_WORN), 3, Component.literal("a helmet off in between restarts the minute"));
 				// In the hand it is a plain item
 				p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
 				hand(p, helmet);
-				for (int i = 0; i < 120; i++) MemoryHooks.second(p);
+				for (int i = 0; i < 120; i++) playSecond(p);
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_WORN), 3, Component.literal("held, not worn"));
 			} finally {
 				done(p);
@@ -375,31 +390,31 @@ public class MemoryHooksGameTest {
 				p.setItemSlot(EquipmentSlot.LEGS, leggings);
 				Vec3 start = p.position();
 				// Standing still for a minute
-				for (int i = 0; i < 60; i++) MemoryHooks.second(p);
+				for (int i = 0; i < 60; i++) playSecond(p);
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_TRAVELLED), 0, Component.literal("a minute of standing"));
 				// 1.5 blocks a second is 90 in a minute: too little
 				for (int i = 0; i < 60; i++) {
 					p.setPos(start.x + 1.5 * (i + 1), start.y, start.z);
-					MemoryHooks.second(p);
+					playSecond(p);
 				}
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_TRAVELLED), 0, Component.literal("90 blocks"));
 				// 2 blocks a second is 120
 				Vec3 from = p.position();
 				for (int i = 0; i < 60; i++) {
 					p.setPos(from.x + 2.0 * (i + 1), from.y, from.z);
-					MemoryHooks.second(p);
+					playSecond(p);
 				}
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_TRAVELLED), 1, Component.literal("120 blocks"));
 				// One jump of 1000 blocks and then standing: a teleport adds nothing
 				p.setPos(from.x + 1000.0, from.y, from.z);
-				for (int i = 0; i < 60; i++) MemoryHooks.second(p);
+				for (int i = 0; i < 60; i++) playSecond(p);
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_TRAVELLED), 1, Component.literal("a teleport is not a walk"));
 				p.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
 				p.getInventory().setItem(12, leggings);
 				Vec3 away = p.position();
 				for (int i = 0; i < 60; i++) {
 					p.setPos(away.x + 3.0 * (i + 1), away.y, away.z);
-					MemoryHooks.second(p);
+					playSecond(p);
 				}
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_TRAVELLED), 1, Component.literal("no leggings"));
 			} finally {
@@ -725,5 +740,371 @@ public class MemoryHooksGameTest {
 			}
 		}, "great_serpent");
 		helper.succeed();
+	}
+
+	// ----- 0.2.14: limits on farming
+
+	private static final int REFILL_SLACK = 1;
+
+	// Железное Сердце: a bucket of 10, one back every 30 s, never more than 10; a hit by an armor stand is no hit; leaving empties the map
+	@GameTest
+	public void chestBucketLimitsHits(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			TestUtil.Connected c = TestUtil.connect(helper);
+			ServerPlayer p = loaded(c);
+			Zombie zombie = helper.spawnWithNoFreeWill(EntityTypes.ZOMBIE, new BlockPos(4, 1, 4));
+			long[] clock = {50_000};
+			var before = MemoryHooks.setClock(server -> clock[0]);
+			try {
+				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 1));
+				ServerLevel level = helper.getLevel();
+				for (int i = 0; i < 11; i++) hurt(p, level.damageSources().mobAttack(zombie), 0.1F);
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.HITS_TAKEN), MemoryHooks.IRON_HEART_BURST, Component.literal("eleven fast hits count ten"));
+				clock[0] += MemoryHooks.IRON_HEART_REFILL - REFILL_SLACK;
+				hurt(p, level.damageSources().mobAttack(zombie), 0.1F);
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.HITS_TAKEN), 10, Component.literal("29.95 seconds: still empty"));
+				clock[0] += REFILL_SLACK;
+				hurt(p, level.damageSources().mobAttack(zombie), 0.1F);
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.HITS_TAKEN), 11, Component.literal("30 seconds: one token back"));
+				hurt(p, level.damageSources().mobAttack(zombie), 0.1F);
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.HITS_TAKEN), 11, Component.literal("and no more"));
+				// A night away: the bucket holds ten, not a hundred
+				clock[0] += 100 * MemoryHooks.IRON_HEART_REFILL;
+				for (int i = 0; i < 15; i++) hurt(p, level.damageSources().mobAttack(zombie), 0.1F);
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.HITS_TAKEN), 21, Component.literal("a long wait refills to the burst only"));
+				// The map goes with the player: after a release the bucket is full again
+				MemoryHooks.flush(p, true);
+				MemoryHooks.release(p.getUUID());
+				for (int i = 0; i < 11; i++) hurt(p, level.damageSources().mobAttack(zombie), 0.1F);
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.HITS_TAKEN), 10, Component.literal("a fresh bucket after the player was forgotten"));
+				// Only a mob or a player hits: an armor stand does not
+				MemoryHooks.release(p.getUUID());
+				ArmorStand stand = helper.spawn(EntityTypes.ARMOR_STAND, new Vec3(5.5, 1.0, 4.5));
+				try {
+					hurt(p, level.damageSources().mobAttack(stand), 0.1F);
+					helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.HITS_TAKEN), 0, Component.literal("an armor stand's hit"));
+				} finally {
+					stand.discard();
+				}
+			} finally {
+				MemoryHooks.setClock(before);
+				zombie.discard();
+				MemoryHooks.release(p.getUUID());
+				c.leave();
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	// Суховей: a bucket of 20, one back every 15 s; a chicken and an armor stand are no kills, a player is
+	@GameTest
+	public void swordBucketAndTargets(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = ManaTestUtil.survivor(helper);
+			FakePlayer victim = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			ServerLevel level = helper.getLevel();
+			long[] clock = {70_000};
+			var before = MemoryHooks.setClock(server -> clock[0]);
+			List<Entity> spawned = new ArrayList<>();
+			try {
+				hand(p, TestUtil.master(helper, "dry_wind", p.nameAndId(), 1));
+				for (int i = 0; i < 21; i++) {
+					Zombie z = new Zombie(EntityTypes.ZOMBIE, level);
+					MemoryHooks.killed(p, z, level.damageSources().playerAttack(p));
+				}
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.KILLS), MemoryHooks.DRY_WIND_BURST, Component.literal("21 fast kills count 20"));
+				clock[0] += MemoryHooks.DRY_WIND_REFILL - REFILL_SLACK;
+				MemoryHooks.killed(p, new Zombie(EntityTypes.ZOMBIE, level), level.damageSources().playerAttack(p));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.KILLS), 20, Component.literal("14.95 seconds: nothing back"));
+				clock[0] += REFILL_SLACK;
+				MemoryHooks.killed(p, new Zombie(EntityTypes.ZOMBIE, level), level.damageSources().playerAttack(p));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.KILLS), 21, Component.literal("15 seconds: one back"));
+
+				// A farm animal and an armor stand: no kill; a player: a kill; but the bucket is empty, so wait for a token
+				clock[0] += 3 * MemoryHooks.DRY_WIND_REFILL;
+				Chicken chicken = new Chicken(EntityTypes.CHICKEN, level);
+				MemoryHooks.killed(p, chicken, level.damageSources().playerAttack(p));
+				MemoryHooks.killed(p, new ArmorStand(EntityTypes.ARMOR_STAND, level), level.damageSources().playerAttack(p));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.KILLS), 21, Component.literal("a chicken and an armor stand are no kills"));
+				MemoryHooks.killed(p, victim, level.damageSources().playerAttack(p));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.KILLS), 22, Component.literal("a player is a kill"));
+			} finally {
+				MemoryHooks.setClock(before);
+				spawned.forEach(Entity::discard);
+				done(p);
+				done(victim);
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	// Змееуст: a bucket of 20, one back every 10 s; the same target at most 3 times among the last 8; a chicken is no target
+	@GameTest
+	public void bowBucketAndTargets(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = ManaTestUtil.survivor(helper);
+			ServerLevel level = helper.getLevel();
+			long[] clock = {90_000};
+			var before = MemoryHooks.setClock(server -> clock[0]);
+			try {
+				hand(p, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 1));
+				Zombie first = new Zombie(EntityTypes.ZOMBIE, level);
+				for (int i = 0; i < 5; i++) shoot(p, first);
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ARROWS_LANDED), MemoryHooks.SAME_VICTIM_MAX, Component.literal("five arrows into one target count three"));
+				// Eight other targets push the first one out of the last eight
+				for (int i = 0; i < MemoryHooks.VICTIMS_KEPT; i++) shoot(p, new Zombie(EntityTypes.ZOMBIE, level));
+				shoot(p, first);
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ARROWS_LANDED), 3 + 8 + 1, Component.literal("the first target counts again after eight others"));
+				// A chicken is no target; the arrows in the air do not eat the bucket
+				shoot(p, new Chicken(EntityTypes.CHICKEN, level));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ARROWS_LANDED), 12, Component.literal("a chicken"));
+				// The bucket: twenty in all, then one every ten seconds
+				for (int i = 0; i < 12; i++) shoot(p, new Zombie(EntityTypes.ZOMBIE, level));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ARROWS_LANDED), MemoryHooks.SNAKE_TONGUE_BURST, Component.literal("twenty in the bucket"));
+				clock[0] += MemoryHooks.SNAKE_TONGUE_REFILL - REFILL_SLACK;
+				shoot(p, new Zombie(EntityTypes.ZOMBIE, level));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ARROWS_LANDED), 20, Component.literal("9.95 seconds"));
+				clock[0] += REFILL_SLACK;
+				shoot(p, new Zombie(EntityTypes.ZOMBIE, level));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ARROWS_LANDED), 21, Component.literal("10 seconds: one back"));
+				// A refused arrow (same target) takes no token: a token waits for the next different target
+				clock[0] += MemoryHooks.SNAKE_TONGUE_REFILL;
+				Zombie sameOne = new Zombie(EntityTypes.ZOMBIE, level);
+				for (int i = 0; i < 4; i++) shoot(p, sameOne);
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ARROWS_LANDED), 21 + 1, Component.literal("a bucket with one token, the target counts once"));
+			} finally {
+				MemoryHooks.setClock(before);
+				done(p);
+			}
+		}, "snake_tongue");
+		helper.succeed();
+	}
+
+	// An arrow of the player lands on the victim (the event the damage hook fires)
+	private static void shoot(FakePlayer p, LivingEntity victim) {
+		ServerLevel level = (ServerLevel) p.level();
+		Arrow arrow = new Arrow(level, p, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+		MemoryHooks.damageDealt(victim, level.damageSources().arrow(arrow, p), 1.0F);
+	}
+
+	// One simulated second at 20 ticks: the clock moves, the view turns when asked
+	private static void tickSecond(ServerPlayer p, long[] clock, boolean turn) {
+		if (turn) p.setYRot(p.getYRot() + 10.0F);
+		MemoryHooks.second(p);
+		clock[0] += 20;
+	}
+
+	// Ночница: a minute needs 12 active seconds (the view turned, an attack, a break); an AFK helmet counts nothing
+	@GameTest
+	public void helmetNeedsActiveSeconds(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = ManaTestUtil.survivor(helper);
+			ServerLevel level = helper.getLevel();
+			long[] clock = {120_000};
+			var before = MemoryHooks.setClock(server -> clock[0]);
+			Zombie zombie = helper.spawnWithNoFreeWill(EntityTypes.ZOMBIE, new BlockPos(4, 1, 4));
+			try {
+				ItemStack helmet = TestUtil.master(helper, "night_hag", p.nameAndId(), 1);
+				p.setItemSlot(EquipmentSlot.HEAD, helmet);
+				tickSecond(p, clock, false);
+				// A minute of standing in the helmet: nothing
+				for (int i = 1; i < 60; i++) tickSecond(p, clock, false);
+				helper.assertValueEqual(minutes(p, helmet), 0, Component.literal("an AFK minute"));
+				// 11 turns in a minute: not enough; 12: a minute
+				minute(p, clock, 11);
+				helper.assertValueEqual(minutes(p, helmet), 0, Component.literal("11 active seconds"));
+				minute(p, clock, 12);
+				helper.assertValueEqual(minutes(p, helmet), 1, Component.literal("12 active seconds"));
+				// Looking around is a turn; an attack every second is activity too; a break as well
+				for (int i = 0; i < 60; i++) {
+					if (i < 12) AttackEntityCallback.EVENT.invoker().interact(p, level, InteractionHand.MAIN_HAND, zombie, null);
+					tickSecond(p, clock, false);
+				}
+				helper.assertValueEqual(minutes(p, helmet), 2, Component.literal("twelve attacks, the view still"));
+				for (int i = 0; i < 60; i++) {
+					if (i < 11) AttackEntityCallback.EVENT.invoker().interact(p, level, InteractionHand.MAIN_HAND, zombie, null);
+					tickSecond(p, clock, false);
+				}
+				helper.assertValueEqual(minutes(p, helmet), 2, Component.literal("eleven attacks"));
+				// A small shake of the view (2 degrees) is no turn
+				for (int i = 0; i < 60; i++) {
+					p.setYRot(p.getYRot() + (i % 2 == 0 ? 2.0F : -2.0F));
+					tickSecond(p, clock, false);
+				}
+				helper.assertValueEqual(minutes(p, helmet), 2, Component.literal("a 2 degree jitter"));
+			} finally {
+				MemoryHooks.setClock(before);
+				zombie.discard();
+				done(p);
+			}
+		}, "night_hag");
+		helper.succeed();
+	}
+
+	// Minutes counted so far: written into the stack (the clock jumps by 20 ticks a second, so flushes come due) and waiting
+	private static int minutes(ServerPlayer p, ItemStack stack) {
+		return count(stack, MemoryCounter.MINUTES_WORN) + MemoryHooks.pending(p, MemoryCounter.MINUTES_WORN);
+	}
+
+	private static int travelled(ServerPlayer p, ItemStack stack) {
+		return count(stack, MemoryCounter.MINUTES_TRAVELLED) + MemoryHooks.pending(p, MemoryCounter.MINUTES_TRAVELLED);
+	}
+
+	// A minute of seconds in which only the first `active` after the first turn the view
+	private static void minute(ServerPlayer p, long[] clock, int active) {
+		for (int i = 0; i < 60; i++) tickSecond(p, clock, i < active);
+	}
+
+	// Буревестник: a minute needs 12 active seconds as well; a boat or a minecart is no walking, a horse is
+	@GameTest
+	public void leggingsNeedActivityAndNoVehicle(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			TestUtil.Connected c = TestUtil.connect(helper);
+			ServerPlayer p = loaded(c);
+			long[] clock = {150_000};
+			var before = MemoryHooks.setClock(server -> clock[0]);
+			Entity boat = helper.spawn(EntityTypes.OAK_BOAT, new Vec3(3.5, 1.0, 3.5));
+			Entity cart = helper.spawn(EntityTypes.MINECART, new Vec3(5.5, 1.0, 3.5));
+			Entity horse = helper.spawn(EntityTypes.HORSE, new Vec3(6.5, 1.0, 5.5));
+			try {
+				ItemStack leggings = TestUtil.master(helper, "storm_petrel", p.nameAndId(), 1);
+				p.setItemSlot(EquipmentSlot.LEGS, leggings);
+				tickSecond(p, clock, false);
+				// 120 blocks in a minute on foot, the view held still: AFK
+				Vec3 start = p.position();
+				for (int i = 1; i < 60; i++) {
+					p.setPos(start.x + 2.0 * i, start.y, start.z);
+					tickSecond(p, clock, false);
+				}
+				helper.assertValueEqual(travelled(p, leggings), 0, Component.literal("120 blocks with the view still"));
+				walkMinute(p, clock, 20);
+				helper.assertValueEqual(travelled(p, leggings), 1, Component.literal("120 blocks and an active minute"));
+				// The same on a boat and in a minecart
+				for (Entity vehicle : List.of(boat, cart)) {
+					p.startRiding(vehicle, true, false);
+					helper.assertTrue(p.isPassenger(), "riding " + vehicle.getType());
+					walkMinute(p, clock, 60);
+					p.stopRiding();
+					helper.assertValueEqual(travelled(p, leggings), 1, Component.literal("a ride on " + vehicle.getType() + " is no walk"));
+				}
+				// On a horse the ride is travel
+				p.startRiding(horse, true, false);
+				helper.assertTrue(p.isPassenger(), "riding the horse");
+				walkMinute(p, clock, 60);
+				p.stopRiding();
+				helper.assertValueEqual(travelled(p, leggings), 2, Component.literal("a ride on a horse counts"));
+			} finally {
+				MemoryHooks.setClock(before);
+				p.stopRiding();
+				boat.discard();
+				cart.discard();
+				horse.discard();
+				MemoryHooks.release(p.getUUID());
+				c.leave();
+			}
+		}, "storm_petrel");
+		helper.succeed();
+	}
+
+	// A minute of 2 blocks a second in which the first `turns` seconds turn the view
+	private static void walkMinute(ServerPlayer p, long[] clock, int turns) {
+		Vec3 from = p.position();
+		for (int i = 0; i < 60; i++) {
+			p.setPos(from.x + 2.0 * (i + 1), from.y, from.z);
+			tickSecond(p, clock, i < turns);
+		}
+	}
+
+	// Бурелом: a 2x2 trunk is one tree; a tree a block apart is the same trunk, a tree further off is another; later it counts again
+	@GameTest
+	public void trunkOfFourCountsOnce(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = ManaTestUtil.survivor(helper);
+			ServerLevel level = helper.getLevel();
+			long[] clock = {180_000};
+			var before = MemoryHooks.setClock(server -> clock[0]);
+			try {
+				hand(p, TestUtil.master(helper, "windfall", p.nameAndId(), 1));
+				for (int x = 1; x <= 6; x++) {
+					for (int z = 4; z <= 5; z++) {
+						level.setBlockAndUpdate(at(helper, x, 1, z), Blocks.DIRT.defaultBlockState());
+						for (int y = 2; y <= 3; y++) level.setBlockAndUpdate(at(helper, x, y, z), Blocks.OAK_LOG.defaultBlockState());
+					}
+				}
+				for (int x = 1; x <= 2; x++) {
+					for (int z = 4; z <= 5; z++) {
+						for (int y = 2; y <= 3; y++) p.gameMode.destroyBlock(at(helper, x, y, z));
+					}
+				}
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.TREES_FELLED), 1, Component.literal("a 2x2 trunk is one tree"));
+				// Three blocks away: another tree
+				for (int y = 2; y <= 3; y++) p.gameMode.destroyBlock(at(helper, 5, y, 4));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.TREES_FELLED), 2, Component.literal("a tree three blocks off"));
+				// Beside that one, at once: the same trunk
+				for (int y = 2; y <= 3; y++) p.gameMode.destroyBlock(at(helper, 6, y, 4));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.TREES_FELLED), 2, Component.literal("a log beside a counted one"));
+				// Ten seconds later it is another tree
+				clock[0] += MemoryHooks.TRUNK_TICKS;
+				for (int y = 2; y <= 3; y++) p.gameMode.destroyBlock(at(helper, 6, y, 5));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.TREES_FELLED), 3, Component.literal("the same place after ten seconds"));
+			} finally {
+				MemoryHooks.setClock(before);
+				done(p);
+			}
+		}, "windfall");
+		helper.succeed();
+	}
+
+	// A piston carries the placed mark with the block; a natural block pushed stays natural; a chain keeps all its marks
+	@GameTest(maxTicks = 80)
+	public void pistonKeepsThePlacedMark(GameTestHelper helper) {
+		FakePlayer p = ManaTestUtil.survivor(helper);
+		ServerLevel level = helper.getLevel();
+		// The unit: two placed blocks in a row pushed east by one, one natural between them stays unmarked
+		BlockPos a = at(helper, 1, 1, 1);
+		BlockPos b = at(helper, 2, 1, 1);
+		BlockPos c = at(helper, 3, 1, 1);
+		PlacedBlocks.placed(p, level, a);
+		PlacedBlocks.placed(p, level, b);
+		PlacedBlocks.moved(level, List.of(a, b, c), Direction.EAST);
+		helper.assertTrue(!PlacedBlocks.contains(level, a) && PlacedBlocks.contains(level, b) && PlacedBlocks.contains(level, c), "a chain keeps its marks");
+		helper.assertValueEqual(PlacedBlocks.size(p.getUUID()), 2, Component.literal("and the ring has two"));
+		PlacedBlocks.release(p.getUUID());
+		// The real thing: a piston pushes a placed ore (z=3) and a natural one (z=5) one block east
+		TestUtil.withMasters(helper, () -> {
+			for (int z : new int[] {3, 5}) {
+				helper.setBlock(1, 1, z, Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.EAST));
+				level.setBlockAndUpdate(at(helper, 2, 1, z), Blocks.DIAMOND_ORE.defaultBlockState());
+			}
+			PlacedBlocks.placed(p, level, at(helper, 2, 1, 3));
+			helper.setBlock(0, 1, 3, Blocks.REDSTONE_BLOCK);
+			helper.setBlock(0, 1, 5, Blocks.REDSTONE_BLOCK);
+			helper.runAfterDelay(30, () -> TestUtil.withMasters(helper, () -> {
+				try {
+					hand(p, TestUtil.master(helper, "great_serpent", p.nameAndId(), 1));
+					helper.assertBlockPresent(Blocks.DIAMOND_ORE, 3, 1, 3);
+					helper.assertBlockPresent(Blocks.DIAMOND_ORE, 3, 1, 5);
+					helper.assertTrue(PlacedBlocks.contains(level, at(helper, 3, 1, 3)) && !PlacedBlocks.contains(level, at(helper, 2, 1, 3)),
+						"the mark went with the placed ore");
+					helper.assertFalse(PlacedBlocks.contains(level, at(helper, 3, 1, 5)), "the natural ore stayed natural");
+					p.gameMode.destroyBlock(at(helper, 3, 1, 3));
+					helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ORES_MINED), 0, Component.literal("a pushed placed ore counts nothing"));
+					p.gameMode.destroyBlock(at(helper, 3, 1, 5));
+					helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ORES_MINED), 1, Component.literal("a pushed natural ore counts once"));
+				} finally {
+					done(p);
+					clearBlocks(helper);
+				}
+				helper.succeed();
+			}, "great_serpent"));
+		}, "great_serpent");
+	}
+
+	private static void clearBlocks(GameTestHelper helper) {
+		for (int x = 0; x < 8; x++) {
+			for (int y = 1; y < 6; y++) {
+				for (int z = 0; z < 8; z++) helper.setBlock(x, y, z, Blocks.AIR);
+			}
+		}
 	}
 }

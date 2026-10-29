@@ -1,7 +1,11 @@
 package dev.veldar.memory;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,10 +19,13 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
@@ -27,7 +34,13 @@ import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
+import net.minecraft.world.InteractionResult;
+
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags;
@@ -37,6 +50,7 @@ import dev.veldar.access.AccessService;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.block.PlacedBlocks;
+import dev.veldar.combat.CanAffect;
 import dev.veldar.power.PowerSlot;
 import dev.veldar.scheduler.VeldarScheduler;
 
@@ -63,6 +77,16 @@ import dev.veldar.scheduler.VeldarScheduler;
  * using an item, or broke a block in the last 2 seconds, the held tool is left alone and the write waits for the next second.
  * The stack is found again by its instance id in the player's own inventory: a stack that left it (dropped, in a chest, an
  * obelisk, a grave) is never written, and its pending count is lost. Server thread only.
+ * <p>
+ * <b>Limits on farming.</b> The three sources a mob can be made to feed are metered per player and master by a token bucket
+ * that lives only in memory and is forgotten when the player leaves: Железное Сердце holds 10 and gets one back every 30 s,
+ * Суховей 20 and one per 15 s, Змееуст 20 and one per 10 s. A fight keeps its burst; an AFK farm gets 120 to 360 counts an
+ * hour at most. Hits count from a mob or a player only; kills and arrows only on an enemy (CanAffect.enemy) or a player, not
+ * on a chicken or an armor stand; and the Змееуст counts the same target at most 3 times among his last 8. The Ночница's and
+ * the Буревестник's minute counts only with at least 12 active seconds in it (the view turned by more than 2 degrees, or an
+ * attack, a use, a break, a swing in that second); the Буревестник's steps do not count while he rides a boat or a minecart
+ * (a vehicle that is not a living thing). Бурелом counts a 2x2 trunk once: a log next to one counted in the last 10 seconds, on
+ * the same level, does not. A piston keeps the placed mark of a block it moves (PlacedBlocks.moved).
  */
 public final class MemoryHooks {
 	// 30 seconds
@@ -75,6 +99,24 @@ public final class MemoryHooks {
 	public static final double TELEPORT = 32.0;
 	// After a break the held tool is not written for this long
 	public static final int QUIET_AFTER_BREAK = 40;
+	// The buckets: how many counts a source holds, and the ticks it takes to get one back
+	public static final int IRON_HEART_BURST = 10;
+	public static final int IRON_HEART_REFILL = 600;
+	public static final int DRY_WIND_BURST = 20;
+	public static final int DRY_WIND_REFILL = 300;
+	public static final int SNAKE_TONGUE_BURST = 20;
+	public static final int SNAKE_TONGUE_REFILL = 200;
+	// The Змееуст counts one target at most this often among the last VICTIMS_KEPT
+	public static final int SAME_VICTIM_MAX = 3;
+	public static final int VICTIMS_KEPT = 8;
+	// A minute of wearing or travelling needs this many active seconds
+	public static final int MIN_ACTIVE_SECONDS = 12;
+	// A turn of the view above this many degrees in a second is activity
+	public static final float TURN_DEGREES = 2.0F;
+	// A swing, a use or a break counts as activity for this long
+	public static final int ACTIVE_WINDOW = 20;
+	// A log beside one counted in this long, on the same level, belongs to the same trunk
+	public static final int TRUNK_TICKS = 200;
 
 	private static final String IRON_HEART = "iron_heart";
 	private static final String NIGHT_HAG = "night_hag";
@@ -107,14 +149,39 @@ public final class MemoryHooks {
 		int helmetTicks;
 		int leggingsTicks;
 		double blocks;
+		int helmetActive;
+		int leggingsActive;
+		boolean looked;
+		float yaw;
+		float pitch;
 		@Nullable ResourceKey<Level> dimension;
 		double x;
 		double z;
 	}
 
+	// A token bucket: tokens at the tick last
+	private static final class Bucket {
+		double tokens;
+		long last;
+
+		Bucket(double tokens, long last) {
+			this.tokens = tokens;
+			this.last = last;
+		}
+	}
+
+	// A log counted for a tree: where and when
+	private record Trunk(ResourceKey<Level> dimension, BlockPos pos, long tick) {
+	}
+
 	private static final Map<UUID, Map<Key, Pending>> PENDING = new HashMap<>();
 	private static final Map<UUID, Wear> WEAR = new HashMap<>();
 	private static final Map<UUID, Long> LAST_BREAK = new HashMap<>();
+	// A swing, an attack or a use, as the events saw it
+	private static final Map<UUID, Long> LAST_ACTIVE = new HashMap<>();
+	private static final Map<UUID, Map<String, Bucket>> BUCKETS = new HashMap<>();
+	private static final Map<UUID, Deque<UUID>> VICTIMS = new HashMap<>();
+	private static final Map<UUID, List<Trunk>> TRUNKS = new HashMap<>();
 	private static volatile ToLongFunction<MinecraftServer> clock = MinecraftServer::getTickCount;
 
 	private MemoryHooks() {
@@ -122,6 +189,10 @@ public final class MemoryHooks {
 
 	public static void init() {
 		PlayerBlockBreakEvents.AFTER.register(MemoryHooks::afterBreak);
+		AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> acted(player));
+		UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> acted(player));
+		UseBlockCallback.EVENT.register((player, level, hand, hit) -> acted(player));
+		UseItemCallback.EVENT.register((player, level, hand) -> acted(player));
 		// Before the player is saved (Fabric fires LEAVE at the head of PlayerList.remove)
 		ServerPlayerEvents.LEAVE.register(player -> {
 			flush(player, true);
@@ -156,14 +227,19 @@ public final class MemoryHooks {
 	/** Damage a player took (CombatEvents.afterDamage): the Железное Сердце's hit, from another entity, above 0. */
 	public static void damageTaken(ServerPlayer victim, DamageSource source, float damage) {
 		Entity attacker = source.getEntity();
-		if (damage > 0.0F && attacker != null && attacker != victim) note(victim, IRON_HEART, 1);
+		if (damage > 0.0F && attacker != null && attacker != victim && (attacker instanceof Mob || attacker instanceof Player)) {
+			noteMetered(victim, IRON_HEART);
+		}
 	}
 
 	/** A kill (CombatEvents.afterKilled): the Суховей's, in melee; and the Змееуст's arrow that killed. */
 	public static void killed(Entity killer, LivingEntity killed, DamageSource source) {
 		if (!(killer instanceof ServerPlayer player) || killed == player) return;
-		if (source.getDirectEntity() == player) note(player, DRY_WIND, 1);
-		else arrowLanded(player, killed, source);
+		if (source.getDirectEntity() == player) {
+			if (counts(killed)) noteMetered(player, DRY_WIND);
+		} else {
+			arrowLanded(player, killed, source);
+		}
 	}
 
 	/** Damage dealt (CombatEvents.afterDamage, not fired for a killing blow): the Змееуст's arrow. */
@@ -172,9 +248,56 @@ public final class MemoryHooks {
 	}
 
 	private static void arrowLanded(ServerPlayer player, LivingEntity victim, DamageSource source) {
-		if (source.getDirectEntity() instanceof AbstractArrow arrow && !(arrow instanceof ThrownTrident) && arrow.getOwner() == player) {
-			note(player, SNAKE_TONGUE, 1);
-		}
+		if (!(source.getDirectEntity() instanceof AbstractArrow arrow) || arrow instanceof ThrownTrident || arrow.getOwner() != player) return;
+		if (!counts(victim) || countable(player, SNAKE_TONGUE) == null) return;
+		Deque<UUID> seen = VICTIMS.computeIfAbsent(player.getUUID(), id -> new ArrayDeque<>());
+		if (seen.stream().filter(victim.getUUID()::equals).count() >= SAME_VICTIM_MAX) return;
+		if (!take(player, SNAKE_TONGUE)) return;
+		seen.addLast(victim.getUUID());
+		while (seen.size() > VICTIMS_KEPT) seen.removeFirst();
+		note(player, SNAKE_TONGUE, 1);
+	}
+
+	// Kills and arrows count on an enemy or a player: no chicken or armor stand farm
+	private static boolean counts(LivingEntity victim) {
+		return victim instanceof Player || CanAffect.enemy(victim);
+	}
+
+	// An attack, a use or a break the events saw
+	private static InteractionResult acted(Player player) {
+		if (player instanceof ServerPlayer serverPlayer) LAST_ACTIVE.put(serverPlayer.getUUID(), now(serverPlayer));
+		return InteractionResult.PASS;
+	}
+
+	// A count of one for a metered source: the stack must be countable, and the bucket must have a token
+	private static void noteMetered(ServerPlayer player, String master) {
+		if (countable(player, master) != null && take(player, master)) note(player, master, 1);
+	}
+
+	/**
+	 * Takes one token of the player's bucket for the master: it starts full, holds BURST and gets one back every REFILL ticks.
+	 * False when it is empty. A clock that went back (a test, a restart of the tick count) starts the refill over.
+	 */
+	private static boolean take(ServerPlayer player, String master) {
+		int burst = switch (master) {
+			case IRON_HEART -> IRON_HEART_BURST;
+			case DRY_WIND -> DRY_WIND_BURST;
+			case SNAKE_TONGUE -> SNAKE_TONGUE_BURST;
+			default -> 0;
+		};
+		if (burst == 0) return true;
+		int refill = switch (master) {
+			case IRON_HEART -> IRON_HEART_REFILL;
+			case DRY_WIND -> DRY_WIND_REFILL;
+			default -> SNAKE_TONGUE_REFILL;
+		};
+		long now = now(player);
+		Bucket bucket = BUCKETS.computeIfAbsent(player.getUUID(), id -> new HashMap<>()).computeIfAbsent(master, m -> new Bucket(burst, now));
+		if (now > bucket.last) bucket.tokens = Math.min(burst, bucket.tokens + (double) (now - bucket.last) / refill);
+		bucket.last = now;
+		if (bucket.tokens < 1.0) return false;
+		bucket.tokens -= 1.0;
+		return true;
 	}
 
 	/** A fall the boots cancelled (CatchFall.allowDamage). */
@@ -199,9 +322,22 @@ public final class MemoryHooks {
 		String path = master.get().getPath();
 		if (GREAT_SERPENT.equals(path) && state.is(ConventionalBlockTags.ORES)) note(player, GREAT_SERPENT, 1);
 		else if (EARTH_RUMBLE.equals(path) && state.is(BlockTags.MINEABLE_WITH_SHOVEL) && !(state.getBlock() instanceof FallingBlock)) note(player, EARTH_RUMBLE, 1);
-		else if (WINDFALL.equals(path) && state.is(BlockTags.LOGS) && level.getBlockState(pos.below()).is(BlockTags.DIRT)) {
+		else if (WINDFALL.equals(path) && state.is(BlockTags.LOGS) && level.getBlockState(pos.below()).is(BlockTags.DIRT) && newTrunk(player, level, pos)) {
 			note(player, WINDFALL, 1);
 		}
+	}
+
+	// A 2x2 trunk is one tree: a log beside one counted a moment ago (same level, exactly a block away) is the same trunk
+	private static boolean newTrunk(ServerPlayer player, Level level, BlockPos pos) {
+		long now = now(player);
+		List<Trunk> logs = TRUNKS.computeIfAbsent(player.getUUID(), id -> new ArrayList<>());
+		logs.removeIf(log -> log.tick() > now || now - log.tick() >= TRUNK_TICKS);
+		for (Trunk log : logs) {
+			if (log.dimension().equals(level.dimension()) && log.pos().getY() == pos.getY()
+				&& Math.max(Math.abs(log.pos().getX() - pos.getX()), Math.abs(log.pos().getZ() - pos.getZ())) == 1) return false;
+		}
+		logs.add(new Trunk(level.dimension(), pos.immutable(), now));
+		return true;
 	}
 
 	/**
@@ -212,20 +348,40 @@ public final class MemoryHooks {
 		if (!player.isAlive()) return;
 		Wear wear = WEAR.computeIfAbsent(player.getUUID(), id -> new Wear());
 		boolean counting = !player.isCreative() && !player.isSpectator();
+		boolean active = active(player, wear);
 		if (counting && wornMaster(player, NIGHT_HAG) != null) {
 			wear.helmetTicks += 20;
+			if (active) wear.helmetActive++;
 			if (wear.helmetTicks >= MINUTE_TICKS) {
 				wear.helmetTicks -= MINUTE_TICKS;
-				note(player, NIGHT_HAG, 1);
+				// A helmet on a player who never moved is no minute worn
+				if (wear.helmetActive >= MIN_ACTIVE_SECONDS) note(player, NIGHT_HAG, 1);
+				wear.helmetActive = 0;
 			}
 		} else {
 			wear.helmetTicks = 0;
+			wear.helmetActive = 0;
 		}
-		walked(player, wear, counting && wornMaster(player, STORM_PETREL) != null);
+		walked(player, wear, counting && wornMaster(player, STORM_PETREL) != null, active);
 		flush(player, false);
 	}
 
-	private static void walked(ServerPlayer player, Wear wear, boolean worn) {
+	// Whether the player did something in the last second: turned the view, swung, used, attacked or broke a block
+	private static boolean active(ServerPlayer player, Wear wear) {
+		boolean turned = wear.looked && (Math.abs(Mth.wrapDegrees(player.getYRot() - wear.yaw)) > TURN_DEGREES
+			|| Math.abs(player.getXRot() - wear.pitch) > TURN_DEGREES);
+		wear.looked = true;
+		wear.yaw = player.getYRot();
+		wear.pitch = player.getXRot();
+		long now = now(player);
+		return turned || player.isSwinging() || player.isUsingItem() || recent(LAST_ACTIVE.get(player.getUUID()), now) || recent(LAST_BREAK.get(player.getUUID()), now);
+	}
+
+	private static boolean recent(@Nullable Long tick, long now) {
+		return tick != null && tick <= now && now - tick < ACTIVE_WINDOW;
+	}
+
+	private static void walked(ServerPlayer player, Wear wear, boolean worn, boolean active) {
 		ResourceKey<Level> dimension = player.level().dimension();
 		double dx = player.getX() - wear.x;
 		double dz = player.getZ() - wear.z;
@@ -236,14 +392,19 @@ public final class MemoryHooks {
 		wear.z = player.getZ();
 		if (!worn) {
 			wear.leggingsTicks = 0;
+			wear.leggingsActive = 0;
 			wear.blocks = 0.0;
 			return;
 		}
-		if (known && step <= TELEPORT) wear.blocks += step;
+		// A boat or a minecart carries him: the ride is no walking (a horse or a pig is a living thing and does)
+		boolean carried = player.isPassenger() && !(player.getVehicle() instanceof LivingEntity);
+		if (known && step <= TELEPORT && !carried) wear.blocks += step;
 		wear.leggingsTicks += 20;
+		if (active) wear.leggingsActive++;
 		if (wear.leggingsTicks < MINUTE_TICKS) return;
-		if (wear.blocks >= MIN_BLOCKS) note(player, STORM_PETREL, 1);
+		if (wear.blocks >= MIN_BLOCKS && wear.leggingsActive >= MIN_ACTIVE_SECONDS) note(player, STORM_PETREL, 1);
 		wear.leggingsTicks = 0;
+		wear.leggingsActive = 0;
 		wear.blocks = 0.0;
 	}
 
@@ -254,18 +415,25 @@ public final class MemoryHooks {
 	 * and answer to him. The count waits in the buffer. False when nothing was counted.
 	 */
 	public static boolean note(ServerPlayer player, String master, int amount) {
-		if (amount <= 0 || player.isCreative() || player.isSpectator()) return false;
-		Identifier id = Veldar.id(master);
-		Optional<MemoryDef> def = MemoryRules.master(id);
-		ItemStack stack = wornMaster(player, master);
-		if (def.isEmpty() || stack == null || !AccessService.canUse(player, stack).granted()) return false;
+		if (amount <= 0) return false;
+		ItemStack stack = countable(player, master);
+		if (stack == null) return false;
 		ArtifactData data = Artifacts.data(stack);
-		Key key = new Key(data.instance(), def.get().counter());
+		Key key = new Key(data.instance(), MemoryRules.master(Veldar.id(master)).orElseThrow().counter());
 		long now = now(player);
 		boolean mainHand = PowerSlot.of(stack) == PowerSlot.MAINHAND;
 		Pending pending = PENDING.computeIfAbsent(player.getUUID(), uuid -> new HashMap<>()).computeIfAbsent(key, k -> new Pending(now, mainHand));
 		pending.amount = (int) Math.min(Integer.MAX_VALUE, (long) pending.amount + amount);
 		return true;
+	}
+
+	// The stack that would be counted for: the master's own, worn or held where its powers work, answering to the player, who
+	// plays; or null
+	private static @Nullable ItemStack countable(ServerPlayer player, String master) {
+		if (player.isCreative() || player.isSpectator()) return null;
+		ItemStack stack = wornMaster(player, master);
+		if (MemoryRules.master(Veldar.id(master)).isEmpty() || stack == null || !AccessService.canUse(player, stack).granted()) return null;
+		return stack;
 	}
 
 	// The master's stack in the slot where its powers work, or null
@@ -341,6 +509,10 @@ public final class MemoryHooks {
 		PENDING.remove(player);
 		WEAR.remove(player);
 		LAST_BREAK.remove(player);
+		LAST_ACTIVE.remove(player);
+		BUCKETS.remove(player);
+		VICTIMS.remove(player);
+		TRUNKS.remove(player);
 	}
 
 	/** Tests: this player's buffer and counters forgotten without a write. */
@@ -352,5 +524,9 @@ public final class MemoryHooks {
 		PENDING.clear();
 		WEAR.clear();
 		LAST_BREAK.clear();
+		LAST_ACTIVE.clear();
+		BUCKETS.clear();
+		VICTIMS.clear();
+		TRUNKS.clear();
 	}
 }

@@ -2,11 +2,14 @@ package dev.veldar.block;
 
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -72,6 +75,30 @@ public final class PlacedBlocks {
 	/** Whether a player placed the block at this position and it has not been broken since. */
 	public static boolean contains(Level level, BlockPos pos) {
 		return !OWNERS.isEmpty() && OWNERS.containsKey(new Spot(level.dimension(), pos.asLong()));
+	}
+
+	/**
+	 * A piston pushes the blocks at these positions one block in the direction (PistonBaseBlockMixin): the mark of each
+	 * placed one goes with it, with its owner, so a placed ore stays a placed ore wherever it is pushed. A block that was
+	 * not placed stays unmarked. All the old marks leave first and the new ones are set after, so a chain of pushed blocks
+	 * does not wipe its own marks.
+	 */
+	public static void moved(Level level, List<BlockPos> from, Direction direction) {
+		if (OWNERS.isEmpty()) return;
+		Map<Spot, UUID> carried = new LinkedHashMap<>();
+		for (BlockPos pos : from) {
+			Spot spot = new Spot(level.dimension(), pos.asLong());
+			UUID owner = OWNERS.get(spot);
+			if (owner != null) carried.put(spot, owner);
+		}
+		carried.forEach((spot, owner) -> forget(level, BlockPos.of(spot.pos())));
+		carried.forEach((spot, owner) -> {
+			Spot next = new Spot(level.dimension(), BlockPos.of(spot.pos()).relative(direction).asLong());
+			LinkedHashSet<Spot> ring = RINGS.computeIfAbsent(owner, id -> new LinkedHashSet<>());
+			ring.remove(next);
+			ring.add(next);
+			OWNERS.put(next, owner);
+		});
 	}
 
 	/** The position leaves the ring: its block was broken. */
