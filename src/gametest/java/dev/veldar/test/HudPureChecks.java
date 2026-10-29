@@ -296,7 +296,10 @@ final class HudPureChecks {
 		// The corners: TOP_RIGHT sits under the effect icons, the others do not move
 		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_right"), 1, false, ManaHudLayout.effectsOffset(false, false)).drop().y() == 3, "top right, no effects");
 		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_right"), 1, false, ManaHudLayout.effectsOffset(true, false)).drop().y() == 28, "top right under the good effects: 3 + 25");
-		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_right"), 1, false, ManaHudLayout.effectsOffset(true, true)).drop().y() == 54, "and under the harmful ones: 3 + 25 + 26");
+		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_right"), 1, false, ManaHudLayout.effectsOffset(true, true)).drop().y() == 54, "and under the harmful ones: 3 + 51");
+		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_right"), 1, false, ManaHudLayout.effectsOffset(false, true)).drop().y() == 54, "harmful alone: vanilla draws them at y 27, so also 3 + 51");
+		check(ManaHudLayout.effectsOffset(false, false) == 0 && ManaHudLayout.effectsOffset(true, false) == 25 && ManaHudLayout.effectsOffset(false, true) == 51
+			&& ManaHudLayout.effectsOffset(true, true) == 51, "effects offset of all four combinations");
 		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "bottom_left"), 1, false, 0).drop().equals(new HudRect(2, 240 - 28, 18, 26)), "bottom left");
 		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_left"), 1, false, 0).drop().equals(new HudRect(2, 3, 18, 26)), "top left");
 		// The offsets move the drop, kept on the screen

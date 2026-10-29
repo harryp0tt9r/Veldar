@@ -144,8 +144,8 @@ public class LangGameTest {
 		helper.assertValueEqual(Texts.duration(1800).getString(), "1 мин 30 с", Component.literal("duration"));
 		// Key presses and the handshake (0.1.10): the names of the keys and their category, a key press notice
 		helper.assertValueEqual(ru.get(Texts.KEY_CATEGORY), "Наследие Велдаров", Component.literal("key category"));
-		helper.assertValueEqual(List.of(ru.get(Texts.KEY_THIRD), ru.get(Texts.KEY_RESERVE_2), ru.get(Texts.KEY_RESERVE_3)),
-			List.of("Третья способность", "Запасная клавиша 2", "Запасная клавиша 3"), Component.literal("H and the reserve keys"));
+		helper.assertValueEqual(ru.get(Texts.KEY_THIRD), "Третья способность", Component.literal("the name of the key of H"));
+		helper.assertTrue(!ru.containsKey("key.veldar.reserve_2") && !ru.containsKey("key.veldar.reserve_3"), "the unused O and P keys are gone (0.2.14)");
 		// The mapping of H keeps the id of the first reserve key, so a binding saved before survives (0.2.4)
 		helper.assertValueEqual(Texts.KEY_THIRD, "key.veldar.reserve_1", Component.literal("the id of the mapping of H"));
 		// The toggle lines name the sign (Отвод is the sign of Искупление) and agree with the masculine names (0.2.4)

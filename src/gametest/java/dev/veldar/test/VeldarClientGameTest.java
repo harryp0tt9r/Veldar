@@ -2421,18 +2421,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			player.getInventory().setItem(PLAIN_PICKAXE_SLOT, new ItemStack(Items.NETHERITE_PICKAXE));
 		});
 
-		// The keys beside X and Z: bound to H, O and P (the bridge's defaults, A1). H sends its press (keyH below); O and P
-		// are reserves that send nothing until their powers are wired (A60), and O never reaches the mapping at all (vanilla's
-		// Friends Screen takes it), so P is the one pressed
-		List<Integer> reserves = context.computeOnClient(mc -> List.of(KeyMappingHelper.getBoundKeyOf(VeldarKeys.THIRD).getValue(),
-			KeyMappingHelper.getBoundKeyOf(VeldarKeys.RESERVE_2).getValue(), KeyMappingHelper.getBoundKeyOf(VeldarKeys.RESERVE_3).getValue()));
-		check(reserves.equals(List.of(InputConstants.KEY_H, InputConstants.KEY_O, InputConstants.KEY_P)), "keys H, O, P: " + reserves);
-		int sentReserve = context.computeOnClient(mc -> VeldarKeys.sent());
-		int acceptedReserve = pressesAccepted(singleplayer);
-		context.getInput().pressKey(VeldarKeys.RESERVE_3);
-		context.waitTicks(2);
-		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sentReserve, "the reserve keys send nothing");
-		check(pressesAccepted(singleplayer) == acceptedReserve, "nothing accepted for the reserve keys");
+		// The key beside X and Z: H sends its press (keyH below); O and P are no longer mapped (0.2.14)
+		check(context.computeOnClient(mc -> KeyMappingHelper.getBoundKeyOf(VeldarKeys.THIRD).getValue()) == InputConstants.KEY_H, "key H is bound to H");
 	}
 
 	/**

@@ -113,7 +113,7 @@ public class PowerTableGameTest {
 
 	// The toggles that read off until their first flip (0.2.4): Подруб (windfall.md «по умолчанию выключен»); Отвод reads on
 	// Defined, but granted to nobody: the axe's Подруб gave stage 1 to the Берсерк (0.2.13), its code and tests stay for the skill
-	private static final Set<String> NOT_GRANTED = Set.of("undercut");
+	private static final Set<String> NOT_GRANTED = Set.of("undercut", "wide_dig");
 	private static final Set<String> OFF_BY_DEFAULT = Set.of("undercut");
 
 	private static final List<Row> TABLE = List.of(
@@ -281,11 +281,14 @@ public class PowerTableGameTest {
 			PowerTableValidator.Result result = PowerTableLoader.reloadFrom(server.getResourceManager(), server.registryAccess());
 			helper.assertValueEqual(result.errors(), 0, Component.literal("errors"));
 			// One line for all the powers without an effect: the stubs (the Ров has its effect since 0.2.10)
-			helper.assertValueEqual(result.warnings(), 1, Component.literal("warnings: " + result.problems()));
+			// and one for the Копание 3x3, whose drip numbers stay in the file while no master is granted it (0.2.14; it returns in 0.3)
+			helper.assertValueEqual(result.warnings(), 2, Component.literal("warnings: " + result.problems()));
+			helper.assertTrue(result.problems().stream().anyMatch(p -> p.message().contains("veldar:wide_dig") && p.message().contains("drip")),
+				"the ungranted Копание 3x3 is the second warning: " + result.problems());
 			// The count is the active powers of the shipped table that have no effect in code yet; each step that builds one lowers it
 			long stubs = TABLE.stream().filter(r -> r.kind() == PowerKind.ACTIVE && !PowerEffects.hasCodeEffect(TestUtil.id(r.power()))).count();
 			helper.assertTrue(stubs > 0, "some active powers still have only the stub");
-			helper.assertTrue(result.problems().getFirst().message().contains("(" + stubs + ")"), "the " + stubs + " active powers without an effect: " + result.problems());
+			helper.assertTrue(result.problems().stream().anyMatch(p -> p.message().contains("(" + stubs + ")")), "the " + stubs + " active powers without an effect: " + result.problems());
 			helper.assertValueEqual(result.table().defs(), saved.defs(), Component.literal("same powers"));
 			helper.assertValueEqual(result.table().masters(), saved.masters(), Component.literal("same grants"));
 			helper.assertValueEqual(result.table().revision(), saved.revision() + 1, Component.literal("one more revision"));
@@ -556,12 +559,13 @@ public class PowerTableGameTest {
 		PowerTable shipped = PowerTables.server();
 		PowerTableValidator.Result stubs = PowerTableValidator.validate(shipped.defs(), shipped.masters(), shipped.rules(), allMasters(), id -> false);
 		helper.assertValueEqual(stubs.errors(), 0, Component.literal("no errors"));
-		helper.assertValueEqual(stubs.warnings(), 1, Component.literal("one warning line"));
-		String line = stubs.problems().getFirst().message();
+		helper.assertValueEqual(stubs.warnings(), 2, Component.literal("the stubs line and the ungranted Копание 3x3 (0.2.14)"));
+		String line = stubs.problems().stream().map(PowerTableValidator.Problem::message).filter(m -> m.contains("заглушк")).findFirst().orElseThrow();
 		helper.assertTrue(line.contains("(20)") && line.contains("veldar:bulwark") && line.contains("veldar:flare"), line);
 		helper.assertFalse(line.contains("veldar:tocsin") || line.contains("veldar:atonement"), "passives and toggles need no effect: " + line);
 		PowerTableValidator.Result coded = PowerTableValidator.validate(shipped.defs(), shipped.masters(), shipped.rules(), allMasters(), id -> true);
-		helper.assertValueEqual(coded.problems(), List.of(), Component.literal("all coded: nothing to say"));
+		helper.assertValueEqual(coded.problems().stream().map(PowerTableValidator.Problem::message).filter(m -> !m.contains("veldar:wide_dig")).toList(), List.of(),
+			Component.literal("all coded: nothing to say but the ungranted Копание 3x3"));
 		helper.succeed();
 	}
 

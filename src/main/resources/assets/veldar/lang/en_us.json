@@ -156,7 +156,6 @@
 	"veldar.cmd.give.reissued": "%s: владелец - %s, ступень %s. Прежняя копия замолчала.",
 	"veldar.cmd.give.issued": "%s: уже есть владелец - %s. Выдать новую: %s",
 	"veldar.cmd.give.issued_unowned": "%s: копия уже выдана, владельца нет. Выдать новую: %s",
-	"veldar.cmd.give.owns": "У игрока %s уже есть вещь мастера: %s.",
 	"veldar.cmd.give.hand": "Выдать можно только вещь мастера по имени.",
 	"veldar.cmd.give.dead": "Игрок %s сейчас мёртв: выдай после возрождения.",
 	"veldar.cmd.give.stage_range": "Выдать можно со ступенью от %s до %s.",
@@ -301,8 +300,6 @@
 	"key.veldar.ability": "Способность артефакта",
 	"key.veldar.armor_ability": "Способность брони",
 	"key.veldar.reserve_1": "Третья способность",
-	"key.veldar.reserve_2": "Запасная клавиша 2",
-	"key.veldar.reserve_3": "Запасная клавиша 3",
 
 	"block.veldar.last_hearth": "Последний Очаг",
 	"item.veldar.last_hearth": "Последний Очаг",

@@ -325,7 +325,7 @@ public class ObeliskGuardGameTest {
 	 */
 	@GameTest
 	public void theThreeByThreeLeavesIt(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		WideDigGameTest.withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			TestUtil.Connected owner = TestUtil.connect(helper);
@@ -349,7 +349,7 @@ public class ObeliskGuardGameTest {
 				owner.leave();
 				scene.close();
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 

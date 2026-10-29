@@ -44,6 +44,8 @@ public final class HeavyHit {
 	public static final String TRIGGER = "hit_taken";
 	// The dust colour of the Железное Сердце (docs/MASTER_POWERS.md): rust red; the Набат ring uses it too
 	public static final int DUST_COLOR = 0xB8472A;
+	// The quiet chain is sent to the players within this many blocks only
+	public static final double HEARD_RADIUS = 8.0;
 
 	private static volatile ToLongFunction<MinecraftServer> clock = MinecraftServer::getTickCount;
 
@@ -79,10 +81,10 @@ public final class HeavyHit {
 		return amount - cut;
 	}
 
-	// Rust-red dust on the chest and a chain clink, quiet; no noise event
+	// Rust-red dust on the chest and a chain clink, quiet (heard within HEARD_RADIUS blocks only: a sound packet's own range is 16); no noise event
 	private static void spark(ServerPlayer player) {
 		ServerLevel level = player.level();
 		level.sendParticles(new DustParticleOptions(DUST_COLOR, 1.0F), player.getX(), player.getY(0.7), player.getZ(), 8, 0.25, 0.2, 0.25, 0.0);
-		Ambience.HEAVY_HIT.playAt(level, player.position());
+		Ambience.HEAVY_HIT.playWithin(level, player.position(), HEARD_RADIUS);
 	}
 }

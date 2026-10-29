@@ -132,9 +132,12 @@ public final class ManaHudLayout {
 		return layout(guiWidth, guiHeight, config, 1, false, 0).footprint();
 	}
 
-	/** TOP_RIGHT sits under the effect icons: 25 px for the row of the good ones, 26 for the harmful ones. */
+	/**
+	 * TOP_RIGHT sits under the effect icons: 25 px for the row of the good ones; vanilla draws the harmful ones in a row of their own
+	 * at y = 27 whether or not good effects exist, so they take 51 either way.
+	 */
 	public static int effectsOffset(boolean beneficial, boolean harmful) {
-		return (beneficial ? 25 : 0) + (harmful ? 26 : 0);
+		return harmful ? 51 : beneficial ? 25 : 0;
 	}
 
 	/**

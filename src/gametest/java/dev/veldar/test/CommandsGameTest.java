@@ -191,8 +191,7 @@ public class CommandsGameTest {
 				expect(helper, server, admin(self), "veldar give Полоз 3 reissue",
 					"[Наследие] Полоз: владелец - " + self.getPlainTextName() + ", ступень 3. Прежняя копия замолчала.");
 				registry.restore(TestUtil.id("dry_wind"), null);
-				expect(helper, server, admin(self), "veldar give Суховей 2", "[Наследие] Суховей: владелец - " + self.getPlainTextName() + ", ступень 2.",
-					"[Наследие] У игрока " + self.getPlainTextName() + " уже есть вещь мастера: Полоз.");
+				expect(helper, server, admin(self), "veldar give Суховей 2", "[Наследие] Суховей: владелец - " + self.getPlainTextName() + ", ступень 2.");
 				helper.assertValueEqual(registry.entry(TestUtil.id("dry_wind")).stage(), 2, Component.literal("a stage alone"));
 				// An issued master stays refused without reissue, whatever the stage
 				expectFailure(helper, server, admin(self), "veldar give Суховей 3",
@@ -247,8 +246,7 @@ public class CommandsGameTest {
 					"the old and the new stack: " + serpents);
 
 				registry.restore(TestUtil.id("dry_wind"), null);
-				expect(helper, server, console(server), "veldar give Суховей " + name + " reissue", "[Наследие] Суховей: владелец - " + name + ", ступень 1.",
-					"[Наследие] У игрока " + name + " уже есть вещь мастера: Полоз.");
+				expect(helper, server, console(server), "veldar give Суховей " + name + " reissue", "[Наследие] Суховей: владелец - " + name + ", ступень 1.");
 				// The sender is the default target; reissue right after the master
 				expect(helper, server, admin(self), "veldar give Суховей reissue",
 					"[Наследие] Суховей: владелец - " + self.getPlainTextName() + ", ступень 1. Прежняя копия замолчала.");
@@ -262,9 +260,9 @@ public class CommandsGameTest {
 		helper.succeed();
 	}
 
-	// A target who owns another master is issued anyway; the sender is told which (A46). The same master is no warning
+	// A target who owns another master is issued anyway, with no extra line (0.2.14)
 	@GameTest
-	public void giveWarnsOwnedBy(GameTestHelper helper) {
+	public void giveIssuesToOwnerOfAnotherMaster(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		TestUtil.Connected a = TestUtil.connect(helper);
 		try {
@@ -272,11 +270,10 @@ public class CommandsGameTest {
 				String name = a.player().getPlainTextName();
 				TestUtil.master(helper, "night_hag", a.player().nameAndId());
 				TestUtil.registry(helper).restore(TestUtil.id("great_serpent"), null);
-				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Полоз: владелец - " + name + ", ступень 1.",
-					"[Наследие] У игрока " + name + " уже есть вещь мастера: Ночница.");
+				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Полоз: владелец - " + name + ", ступень 1.");
 				helper.assertTrue(TestUtil.registry(helper).entry(TestUtil.id("great_serpent")).isOwner(a.player().getUUID()), "issued anyway");
 				expect(helper, server, console(server), "veldar give Полоз " + name + " reissue",
-					"[Наследие] Полоз: владелец - " + name + ", ступень 1. Прежняя копия замолчала.", "[Наследие] У игрока " + name + " уже есть вещь мастера: Ночница.");
+					"[Наследие] Полоз: владелец - " + name + ", ступень 1. Прежняя копия замолчала.");
 				TestUtil.registry(helper).restore(TestUtil.id("night_hag"), null);
 				expect(helper, server, console(server), "veldar give Полоз " + name + " reissue",
 					"[Наследие] Полоз: владелец - " + name + ", ступень 1. Прежняя копия замолчала.");

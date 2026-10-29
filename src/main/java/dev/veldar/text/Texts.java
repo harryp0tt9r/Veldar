@@ -81,8 +81,6 @@ public final class Texts {
 	// key so bindings saved before survive) and the reserve keys O and P (A1)
 	public static final String KEY_CATEGORY = "key.category.veldar.main";
 	public static final String KEY_THIRD = "key.veldar.reserve_1";
-	public static final String KEY_RESERVE_2 = "key.veldar.reserve_2";
-	public static final String KEY_RESERVE_3 = "key.veldar.reserve_3";
 
 	// Command words (A61: one root, subcommands): the tree (command/VeldarCommands) and every text that shows a command
 	// use these same strings, so a hint or a help line cannot drift from the tree
@@ -119,8 +117,7 @@ public final class Texts {
 	public static final List<String> KEYS = List.of(PREFIX, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS,
 		MEMORY_TIER, DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE, TOGGLE_ON, TOGGLE_OFF,
 		DENY_HINT, DENY_HINT_HAND, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, HEARTH_BURNING, ADMIN_HEARTH_LIT,
-		ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD,
-		KEY_RESERVE_2, KEY_RESERVE_3);
+		ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD);
 
 	private Texts() {
 	}
