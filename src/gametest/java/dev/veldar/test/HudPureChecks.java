@@ -274,7 +274,7 @@ final class HudPureChecks {
 		check(ManaHudLayout.vanilla(320, 240, true).equals(List.of(new HudRect(69, 218, 182, 22), new HudRect(251, 217, 29, 24), new HudRect(47, 220, 18, 18))),
 			"and of a left-hander: " + ManaHudLayout.vanilla(320, 240, true));
 		ManaHudLayout.Layout wide = ManaHudLayout.layout(427, 240, d, 1, false, 0);
-		check(wide.text().right() == 427 - 24 && wide.text().y() == 240 - 28, "the number's right edge is at W-24 and its top at H-28: " + wide.text());
+		check(wide.text().right() == 427 - 24 && wide.text().y() == 240 - 11, "the number's right edge is at W-24 and its bottom at H-2 (top H-11): " + wide.text());
 		check(wide.footprint().w() == 18 + 4 + ManaHudLayout.TEXT_UNITS_W && wide.footprint().h() == 26, "the footprint is the drop and the number's zone (units, the default since 0.2.14): " + wide.footprint());
 		HudConfig pd = d.with(HudConfig.Setting.TEXT, "percent");
 		ManaHudLayout.Layout percent = ManaHudLayout.layout(427, 240, pd, 1, false, 0);

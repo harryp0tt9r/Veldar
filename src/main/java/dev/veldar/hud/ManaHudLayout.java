@@ -96,7 +96,7 @@ public final class ManaHudLayout {
 		// Beside the drop: the gap from 4 down to 1 (scaled), the first that clears the vanilla widgets
 		for (int gap = GAP; gap >= 1; gap--) {
 			int zoneX = corner.right() ? x - gap * s - zoneW : x + dropW + gap * s;
-			HudRect zone = new HudRect(zoneX, y, zoneW, zoneH);
+			HudRect zone = new HudRect(zoneX, y + dropH - zoneH, zoneW, zoneH);
 			if (zone.x() >= 0 && zone.right() <= guiWidth && clear(zone, vanilla)) return new Layout(drop, zone, corner.right(), s, List.of(drop.union(zone)));
 		}
 		// Above the drop (below it in the top corners), aligned to its outer edge
