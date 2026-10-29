@@ -318,8 +318,8 @@ public class ObeliskRecordGameTest {
 				w.setHealth(1.0F);
 				RescueScene.hit(w, s.level.damageSources().playerAttack(attacker), 21.0F);
 				EdgeState edge = w.getAttached(VeldarAttachments.EDGE);
-				helper.assertTrue(w.isAlive() && edge != null && edge.pvp(), "on a PvP edge with a debt of 20");
-				s.passes(80);
+				helper.assertTrue(w.isAlive() && edge != null && edge.pvp(), "on a PvP edge with a debt of 19");
+				s.passes(400);
 				helper.assertFalse(w.isAlive(), "dead at the term of the debt");
 				helper.assertTrue(w.getLastDamageSource().is(DebtDamage.DEBT), "of the debt");
 				Grave grave = ObeliskTestUtil.only(helper, w);
@@ -334,8 +334,29 @@ public class ObeliskRecordGameTest {
 				helper.assertTrue(s.lethal(1.0F, 21.0F) || w.isAlive(), "a hit of the world");
 				EdgeState edge = w.getAttached(VeldarAttachments.EDGE);
 				helper.assertTrue(w.isAlive() && edge != null && !edge.pvp(), "on an edge that is not PvP");
-				s.passes(160);
+				s.passes(800);
 				helper.assertFalse(w.isAlive(), "dead at the term of the debt");
+				helper.assertFalse(ObeliskTestUtil.only(helper, w).isKillerPlayer(), "not PvP");
+			}
+			// A debt that fills the cap: the death comes at the next pass and the obelisk still reads the edge
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				ObeliskTestUtil.optIn(w);
+				ServerPlayer attacker = s.add(2.5, 4.5).player();
+				w.setHealth(1.0F);
+				RescueScene.hit(w, s.level.damageSources().playerAttack(attacker), 21.0F);
+				RescueScene.hit(w, s.level.damageSources().generic(), 3.0F);
+				s.pass();
+				helper.assertFalse(w.isAlive(), "dead of the full debt");
+				helper.assertTrue(ObeliskTestUtil.only(helper, w).isKillerPlayer(), "the edge was a player's blow: PvP");
+			}
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				ObeliskTestUtil.optIn(w);
+				s.lethal(1.0F, 21.0F);
+				RescueScene.hit(w, s.level.damageSources().generic(), 3.0F);
+				s.pass();
+				helper.assertFalse(w.isAlive(), "dead of the full debt");
 				helper.assertFalse(ObeliskTestUtil.only(helper, w).isKillerPlayer(), "not PvP");
 			}
 		}, "iron_heart");

@@ -42,6 +42,8 @@ import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -66,6 +68,7 @@ import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.EdgeState;
 import dev.veldar.data.LodgeDebtState;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.grave.ObeliskDeath;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
@@ -82,8 +85,9 @@ import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues.Cue;
 
 /**
- * Набат and the death node (0.2.6, docs/powers/iron_heart.md, docs/dev/powers/iron_heart.md): a lethal hit leaves 1 health and
- * puts the wearer on the edge, with the debt, the four ways out of it, «Долг Ложа», the cooldown, the PvP variant, the
+ * Набат and the death node (0.2.6, reworked 0.2.14; docs/powers/iron_heart.md, docs/dev/powers/iron_heart.md): a lethal hit
+  * leaves 1 health and puts the wearer on the edge for 40 s (20 s in PvP), with the debt (20 is death, the first hit writes at
+  * most 19), healing and absorption paying it one for one, the ways out of it, «Долг Ложа», the cooldown, the PvP variant, the
  * persistence across a leave and a crash, the cases that must kill as usual (the void, /kill, the cooldown, the combat
  * clock, a chest piece that does not sound) and the shared node DeathSaves. The scenes are real survival players of the
  * player list on a clock the test moves by hand (RescueScene); every test takes the global clocks and rules and gives them
@@ -94,6 +98,19 @@ public class TocsinGameTest {
 	private static final Identifier SLOW = TestUtil.id("tocsin_edge");
 	private static final Identifier LODGE = TestUtil.id("lodge_debt");
 	private static final float EPSILON = 1.0E-3F;
+	// The term on the edge, in ticks of the scene's clock: 40 s, and 20 s when a player struck
+	private static final int TERM = 800;
+	private static final int PVP_TERM = 400;
+	// Whether the obelisk takes the death for a player's, read at the moment a player dies (AFTER_DEATH), while the edge is still on
+	private static final List<Boolean> DEATH_FLAGS = new ArrayList<>();
+	private static volatile boolean watchingDeaths;
+
+	static {
+		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+			if (watchingDeaths && entity instanceof ServerPlayer player) DEATH_FLAGS.add(ObeliskDeath.killedByPlayer(player, source));
+		});
+	}
+
 
 	private static EdgeState edge(ServerPlayer player) {
 		return Tocsin.edge(player);
@@ -136,10 +153,10 @@ public class TocsinGameTest {
 			.filter(packet -> packet.particle() instanceof DustParticleOptions).toList();
 	}
 
-	// The term started over from now: a test that walks through several phases of one edge must not run out of the 8 seconds
+	// The term started over from now: a test that walks through several phases of one edge must not run out of the 40 seconds
 	private static void extendTerm(RescueScene s, ServerPlayer player) {
 		EdgeState e = edge(player);
-		player.setAttached(VeldarAttachments.EDGE, new EdgeState(e.debt(), e.pvp(), s.now + 160, e.nextBell(), e.nextLine(), e.rescuer(), e.rescueSince()));
+		player.setAttached(VeldarAttachments.EDGE, new EdgeState(e.debt(), e.pvp(), s.now + TERM, e.nextBell(), e.nextLine(), e.rescuer(), e.rescueSince()));
 	}
 
 	// While this timer runs the server counts the player's client as not having loaded the world, and refuses every hit on him
@@ -162,7 +179,7 @@ public class TocsinGameTest {
 
 	/**
 	 * A hit that would kill leaves 1 health and puts the wearer on the edge, and nothing else changes in the world: the
-	 * debt is the excess of the hit over the health, the term is 8 s, movement is down 30% through a modifier of our own
+	 * debt is the excess of the hit over the health, the term is 40 s, movement is down 30% through a modifier of our own
 	 * id, the 20-minute cooldown starts at once, the power is free (the Ether is untouched and uncounted) and the player has
 	 * no vanilla effect. He is told on the action bar; the bell rings at volume 3 and a ring of 48 red dust points lies six
 	 * blocks round him.
@@ -181,7 +198,7 @@ public class TocsinGameTest {
 				helper.assertTrue(edge != null, "on the edge");
 				helper.assertValueEqual(edge.debt(), 7.0F, Component.literal("the excess of 12 over 5"));
 				helper.assertFalse(edge.pvp(), "a mob-less hit is not PvP");
-				helper.assertValueEqual(edge.deadline(), s.now + 160, Component.literal("eight seconds"));
+				helper.assertValueEqual(edge.deadline(), s.now + TERM, Component.literal("forty seconds"));
 
 				AttributeInstance speed = w.getAttribute(Attributes.MOVEMENT_SPEED);
 				AttributeModifier slow = speed.getModifier(SLOW);
@@ -197,7 +214,7 @@ public class TocsinGameTest {
 				List<Object> sent = s.wearer.sent();
 				// The edge is a sign now (a bell with the debt on it, the term as its ring), not a line on the action bar
 				helper.assertTrue(overlays(sent).isEmpty(), "no line on the action bar: " + overlays(sent));
-				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, 160, 160, 7), Component.literal("the bell with the debt and the term"));
+				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, TERM, TERM, 7), Component.literal("the bell with the debt and the term"));
 				helper.assertValueEqual(s.signs.row(w).size(), 1, Component.literal("and nothing else in the row"));
 				List<ClientboundSoundPacket> bells = sounds(sent, SoundEvents.BELL_BLOCK);
 				helper.assertValueEqual(bells.size(), 1, Component.literal("one bell at once"));
@@ -263,7 +280,7 @@ public class TocsinGameTest {
 	/**
 	 * The debt is the damage after armor and enchantments (what the hit would have taken from the health), not the raw
 	 * amount: a hit of 20 on armor 8 and a chestplate that carries Protection. The first minus the health left is the debt,
-	 * the next adds its own after-armor number, and the debt never goes past the cap of 40.
+	 * the next adds its own after-armor number, and the debt never goes past the cap of 20 (where it is a death).
 	 */
 	@GameTest
 	public void debtIsCountedAfterArmorAndCapped(GameTestHelper helper) {
@@ -292,22 +309,34 @@ public class TocsinGameTest {
 
 				w.getAttribute(Attributes.ARMOR).setBaseValue(0.0);
 				RescueScene.hit(w, s.level.damageSources().generic(), 100.0F);
-				helper.assertValueEqual(edge(w).debt(), 40.0F, Component.literal("the cap"));
+				helper.assertValueEqual(edge(w).debt(), 20.0F, Component.literal("the cap"));
 				RescueScene.hit(w, s.level.damageSources().generic(), 5.0F);
-				helper.assertValueEqual(edge(w).debt(), 40.0F, Component.literal("and it stays there"));
+				helper.assertValueEqual(edge(w).debt(), 20.0F, Component.literal("and it stays there"));
 			}
 		}, "iron_heart");
 		helper.succeed();
 	}
 
-	// The excess of one huge hit is capped at once: 100 on 20 health is 80, the debt 40
+	// The first hit never kills: the excess of one huge hit is capped one short of the cap, 100 on 20 health is 80, the debt 19
 	@GameTest
-	public void debtOfOneHugeHitIsCapped(GameTestHelper helper) {
+	public void firstHitIsCappedAtNineteen(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (RescueScene s = new RescueScene(helper)) {
 				s.lethal(20.0F, 100.0F);
 				helper.assertTrue(s.w().isAlive() && edge(s.w()) != null, "the edge");
-				helper.assertValueEqual(edge(s.w()).debt(), 40.0F, Component.literal("80 over, capped"));
+				helper.assertValueEqual(edge(s.w()).debt(), 19.0F, Component.literal("80 over, capped at 19"));
+				s.passes(4);
+				helper.assertTrue(s.w().isAlive() && edge(s.w()) != null, "and the first hit does not kill at the next passes either");
+			}
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 21.0F);
+				helper.assertValueEqual(edge(s.w()).debt(), 19.0F, Component.literal("an excess of 20 is written as 19"));
+				s.passes(4);
+				helper.assertTrue(s.w().isAlive(), "alive");
+			}
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 20.0F);
+				helper.assertValueEqual(edge(s.w()).debt(), 19.0F, Component.literal("an excess of 19 is 19"));
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -337,10 +366,11 @@ public class TocsinGameTest {
 
 	/**
 	 * On the edge a hit does not take health or absorption: it is the hit's after-armor number added to the debt, and the
-	 * hit goes on as in vanilla otherwise (the hurt cooldown holds a second hit of the same tick away). Healing works.
+	 * hit goes on as in vanilla otherwise (the hurt cooldown holds a second hit of the same tick away). Healing pays the debt
+	 * and leaves the health at 1.
 	 */
 	@GameTest
-	public void hitsOnTheEdgeAddToTheDebtAndHealingWorks(GameTestHelper helper) {
+	public void hitsOnTheEdgeAddToTheDebtAndHealingPaysIt(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
@@ -349,20 +379,163 @@ public class TocsinGameTest {
 				s.lethal(3.0F, 8.0F);
 				helper.assertValueEqual(w.getAbsorptionAmount(), 0.0F, Component.literal("the first hit took the absorption first"));
 				helper.assertValueEqual(edge(w).debt(), 3.0F, Component.literal("8 against 3 health and 2 absorption: 3 over"));
-				w.setAbsorptionAmount(4.0F);
+				// Absorption gained on the edge pays the debt first: 5 gained, 3 paid, 2 stay
+				w.setAbsorptionAmount(5.0F);
+				helper.assertValueEqual(edge(w).debt(), 0.0F, Component.literal("the absorption paid the debt"));
+				helper.assertValueEqual(w.getAbsorptionAmount(), 2.0F, Component.literal("and what is over stays"));
 				RescueScene.hit(w, s.level.damageSources().generic(), 10.0F);
 				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("health untouched on the edge"));
-				helper.assertValueEqual(w.getAbsorptionAmount(), 4.0F, Component.literal("absorption untouched"));
-				helper.assertValueEqual(edge(w).debt(), 13.0F, Component.literal("the hit became debt"));
+				helper.assertValueEqual(w.getAbsorptionAmount(), 2.0F, Component.literal("absorption untouched"));
+				helper.assertValueEqual(edge(w).debt(), 10.0F, Component.literal("the hit became debt"));
 				// The hurt cooldown is vanilla's: inside it a hit no bigger than the last adds nothing, a bigger one only the difference
 				w.damageCooldownTime = 20;
 				w.hurtServer(s.level, s.level.damageSources().generic(), 10.0F);
-				helper.assertValueEqual(edge(w).debt(), 13.0F, Component.literal("inside the hurt cooldown a hit of the same size adds nothing"));
+				helper.assertValueEqual(edge(w).debt(), 10.0F, Component.literal("inside the hurt cooldown a hit of the same size adds nothing"));
 				w.hurtServer(s.level, s.level.damageSources().generic(), 15.0F);
-				helper.assertValueEqual(edge(w).debt(), 18.0F, Component.literal("and a bigger one adds the difference"));
+				helper.assertValueEqual(edge(w).debt(), 15.0F, Component.literal("and a bigger one adds the difference"));
 				w.heal(3.0F);
-				helper.assertValueEqual(w.getHealth(), 4.0F, Component.literal("healing works"));
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("healing goes into the debt, not the health"));
+				helper.assertValueEqual(edge(w).debt(), 12.0F, Component.literal("and pays it one for one"));
 				helper.assertTrue(edge(w) != null, "and he is still on the edge");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/**
+	 * A debt that reaches 20 is a death, not at once but at the next pass (two ticks at most): the hit that fills it leaves him
+	 * alive for the moment, the pass collects the whole of health and absorption as veldar:debt damage, and no saver is asked. Debt
+	 * 19.5 and a hit of 1 kills; the hits on the edge add up to 20 as well; a rescuer crouching beside him does not outrun it.
+	 * Healing after the debt is full pays nothing and saves nothing.
+	 */
+	@GameTest
+	public void aDebtOfTwentyIsDeath(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.lethal(1.0F, 40.0F);
+				helper.assertValueEqual(edge(w).debt(), 19.0F, Component.literal("the first hit: 19"));
+				RescueScene.hit(w, s.level.damageSources().generic(), 0.5F);
+				helper.assertValueEqual(edge(w).debt(), 19.5F, Component.literal("19.5 is not 20"));
+				s.passes(10);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "alive on 19.5");
+				int[] asked = {0};
+				try (DeathSaves.Registration spy = DeathSaves.register(0, "spy", (player, source, amount) -> {
+					asked[0]++;
+					return false;
+				})) {
+					RescueScene.hit(w, s.level.damageSources().generic(), 1.0F);
+					helper.assertValueEqual(edge(w).debt(), 20.0F, Component.literal("the cap"));
+					helper.assertTrue(w.isAlive(), "the hit itself does not kill: the pass does");
+					// Healing pays nothing once the debt is full
+					w.heal(5.0F);
+					helper.assertValueEqual(edge(w).debt(), 20.0F, Component.literal("a debt of 20 is not paid down any more"));
+					helper.assertValueEqual(w.getHealth(), 6.0F, Component.literal("the healing goes to the health"));
+					s.pass();
+				}
+				helper.assertFalse(w.isAlive(), "dead at the next pass");
+				helper.assertTrue(w.getLastDamageSource().is(DebtDamage.DEBT), "of the debt");
+				helper.assertValueEqual(asked[0], 0, Component.literal("no saver was asked"));
+				assertEdgeGone(helper, w, "dead of the cap");
+				helper.assertFalse(LodgeDebt.active(w), "a dead player takes no «Долг Ложа»");
+			}
+			// Hits on the edge add up to the cap
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.lethal(1.0F, 11.0F);
+				helper.assertValueEqual(edge(w).debt(), 10.0F, Component.literal("debt 10"));
+				RescueScene.hit(w, s.level.damageSources().generic(), 9.0F);
+				helper.assertValueEqual(edge(w).debt(), 19.0F, Component.literal("19"));
+				s.pass();
+				helper.assertTrue(w.isAlive(), "19 lives");
+				RescueScene.hit(w, s.level.damageSources().generic(), 3.0F);
+				s.pass();
+				helper.assertFalse(w.isAlive(), "22 capped to 20 dies");
+			}
+			// A rescuer crouching beside him does not outrun the cap: the death is looked at before the rescue
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.add(3.5, 2.5).player().setShiftKeyDown(true);
+				s.lethal(1.0F, 20.0F);
+				s.passes(40);
+				RescueScene.hit(w, s.level.damageSources().generic(), 5.0F);
+				s.pass();
+				helper.assertFalse(w.isAlive(), "a full debt kills even with a rescuer crouching beside him");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/**
+	 * The totem works on the Набат: a debt that fills the cap, or a term that runs out with a debt, is met by the totem in the
+	 * hand, which is spent then (health 1, the edge gone, «Долг Ложа» on).
+	 */
+	@GameTest
+	public void totemSavesAfterOverflowAndAfterTheTerm(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				w.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+				s.lethal(1.0F, 40.0F);
+				helper.assertTrue(w.getOffhandItem().is(Items.TOTEM_OF_UNDYING), "the edge did not spend the totem");
+				RescueScene.hit(w, s.level.damageSources().generic(), 1.0F);
+				s.pass();
+				helper.assertTrue(w.isAlive(), "the totem saved him from the overflow");
+				helper.assertTrue(w.getOffhandItem().isEmpty(), "and was spent");
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("totem health"));
+				assertEdgeGone(helper, w, "after the overflow");
+				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа» on a player who lives");
+			}
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				w.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+				s.lethal(1.0F, 4.0F);
+				s.passes(TERM - 2);
+				helper.assertTrue(w.getOffhandItem().is(Items.TOTEM_OF_UNDYING), "kept to the end of the term");
+				s.pass();
+				helper.assertTrue(w.isAlive() && w.getOffhandItem().isEmpty(), "the totem met the debt left at the term");
+				assertEdgeGone(helper, w, "after the term");
+				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа»");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/**
+	 * The PvP flag of the obelisk is read while the edge is still on: the debt is collected before the edge is released, both
+	 * at the term and at the cap. A death of the debt on a PvP edge is a player's kill, on an ordinary edge it is not.
+	 */
+	@GameTest
+	public void theObeliskSeesTheEdgesPvpFlagInADebtDeath(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			DEATH_FLAGS.clear();
+			watchingDeaths = true;
+			try {
+				for (boolean pvp : new boolean[] {true, false}) {
+					for (boolean overflow : new boolean[] {true, false}) {
+						try (RescueScene s = new RescueScene(helper)) {
+							ServerPlayer w = s.w();
+							ServerPlayer attacker = s.add(2.5, 4.5).player();
+							DamageSource blow = pvp ? s.level.damageSources().playerAttack(attacker) : s.level.damageSources().generic();
+							w.setHealth(1.0F);
+							RescueScene.hit(w, blow, 6.0F);
+							helper.assertValueEqual(edge(w).pvp(), pvp, Component.literal("the edge's flag"));
+							DEATH_FLAGS.clear();
+							if (overflow) {
+								RescueScene.hit(w, s.level.damageSources().generic(), 40.0F);
+								s.pass();
+							} else {
+								s.passes(pvp ? PVP_TERM : TERM);
+							}
+							helper.assertFalse(w.isAlive(), "dead of the debt");
+							helper.assertTrue(w.getLastDamageSource().is(DebtDamage.DEBT), "of veldar:debt");
+							helper.assertValueEqual(new ArrayList<>(DEATH_FLAGS), List.of(pvp), Component.literal("the obelisk's flag at death, pvp=" + pvp + " overflow=" + overflow));
+							helper.assertTrue(edge(w) == null, "released after the collection");
+						}
+					}
+				}
+			} finally {
+				watchingDeaths = false;
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -372,8 +545,8 @@ public class TocsinGameTest {
 
 	/**
 	 * (1) Выручка: another player within 3 blocks who crouches without a break for 2 s (looked at every 2 ticks) stands the
-	 * wearer up with 6 health. The debt is forgiven by the smaller of the debt and 20 and the rest is collected, never taking
-	 * the health under 1: debts of 15, 24, 30 and 40 leave 6, 2, 1 and 1 health, and the rescue at debt 30 does not kill. The
+	  * wearer up with 6 health. The debt is forgiven by the smaller of the debt and 20 (so all of it: a debt is 19 at the most when
+	  * a rescue can come) and never taken: debts of 5, 15 and 19 all leave 6 health, and the rescue at 19 does not kill. The
 	 * rescuer sees «Выручаю» as a sign, both hear the end, an anvil rings and sparks fly, the slowdown goes, «Долг Ложа» comes.
 	 */
 	@GameTest
@@ -384,7 +557,7 @@ public class TocsinGameTest {
 				TestUtil.Connected helperC = s.add(3.5, 2.5);
 				ServerPlayer r = helperC.player();
 				r.setShiftKeyDown(true);
-				float[][] cases = {{15, 6}, {24, 2}, {30, 1}, {40, 1}};
+				float[][] cases = {{5, 6}, {15, 6}, {19, 6}};
 				for (float[] row : cases) {
 					CooldownService.resetAll(w);
 					LodgeDebt.clear(w);
@@ -475,7 +648,7 @@ public class TocsinGameTest {
 				helper.assertTrue(edge(w).rescuer().isEmpty(), "a spectator does not rescue");
 				r.setGameMode(GameType.SURVIVAL);
 				r.setHealth(1.0F);
-				r.setAttached(VeldarAttachments.EDGE, new EdgeState(40.0F, false, s.now + 100_000L, s.now + 100_000L, s.now + 100_000L, Optional.empty(), 0L));
+				r.setAttached(VeldarAttachments.EDGE, new EdgeState(5.0F, false, s.now + 100_000L, s.now + 100_000L, s.now + 100_000L, Optional.empty(), 0L));
 				s.passes(20);
 				helper.assertTrue(edge(w).rescuer().isEmpty(), "a player on the edge lifts nobody");
 				extendTerm(s, w);
@@ -611,58 +784,31 @@ public class TocsinGameTest {
 	}
 
 	/**
-	 * (2) Срок, the player lives: after 8 s the whole debt is collected as veldar:debt damage. Debt 3 with 6 health: at 158
-	 * ticks he is still on the edge, at 160 he is on 3 health, alive, and «Долг Ложа» is on.
+	 * (2) Срок: after 40 s any debt left kills, however much health there is (the healing went into the debt, so nothing is left
+	 * to pay it with). Debt 3, healed 1, set to 20 health: still on the edge at 798 ticks, dead at 800, of veldar:debt, with the
+	 * Lodge's death message; the death node is not asked about it (the edge is not entered again by its own debt).
 	 */
 	@GameTest
-	public void termCollectsTheDebtAndTheWearerLives(GameTestHelper helper) {
+	public void termKillsAnyDebtLeft(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
 				s.lethal(5.0F, 8.0F);
 				helper.assertValueEqual(edge(w).debt(), 3.0F, Component.literal("debt"));
-				w.heal(5.0F);
-				helper.assertValueEqual(w.getHealth(), 6.0F, Component.literal("6 health: not past debt + 4"));
-				s.passes(158);
-				helper.assertTrue(edge(w) != null, "still on the edge at 158 ticks");
-				s.wearer.sent();
-				CueLog.heard(w);
-				s.pass();
-				helper.assertTrue(w.isAlive(), "alive: 6 is more than 3");
-				assertEdgeGone(helper, w, "the term");
-				helper.assertValueEqual(w.getHealth(), 3.0F, Component.literal("the debt was taken"));
-				helper.assertTrue(w.getLastDamageSource().is(DebtDamage.DEBT), "as veldar:debt damage");
-				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа»");
-				List<Object> told = s.wearer.sent();
-				helper.assertTrue(overlays(told).isEmpty() && chats(told).isEmpty(), "no line: " + overlays(told) + chats(told));
-				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK, Cue.INTERRUPT), Component.literal("the Lodge's debt laid on, then the term over"));
-			}
-		}, "iron_heart");
-		helper.succeed();
-	}
-
-	/**
-	 * (2) Срок, the player dies: health not above the debt. Debt 20 at 1 health: dead at the term, of veldar:debt, with the
-	 * Lodge's death message; and the death node is not asked about it (the edge is not entered again by its own debt),
-	 * so no saver sees it.
-	 */
-	@GameTest
-	public void termKillsWhenTheDebtIsNotLessThanTheHealth(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
-				ServerPlayer w = s.w();
-				s.lethal(1.0F, 21.0F);
-				helper.assertValueEqual(edge(w).debt(), 20.0F, Component.literal("debt"));
+				w.heal(1.0F);
+				helper.assertValueEqual(edge(w).debt(), 2.0F, Component.literal("healing paid 1"));
+				// Health set outright (not healed) is high: it does not matter
+				w.setHealth(20.0F);
 				int[] asked = {0};
 				try (DeathSaves.Registration spy = DeathSaves.register(0, "spy", (player, source, amount) -> {
 					asked[0]++;
 					return false;
 				})) {
-					s.passes(158);
-					helper.assertTrue(w.isAlive(), "alive at 158 ticks");
+					s.passes(TERM - 2);
+					helper.assertTrue(w.isAlive() && edge(w) != null, "alive on the edge at " + (TERM - 2) + " ticks");
 					s.pass();
 				}
-				helper.assertFalse(w.isAlive(), "dead at the term");
+				helper.assertFalse(w.isAlive(), "dead at the term: a debt of 2 on 20 health");
 				helper.assertTrue(w.getLastDamageSource().is(DebtDamage.DEBT), "of the debt");
 				helper.assertValueEqual(asked[0], 0, Component.literal("no saver was asked about the Lodge's own debt"));
 				assertEdgeGone(helper, w, "dead");
@@ -675,82 +821,207 @@ public class TocsinGameTest {
 	}
 
 	/**
-	 * A debt equal to the health kills too (lives only when the health is above the debt), and a debt of 0 never touches the
-	 * health, however low it is.
+	 * A fraction of debt left kills too (it is not rounded away and the health is not compared with it): debt 0.4 on 10 health
+	 * is dead at the term, and the absorption hearts are life but never an escape. A debt of 0 never reaches the term: the edge
+	 * ends at the next pass with the health as it was, and «Долг Ложа» comes.
 	 */
 	@GameTest
 	public void termBoundary(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
-				s.lethal(2.0F, 4.0F);
-				helper.assertValueEqual(edge(w).debt(), 2.0F, Component.literal("debt 2"));
-				w.heal(1.0F);
-				helper.assertValueEqual(w.getHealth(), 2.0F, Component.literal("health equal to the debt"));
-				s.passes(160);
-				helper.assertFalse(w.isAlive(), "health equal to the debt dies");
+				s.lethal(2.0F, 2.4F);
+				helper.assertTrue(Math.abs(edge(w).debt() - 0.4F) < EPSILON, "debt 0.4: " + edge(w).debt());
+				w.setHealth(10.0F);
+				s.passes(TERM - 2);
+				helper.assertTrue(w.isAlive(), "alive a pass before the term");
+				s.pass();
+				helper.assertFalse(w.isAlive(), "a debt of 0.4 kills at the term");
+			}
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				w.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(20.0);
+				s.lethal(2.0F, 2.4F);
+				// Absorption gained pays the debt; what the debt cannot take stays, and a fresh hit puts a debt on again
+				w.setAbsorptionAmount(1.0F);
+				helper.assertValueEqual(edge(w).debt(), 0.0F, Component.literal("paid"));
+				helper.assertTrue(Math.abs(w.getAbsorptionAmount() - 0.6F) < EPSILON, "0.6 stays: " + w.getAbsorptionAmount());
+				w.setAbsorptionAmount(0.0F);
+				RescueScene.hit(w, s.level.damageSources().generic(), 0.4F);
+				helper.assertTrue(Math.abs(edge(w).debt() - 0.4F) < EPSILON, "debt 0.4 again");
+				w.setAbsorptionAmount(0.0F);
+				w.setHealth(3.0F);
+				s.passes(TERM - 2);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "alive on the edge");
+				s.pass();
+				helper.assertFalse(w.isAlive(), "the leftover debt kills at the term");
 			}
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
 				s.lethal(2.0F, 2.0F);
 				helper.assertValueEqual(edge(w).debt(), 0.0F, Component.literal("an exact hit: no debt"));
-				s.passes(160);
+				s.wearer.sent();
+				CueLog.heard(w);
+				s.pass();
+				assertEdgeGone(helper, w, "no debt");
 				helper.assertTrue(w.isAlive(), "no debt, he lives");
 				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("and his health is as it was"));
 				helper.assertTrue(LodgeDebt.active(w), "but «Долг Ложа» still comes");
+				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK, Cue.DONE), Component.literal("the Lodge's debt laid on, then the debt paid"));
 			}
 		}, "iron_heart");
 		helper.succeed();
 	}
 
 	/**
-	 * The absorption hearts are life at the term: a golden apple eaten on the edge does not buy the player out. The damage eats
-	 * the absorption first, then the health, so with 2 absorption: debt 40 at 1 health kills, debt 8 at 6 health is all he has
-	 * and kills, debt 7 leaves him on 1 health with the absorption gone.
+	 * Absorption on the edge pays the debt one for one, as healing does: 4 absorption on debt 7 leaves debt 3 and no absorption;
+	 * 5 on debt 3 leaves 2; a drop (a hit eating it) and a value set again are left alone; the rise is counted as the game
+	 * clamps it (a maximum of 4: a set of 10 pays 4, not 10); a real Absorption effect pays through its start.
 	 */
 	@GameTest
-	public void absorptionDoesNotBuyOffTheTerm(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
-			// The health at the term, the debt, whether he lives
-			for (float[] row : new float[][] {{1, 40, 0}, {6, 8, 0}, {6, 7, 1}}) {
-				try (RescueScene s = new RescueScene(helper)) {
-					ServerPlayer w = s.w();
-					w.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(20.0);
-					s.lethal(1.0F, 1.0F + row[1]);
-					helper.assertValueEqual(edge(w).debt(), row[1], Component.literal("the debt to start with"));
-					w.setHealth(row[0]);
-					w.setAbsorptionAmount(2.0F);
-					s.passes(160);
-					boolean lives = row[2] == 1;
-					helper.assertValueEqual(w.isAlive(), lives, Component.literal("alive at the term with health " + row[0] + ", 2 absorption and debt " + row[1]));
-					if (lives) {
-						helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("the absorption paid first, then the health"));
-						helper.assertValueEqual(w.getAbsorptionAmount(), 0.0F, Component.literal("and it is gone"));
-					}
-				}
-			}
-		}, "iron_heart");
-		helper.succeed();
-	}
-
-	/**
-	 * A rescue at debt 30 with absorption: 20 forgiven, the other 10 eats the 5 absorption first and then the health down to
-	 * the floor of 1 (the 6 health of the rescue loses 5), so he lives on 1 with nothing left of the absorption.
-	 */
-	@GameTest
-	public void aRescueTakesTheAbsorptionFirstAndNeverKills(GameTestHelper helper) {
+	public void absorptionPaysTheDebt(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
-				s.add(3.5, 2.5).player().setShiftKeyDown(true);
 				w.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(20.0);
-				s.lethal(1.0F, 31.0F);
-				helper.assertValueEqual(edge(w).debt(), 30.0F, Component.literal("debt 30"));
+				s.lethal(1.0F, 8.0F);
+				helper.assertValueEqual(edge(w).debt(), 7.0F, Component.literal("debt 7"));
+				w.setAbsorptionAmount(4.0F);
+				helper.assertValueEqual(edge(w).debt(), 3.0F, Component.literal("4 gained, debt 3"));
+				helper.assertValueEqual(w.getAbsorptionAmount(), 0.0F, Component.literal("none of it stays"));
+				w.setAbsorptionAmount(0.0F);
+				helper.assertValueEqual(edge(w).debt(), 3.0F, Component.literal("no rise, nothing paid"));
 				w.setAbsorptionAmount(5.0F);
-				s.passes(42);
-				helper.assertTrue(w.isAlive() && edge(w) == null, "rescued, alive");
-				helper.assertValueEqual(w.getAbsorptionAmount(), 0.0F, Component.literal("the absorption paid first"));
-				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("and the health down to the floor of 1"));
+				helper.assertValueEqual(edge(w).debt(), 0.0F, Component.literal("5 gained pays the 3"));
+				helper.assertValueEqual(w.getAbsorptionAmount(), 2.0F, Component.literal("2 stay"));
+				w.setAbsorptionAmount(1.0F);
+				helper.assertValueEqual(w.getAbsorptionAmount(), 1.0F, Component.literal("a drop is let through"));
+				w.setAbsorptionAmount(1.0F);
+				helper.assertValueEqual(w.getAbsorptionAmount(), 1.0F, Component.literal("and the same value again"));
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("health is not touched by any of it"));
+			}
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				w.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(4.0);
+				s.lethal(1.0F, 7.0F);
+				helper.assertValueEqual(edge(w).debt(), 6.0F, Component.literal("debt 6"));
+				w.setAbsorptionAmount(10.0F);
+				helper.assertValueEqual(edge(w).debt(), 2.0F, Component.literal("a set of 10 under a maximum of 4 pays 4"));
+				helper.assertValueEqual(w.getAbsorptionAmount(), 0.0F, Component.literal("nothing stays"));
+			}
+			// The real effect of a golden apple
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.lethal(1.0F, 8.0F);
+				helper.assertValueEqual(edge(w).debt(), 7.0F, Component.literal("debt 7"));
+				w.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 2400, 0));
+				helper.assertValueEqual(edge(w).debt(), 3.0F, Component.literal("the effect's 4 absorption paid 4 of the debt"));
+				helper.assertValueEqual(w.getAbsorptionAmount(), 0.0F, Component.literal("none stays"));
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("health untouched"));
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/**
+	 * Healing pays the debt one for one, whatever the source, and only what is over the debt reaches the health: heal 3 at debt 7
+	 * leaves debt 4 and health 1; heal 9 at debt 7 clears it and leaves 2 over (health 3), the edge ends at the next pass with
+	 * the health as the healing left it, «Долг Ложа» on, nothing collected. Fractions: three heals of 0.1 on 0.3 leave no
+	 * sliver (the edge ends and the term never kills), a heal of 2.5 on 2 leaves 0.5 over. Regeneration's tick, a golden apple
+	 * and a plain heal (what any power calls) go the same way. The debt of a PvP edge is paid as well.
+	 */
+	@GameTest
+	public void healingPaysTheDebtOneForOne(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.lethal(1.0F, 8.0F);
+				helper.assertValueEqual(edge(w).debt(), 7.0F, Component.literal("debt 7"));
+				s.signs.clear();
+				w.heal(3.0F);
+				helper.assertValueEqual(edge(w).debt(), 4.0F, Component.literal("heal 3: debt 4"));
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("health 1"));
+				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN).number(), 4, Component.literal("the bell's number follows the payment"));
+				w.heal(0.0F);
+				w.heal(-1.0F);
+				helper.assertValueEqual(edge(w).debt(), 4.0F, Component.literal("a heal of nothing pays nothing"));
+				helper.assertTrue(edge(w) != null, "still on the edge");
+			}
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.lethal(1.0F, 8.0F);
+				w.heal(9.0F);
+				helper.assertValueEqual(edge(w).debt(), 0.0F, Component.literal("heal 9: debt 0"));
+				helper.assertValueEqual(w.getHealth(), 3.0F, Component.literal("2 over reach the health: 3"));
+				s.wearer.sent();
+				CueLog.heard(w);
+				s.pass();
+				assertEdgeGone(helper, w, "paid");
+				helper.assertTrue(w.isAlive(), "alive");
+				helper.assertValueEqual(w.getHealth(), 3.0F, Component.literal("the health as the healing left it, nothing collected"));
+				helper.assertTrue(w.getLastDamageSource() == null || !w.getLastDamageSource().is(DebtDamage.DEBT), "no debt damage was dealt");
+				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа»");
+				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) == null && s.signs.sign(w, SignIds.LODGE_DEBT) != null, "the bell is off and the chain hangs");
+				helper.assertTrue(overlays(s.wearer.sent()).isEmpty(), "no line");
+				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK, Cue.DONE), Component.literal("the Lodge's debt laid on, then the debt paid"));
+				helper.assertFalse(CooldownService.ready(w, TOCSIN), "the cooldown goes on");
+			}
+			// Fractions
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.lethal(1.0F, 2.0F);
+				w.setAttached(VeldarAttachments.EDGE, edge(w).withDebt(0.3F));
+				w.heal(0.1F);
+				w.heal(0.1F);
+				helper.assertTrue(edge(w).debt() > 0.0F, "0.1 still owed: " + edge(w).debt());
+				w.heal(0.1F);
+				helper.assertValueEqual(edge(w).debt(), 0.0F, Component.literal("three of 0.1 pay 0.3 to the last sliver"));
+				s.pass();
+				assertEdgeGone(helper, w, "paid by fractions");
+				helper.assertTrue(w.isAlive() && w.getHealth() >= 1.0F, "alive");
+			}
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.lethal(1.0F, 3.0F);
+				helper.assertValueEqual(edge(w).debt(), 2.0F, Component.literal("debt 2"));
+				w.heal(2.5F);
+				helper.assertValueEqual(w.getHealth(), 1.5F, Component.literal("0.5 over reaches the health"));
+				helper.assertValueEqual(edge(w).debt(), 0.0F, Component.literal("paid"));
+			}
+			// Other sources: Regeneration's own tick, a golden apple
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				w.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(20.0);
+				s.lethal(1.0F, 11.0F);
+				helper.assertValueEqual(edge(w).debt(), 10.0F, Component.literal("debt 10"));
+				w.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 0));
+				MobEffects.REGENERATION.value().applyEffectTick(s.level, w, 0);
+				helper.assertValueEqual(edge(w).debt(), 9.0F, Component.literal("Regeneration's tick pays 1"));
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("and health stays"));
+				new ItemStack(Items.GOLDEN_APPLE).finishUsingItem(s.level, w);
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("a golden apple does not heal him: health 1"));
+				helper.assertTrue(edge(w).debt() <= 5.0F + EPSILON, "its 4 absorption paid at once: " + edge(w).debt());
+				helper.assertValueEqual(w.getAbsorptionAmount(), 0.0F, Component.literal("no absorption stays while the debt is bigger"));
+				helper.assertTrue(edge(w) != null, "still on the edge");
+			}
+			// A PvP edge is paid as well
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				ServerPlayer attacker = s.add(2.5, 4.5).player();
+				w.setHealth(1.0F);
+				RescueScene.hit(w, s.level.damageSources().playerAttack(attacker), 6.0F);
+				helper.assertTrue(edge(w).pvp(), "a PvP edge");
+				w.heal(5.0F);
+				s.pass();
+				assertEdgeGone(helper, w, "a PvP edge paid");
+				helper.assertTrue(w.isAlive(), "alive");
+			}
+			// Off the edge nothing is paid
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				w.setHealth(5.0F);
+				w.heal(3.0F);
+				helper.assertValueEqual(w.getHealth(), 8.0F, Component.literal("off the edge healing is plain"));
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -758,9 +1029,9 @@ public class TocsinGameTest {
 
 	/**
 	 * A collection the game refuses at the term (the few ticks while the client has not loaded the world, a dimension change) is
-	 * no pardon: the edge stays on and the debt is tried again at every look, and taken when the game allows (a debt of 20 at 1
-	 * health kills). Refused for longer than the retry window (5 s past the term) it is let go: the edge ends, he lives, «Долг
-	 * Ложа» comes.
+	 * no pardon: the edge stays on and the debt is tried again at every look, and taken when the game allows (a debt of 19 kills at
+	 * the term). Refused for longer than the retry window (5 s past the term) it is let go: the edge ends, he lives, «Долг
+	 * Ложа» comes. The same for a debt that filled the cap, the window counted from the hit that filled it.
 	 */
 	@GameTest
 	public void aRefusedCollectionIsTriedAgain(GameTestHelper helper) {
@@ -769,7 +1040,7 @@ public class TocsinGameTest {
 				ServerPlayer w = s.w();
 				s.lethal(1.0F, 21.0F);
 				clientLoading(w, true);
-				s.passes(160);
+				s.passes(TERM);
 				helper.assertTrue(w.isAlive() && edge(w) != null, "refused at the term: still on the edge, not pardoned");
 				s.passes(80);
 				helper.assertTrue(w.isAlive() && edge(w) != null, "and still 4 s past the term");
@@ -782,41 +1053,33 @@ public class TocsinGameTest {
 				ServerPlayer w = s.w();
 				s.lethal(1.0F, 21.0F);
 				clientLoading(w, true);
-				s.passes(160 + 98);
+				s.passes(TERM + 98);
 				helper.assertTrue(w.isAlive() && edge(w) != null, "still tried again 98 ticks past the term");
 				s.pass();
 				helper.assertTrue(w.isAlive(), "refused 100 ticks past the term: let go");
 				assertEdgeGone(helper, w, "let go");
 				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа» comes since he lives");
 			}
-		}, "iron_heart");
-		helper.succeed();
-	}
-
-	/**
-	 * (3) Выздоровел: health above the debt by more than 4 ends the edge at the next look and collects the debt at once,
-	 * leaving at least 4: at the margin itself (debt 6, health 10) nothing happens, at 11 the debt is taken and 5 is left.
-	 */
-	@GameTest
-	public void recoveryCollectsAtOnce(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+			// The cap: the debt filled early in the term is tried again for the window from that moment, not from the far-off term
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
-				s.lethal(3.0F, 9.0F);
-				helper.assertValueEqual(edge(w).debt(), 6.0F, Component.literal("debt 6"));
-				w.setHealth(10.0F);
+				s.lethal(1.0F, 21.0F);
+				RescueScene.hit(w, s.level.damageSources().generic(), 3.0F);
+				clientLoading(w, true);
+				s.passes(40);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "refused at the cap: tried again");
+				clientLoading(w, false);
 				s.pass();
-				helper.assertTrue(edge(w) != null, "10 is not above 6 + 4");
-				w.setHealth(11.0F);
-				s.wearer.sent();
-				CueLog.heard(w);
-				s.pass();
-				assertEdgeGone(helper, w, "recovered");
-				helper.assertValueEqual(w.getHealth(), 5.0F, Component.literal("11 - 6, never under 4"));
-				helper.assertTrue(w.getLastDamageSource().is(DebtDamage.DEBT), "collected as debt damage");
-				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа»");
-				helper.assertTrue(overlays(s.wearer.sent()).isEmpty(), "no line");
-				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK, Cue.DONE), Component.literal("the Lodge's debt laid on, then the recovery"));
+				helper.assertFalse(w.isAlive(), "taken as soon as the game allows");
+			}
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.lethal(1.0F, 21.0F);
+				RescueScene.hit(w, s.level.damageSources().generic(), 3.0F);
+				clientLoading(w, true);
+				s.passes(100);
+				helper.assertTrue(w.isAlive(), "refused for the whole window of 5 s: let go");
+				assertEdgeGone(helper, w, "let go at the cap");
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -932,9 +1195,9 @@ public class TocsinGameTest {
 	// ----- PvP
 
 	/**
-	 * A lethal hit from a player makes the edge 4 s (a pass at 78 ticks is still on the edge, at 80 the term); a rescue
-	 * stands him up with 4 health and forgives nothing, collecting the whole debt with a floor of 1: debt 2 leaves 2, debt
-	 * 30 leaves 1. The attacker's own combat clock runs; the victim's does not.
+	 * A lethal hit from a player makes the edge 20 s (a pass at 398 ticks is still on the edge, at 400 the term); a rescue
+	 *  * stands him up with 4 health and forgives nothing, collecting the whole debt with a floor of 1: debt 2 leaves 2, debt
+	 *  * 19 leaves 1. The attacker's own combat clock runs; the victim's does not.
 	 */
 	@GameTest
 	public void playerHitMakesAShortEdgeAndTheRescueForgivesNothing(GameTestHelper helper) {
@@ -945,14 +1208,14 @@ public class TocsinGameTest {
 				TestUtil.Connected helperC = s.add(3.5, 2.5);
 				helperC.player().setShiftKeyDown(true);
 				DamageSource blow = s.level.damageSources().playerAttack(attackerC.player());
-				for (float[] row : new float[][] {{2, 2}, {30, 1}}) {
+				for (float[] row : new float[][] {{2, 2}, {19, 1}}) {
 					CooldownService.resetAll(w);
 					LodgeDebt.clear(w);
 					w.setHealth(1.0F);
 					RescueScene.hit(w, blow, 1.0F + row[0]);
 					helper.assertTrue(w.isAlive() && edge(w) != null, "on the edge");
 					helper.assertTrue(edge(w).pvp(), "a player's blow: PvP");
-					helper.assertValueEqual(edge(w).deadline(), s.now + 80, Component.literal("four seconds"));
+					helper.assertValueEqual(edge(w).deadline(), s.now + PVP_TERM, Component.literal("twenty seconds"));
 					s.passes(40);
 					helper.assertTrue(edge(w) != null, "not yet rescued");
 					s.pass();
@@ -962,16 +1225,16 @@ public class TocsinGameTest {
 				helper.assertTrue(CombatClock.inCombat(attackerC.player()), "the attacker is in combat");
 				helper.assertFalse(CombatClock.inCombat(w), "the victim is not");
 
-				// The short term
+				// The short term, and a debt left at it kills
 				helperC.player().setShiftKeyDown(false);
 				CooldownService.resetAll(w);
 				LodgeDebt.clear(w);
 				w.setHealth(1.0F);
 				RescueScene.hit(w, blow, 3.0F);
-				s.passes(78);
-				helper.assertTrue(w.isAlive() && edge(w) != null, "on the edge at 78 ticks");
-				s.pass();
-				helper.assertFalse(edge(w) != null, "the term at 80: " + w.isAlive());
+				s.passes(PVP_TERM - 2);
+helper.assertTrue(w.isAlive() && edge(w) != null, "on the edge at 398 ticks");
+s.pass();
+helper.assertTrue(edge(w) == null && !w.isAlive(), "the term at 400: the debt of 2 kills");
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -1023,7 +1286,7 @@ public class TocsinGameTest {
 				helper.assertTrue(zombie.doHurtTarget(s.level, w), "the zombie struck with its spear");
 				helper.assertTrue(w.getLastDamageSource().is(DamageTypes.SPEAR), "the blow is typed spear: " + w.getLastDamageSource().getMsgId());
 				helper.assertTrue(edge(w) != null && !edge(w).pvp(), "a zombie's spear: not PvP");
-				helper.assertValueEqual(edge(w).deadline(), s.now + 160, Component.literal("the long edge"));
+				helper.assertValueEqual(edge(w).deadline(), s.now + TERM, Component.literal("the long edge"));
 				Tocsin.release(w);
 				CooldownService.resetAll(w);
 
@@ -1034,7 +1297,7 @@ public class TocsinGameTest {
 
 				RescueScene.hit(w, RescueScene.typed(s.level, DamageTypes.SPEAR, enemy), 30.0F);
 				helper.assertTrue(edge(w) != null && edge(w).pvp(), "a player's spear: PvP");
-				helper.assertValueEqual(edge(w).deadline(), s.now + 80, Component.literal("the short edge"));
+				helper.assertValueEqual(edge(w).deadline(), s.now + PVP_TERM, Component.literal("the short edge"));
 				Tocsin.release(w);
 				CooldownService.resetAll(w);
 
@@ -1191,7 +1454,7 @@ public class TocsinGameTest {
 
 	/**
 	 * Набат runs before the totem and spends nothing of it: a lethal hit puts the wearer on the edge with the totem still in
-	 * his hand. At the term a debt that kills is met by the totem, which is spent then and saves him (health 1), and
+	 * his hand. At the term a debt that is left is met by the totem, which is spent then and saves him (health 1), and
 	 * «Долг Ложа» comes since he lives.
 	 */
 	@GameTest
@@ -1204,7 +1467,7 @@ public class TocsinGameTest {
 				helper.assertTrue(edge(w) != null, "the edge took the hit");
 				helper.assertTrue(w.getOffhandItem().is(Items.TOTEM_OF_UNDYING), "the totem is not spent by the edge");
 				helper.assertTrue(w.getActiveEffects().isEmpty(), "and the totem's effects are not given");
-				s.passes(160);
+				s.passes(TERM);
 				helper.assertTrue(w.isAlive(), "the totem saved him from the debt");
 				helper.assertTrue(w.getOffhandItem().isEmpty(), "and was spent then");
 				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("totem health"));
@@ -1217,8 +1480,8 @@ public class TocsinGameTest {
 
 	/**
 	 * The numbers are the table's, not the code's: with the params of tocsin.json changed (cap 10, term 100 ticks, forgiveness
-	 * 5, rescue health 8, Lodge debt of 2000 ticks and 2 health points) the cap, the term, the forgiveness and the Lodge debt
-	 * follow; the shipped table gives the documented ones again after.
+	 *  * 5, rescue health 8, Lodge debt of 2000 ticks and 2 health points) the cap (the first hit stops one short of it), the term,
+	 *  * the forgiveness and the Lodge debt follow; the shipped table gives the documented ones again after.
 	 */
 	@GameTest
 	public void numbersComeFromTheTable(GameTestHelper helper) {
@@ -1241,11 +1504,11 @@ public class TocsinGameTest {
 					TestUtil.Connected helperC = s.add(3.5, 2.5);
 					helperC.player().setShiftKeyDown(true);
 					s.lethal(1.0F, 51.0F);
-					helper.assertValueEqual(edge(w).debt(), 10.0F, Component.literal("the cap of the table"));
+					helper.assertValueEqual(edge(w).debt(), 9.0F, Component.literal("one short of the cap of the table"));
 					helper.assertValueEqual(edge(w).deadline(), s.now + 100, Component.literal("the term of the table"));
 					s.passes(42);
 					helper.assertTrue(w.isAlive() && edge(w) == null, "rescued");
-					helper.assertValueEqual(w.getHealth(), 3.0F, Component.literal("8 health, 5 of 10 forgiven, 5 collected: 3"));
+					helper.assertValueEqual(w.getHealth(), 4.0F, Component.literal("8 health, 5 of 9 forgiven, 4 collected: 4"));
 				}
 			});
 		}, "iron_heart");
@@ -1489,10 +1752,10 @@ public class TocsinGameTest {
 				RescueScene.hit(w, s.level.damageSources().playerAttack(attacker), 6.0F);
 				helper.assertTrue(w.isAlive() && edge(w) != null, "on the edge");
 				s.wearer.sent();
-				s.passes(80);
-				helper.assertFalse(w.isAlive(), "dead of the debt");
-				helper.assertValueEqual(deathScreen(s.wearer.sent()),
-					w.getPlainTextName() + " не расплатился с Ложем после схватки с " + attacker.getPlainTextName(), Component.literal("the death message with a player's credit"));
+				s.passes(PVP_TERM);
+helper.assertFalse(w.isAlive(), "dead of the debt");
+helper.assertValueEqual(deathScreen(s.wearer.sent()),
+w.getPlainTextName() + " не расплатился с Ложем после схватки с " + attacker.getPlainTextName(), Component.literal("the death message with a player's credit"));
 				DamageSource oath = new DamageSource(s.level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(DebtDamage.OATH));
 				helper.assertValueEqual(oath.getLocalizedDeathMessage(w).getString(),
 					w.getPlainTextName() + " отдал последние сердца за друзей в схватке с " + attacker.getPlainTextName(), Component.literal("the oath's death message with the credit"));
@@ -1505,10 +1768,10 @@ public class TocsinGameTest {
 				zombie.doHurtTarget(s.level, w);
 				helper.assertTrue(w.isAlive() && edge(w) != null, "on the edge by a zombie");
 				s.wearer.sent();
-				s.passes(160);
-				helper.assertFalse(w.isAlive(), "dead of the debt");
-				helper.assertValueEqual(deathScreen(s.wearer.sent()),
-					w.getPlainTextName() + " не расплатился с Ложем после схватки с " + zombie.getName().getString(), Component.literal("the death message with a mob's credit"));
+				s.passes(TERM);
+helper.assertFalse(w.isAlive(), "dead of the debt");
+helper.assertValueEqual(deathScreen(s.wearer.sent()),
+w.getPlainTextName() + " не расплатился с Ложем после схватки с " + zombie.getName().getString(), Component.literal("the death message with a mob's credit"));
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -1518,8 +1781,8 @@ public class TocsinGameTest {
 
 	/**
 	 * The bell of the edge follows it: a bell with the debt on it and the term as its ring at the entry, the debt growing with
-	 * every hit taken on the edge, the ring running on the clock of the signs, gone when the term is out; and «Долг Ложа» hangs
-	 * after it. The term of a player on the edge with no debt: Срок lets him live.
+	 * every hit taken on the edge and shrinking with every payment, the ring running on the clock of the signs, gone when the
+	 * edge ends; and «Долг Ложа» hangs after it.
 	 */
 	@GameTest
 	public void theBellSignFollowsTheEdge(GameTestHelper helper) {
@@ -1528,12 +1791,14 @@ public class TocsinGameTest {
 				ServerPlayer w = s.w();
 				s.signs.clear();
 				s.lethal(5.0F, 12.0F);
-				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, 160, 160, 7), Component.literal("a bell, the debt 7, the term 160 ticks"));
-				s.passes(40);
-				helper.assertValueEqual(SignService.signs(w).getFirst(), new Sign(SignIds.TOCSIN, 160, 120, 7), Component.literal("the ring has run a quarter"));
+				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, TERM, TERM, 7), Component.literal("a bell, the debt 7, the term 800 ticks"));
+				s.passes(200);
+				helper.assertValueEqual(SignService.signs(w).getFirst(), new Sign(SignIds.TOCSIN, TERM, TERM - 200, 7), Component.literal("the ring has run a quarter"));
 				helper.assertTrue(s.hit(s.level.damageSources().generic(), 4.0F), "a hit on the edge");
 				helper.assertValueEqual(edge(w).debt(), 11.0F, Component.literal("the debt grows"));
-				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, 160, 120, 11), Component.literal("the number follows, the ring runs on"));
+				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, TERM, TERM - 200, 11), Component.literal("the number follows, the ring runs on"));
+				w.heal(2.0F);
+				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, TERM, TERM - 200, 9), Component.literal("and follows a payment as well"));
 				int told = s.signs.to(w).size();
 				s.passes(20);
 				helper.assertValueEqual(s.signs.to(w).size(), told, Component.literal("a second of the edge sends nothing: the client counts the ring"));
@@ -1541,24 +1806,24 @@ public class TocsinGameTest {
 				Tocsin.release(w);
 				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) == null, "the bell goes when the edge is let go");
 			}
-			// Ends of the edge by the term: no debt, the bell comes off and the chain goes on
+			// Ends of the edge by the debt paid at once (an exact hit): the bell comes off and the chain goes on
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
 				s.lethal(5.0F, 5.0F);
 				helper.assertValueEqual(edge(w).debt(), 0.0F, Component.literal("no debt"));
-				s.passes(160);
-				helper.assertTrue(w.isAlive() && edge(w) == null, "the term is out and he lives");
+				s.pass();
+				helper.assertTrue(w.isAlive() && edge(w) == null, "no debt: the edge ends and he lives");
 				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) == null, "the bell is off");
 				helper.assertValueEqual(s.signs.sign(w, SignIds.LODGE_DEBT), new Sign(SignIds.LODGE_DEBT, 12000, 12000, 2), Component.literal("the chain: two hearts for ten minutes"));
 			}
-			// And by a recovery
+			// And by a payment
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
 				s.lethal(1.0F, 7.0F);
 				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) != null, "on the edge");
-				w.setHealth(11.0F);
+				w.heal(6.0F);
 				s.pass();
-				helper.assertTrue(edge(w) == null && s.signs.sign(w, SignIds.TOCSIN) == null, "recovered: no bell");
+				helper.assertTrue(edge(w) == null && s.signs.sign(w, SignIds.TOCSIN) == null, "paid: no bell");
 				helper.assertTrue(s.signs.sign(w, SignIds.LODGE_DEBT) != null, "the chain");
 			}
 		}, "iron_heart");
@@ -1622,10 +1887,10 @@ public class TocsinGameTest {
 				helper.assertTrue(s.signs.sign(r, SignIds.TOCSIN_RESCUE) == null, "out of reach: the palm is off");
 				helper.assertTrue(s.signs.sign(other, SignIds.TOCSIN_RESCUE) != null, "and the one who is near wears it");
 
-				// The edge ends by a recovery while he crouches: his palm goes with it
-				w.setHealth(20.0F);
-				s.pass();
-				helper.assertTrue(edge(w) == null, "recovered");
+				// The edge ends by the debt paid while he crouches: his palm goes with it
+w.heal(20.0F);
+s.pass();
+helper.assertTrue(edge(w) == null, "paid");
 				helper.assertTrue(s.signs.sign(other, SignIds.TOCSIN_RESCUE) == null, "no palm left on the one who crouched");
 				helper.assertTrue(SignService.signs(other).isEmpty() && SignService.signs(r).isEmpty(), "nothing hangs on either");
 			}

@@ -369,7 +369,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	/**
 	 * 0.2.6: the Набат edge as the player sees it. The Железное Сердце is worn at stage 1; a lethal hit (a generic one of 150)
 	 * is struck through the server, as a mob's would be: the player stays alive on 1 health with the debt, the server tells him
-	 * on the action bar «Набат: на краю, долг N, ещё 8 с.», the client's own copy of the player has the health and the
+	 * by the bell sign with the debt, the client's own copy of the player has the health and the
 	 * slowdown, and the cooling chest piece shows beside the hotbar. The red dust ring of the bell lies round him in the
 	 * screenshot. Put back after: the edge, the debt of the Lodge and the cooldown are taken off.
 	 */
@@ -405,10 +405,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.takeScreenshot("tocsin_edge");
 		check(singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			// Natural regeneration works on the edge: a living player of full food has got a few health back in 43 ticks
-			return player.isAlive() && player.getHealth() >= 1.0F && player.getHealth() <= 6.0F && Tocsin.onEdge(player) && !CooldownService.ready(player, TOCSIN)
+			// Natural regeneration pays the debt on the edge: the health stays at 1 while the debt of 19 goes down
+			float debt = Tocsin.edge(player) == null ? -1.0F : Tocsin.edge(player).debt();
+			Veldar.LOGGER.info("[Veldar] долг на краю после 43 тиков естественного лечения: {}", debt);
+			return player.isAlive() && player.getHealth() == 1.0F && Tocsin.onEdge(player) && debt > 0.0F && debt < 19.0F && !CooldownService.ready(player, TOCSIN)
 				&& ManaService.centi(player) == ether && player.getActiveEffects().isEmpty();
-		}), "alive on the edge on a few health, the cooldown running, the Ether untouched, no vanilla effect");
+		}), "alive on the edge on 1 health (healing goes to the debt), the cooldown running, the Ether untouched, no vanilla effect");
 		check(context.computeOnClient(mc -> mc.player.getActiveEffects().isEmpty() && ArmorCooldownHud.cooling(mc.player, 0F).size() == 1
 			&& ArmorCooldownHud.cooling(mc.player, 0F).getFirst().is(VeldarItems.IRON_HEART)), "the client has no effect and shows the cooling chest piece");
 

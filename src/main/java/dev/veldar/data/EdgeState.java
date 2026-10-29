@@ -35,6 +35,10 @@ public record EdgeState(float debt, boolean pvp, long deadline, long nextBell, l
 		return new EdgeState(debt, pvp, deadline, nextBell, nextLine, rescuer, rescueSince);
 	}
 
+	public EdgeState withDeadline(long deadline) {
+		return new EdgeState(debt, pvp, deadline, nextBell, nextLine, rescuer, rescueSince);
+	}
+
 	public EdgeState withSchedule(long nextBell, long nextLine) {
 		return new EdgeState(debt, pvp, deadline, nextBell, nextLine, rescuer, rescueSince);
 	}
