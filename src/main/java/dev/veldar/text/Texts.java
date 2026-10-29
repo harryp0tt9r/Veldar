@@ -27,9 +27,6 @@ public final class Texts {
 	// A reload of the power files that had errors (0.2.1): their count, details in the log
 	public static final String ADMIN_POWER_TABLE_ERRORS = "veldar.admin.power_table_errors";
 
-	// A memory tier reached (0.1.9), action bar: kept as a text, it carries the line of the tier
-	public static final String MEMORY_TIER = "veldar.msg.memory_tier";
-
 	// The line of a master item's tooltip: the Ether the player holds (the flask is drawn since 0.2.5)
 	public static final String MANA_LINE = "veldar.mana.line";
 
@@ -109,13 +106,17 @@ public final class Texts {
 	public static final String CMD_ADD = "add";
 	public static final String CMD_FULL = "full";
 	public static final String CMD_RESERVE = "reserve";
+	public static final String CMD_STATS = "stats";
+	public static final String CMD_GROWTH = "growth";
+	public static final String CMD_ON = "on";
+	public static final String CMD_OFF = "off";
 	public static final String REISSUE = "reissue";
 	public static final String TARGET_ALL = "all";
 	public static final String TARGET_HAND = "hand";
 
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(PREFIX, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS,
-		MEMORY_TIER, DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE, TOGGLE_ON, TOGGLE_OFF,
+		DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE, TOGGLE_ON, TOGGLE_OFF,
 		DENY_HINT, DENY_HINT_HAND, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, HEARTH_BURNING, ADMIN_HEARTH_LIT,
 		ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD);
 

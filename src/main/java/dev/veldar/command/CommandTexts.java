@@ -82,6 +82,13 @@ public final class CommandTexts {
 	public static final String MANA_DONE = "veldar.cmd.mana.done";
 	public static final String MANA_RESERVE = "veldar.cmd.mana.reserve";
 	public static final String MANA_OFFLINE = "veldar.cmd.mana.offline";
+	public static final String MANA_STATS_INCOME = "veldar.cmd.mana.stats.income";
+	public static final String MANA_STATS_SPENT = "veldar.cmd.mana.stats.spent";
+	public static final String MANA_STATS_COMBAT = "veldar.cmd.mana.stats.combat";
+	public static final String MANA_STATS_WEAK = "veldar.cmd.mana.stats.weak";
+	public static final String MANA_STATS_NONE = "veldar.cmd.mana.stats.none";
+	public static final String MANA_GROWTH_SET = "veldar.cmd.mana.growth.set";
+	public static final String MANA_GROWTH_CLEARED = "veldar.cmd.mana.growth.cleared";
 
 	// /veldar hearth (0.1.13): where it burns, the item given, the point forgotten
 	public static final String HEARTH_STATUS = "veldar.cmd.hearth.status";
@@ -159,7 +166,8 @@ public final class CommandTexts {
 		FRAME_DONE, FRAME_NOT_FRAMEABLE, FRAME_ALREADY, FRAME_EMPTY_OTHER, OWNER_DONE, OWNER_ADOPTED, OWNER_ADOPTED_UNISSUED, OWNER_SAME,
 		ALLOW_DONE, ALLOW_SAME, ALLOW_OWNER, ALLOW_ALL_SAME, ALLOW_FULL, NONE_ISSUED, DENY_DONE, DENY_OWNER_GONE, DENY_SAME, DENY_ALL_SAME,
 		ACCESS_LIST, ACCESS_NONE, ACCESS_OWNER, STAGE_DONE, STAGE_RANGE, STAGE_SAME, MEMORY_DONE, MEMORY_COUNTER, MEMORY_NO_ARTIFACT,
-		MEMORY_BAD_COUNTER, MEMORY_FULL, COOLDOWN_RESET_DONE, MANA_STATUS, MANA_DONE, MANA_RESERVE, MANA_OFFLINE, HEARTH_STATUS, HEARTH_MISSING, HEARTH_NONE, HEARTH_GIVEN, HEARTH_CLEARED,
+		MEMORY_BAD_COUNTER, MEMORY_FULL, COOLDOWN_RESET_DONE, MANA_STATUS, MANA_DONE, MANA_RESERVE, MANA_OFFLINE, MANA_STATS_INCOME, MANA_STATS_SPENT, MANA_STATS_COMBAT, MANA_STATS_WEAK, MANA_STATS_NONE,
+		MANA_GROWTH_SET, MANA_GROWTH_CLEARED, HEARTH_STATUS, HEARTH_MISSING, HEARTH_NONE, HEARTH_GIVEN, HEARTH_CLEARED,
 		INFO_HEADER, INFO_KIND, INFO_IDS, INFO_ID, INFO_STAGE, INFO_SOCKETS, INFO_OWNER, INFO_ALLOWED, INFO_MEMORY, INFO_NOTCHES,
 		INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED, LIST_UNKNOWN, KIND_MASTER,
 		KIND_ARTIFACT, KIND_TWIN, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_KEY_H, HELP_TOOLTIP, HELP_HELP,
@@ -223,8 +231,9 @@ public final class CommandTexts {
 		return Component.translatable(ARG_HEARTH, Texts.CMD_GIVE, playerOptional(), Texts.CMD_CLEAR);
 	}
 
-	// «<ник> [set|add|full|reserve]»: what /veldar mana takes after the word
+	// «<ник> [set|add|full|reserve|stats|growth]»: what /veldar mana takes after the word
 	public static Component mana() {
-		return Component.translatable(ARG_MANA, player(), Texts.CMD_SET, Texts.CMD_ADD, Texts.CMD_FULL, Texts.CMD_RESERVE);
+		return Component.translatable(ARG_MANA, player(), Texts.CMD_SET, Texts.CMD_ADD, Texts.CMD_FULL, Texts.CMD_RESERVE, Texts.CMD_STATS,
+			Texts.CMD_GROWTH);
 	}
 }

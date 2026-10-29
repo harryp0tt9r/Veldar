@@ -966,7 +966,8 @@ public class CommandsGameTest {
 				"veldar owner Полоз " + me, "veldar owner hand " + me, "veldar allow all " + me, "veldar deny all " + me, "veldar stage Полоз 1",
 				"veldar stage hand 3", "veldar access", "veldar info Полоз", "veldar info", "veldar list", "veldar memory 1", "veldar cooldown-reset",
 				"veldar mana", "veldar mana " + me, "veldar mana " + me + " set 5", "veldar mana " + me + " add 5", "veldar mana " + me + " full",
-				"veldar mana " + me + " reserve", "veldar hearth", "veldar hearth give", "veldar hearth give " + me, "veldar hearth clear", "veldar dev all",
+				"veldar mana " + me + " reserve", "veldar mana stats", "veldar mana stats " + me, "veldar mana " + me + " stats",
+				"veldar mana " + me + " growth clear", "veldar mana " + me + " growth awakening on", "veldar hearth", "veldar hearth give", "veldar hearth give " + me, "veldar hearth clear", "veldar dev all",
 				"veldar dev cooldown bindweed"));
 			for (String command : commands) {
 				helper.assertFalse(TestUtil.command(server, plain, command).succeeded(), command + " must be refused");
@@ -1018,7 +1019,7 @@ public class CommandsGameTest {
 			"  /veldar info [вещь], /veldar list - сведения о вещах.",
 			"  /veldar memory <число> [счётчик] - память вещи в руке.",
 			"  /veldar cooldown-reset [ник] - сбросить перезарядки.",
-			"  /veldar mana <ник> [set|add|full|reserve] - эфир игрока.",
+			"  /veldar mana <ник> [set|add|full|reserve|stats|growth]",
 			"  /veldar hearth [give [ник]|clear] - Последний Очаг."), Component.literal("admin help"));
 		// A click on a help line types the command up to its first placeholder; each names a subcommand of the tree
 		CommandNode<CommandSourceStack> root = server.getCommands().getDispatcher().getRoot().getChild(Texts.CMD_ROOT);
