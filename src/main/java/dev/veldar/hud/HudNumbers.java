@@ -15,11 +15,25 @@ public final class HudNumbers {
 		return Math.max(1, Math.min(99, (int) ((long) centi * 100L / maxCenti)));
 	}
 
-	// The number beside the flask in a mode: «36%», «36/49», nothing for off
+	/**
+	 * The Ether as it is written (docs/MANA_CORE.md «Шкала»): rounded down to a tenth, so the flask never promises more than there is
+	 * (14.98 is «14.9»), a whole number without the fraction («15»), the point always a point; 5 hundredths are «0».
+	 */
+	public static String ether(int centi) {
+		int tenths = Math.max(0, centi) / 10;
+		return tenths % 10 == 0 ? Integer.toString(tenths / 10) : (tenths / 10) + "." + (tenths % 10);
+	}
+
+	/** The reserve: always whole, rounded down. */
+	public static String reserve(int maxCenti) {
+		return Integer.toString(Math.max(0, maxCenti) / 100);
+	}
+
+	// The number beside the flask in a mode: «36%», «14.6/49», «36/49», nothing for off
 	public static String text(HudConfig.Text mode, int centi, int maxCenti) {
 		return switch (mode) {
 			case PERCENT -> percent(centi, maxCenti) + "%";
-			case UNITS -> (centi / 100) + "/" + (maxCenti / 100);
+			case UNITS -> ether(centi) + "/" + reserve(maxCenti);
 			case OFF -> "";
 		};
 	}

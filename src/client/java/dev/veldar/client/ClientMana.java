@@ -6,6 +6,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
+import dev.veldar.hud.HudNumbers;
 import dev.veldar.net.ManaPayload;
 import dev.veldar.text.Texts;
 
@@ -17,13 +18,13 @@ import dev.veldar.text.Texts;
  */
 public final class ClientMana {
 	public record View(int centi, int maxCenti, int rateCentiPerSec, byte zone, byte flags) {
-		// Whole units, rounded down, as every text shows them
-		public int units() {
-			return centi / 100;
+		// The Ether as every text writes it: rounded down to a tenth, a whole number without the fraction (HudNumbers.ether)
+		public String units() {
+			return HudNumbers.ether(centi);
 		}
 
-		public int maxUnits() {
-			return maxCenti / 100;
+		public String maxUnits() {
+			return HudNumbers.reserve(maxCenti);
 		}
 
 		public boolean spent() {
@@ -56,7 +57,7 @@ public final class ClientMana {
 		view = null;
 	}
 
-	// «Эфир: 7 из 10» in the given color; the whole units of the view, rounded down
+	// «Эфир: 14.6 из 67» in the given color, from the same function as the flask's number
 	public static MutableComponent line(View view, ChatFormatting color) {
 		return Component.translatable(Texts.MANA_LINE, view.units(), view.maxUnits()).withStyle(color);
 	}

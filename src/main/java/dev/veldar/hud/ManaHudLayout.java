@@ -25,10 +25,10 @@ public final class ManaHudLayout {
 	public static final int GAP = 4;
 	// The line of text: 9 px (digits 7 rows with the outline round them)
 	public static final int TEXT_H = 9;
-	// The widest number of each mode in GUI pixels: the font's own width of «100%» and «100/100» (checked against the font in the
+	// The widest number of each mode in GUI pixels: the font's own width of «100%» and «99.9/100» (the reserve is 100 at most, the Ether has a tenth) (checked against the font in the
 	// client test); the outline on the open side is inside it, the one after the last glyph hangs into the gap
 	public static final int TEXT_PERCENT_W = 24;
-	public static final int TEXT_UNITS_W = 42;
+	public static final int TEXT_UNITS_W = 44;
 
 	/**
 	 * Where the drop and the zone of its number are, the rectangles the other rows keep clear of (blocked) and the scale. Beside the

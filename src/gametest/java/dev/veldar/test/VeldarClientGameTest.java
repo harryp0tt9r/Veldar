@@ -1592,6 +1592,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(zKey.length() == 1 && context.computeOnClient(mc -> KeyMappingHelper.getBoundKeyOf(VeldarKeys.ARMOR).getValue()) == InputConstants.KEY_Z,
 			"Z is the default armor key: " + zKey);
 		check(heart.stream().noneMatch(l -> l.startsWith("Помнит")), "no tier line at 0: " + heart);
+		// 0.2.14: the hints of the powers that sound at the item's stage (2): Набат, the heavy hit and Заслон, with the Z key as named
+		// by the layout, and no Порука yet (stage 3)
+		check(heart.stream().anyMatch(l -> l.startsWith("Набат: смертельный удар")) && heart.stream().anyMatch(l -> l.startsWith("Удар моба от 3")),
+			"the hints of the stage 1 powers: " + heart);
+		check(heart.stream().anyMatch(l -> l.equals("Заслон (" + zKey + "): 8 с берёшь на себя часть ударов")), "the hint of Заслон names the Z key: " + heart);
+		check(heart.stream().noneMatch(l -> l.startsWith("Порука (")), "and none of the stage 3 Порука: " + heart);
 		List<String> sword = tooltip(context, MASTER_SLOTS.get("dry_wind"));
 		check("Суховей".equals(sword.getFirst()), "master name first: " + sword);
 		expectLines(sword, "Вещь мастера · узнала руку", "Ступень 1: Сухота", "Ступень 2: Жажда", "Ступень 3: Перепись", "Память: 0 побеждённых");
@@ -2314,7 +2320,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(z.key() == PowerKey.Z && z.fired().equals(List.of(WICKET, BULWARK)) && z.outcome(WAYMARKS).isEmpty(),
 			"Z fired Калитка and Заслон, Вешки untouched: " + z);
 
-		// The armor HUD: Ночница (head) then Железное Сердце (chest), from centre + 124 on the hotbar's item line
+		// The armor HUD: Ночница (head) then Железное Сердце (chest), from centre + 124 on the hotbar's item line. The numbers of the design
+		// are those of the percent text (the flask's footprint is narrower); the default text became «14.6/67» in 0.2.14
+		context.runOnClient(mc -> HudConfig.current().with(HudConfig.Setting.TEXT, "percent").apply());
 		context.waitFor(mc -> ArmorCooldownHud.cooling(mc.player, 0F).size() == 2, 20);
 		List<String> expected = context.computeOnClient(mc -> List.of(hudAt(mc, 0, 0), hudAt(mc, 1, 0)));
 		List<String> icons = context.computeOnClient(VeldarClientGameTest::hudIcons);
@@ -2626,7 +2634,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		OVERLAY.clear();
 		CHAT.clear();
 
-		// The flask at the sizes of the design: 36% of 18, «36%» beside it
+		// The flask at the sizes of the design: 6.5 of 18, «6.5/18» beside it (the default text since 0.2.14)
+		context.runOnClient(mc -> HudConfig.DEFAULT.apply());
 		guiShot(context, 854, 480, "mana_gauge_427x240");
 		guiShot(context, 640, 480, "mana_gauge_320x240");
 		guiShot(context, 960, 540, "mana_gauge_480x270");
@@ -2691,6 +2700,28 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			ManaService.set(player, 650);
 		});
 		context.waitFor(mc -> ClientMana.get().centi() == 650 && Math.abs(ManaHud.shown() - 650F / 1800F) < 0.001F, 40);
+
+		// 0.2.14: the flask in the top right corner under one harmful effect. Vanilla draws the harmful row at y 27 whether or not good
+		// effects exist, so the flask sits 51 px lower than bare (3 + 51), and the tooltip hint lines are in the shots of the masters above
+		typeCommand(context, "/veldar hud corner top_right");
+		context.waitFor(mc -> HudConfig.current().corner() == HudConfig.Corner.TOP_RIGHT, 20);
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer()
+			.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS, 6000, 0)));
+		context.waitFor(mc -> mc.player.hasEffect(net.minecraft.world.effect.MobEffects.WEAKNESS), 20);
+		context.waitTicks(20);
+		context.runOnClient(mc -> {
+			mc.particleEngine.clearParticles();
+			mc.gui.hud.getChat().clearMessages(false);
+		});
+		int lowered = context.computeOnClient(mc -> ManaHud.effectsTarget());
+		check(lowered == 51, "the flask sits under the harmful row, 51 px down: " + lowered);
+		guiShot(context, 854, 480, "mana_gauge_top_right_harmful_427x240");
+		guiShot(context, 640, 480, "mana_gauge_top_right_harmful_320x240");
+		guiShot(context, 960, 540, "mana_gauge_top_right_harmful_480x270");
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().removeEffect(net.minecraft.world.effect.MobEffects.WEAKNESS));
+		typeCommand(context, "/veldar hud corner bottom_right");
+		context.waitFor(mc -> HudConfig.current().corner() == HudConfig.Corner.BOTTOM_RIGHT, 20);
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
 
 		// The Зарубка of the first rite reads «Пробуждение: день N» in the tooltip, with no «(день N)» added to it (the others have it)
 		int swordSlot = MASTER_SLOTS.get("dry_wind");
