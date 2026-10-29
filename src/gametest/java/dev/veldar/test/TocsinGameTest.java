@@ -172,6 +172,17 @@ public class TocsinGameTest {
 		}
 	}
 
+	// The other refusal of the game that outlives a pass: a player in the middle of a dimension change takes no hit but the pearl's
+	private static void changingDimension(ServerPlayer player, boolean on) {
+		try {
+			Field f = ServerPlayer.class.getDeclaredField("isChangingDimension");
+			f.setAccessible(true);
+			f.setBoolean(player, on);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
 	private static void assertEdgeGone(GameTestHelper helper, ServerPlayer player, String what) {
 		helper.assertTrue(edge(player) == null, what + ": the edge is gone");
 		helper.assertFalse(hasModifier(player, Attributes.MOVEMENT_SPEED, SLOW), what + ": the slowdown is gone");
@@ -1044,12 +1055,12 @@ public class TocsinGameTest {
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
 				s.lethal(1.0F, 21.0F);
-				clientLoading(w, true);
+				changingDimension(w, true);
 				s.passes(TERM);
 				helper.assertTrue(w.isAlive() && edge(w) != null, "refused at the term: still on the edge, not pardoned");
 				s.passes(80);
 				helper.assertTrue(w.isAlive() && edge(w) != null, "and still 4 s past the term");
-				clientLoading(w, false);
+				changingDimension(w, false);
 				s.pass();
 				helper.assertFalse(w.isAlive(), "taken as soon as the game allows");
 				assertEdgeGone(helper, w, "dead");
@@ -1057,7 +1068,7 @@ public class TocsinGameTest {
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
 				s.lethal(1.0F, 21.0F);
-				clientLoading(w, true);
+				changingDimension(w, true);
 				s.passes(TERM + 98);
 				helper.assertTrue(w.isAlive() && edge(w) != null, "still tried again 98 ticks past the term");
 				s.pass();
@@ -1070,10 +1081,10 @@ public class TocsinGameTest {
 				ServerPlayer w = s.w();
 				s.lethal(1.0F, 21.0F);
 				RescueScene.hit(w, s.level.damageSources().generic(), 3.0F);
-				clientLoading(w, true);
+				changingDimension(w, true);
 				s.passes(40);
 				helper.assertTrue(w.isAlive() && edge(w) != null, "refused at the cap: tried again");
-				clientLoading(w, false);
+				changingDimension(w, false);
 				s.pass();
 				helper.assertFalse(w.isAlive(), "taken as soon as the game allows");
 			}
@@ -1081,7 +1092,7 @@ public class TocsinGameTest {
 				ServerPlayer w = s.w();
 				s.lethal(1.0F, 21.0F);
 				RescueScene.hit(w, s.level.damageSources().generic(), 3.0F);
-				clientLoading(w, true);
+				changingDimension(w, true);
 				s.passes(100);
 				helper.assertTrue(w.isAlive(), "refused for the whole window of 5 s: let go");
 				assertEdgeGone(helper, w, "let go at the cap");
@@ -1184,12 +1195,12 @@ public class TocsinGameTest {
 		helper.succeed();
 	}
 
-	/**
-	 * The ticks left only fall: a relog neither lengthens the term nor shortens it, spamming it changes nothing, and what the
-	 * term has under LOGIN_GRACE (100) is raised to it, so the spawn invulnerability cannot swallow the collection.
+		/**
+	 * The ticks left only fall: a relog neither lengthens the term nor shortens it, spamming it changes nothing, and a term with
+	 * 10 ticks left is not raised to anything: the relog keeps 10 and the debt is collected 10 ticks later.
 	 */
 	@GameTest
-	public void relogsDoNotExtendTheTermAndTheLoginGraceIsAFloor(GameTestHelper helper) {
+	public void relogsDoNotExtendTheTerm(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (RescueScene s = new RescueScene(helper)) {
 				s.lethal(1.0F, 13.0F);
@@ -1202,15 +1213,63 @@ public class TocsinGameTest {
 					helper.assertValueEqual(edge(w).remaining(), 500, Component.literal("relog " + i + " leaves 500 and neither adds nor takes"));
 					helper.assertValueEqual(edge(w).deadline(), s.now + 500, Component.literal("the deadline follows"));
 				}
-				s.passes(460);
-				helper.assertValueEqual(edge(w).remaining(), 40, Component.literal("40 ticks left"));
-				w = relogAfter(s, s.wearer, 0).player();
-				helper.assertValueEqual(edge(w).remaining(), Tocsin.LOGIN_GRACE, Component.literal("raised to the grace"));
-				helper.assertValueEqual(edge(w).deadline(), s.now + Tocsin.LOGIN_GRACE, Component.literal("the deadline is the grace"));
-				s.passes(Tocsin.LOGIN_GRACE - 2);
-				helper.assertTrue(w.isAlive(), "the grace is lived through");
-				s.pass();
-				helper.assertFalse(w.isAlive(), "and then the debt is collected");
+				s.passes(489);
+				helper.assertValueEqual(edge(w).remaining(), 10, Component.literal("10 ticks left"));
+				for (int i = 0; i < 3; i++) {
+					w = relogAfter(s, s.wearer, 0).player();
+					helper.assertValueEqual(edge(w).remaining(), 10, Component.literal("a relog does not raise 10 to 100"));
+					helper.assertValueEqual(edge(w).deadline(), s.now + 10, Component.literal("the deadline is 10 ticks off"));
+				}
+				s.passes(6);
+				helper.assertTrue(w.isAlive(), "alive until the term");
+				s.passes(6);
+				helper.assertFalse(w.isAlive(), "the debt is collected at the term, not 100 ticks later");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/** Until the client has loaded the world the game refuses every hit: the clock stands still, the player does not die, then the term runs as usual. */
+	@GameTest
+	public void theClockStandsStillWhileTheClientHasNotLoaded(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 13.0F);
+				s.passes(200);
+				ServerPlayer w = relogAfter(s, s.wearer, 0).player();
+				clientLoading(w, true);
+				helper.assertValueEqual(edge(w).remaining(), TERM - 200, Component.literal("resumed with what was left"));
+				s.passes(TERM);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "not dead long past the term: the clock stood still");
+				helper.assertValueEqual(edge(w).remaining(), TERM - 200, Component.literal("the ticks left did not fall"));
+				clientLoading(w, false);
+				s.passes(TERM - 200 - 2);
+				helper.assertTrue(w.isAlive(), "loaded: alive to the last pass of the term");
+				s.passes(2);
+				helper.assertFalse(w.isAlive(), "loaded: the term runs and kills");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/** Joining already dead or dying takes the edge off and puts nothing back; the bell does not ring twice at login. */
+	@GameTest
+	public void aDeadPlayerIsReleasedAtLoginAndTheBellWaits(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 13.0F);
+				s.passes(200);
+				ServerPlayer w = relogAfter(s, s.wearer, 0).player();
+				helper.assertValueEqual(edge(w).nextBell(), s.now + 40L, Component.literal("the first bell one period after the login pulse"));
+			}
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 13.0F);
+				s.passes(200);
+				CompoundTag file = saved(s, s.w());
+				file.putFloat("Health", 0.0F);
+				ServerPlayer w = crashAfter(s, s.wearer, file, 0, p -> { }).player();
+				helper.assertTrue(w.isDeadOrDying(), "joined dying");
+				assertEdgeGone(helper, w, "dying at login");
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -1330,32 +1389,30 @@ public class TocsinGameTest {
 			try (RescueScene s = new RescueScene(helper)) {
 				s.lethal(1.0F, 40.0F);
 				RescueScene.hit(s.w(), s.level.damageSources().generic(), 3.0F);
-				clientLoading(s.w(), true);
+				changingDimension(s.w(), true);
 				s.pass();
 				helper.assertTrue(s.w().isAlive() && edge(s.w()) != null, "refused: tried again");
 				ServerPlayer w = relogAfter(s, s.wearer, 0).player();
 				helper.assertTrue(w.isAlive() && edge(w) != null, "the leave did not forgive the debt");
-				helper.assertValueEqual(edge(w).remaining(), Tocsin.LOGIN_GRACE, Component.literal("the grace"));
-				clientLoading(w, true);
-				s.passes(190);
-				helper.assertTrue(w.isAlive() && edge(w) != null, "still tried again inside the window from the grace");
-				clientLoading(w, false);
+				helper.assertValueEqual(edge(w).remaining(), 0, Component.literal("nothing left at the cap"));
+				changingDimension(w, true);
+				s.passes(90);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "still tried again inside the window");
+				changingDimension(w, false);
 				s.pass();
 				helper.assertFalse(w.isAlive(), "collected as soon as the game allows");
 			}
 			// The term
 			try (RescueScene s = new RescueScene(helper)) {
 				s.lethal(1.0F, 5.0F);
-				clientLoading(s.w(), true);
+				changingDimension(s.w(), true);
 				s.passes(TERM);
 				helper.assertTrue(s.w().isAlive() && edge(s.w()) != null, "refused at the term");
 				ServerPlayer w = relogAfter(s, s.wearer, 0).player();
 				helper.assertTrue(w.isAlive() && edge(w) != null, "not forgiven by the leave");
-				helper.assertValueEqual(edge(w).remaining(), Tocsin.LOGIN_GRACE, Component.literal("past the term: the grace"));
-				s.passes(Tocsin.LOGIN_GRACE - 2);
-				helper.assertTrue(w.isAlive(), "the grace first");
+				helper.assertValueEqual(edge(w).remaining(), 0, Component.literal("past the term: nothing left"));
 				s.pass();
-				helper.assertFalse(w.isAlive(), "then the debt is collected");
+				helper.assertFalse(w.isAlive(), "collected at the first pass");
 			}
 		}, "iron_heart");
 		helper.succeed();

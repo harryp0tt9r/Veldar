@@ -83,9 +83,9 @@ import dev.veldar.text.Cues.Cue;
  * <p>
  * <b>Leaving and crashing</b> do not forgive the debt. The term counts only the time the player is in the game: every pass
  * writes the ticks left (EdgeState.remaining), a leave writes them again, drops the rescuer and keeps the debt, the PvP flag
- * and the health 1; a login resumes the edge with a deadline of now plus the ticks left, never under LOGIN_GRACE (the spawn
- * invulnerability would refuse the collection). A leave past the term or at the cap resumes with the grace and is collected
- * then. A creative or spectator player is released by the first pass as always. A file with no remaining (the old kind) is
+ * and the health 1; a login resumes the edge with a deadline of now plus the ticks left, as they are (the clock stands still while the
+ * client has not loaded the world, the game refuses the hit then). A leave past the term or at the cap resumes with 0 left and is collected
+ * at the first pass the game allows. A creative or spectator player is released by the first pass as always. A file with no remaining (the old kind) is
  * cleaned up at login: the debt is forgiven and the health is not left under the floor of the rules.
  * <p>
  * <b>Seen and heard.</b> A bell (block.bell.use at volume 3, about 48 blocks) every two seconds with a red dust ring of six
@@ -103,9 +103,6 @@ public final class Tocsin {
 	public static final int RING_POINTS = 48;
 	// How long past the term a collection the game refused is tried again at every look, before the debt is let go
 	public static final int COLLECT_RETRY_TICKS = 100;
-	// The least a resumed edge has left at login: the 60 ticks of spawn invulnerability and the wait for the client to load the world
-	// would refuse veldar:debt (it bypasses neither), and a term of a few ticks would then forgive it
-	public static final int LOGIN_GRACE = 100;
 
 	// A debt this small is rounding left by fractional healing: it counts as paid
 	private static final float DEBT_DUST = 1.0E-3F;
@@ -263,6 +260,13 @@ public final class Tocsin {
 		}
 		TocsinRules rules = rules();
 		long now = now(player.level().getServer());
+		if (!player.connection.hasClientLoaded()) {
+			// The game refuses every hit on a player whose client has not loaded the world (ServerPlayer.isInvulnerableTo, a timeout
+			// of 60 ticks): the clock stands still meanwhile, so no term is spent where it cannot be collected
+			edge = edge.withDeadline(edge.deadline() + PASS_PERIOD);
+			player.setAttached(VeldarAttachments.EDGE, edge);
+			return;
+		}
 		// The ticks left are written at every pass, so that a save of the autosave or of a crash carries them
 		int left = (int) Mth.clamp(edge.deadline() - now, 0L, Integer.MAX_VALUE);
 		if (edge.remaining() != left) {
@@ -413,19 +417,23 @@ public final class Tocsin {
 
 	/**
 	 * An edge in the player's file at login (he left on it, or the server crashed) goes on: the deadline is made from the
-	 * ticks left, never under LOGIN_GRACE. A file with no remaining is the old kind and is cleaned up.
+	 * ticks left, as they are. A file with no remaining is the old kind and is cleaned up.
 	 */
 	private static void onJoin(ServerPlayer player) {
 		EdgeState edge = edge(player);
 		if (edge == null) return;
+		if (player.isDeadOrDying()) {
+			release(player);
+			return;
+		}
 		if (edge.remaining() == EdgeState.NO_REMAINING) {
 			abandon(player, "край найден при входе, срок не записан");
 			return;
 		}
 		TocsinRules rules = rules();
 		long now = now(player.level().getServer());
-		int left = Math.max(edge.remaining(), LOGIN_GRACE);
-		player.setAttached(VeldarAttachments.EDGE, new EdgeState(edge.debt(), edge.pvp(), now + left, now, 0L, Optional.empty(), 0L, left));
+		int left = edge.remaining();
+		player.setAttached(VeldarAttachments.EDGE, new EdgeState(edge.debt(), edge.pvp(), now + left, now + rules.bellTicks(), 0L, Optional.empty(), 0L, left));
 		slow(player, rules);
 		pulse(player);
 		int term = edge.pvp() ? rules.pvpEdgeTicks() : rules.edgeTicks();
