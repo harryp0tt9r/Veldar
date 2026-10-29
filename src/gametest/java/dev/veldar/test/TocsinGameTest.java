@@ -483,6 +483,7 @@ public class TocsinGameTest {
 				helper.assertTrue(w.isAlive(), "the totem saved him from the overflow");
 				helper.assertTrue(w.getOffhandItem().isEmpty(), "and was spent");
 				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("totem health"));
+				helper.assertValueEqual(w.getAbsorptionAmount(), 8.0F, Component.literal("totem absorption is not eaten by the debt"));
 				assertEdgeGone(helper, w, "after the overflow");
 				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа» on a player who lives");
 			}
@@ -494,6 +495,8 @@ public class TocsinGameTest {
 				helper.assertTrue(w.getOffhandItem().is(Items.TOTEM_OF_UNDYING), "kept to the end of the term");
 				s.pass();
 				helper.assertTrue(w.isAlive() && w.getOffhandItem().isEmpty(), "the totem met the debt left at the term");
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("totem health at the term"));
+				helper.assertValueEqual(w.getAbsorptionAmount(), 8.0F, Component.literal("totem absorption at the term"));
 				assertEdgeGone(helper, w, "after the term");
 				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа»");
 			}
@@ -1471,6 +1474,7 @@ helper.assertTrue(edge(w) == null && !w.isAlive(), "the term at 400: the debt of
 				helper.assertTrue(w.isAlive(), "the totem saved him from the debt");
 				helper.assertTrue(w.getOffhandItem().isEmpty(), "and was spent then");
 				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("totem health"));
+				helper.assertValueEqual(w.getAbsorptionAmount(), 8.0F, Component.literal("totem absorption is not eaten by the debt"));
 				helper.assertTrue(LodgeDebt.active(w), "«Долг Ложа» on a player who lives");
 				assertEdgeGone(helper, w, "after the term");
 			}

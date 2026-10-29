@@ -255,7 +255,17 @@ public class MemoryHooksGameTest {
 				BlockPos sand = at(helper, 2, 1, 4);
 				level.setBlockAndUpdate(sand, Blocks.SAND.defaultBlockState());
 				p.gameMode.destroyBlock(sand);
-				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.GROUND_DUG), 2, Component.literal("dirt and sand"));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.GROUND_DUG), 1, Component.literal("dirt counts, sand falls and is not counted"));
+				BlockPos gravel = at(helper, 2, 1, 5);
+				level.setBlockAndUpdate(gravel, Blocks.GRAVEL.defaultBlockState());
+				p.gameMode.destroyBlock(gravel);
+				BlockPos powder = at(helper, 3, 1, 5);
+				level.setBlockAndUpdate(powder, Blocks.RED_SAND.defaultBlockState());
+				p.gameMode.destroyBlock(powder);
+				BlockPos grass = at(helper, 1, 1, 5);
+				level.setBlockAndUpdate(grass, Blocks.COARSE_DIRT.defaultBlockState());
+				p.gameMode.destroyBlock(grass);
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.GROUND_DUG), 2, Component.literal("gravel and red sand are falling blocks, coarse dirt counts"));
 				BlockPos stone = at(helper, 3, 1, 4);
 				level.setBlockAndUpdate(stone, Blocks.STONE.defaultBlockState());
 				p.gameMode.destroyBlock(stone);

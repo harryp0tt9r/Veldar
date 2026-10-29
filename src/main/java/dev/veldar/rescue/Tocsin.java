@@ -170,6 +170,10 @@ public final class Tocsin {
 
 	// ----- Healing pays the debt
 
+	// True while the debt is being collected by a hit: what the hit itself brings (a totem's absorption and health) is the
+	// player's, not payment for the debt being collected. The server thread only
+	private static boolean COLLECTING;
+
 	/**
 	 * The heal hook (LivingEntityMixin, heal): what a player on the edge is healed by goes into the debt one for one, and the
 	 * rest is returned for the health. Anyone else, a healing of nothing and a debt already at the cap (the death of the next
@@ -199,6 +203,7 @@ public final class Tocsin {
 
 	// Takes up to offered from the debt; returns what was taken. The sign follows. The edge ends at the next pass (debt 0)
 	private static float pay(ServerPlayer player, EdgeState edge, float offered) {
+		if (COLLECTING) return 0.0F;
 		if (edge.debt() >= rules().debtCap()) return 0.0F;
 		float paid = Math.min(edge.debt(), offered);
 		if (!(paid > 0.0F)) return 0.0F;
@@ -402,7 +407,12 @@ public final class Tocsin {
 	 */
 	private static boolean collectAll(ServerPlayer player) {
 		ServerLevel level = player.level();
-		return player.hurtServer(level, DebtDamage.debt(level), player.getHealth() + player.getAbsorptionAmount() + 1.0F);
+		COLLECTING = true;
+		try {
+			return player.hurtServer(level, DebtDamage.debt(level), player.getHealth() + player.getAbsorptionAmount() + 1.0F);
+		} finally {
+			COLLECTING = false;
+		}
 	}
 
 	/**
@@ -416,7 +426,12 @@ public final class Tocsin {
 		float take = Math.min(debt, Math.max(0.0F, player.getHealth() - floor) + player.getAbsorptionAmount());
 		if (take <= 0.0F) return true;
 		ServerLevel level = player.level();
-		return player.hurtServer(level, DebtDamage.debt(level), take);
+		COLLECTING = true;
+		try {
+			return player.hurtServer(level, DebtDamage.debt(level), take);
+		} finally {
+			COLLECTING = false;
+		}
 	}
 
 	// The movement down by the rules' fraction, one modifier with its own id (added once, kept through dimension changes)

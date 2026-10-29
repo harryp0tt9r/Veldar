@@ -23,6 +23,7 @@ import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -197,7 +198,7 @@ public final class MemoryHooks {
 		if (master.isEmpty()) return;
 		String path = master.get().getPath();
 		if (GREAT_SERPENT.equals(path) && state.is(ConventionalBlockTags.ORES)) note(player, GREAT_SERPENT, 1);
-		else if (EARTH_RUMBLE.equals(path) && state.is(BlockTags.MINEABLE_WITH_SHOVEL)) note(player, EARTH_RUMBLE, 1);
+		else if (EARTH_RUMBLE.equals(path) && state.is(BlockTags.MINEABLE_WITH_SHOVEL) && !(state.getBlock() instanceof FallingBlock)) note(player, EARTH_RUMBLE, 1);
 		else if (WINDFALL.equals(path) && state.is(BlockTags.LOGS) && level.getBlockState(pos.below()).is(BlockTags.DIRT)) {
 			note(player, WINDFALL, 1);
 		}

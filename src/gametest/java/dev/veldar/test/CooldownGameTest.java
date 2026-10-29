@@ -54,6 +54,7 @@ import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.power.GrantSource;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.power.ManaClass;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerGrant;
@@ -219,6 +220,18 @@ public class CooldownGameTest {
 		sword.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.KILLS, 500));
 		PowerGrant fusion = new PowerGrant(BINDWEED, GrantSource.FUSION, PowerKey.X, 10, List.of(), 0, 400, Map.of());
 		helper.assertValueEqual(CooldownService.duration(PowerContext.of(p, sword, fusion)), 300, Component.literal("group default tier 2"));
+		helper.succeed();
+	}
+
+	// A stack with a MEMORY component and no ArtifactData does not crash the duration: it answers with stage 0, the cut stands
+	@GameTest
+	public void memoryStackWithoutArtifactDataDoesNotCrash(GameTestHelper helper) {
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		ItemStack bare = new ItemStack(Items.NETHERITE_SWORD);
+		bare.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.KILLS, 500));
+		helper.assertTrue(Artifacts.data(bare) == null, "no artifact data on the stack");
+		PowerGrant grant = new PowerGrant(BINDWEED, GrantSource.FUSION, PowerKey.X, 10, List.of(), 0, 400, Map.of(), 14, Optional.of(ManaClass.EVENT));
+		helper.assertValueEqual(CooldownService.duration(PowerContext.of(p, bare, grant)), 300, Component.literal("cut kept at stage 0"));
 		helper.succeed();
 	}
 

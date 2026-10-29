@@ -20,6 +20,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.data.CooldownState;
 import dev.veldar.data.MasterRegistry;
@@ -93,7 +94,9 @@ public final class CooldownService {
 	// The master's stage as the registry has it (the snapshot on the stack loses to it, as in the dispatcher's gate); a player's own
 	// artifact has no registry entry and answers with its stage 0, so the cut stands for it
 	private static int stage(PowerContext ctx) {
-		return LoadoutService.stage(Artifacts.data(ctx.stack()), MasterRegistry.get(ctx.player().level().getServer()));
+		ArtifactData data = Artifacts.data(ctx.stack());
+		if (data == null) return 0;
+		return LoadoutService.stage(data, MasterRegistry.get(ctx.player().level().getServer()));
 	}
 
 	/**
