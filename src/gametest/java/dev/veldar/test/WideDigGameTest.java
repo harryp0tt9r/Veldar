@@ -2,6 +2,8 @@ package dev.veldar.test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -28,6 +30,10 @@ import dev.veldar.block.BlockGuards;
 import dev.veldar.mana.DripService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
+import dev.veldar.power.GrantSource;
+import dev.veldar.power.ManaClass;
+import dev.veldar.power.PowerGrant;
+import dev.veldar.power.PowerKey;
 import dev.veldar.rumble.WideDig;
 import dev.veldar.text.Cues.Cue;
 
@@ -41,6 +47,19 @@ import dev.veldar.text.Cues.Cue;
 public class WideDigGameTest {
 	private static final Identifier POWER = TestUtil.id("wide_dig");
 	private static final int SWING = 6;
+
+	// The Копание 3x3 left the shipped table in 0.2.14 (the code stays for 0.3): the tests put its grant back, in front of the others
+	private static final PowerGrant GRANT = new PowerGrant(POWER, GrantSource.MASTER, PowerKey.NONE, 10, List.of(), 1, 0, Map.of(), 0,
+		Optional.of(ManaClass.DRIP));
+
+	static void withDig(GameTestHelper helper, Runnable body) {
+		TestUtil.withTable(table -> TestUtil.withMasterGrants(table, "earth_rumble", grants -> {
+			if (grants.stream().anyMatch(g -> g.power().equals(POWER))) return grants;
+			List<PowerGrant> out = new ArrayList<>(grants);
+			out.add(GRANT);
+			return out;
+		}), () -> TestUtil.withMasters(helper, body, "earth_rumble"));
+	}
 
 	private static FakePlayer digger(GameTestHelper helper, GameType mode) {
 		FakePlayer p = TestUtil.fakePlayer(helper, mode);
@@ -80,6 +99,29 @@ public class WideDigGameTest {
 		return true;
 	}
 
+	/** The shipped table (0.2.14) does not grant the Копание 3x3: a stage-1 master shovel breaks the one block, not nine. */
+	@GameTest
+	public void theShippedShovelBreaksOneBlock(GameTestHelper helper) {
+		helper.assertTrue(TestUtil.grantsOf(POWER).isEmpty(), "no master grants the Копание 3x3");
+		TestUtil.withMasters(helper, () -> {
+			BlockScene scene = new BlockScene(helper);
+			FakePlayer p = digger(helper, GameType.SURVIVAL);
+			try {
+				List<BlockPos> cube = scene.cube(2, 2, 2, 3, 3, 3, Blocks.DIRT);
+				BlockPos centre = scene.abs(3, 3, 3);
+				face(p, centre, Direction.WEST);
+				helper.assertTrue(p.gameMode.destroyBlock(centre), "the swing breaks the middle block");
+				run(p);
+				helper.assertValueEqual(BlockBreaker.jobsOf(p).size(), 0, Component.literal("no job of neighbours"));
+				helper.assertValueEqual(scene.count(cube, Blocks.DIRT), 26, Component.literal("only the one block is gone"));
+				helper.assertValueEqual(ManaService.centi(p), 1000, Component.literal("and nothing is paid"));
+			} finally {
+				done(scene, p);
+			}
+		}, "earth_rumble");
+		helper.succeed();
+	}
+
 	/**
 	 * A wall dug from the side: the face is a west one, the plane across the x axis: the nine blocks of the plane x = 3 go and the
 	 * eighteen on either side stay, one drop of the Ether for the swing (0.06, not eight times), one dirt for each block, and the
@@ -87,7 +129,7 @@ public class WideDigGameTest {
 	 */
 	@GameTest
 	public void aWallDugFromTheSideTakesNine(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			try {
@@ -106,14 +148,14 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
 	/** A floor dug from above: the face is the top one, the plane across the y axis. */
 	@GameTest
 	public void aFloorDugFromAboveTakesNine(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			try {
@@ -135,7 +177,7 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
@@ -145,7 +187,7 @@ public class WideDigGameTest {
 	 */
 	@GameTest
 	public void withoutAFaceThePlaneComesFromTheLook(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			try {
@@ -184,7 +226,7 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
@@ -193,7 +235,7 @@ public class WideDigGameTest {
 	 */
 	@GameTest
 	public void oneNeighbourIsFreeAndNoneIsNothing(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			try {
@@ -223,7 +265,7 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
@@ -233,7 +275,7 @@ public class WideDigGameTest {
 	 */
 	@GameTest
 	public void weakDigsOnlyTheCentre(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			TestUtil.Connected c = TestUtil.connect(helper);
 			ServerPlayer p = c.player();
@@ -274,14 +316,14 @@ public class WideDigGameTest {
 				done(scene, p);
 				c.leave();
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
 	/** On his knees the swing is the one block and costs nothing. */
 	@GameTest
 	public void sneakingDigsOneBlockForFree(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			try {
@@ -296,7 +338,7 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
@@ -307,7 +349,7 @@ public class WideDigGameTest {
 	 */
 	@GameTest
 	public void whatTheShovelDoesNotDigIsSkipped(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			try {
@@ -341,14 +383,14 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
 	/** The seams of the node: a guard that closes a block (the obelisk of 0.2.7 will) keeps the 3x3 off it. */
 	@GameTest
 	public void aGuardClosesABlockToTheNode(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			BlockPos closed = scene.abs(3, 4, 3);
@@ -365,7 +407,7 @@ public class WideDigGameTest {
 				BlockGuards.unregister(guard);
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
@@ -375,7 +417,7 @@ public class WideDigGameTest {
 	 */
 	@GameTest
 	public void aSwingThatDugNothingGivesItsDropBack(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			try {
@@ -409,7 +451,7 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
@@ -420,7 +462,7 @@ public class WideDigGameTest {
 	 */
 	@GameTest
 	public void eachPlayersFaceIsHisOwn(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer anya = digger(helper, GameType.SURVIVAL);
 			FakePlayer borya = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
@@ -446,7 +488,7 @@ public class WideDigGameTest {
 				WideDig.forget(borya);
 				done(scene, anya, borya);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
@@ -457,7 +499,7 @@ public class WideDigGameTest {
 	 */
 	@GameTest
 	public void theWorldBorderKeepsNeighboursOutOfThePrice(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			try {
@@ -475,14 +517,14 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
 	/** Creative and spectator pay nothing: the plane is dug in full and the Ether stays, even under the line. */
 	@GameTest
 	public void creativePaysNothing(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.CREATIVE);
 			try {
@@ -497,14 +539,14 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
 	/** Only the master shovel in the main hand: an ordinary shovel, or the master in the off hand or the bag, digs the one block. */
 	@GameTest
 	public void onlyTheMasterShovelInTheMainHandDigs(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			try {
@@ -527,7 +569,7 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 
@@ -537,7 +579,7 @@ public class WideDigGameTest {
 	 */
 	@GameTest
 	public void everyBlockWearsTheShovelByOneAsVanillaDoes(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		withDig(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = digger(helper, GameType.SURVIVAL);
 			try {
@@ -559,7 +601,7 @@ public class WideDigGameTest {
 			} finally {
 				done(scene, p);
 			}
-		}, "earth_rumble");
+		});
 		helper.succeed();
 	}
 }

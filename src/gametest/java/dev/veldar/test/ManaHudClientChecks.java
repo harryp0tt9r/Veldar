@@ -74,9 +74,9 @@ final class ManaHudClientChecks {
 	// The widest numbers of the design fit the zones the layout reserves for them, in the font of this game
 	private static void fonts(Minecraft mc) {
 		int percent = mc.font.width("100%");
-		int units = mc.font.width("100/100");
+		int units = mc.font.width("99.9/100");
 		check(percent <= ManaHudLayout.TEXT_PERCENT_W, "«100%» is " + percent + " px, the zone is " + ManaHudLayout.TEXT_PERCENT_W);
-		check(units <= ManaHudLayout.TEXT_UNITS_W, "«100/100» is " + units + " px, the zone is " + ManaHudLayout.TEXT_UNITS_W);
+		check(units <= ManaHudLayout.TEXT_UNITS_W, "«99.9/100» is " + units + " px, the zone is " + ManaHudLayout.TEXT_UNITS_W);
 		check(mc.font.width("-40") <= ManaHudLayout.TEXT_PERCENT_W, "the price «-40» fits too");
 	}
 
@@ -204,8 +204,8 @@ final class ManaHudClientChecks {
 	private static final int RED = 0xFFFF5A44;
 	private static final int WASH = 0x40FF5A44;
 	private static final int SLICE = 0x80FFF1D6;
-	private static final int GLINT = 0xFFFFD27A;
-	private static final int FILL = 0xFFE8913A;
+	private static final int GLINT = 0xFFE3F7FF;
+	private static final int SPARK = 0xFFFFD27A;
 	private static final int CREAM = 0xFFFFF1D6;
 	private static final int DARK = 0xFF2B1B10;
 
@@ -232,12 +232,15 @@ final class ManaHudClientChecks {
 		return rects.stream().filter(rect -> rect.col1() == colour).count();
 	}
 
-	// The solid colours of the liquid that are neither its body nor the marks: the surface row, which flashes and pulses
+	// The solid colours of the liquid that are neither its body (the gradient row by row) nor the marks: the surface row, which flashes and pulses
 	private static Set<Integer> surface(List<ColoredRectangleRenderState> rects) {
+		Set<Integer> body = new HashSet<>();
+		int h = DropShape.get().height();
+		for (int row = 0; row < h; row++) body.add(0xFF000000 | ManaHud.fillAt(row, h));
 		Set<Integer> out = new HashSet<>();
 		for (ColoredRectangleRenderState rect : rects) {
 			int colour = rect.col1();
-			if ((colour >>> 24) == 0xFF && colour != FILL && colour != CREAM && colour != DARK && colour != RED) out.add(colour);
+			if ((colour >>> 24) == 0xFF && !body.contains(colour) && colour != CREAM && colour != DARK && colour != RED) out.add(colour);
 		}
 		return out;
 	}
@@ -344,6 +347,23 @@ final class ManaHudClientChecks {
 			check(sparks(rects(flask(mc))).size() == 1, "the second wind: one spark at the tip");
 			always.with(HudConfig.Setting.REDUCE_MOTION, "true").apply();
 			check(sparks(rects(flask(mc))).size() == 1, "and under reduced motion too");
+			check(sparks(rects(flask(mc))).getFirst().col1() == SPARK, "and it stays gold, not blue");
+
+			// The Ether is blue (0.2.14): a full flask draws a gradient, light at the top of the glass and the deep end at the bottom row,
+			// and nothing of the old amber
+			ManaHud.reset();
+			always.apply();
+			ManaHud.receive(told(1800, 0));
+			List<ColoredRectangleRenderState> full = rects(flask(mc));
+			int glassH = DropShape.get().height();
+			List<ColoredRectangleRenderState> liquid = full.stream().filter(r -> {
+				int row = Math.min(r.y0(), r.y1()) - DropShape.BORDER;
+				return row >= 0 && row < glassH && r.col1() == (0xFF000000 | ManaHud.fillAt(row, glassH));
+			}).sorted((a, b) -> Integer.compare(Math.min(a.y0(), a.y1()), Math.min(b.y0(), b.y1()))).toList();
+			check(liquid.size() >= glassH / 2, "the body of a full flask is the gradient rows: " + liquid.size());
+			check(count(full, 0xFF000000 | ManaHud.FILL_BOTTOM) > 0, "the last row is the deep blue 2F78E8");
+			check(((liquid.getFirst().col1() >> 16) & 0xFF) > ((liquid.getLast().col1() >> 16) & 0xFF), "lighter at the top than at the bottom");
+			check(full.stream().noneMatch(r -> r.col1() == 0xFFE8913A || r.col1() == 0xFFFFD27A), "no amber in a calm flask");
 
 			// Scale 2: the frame is drawn twice the size at the place the layout gives
 			ManaHud.reset();
@@ -426,7 +446,8 @@ final class ManaHudClientChecks {
 		try {
 			Path dir = Files.createTempDirectory("veldar-hud-rows");
 			HudConfig.useFile(dir.resolve("hud.properties"));
-			HudConfig right = HudConfig.DEFAULT.with(HudConfig.Setting.DISPLAY, "always");
+			// The rows of the design are those of the percent text; the default text is the wider «14.6/67» since 0.2.14
+			HudConfig right = HudConfig.DEFAULT.with(HudConfig.Setting.TEXT, "percent").with(HudConfig.Setting.DISPLAY, "always");
 			HudConfig left = right.with(HudConfig.Setting.CORNER, "bottom_left");
 			List<ItemStack> four = List.of(new ItemStack(Items.IRON_HELMET), new ItemStack(Items.IRON_CHESTPLATE), new ItemStack(Items.IRON_LEGGINGS), new ItemStack(Items.IRON_BOOTS));
 

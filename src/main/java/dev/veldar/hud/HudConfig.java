@@ -95,7 +95,7 @@ public record HudConfig(Corner corner, int offsetX, int offsetY, Text text, Disp
 		}
 	}
 
-	public static final HudConfig DEFAULT = new HudConfig(Corner.BOTTOM_RIGHT, 0, 0, Text.PERCENT, Display.MASTER_ITEM, false, Scale.AUTO);
+	public static final HudConfig DEFAULT = new HudConfig(Corner.BOTTOM_RIGHT, 0, 0, Text.UNITS, Display.MASTER_ITEM, false, Scale.AUTO);
 	public static final int MAX_OFFSET = 1000;
 	public static final String FILE = "veldar-hud.properties";
 

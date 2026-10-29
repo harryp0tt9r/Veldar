@@ -10,6 +10,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 
 import dev.veldar.combat.DamageHooks;
+import dev.veldar.rescue.Tocsin;
 
 /**
  * M3, the damage mixin: the two places inside actuallyHurt where the amount of a hit can be changed, both reached by
@@ -30,5 +31,17 @@ public abstract class LivingEntityMixin {
 	@ModifyReturnValue(method = "getDamageAfterMagicAbsorb", at = @At("RETURN"))
 	private float veldar$afterArmor(float original, DamageSource source, float amount) {
 		return DamageHooks.apply(DamageHooks.Stage.AFTER_ARMOR, (LivingEntity) (Object) this, source, original);
+	}
+
+	// Набат: on the edge every point healed pays the debt (heal is the one door of natural regeneration, Regeneration, potions and powers)
+	@ModifyVariable(method = "heal", at = @At("HEAD"), argsOnly = true)
+	private float veldar$healPaysDebt(float amount) {
+		return Tocsin.payWithHeal((LivingEntity) (Object) this, amount);
+	}
+
+	// Набат: and every point of absorption gained
+	@ModifyVariable(method = "setAbsorptionAmount", at = @At("HEAD"), argsOnly = true)
+	private float veldar$absorptionPaysDebt(float amount) {
+		return Tocsin.payWithAbsorption((LivingEntity) (Object) this, amount);
 	}
 }

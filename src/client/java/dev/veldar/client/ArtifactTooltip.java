@@ -27,6 +27,7 @@ import dev.veldar.artifact.Notches;
 import dev.veldar.artifact.Socket;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterDef;
+import dev.veldar.master.MasterHints;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
@@ -80,6 +81,10 @@ public final class ArtifactTooltip {
 		if (master.isPresent() && master.get().descLines() > 0) {
 			lines.accept(Component.empty());
 			for (Component line : master.get().description(keyName())) lines.accept(line.copy().withStyle(ChatFormatting.GRAY));
+			// What each power the item's stage has reached does (0.2.14): a twin is silent and tells nothing
+			if (!(status instanceof ClientMasterView.Twin)) {
+				for (Component line : MasterHints.lines(master.get(), stage, keyName())) lines.accept(line.copy().withStyle(ChatFormatting.DARK_AQUA));
+			}
 		}
 
 		List<Component> body = new ArrayList<>();

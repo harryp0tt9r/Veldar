@@ -26,7 +26,8 @@ import dev.veldar.power.PowerKind;
  * <li>a master the code knows with no file: no grants, ERROR;</li>
  * <li>an ACTIVE power with no code effect: it answers with the stub, WARN (one line for all of them);</li>
  * <li>a grant of the drop class (drip) whose power names no drip numbers: it pays nothing, ERROR; a power with drip numbers
- * that no grant of the drop class carries: they are never read, WARN;</li>
+ * that a grant of another class carries and none of the drop class: they are never read, WARN (a power no grant names at all
+ * is parked, no line);</li>
  * <li>default_on: false on a power that is not a TOGGLE: only toggles read it, WARN.</li>
  * </ul>
  */
@@ -87,8 +88,10 @@ public final class PowerTableValidator {
 			}
 		}
 		Set<Identifier> dripGranted = new HashSet<>();
+		Set<Identifier> granted = new HashSet<>();
 		for (List<PowerGrant> grants : checked.values()) {
 			for (PowerGrant grant : grants) {
+				granted.add(grant.power());
 				if (grant.manaClass().orElse(null) != ManaClass.DRIP) continue;
 				dripGranted.add(grant.power());
 				if (defs.get(grant.power()).drip().isEmpty()) {
@@ -97,7 +100,8 @@ public final class PowerTableValidator {
 			}
 		}
 		for (PowerDef def : defs.values()) {
-			if (!def.drip().isEmpty() && !dripGranted.contains(def.id())) {
+			// A power that no grant names at all is parked (wide_dig, 0.2.14): its numbers wait for a grant, no line
+			if (!def.drip().isEmpty() && granted.contains(def.id()) && !dripGranted.contains(def.id())) {
 				problems.add(new Problem(Level.WARN, "сила " + def.id() + ": числа drip есть, а выдачи класса drip нет, числа не читаются"));
 			}
 		}

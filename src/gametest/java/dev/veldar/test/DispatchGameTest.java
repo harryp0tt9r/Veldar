@@ -191,7 +191,7 @@ public class DispatchGameTest {
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("undercut FIRED"), Component.literal("steps"));
 			helper.assertFalse(Toggles.state(p, UNDERCUT), "toggled off");
-			helper.assertValueEqual(report.line(), "[Наследие] Подруб: выключен", Component.literal("line"));
+			assertCues(helper, report, "off", Cue.INTERRUPT);
 			helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "a toggle has no cooldown");
 			helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("undercut FIRED"), Component.literal("again"));
 			helper.assertTrue(Toggles.state(p, UNDERCUT), "toggled on again");
@@ -200,7 +200,7 @@ public class DispatchGameTest {
 		helper.succeed();
 	}
 
-	// A toggle as the player gets it: its line, and for the Подруб the stroke of the axe (0.2.11; the other toggles are silent)
+	// A toggle as the player gets it: no text, a cue (ACK on, INTERRUPT off), and for the Подруб the stroke of the axe first (0.2.11)
 	@GameTest
 	public void toggleLine(GameTestHelper helper) {
 		TestUtil.Connected connected = TestUtil.connect(helper);
@@ -211,13 +211,15 @@ public class DispatchGameTest {
 				connected.sent();
 				press(helper, p, PowerKey.X);
 				List<Object> off = connected.sent();
-				helper.assertValueEqual(overlays(off), List.of("[Наследие] Подруб: выключен"), Component.literal("off line"));
-				helper.assertValueEqual(sounds(off), List.of("minecraft:item.axe.strip 0.7 1.0"), Component.literal("the axe strikes"));
+				helper.assertValueEqual(overlays(off), List.of(), Component.literal("no line when off"));
+				helper.assertValueEqual(sounds(off), List.of("minecraft:item.axe.strip 0.7 1.0", "minecraft:block.candle.extinguish 0.8 1.0"),
+					Component.literal("the axe strikes, then the puff of the INTERRUPT cue"));
 				helper.assertValueEqual(chats(off), List.of(), Component.literal("no chat"));
 				press(helper, p, PowerKey.X);
 				List<Object> on = connected.sent();
-				helper.assertValueEqual(overlays(on), List.of("[Наследие] Подруб: включён"), Component.literal("on line"));
-				helper.assertValueEqual(sounds(on), List.of("minecraft:item.axe.strip 0.7 1.0"), Component.literal("and again"));
+				helper.assertValueEqual(overlays(on), List.of(), Component.literal("no line when on"));
+				helper.assertValueEqual(sounds(on), List.of("minecraft:item.axe.strip 0.7 1.0", "minecraft:block.note_block.hat 0.5 1.2"),
+					Component.literal("and again, then the tick of the ACK cue"));
 			}, "storm_petrel"));
 		} finally {
 			connected.leave();
@@ -313,8 +315,7 @@ public class DispatchGameTest {
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("leap DENIED", "undercut FIRED"), Component.literal("steps"));
-			helper.assertValueEqual(report.line(), "[Наследие] Подруб: выключен", Component.literal("only the toggle"));
-			helper.assertValueEqual(report.chat(), List.of(), Component.literal("no chat"));
+			assertCues(helper, report, "only the toggle's cue, no silence", Cue.INTERRUPT);
 			helper.assertFalse(Toggles.state(p, UNDERCUT), "toggled off");
 		}, "starfall", "storm_petrel"));
 		helper.succeed();

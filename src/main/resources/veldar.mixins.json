@@ -14,6 +14,7 @@
 		"HopperBlockEntityMixin",
 		"IngredientMixin",
 		"LivingEntityMixin",
+		"PistonBaseBlockMixin",
 		"PortalForcerMixin",
 		"RepairItemRecipeMixin",
 		"ServerGamePacketListenerImplMixin",

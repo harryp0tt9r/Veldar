@@ -12,15 +12,15 @@ import dev.veldar.protect.Protection;
 import dev.veldar.protect.ProtectionNotice;
 
 /**
- * A shulker box slot (P13, P14) takes no protected stack. The master and Hearth items refuse already by their item
- * (canFitInsideContainerItems), so this adds a master id on a vanilla item and the CONTAINER notice. Click, shift-click,
- * number keys, F and drags all ask Slot.mayPlace, on the client's prediction too.
+ * A shulker box slot takes the masters since 0.2.14 (P13 relaxed) and refuses only the Hearth item (one per world; the
+ * item refuses by canFitInsideContainerItems already, this adds the CONTAINER notice). Click, shift-click, number keys,
+ * F and drags all ask Slot.mayPlace, on the client's prediction too.
  */
 @Mixin(ShulkerBoxSlot.class)
 public abstract class ShulkerBoxSlotMixin {
 	@ModifyReturnValue(method = "mayPlace", at = @At("RETURN"))
 	private boolean veldar$refuseProtected(boolean original, ItemStack stack) {
-		if (!Protection.isProtected(stack)) return original;
+		if (!Protection.containerRefused(stack)) return original;
 		ProtectionNotice.refuse(ProtectionNotice.Kind.CONTAINER);
 		return false;
 	}

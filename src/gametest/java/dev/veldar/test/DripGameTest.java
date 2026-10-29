@@ -210,6 +210,54 @@ public class DripGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * The edges of the rule to the hundredth (0.2.14): a drop that leaves the Ether exactly on the line is paid, one hundredth less is
+	 * refused and nothing is taken; a weak passive stays weak one hundredth under line + wake and wakes on it, by a drop and by the
+	 * once-per-second pass alike.
+	 */
+	@GameTest
+	public void edgesOfTheRuleToTheHundredth(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = wearer(helper);
+			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
+				helper.assertValueEqual(DripService.line(p), 300, Component.literal("the line"));
+				// 3.40 - 0.40 is exactly 3.00
+				ManaService.set(p, 340);
+				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("exactly on the line is paid"));
+				helper.assertValueEqual(ManaService.centi(p), 300, Component.literal("and taken"));
+				helper.assertFalse(DripService.isWeak(p, HEAVY_HIT), "full");
+				// 3.39 - 0.40 is one hundredth under
+				ManaService.set(p, 339);
+				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("one hundredth under the line is refused"));
+				helper.assertValueEqual(ManaService.centi(p), 339, Component.literal("and nothing taken"));
+				helper.assertTrue(DripService.isWeak(p, HEAVY_HIT), "weak");
+				// The wake: 3.00 + 1.00
+				ManaService.set(p, 399);
+				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("one hundredth under the wake"));
+				ManaService.set(p, 400);
+				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("on the wake"));
+				helper.assertFalse(DripService.isWeak(p, HEAVY_HIT), "the flag is gone");
+				helper.assertValueEqual(ManaService.centi(p), 360, Component.literal("and paid"));
+
+				// The pass: a second adds 0.08, so 3.91 + 0.08 is 3.99 and 3.92 + 0.08 is 4.00
+				ManaService.set(p, 100);
+				ManaService.drip(p, HEAVY_HIT, HIT);
+				helper.assertTrue(DripService.isWeak(p, HEAVY_HIT), "weak at 1.00");
+				ManaService.set(p, 391);
+				rig.second(p);
+				helper.assertValueEqual(ManaService.centi(p), 399, Component.literal("one second"));
+				helper.assertTrue(DripService.isWeak(p, HEAVY_HIT), "3.99 is still weak in the pass");
+				ManaService.set(p, 392);
+				rig.second(p);
+				helper.assertValueEqual(ManaService.centi(p), 400, Component.literal("one second"));
+				helper.assertFalse(DripService.isWeak(p, HEAVY_HIT), "4.00 wakes in the pass");
+			} finally {
+				ManaTestUtil.done(p);
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
 	// Creative and spectator pay nothing and stay full, even with an empty flask
 	@GameTest
 	public void creativeAndSpectatorPayNothing(GameTestHelper helper) {
@@ -579,16 +627,21 @@ public class DripGameTest {
 	public void validatorChecksDripNumbers(GameTestHelper helper) {
 		Identifier bare = TestUtil.id("bare_drip");
 		Identifier lonely = TestUtil.id("lonely_numbers");
+		Identifier wrong = TestUtil.id("wrong_class");
 		Identifier master = TestUtil.id("iron_heart");
 		Map<Identifier, PowerDef> defs = Map.of(
 			bare, new PowerDef(bare, PowerKind.PASSIVE, Map.of()),
-			lonely, new PowerDef(lonely, PowerKind.PASSIVE, Map.of(), Optional.empty(), Optional.empty(), false, List.of(new DripEntry.Triggered("x", 0.1))));
+			lonely, new PowerDef(lonely, PowerKind.PASSIVE, Map.of(), Optional.empty(), Optional.empty(), false, List.of(new DripEntry.Triggered("x", 0.1))),
+			wrong, new PowerDef(wrong, PowerKind.PASSIVE, Map.of(), Optional.empty(), Optional.empty(), false, List.of(new DripEntry.Triggered("x", 0.1))));
 		PowerGrant grant = new PowerGrant(bare, GrantSource.MASTER, PowerKey.NONE, 10, List.of(), 1, 0, Map.of(), 0, Optional.of(ManaClass.DRIP));
-		PowerTableValidator.Result result = PowerTableValidator.validate(defs, Map.of(master, List.of(grant)), PowerRules.DEFAULT, Set.of(master), id -> true);
+		PowerGrant other = new PowerGrant(wrong, GrantSource.MASTER, PowerKey.NONE, 10, List.of(), 1, 0, Map.of(), 0, Optional.empty());
+		PowerTableValidator.Result result = PowerTableValidator.validate(defs, Map.of(master, List.of(grant, other)), PowerRules.DEFAULT, Set.of(master), id -> true);
 		long errors = result.problems().stream().filter(pr -> pr.level() == PowerTableValidator.Level.ERROR && pr.message().contains("bare_drip")).count();
-		long warnings = result.problems().stream().filter(pr -> pr.level() == PowerTableValidator.Level.WARN && pr.message().contains("lonely_numbers")).count();
+		long warnings = result.problems().stream().filter(pr -> pr.level() == PowerTableValidator.Level.WARN && pr.message().contains("wrong_class")).count();
+		long parked = result.problems().stream().filter(pr -> pr.message().contains("lonely_numbers")).count();
 		helper.assertValueEqual(errors, 1L, Component.literal("the class without numbers: " + result.problems()));
-		helper.assertValueEqual(warnings, 1L, Component.literal("numbers without the class: " + result.problems()));
+		helper.assertValueEqual(warnings, 1L, Component.literal("numbers on a granted power of another class: " + result.problems()));
+		helper.assertValueEqual(parked, 0L, Component.literal("numbers on a power no grant names are parked, no line: " + result.problems()));
 		helper.assertValueEqual(result.errors(), 1, Component.literal("only that one error"));
 		helper.succeed();
 	}

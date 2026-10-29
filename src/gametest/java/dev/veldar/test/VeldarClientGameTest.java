@@ -335,7 +335,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mana(context, singleplayer);
 			manaGauge(context, singleplayer);
 			commands(context, singleplayer);
-			shulkerRefused(context, singleplayer);
+			shulkerAccepts(context, singleplayer);
 			commandReplies(context, singleplayer);
 			tocsinEdge(context, singleplayer);
 			combatSilence(context, singleplayer);
@@ -369,7 +369,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	/**
 	 * 0.2.6: the Набат edge as the player sees it. The Железное Сердце is worn at stage 1; a lethal hit (a generic one of 150)
 	 * is struck through the server, as a mob's would be: the player stays alive on 1 health with the debt, the server tells him
-	 * on the action bar «Набат: на краю, долг N, ещё 8 с.», the client's own copy of the player has the health and the
+	 * by the bell sign with the debt, the client's own copy of the player has the health and the
 	 * slowdown, and the cooling chest piece shows beside the hotbar. The red dust ring of the bell lies round him in the
 	 * screenshot. Put back after: the edge, the debt of the Lodge and the cooldown are taken off.
 	 */
@@ -405,10 +405,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.takeScreenshot("tocsin_edge");
 		check(singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			// Natural regeneration works on the edge: a living player of full food has got a few health back in 43 ticks
-			return player.isAlive() && player.getHealth() >= 1.0F && player.getHealth() <= 6.0F && Tocsin.onEdge(player) && !CooldownService.ready(player, TOCSIN)
+			// Natural regeneration pays the debt on the edge: the health stays at 1 while the debt of 19 goes down
+			float debt = Tocsin.edge(player) == null ? -1.0F : Tocsin.edge(player).debt();
+			Veldar.LOGGER.info("[Veldar] долг на краю после 43 тиков естественного лечения: {}", debt);
+			return player.isAlive() && player.getHealth() == 1.0F && Tocsin.onEdge(player) && debt > 0.0F && debt < 19.0F && !CooldownService.ready(player, TOCSIN)
 				&& ManaService.centi(player) == ether && player.getActiveEffects().isEmpty();
-		}), "alive on the edge on a few health, the cooldown running, the Ether untouched, no vanilla effect");
+		}), "alive on the edge on 1 health (healing goes to the debt), the cooldown running, the Ether untouched, no vanilla effect");
 		check(context.computeOnClient(mc -> mc.player.getActiveEffects().isEmpty() && ArmorCooldownHud.cooling(mc.player, 0F).size() == 1
 			&& ArmorCooldownHud.cooling(mc.player, 0F).getFirst().is(VeldarItems.IRON_HEART)), "the client has no effect and shows the cooling chest piece");
 
@@ -613,9 +615,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mc.player.setXRot(10F);
 		});
 		OVERLAY.clear();
-		// The real H switches the toggle on
+		// The real H switches the toggle on (no line, a cue)
 		context.getInput().pressKey(VeldarKeys.THIRD);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Подруб: включён"), 20);
+		context.waitTicks(10);
 		int ether = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			check(Toggles.state(player, UNDERCUT), "Подруб is on on the server");
@@ -1013,8 +1015,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		OVERLAY.clear();
 		int accepted = pressesAccepted(singleplayer);
 		context.getInput().pressKey(VeldarKeys.ABILITY);
-		context.waitFor(mc -> OVERLAY.stream().anyMatch(l -> l.startsWith("[Наследие] Обход: врагов рядом - ")), 20);
-		check(pressesAccepted(singleplayer) == accepted + 1, "the press reached the server");
+		waitForAccepted(context, singleplayer, accepted + 1);
+		check(OVERLAY.stream().noneMatch(l -> l.contains("Обход")), "no Обход line: " + OVERLAY);
 		check(lastReport(singleplayer).fired().equals(List.of(PATROL)), "X fired Обход: " + lastReport(singleplayer));
 		// The payload reaches the client, which outlines the zombie behind the wall
 		context.waitFor(mc -> ClientPatrol.kind(mc.level.getEntity(zombieId)) == ClientPatrol.ENEMY, 20);
@@ -1592,6 +1594,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(zKey.length() == 1 && context.computeOnClient(mc -> KeyMappingHelper.getBoundKeyOf(VeldarKeys.ARMOR).getValue()) == InputConstants.KEY_Z,
 			"Z is the default armor key: " + zKey);
 		check(heart.stream().noneMatch(l -> l.startsWith("Помнит")), "no tier line at 0: " + heart);
+		// 0.2.14: the hints of the powers that sound at the item's stage (2): Набат, the heavy hit and Заслон, with the Z key as named
+		// by the layout, and no Порука yet (stage 3)
+		check(heart.stream().anyMatch(l -> l.startsWith("Набат: смертельный удар")) && heart.stream().anyMatch(l -> l.startsWith("Удар моба от 3")),
+			"the hints of the stage 1 powers: " + heart);
+		check(heart.stream().anyMatch(l -> l.equals("Заслон (" + zKey + "): 8 с берёшь на себя часть ударов")), "the hint of Заслон names the Z key: " + heart);
+		check(heart.stream().noneMatch(l -> l.startsWith("Порука (")), "and none of the stage 3 Порука: " + heart);
 		List<String> sword = tooltip(context, MASTER_SLOTS.get("dry_wind"));
 		check("Суховей".equals(sword.getFirst()), "master name first: " + sword);
 		expectLines(sword, "Вещь мастера · узнала руку", "Ступень 1: Сухота", "Ступень 2: Жажда", "Ступень 3: Перепись", "Память: 0 побеждённых");
@@ -1846,7 +1854,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 		// A second item while this Hearth burns (it also takes the used slot back, so the later layout stays: the helmet
 		// that slips off lands in slot 9). The client places the block ahead of the server, the server refuses: the block
-		// goes, the item comes back to the slot (the slots are sent again), the chat says where the first one burns
+		// goes, the item comes back to the slot (the slots are sent again), the refusal is a sound, no chat line
 		singleplayer.getServer().runOnServer(server ->
 			singleplayer.getConnection().getServerPlayer().getInventory().setItem(HEARTH_SLOT, new ItemStack(VeldarItems.LAST_HEARTH)));
 		context.waitFor(mc -> mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH));
@@ -1856,10 +1864,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		BlockHitResult aimedSecond = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult hit ? hit : null);
 		check(aimedSecond != null && aimedSecond.getBlockPos().equals(second.below()), "aimed at the ground under the second place");
-		String burning = singleplayer.getServer().computeOnServer(server ->
-			HearthService.where(GlobalPos.of(singleplayer.getConnection().getServerPlayer().level().dimension(), at)).getString());
+		CHAT.clear();
 		context.getInput().pressKey(options -> options.keyUse);
-		context.waitFor(mc -> CHAT.contains("[Наследие] Последний Очаг уже горит: " + burning + "."), 40);
 		context.waitFor(mc -> mc.level.getBlockState(second).isAir()
 			&& mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH), 20);
 		String refused = singleplayer.getServer().computeOnServer(server -> {
@@ -1870,6 +1876,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			return status.equals(new HearthStatus.Valid(GlobalPos.of(player.level().dimension(), at))) ? "" : "the point moved: " + status;
 		});
 		check(refused.isEmpty(), "the second Hearth refused: " + refused);
+		check(CHAT.stream().noneMatch(l -> l.contains("уже горит")), "no chat line for the refusal: " + CHAT);
 		context.getInput().lookAt(at);
 		context.waitTicks(5);
 		context.takeScreenshot("hearth_refused");
@@ -2314,7 +2321,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(z.key() == PowerKey.Z && z.fired().equals(List.of(WICKET, BULWARK)) && z.outcome(WAYMARKS).isEmpty(),
 			"Z fired Калитка and Заслон, Вешки untouched: " + z);
 
-		// The armor HUD: Ночница (head) then Железное Сердце (chest), from centre + 124 on the hotbar's item line
+		// The armor HUD: Ночница (head) then Железное Сердце (chest), from centre + 124 on the hotbar's item line. The numbers of the design
+		// are those of the percent text (the flask's footprint is narrower); the default text became «14.6/67» in 0.2.14
+		context.runOnClient(mc -> HudConfig.current().with(HudConfig.Setting.TEXT, "percent").apply());
 		context.waitFor(mc -> ArmorCooldownHud.cooling(mc.player, 0F).size() == 2, 20);
 		List<String> expected = context.computeOnClient(mc -> List.of(hudAt(mc, 0, 0), hudAt(mc, 1, 0)));
 		List<String> icons = context.computeOnClient(VeldarClientGameTest::hudIcons);
@@ -2393,8 +2402,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			context.runOnClient(mc -> KeyMapping.click(x));
 			context.waitTick();
 		}
-		// 0.2.12: the real Обход says how many enemies it shows, or that it is quiet
-		context.waitFor(mc -> OVERLAY.stream().anyMatch(l -> l.startsWith("[Наследие] Обход: ")), 20);
+		// 0.2.12: the real Обход shows its enemies by outline; since 0.2.14 it writes nothing
+		waitForAccepted(context, singleplayer, acceptedBefore + 1);
 		context.takeScreenshot("hold_x_one_press");
 		// Still held through a screen: opening it releases every mapping, an OS repeat after it closes (and on Windows and
 		// Linux the closing itself) sets X down again; the edge follows the key itself, so that is no new press
@@ -2414,32 +2423,22 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(patrol.fired().equals(List.of(PATROL)), "X went to Обход: " + patrol);
 		int lock = singleplayer.getServer().computeOnServer(server -> CooldownService.remainingTicks(singleplayer.getConnection().getServerPlayer(), PATROL));
 		check(lock > 300 && lock <= 400, "Обход started its lock once, not once per repeat: " + lock);
-		check(OVERLAY.stream().filter(l -> l.startsWith("[Наследие] Обход")).count() == 1, "one Обход line: " + OVERLAY);
+		check(OVERLAY.stream().noneMatch(l -> l.contains("Обход")), "no Обход line: " + OVERLAY);
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			CooldownService.resetAll(player);
 			player.getInventory().setItem(PLAIN_PICKAXE_SLOT, new ItemStack(Items.NETHERITE_PICKAXE));
 		});
 
-		// The keys beside X and Z: bound to H, O and P (the bridge's defaults, A1). H sends its press (keyH below); O and P
-		// are reserves that send nothing until their powers are wired (A60), and O never reaches the mapping at all (vanilla's
-		// Friends Screen takes it), so P is the one pressed
-		List<Integer> reserves = context.computeOnClient(mc -> List.of(KeyMappingHelper.getBoundKeyOf(VeldarKeys.THIRD).getValue(),
-			KeyMappingHelper.getBoundKeyOf(VeldarKeys.RESERVE_2).getValue(), KeyMappingHelper.getBoundKeyOf(VeldarKeys.RESERVE_3).getValue()));
-		check(reserves.equals(List.of(InputConstants.KEY_H, InputConstants.KEY_O, InputConstants.KEY_P)), "keys H, O, P: " + reserves);
-		int sentReserve = context.computeOnClient(mc -> VeldarKeys.sent());
-		int acceptedReserve = pressesAccepted(singleplayer);
-		context.getInput().pressKey(VeldarKeys.RESERVE_3);
-		context.waitTicks(2);
-		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sentReserve, "the reserve keys send nothing");
-		check(pressesAccepted(singleplayer) == acceptedReserve, "nothing accepted for the reserve keys");
+		// The key beside X and Z: H sends its press (keyH below); O and P are no longer mapped (0.2.14)
+		check(context.computeOnClient(mc -> KeyMappingHelper.getBoundKeyOf(VeldarKeys.THIRD).getValue()) == InputConstants.KEY_H, "key H is bound to H");
 	}
 
 	/**
 	 * 0.2.4: the real H. Бурелом (stage 1) in the hand with Подруб never flipped reads off; H sends one press, the server
-	 * flips Подруб on, says «Подруб: включён» on the action bar and spends no Ether and starts no cooldown, and the worn
-	 * armor (which has H powers of its own) is not reached because a master is in the hand. A second press says «Подруб:
-	 * выключен» and leaves nothing stored: a toggle back at its default takes up no room. Put back after.
+	 * flips Подруб on, writes nothing and spends no Ether and starts no cooldown, and the worn
+	 * armor (which has H powers of its own) is not reached because a master is in the hand. A second press flips it off
+	 * and leaves nothing stored: a toggle back at its default takes up no room. Put back after.
 	 */
 	private static void keyH(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		PowerTable shipped = axeUndercutOn(singleplayer);
@@ -2472,9 +2471,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		int accepted = pressesAccepted(singleplayer);
 		int sent = context.computeOnClient(mc -> VeldarKeys.sent());
 		context.getInput().pressKey(VeldarKeys.THIRD);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Подруб: включён"), 20);
+		waitForAccepted(context, singleplayer, accepted + 1);
+		check(OVERLAY.isEmpty(), "no line for the flip: " + OVERLAY);
 		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sent + 1, "one press sent for H");
-		check(pressesAccepted(singleplayer) == accepted + 1, "and accepted");
 		DispatchReport on = lastReport(singleplayer);
 		check(on.key() == PowerKey.H && on.fired().equals(List.of(UNDERCUT)) && on.steps().size() == 1, "H flipped Подруб and walked nothing else: " + on);
 		check(singleplayer.getServer().computeOnServer(server -> {
@@ -2485,8 +2484,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 		OVERLAY.clear();
+		int acceptedOn = pressesAccepted(singleplayer);
 		context.getInput().pressKey(VeldarKeys.THIRD);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Подруб: выключен"), 20);
+		waitForAccepted(context, singleplayer, acceptedOn + 1);
+		check(OVERLAY.isEmpty(), "and none for the flip back: " + OVERLAY);
 		check(singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			return !Toggles.state(player, UNDERCUT) && VeldarAttachments.toggles(player).states().isEmpty();
@@ -2636,7 +2637,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		OVERLAY.clear();
 		CHAT.clear();
 
-		// The flask at the sizes of the design: 36% of 18, «36%» beside it
+		// The flask at the sizes of the design: 6.5 of 18, «6.5/18» beside it (the default text since 0.2.14)
+		context.runOnClient(mc -> HudConfig.DEFAULT.apply());
 		guiShot(context, 854, 480, "mana_gauge_427x240");
 		guiShot(context, 640, 480, "mana_gauge_320x240");
 		guiShot(context, 960, 540, "mana_gauge_480x270");
@@ -2701,6 +2703,28 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			ManaService.set(player, 650);
 		});
 		context.waitFor(mc -> ClientMana.get().centi() == 650 && Math.abs(ManaHud.shown() - 650F / 1800F) < 0.001F, 40);
+
+		// 0.2.14: the flask in the top right corner under one harmful effect. Vanilla draws the harmful row at y 27 whether or not good
+		// effects exist, so the flask sits 51 px lower than bare (3 + 51), and the tooltip hint lines are in the shots of the masters above
+		typeCommand(context, "/veldar hud corner top_right");
+		context.waitFor(mc -> HudConfig.current().corner() == HudConfig.Corner.TOP_RIGHT, 20);
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer()
+			.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS, 6000, 0)));
+		context.waitFor(mc -> mc.player.hasEffect(net.minecraft.world.effect.MobEffects.WEAKNESS), 20);
+		context.waitTicks(20);
+		context.runOnClient(mc -> {
+			mc.particleEngine.clearParticles();
+			mc.gui.hud.getChat().clearMessages(false);
+		});
+		int lowered = context.computeOnClient(mc -> ManaHud.effectsTarget());
+		check(lowered == 51, "the flask sits under the harmful row, 51 px down: " + lowered);
+		guiShot(context, 854, 480, "mana_gauge_top_right_harmful_427x240");
+		guiShot(context, 640, 480, "mana_gauge_top_right_harmful_320x240");
+		guiShot(context, 960, 540, "mana_gauge_top_right_harmful_480x270");
+		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().removeEffect(net.minecraft.world.effect.MobEffects.WEAKNESS));
+		typeCommand(context, "/veldar hud corner bottom_right");
+		context.waitFor(mc -> HudConfig.current().corner() == HudConfig.Corner.BOTTOM_RIGHT, 20);
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
 
 		// The Зарубка of the first rite reads «Пробуждение: день N» in the tooltip, with no «(день N)» added to it (the others have it)
 		int swordSlot = MASTER_SLOTS.get("dry_wind");
@@ -3004,11 +3028,11 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * 0.1.12: a master clicked into an open shulker box through the real mouse stays out of it. The client predicts the
-	 * refusal (the slot mixins run on both sides, so no ghost item shows), the server refuses it too and tells the player
-	 * in the action bar; put back, the master is in the same hotbar slot on both sides and the box is empty.
+	 * 0.2.14: a master clicked into an open shulker box through the real mouse goes in (it stayed out since 0.1.12). The
+	 * client predicts the move and the server confirms it, with no refusal sound and no line; taken out again, the master
+	 * is in the same hotbar slot on both sides and the box is empty.
 	 */
-	private static void shulkerRefused(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+	private static void shulkerAccepts(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		// A genuine master of this player into the last hotbar slot but one (no new twin: no admin report in the chat)
 		UUID instance = singleplayer.getServer().computeOnServer(server -> {
 			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
@@ -3048,32 +3072,40 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
 		context.waitFor(mc -> instance.equals(instanceIn(mc.player.containerMenu.getCarried())));
 		hover(context, 0);
-		// Press and release with no tick between: the server has not seen the click yet, so this is the client's own guess
-		context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
-		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
-		check(context.computeOnClient(mc -> !mc.player.containerMenu.getSlot(0).hasItem()
-			&& instance.equals(instanceIn(mc.player.containerMenu.getCarried()))), "the client predicted the master into the box");
-		waitForCue(context, singleplayer, Cue.REFUSE, 40);
-		check(context.computeOnClient(mc -> !mc.player.containerMenu.getSlot(0).hasItem()
-			&& instance.equals(instanceIn(mc.player.containerMenu.getCarried()))), "the client shows the master in the box");
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		// The server's round trip: the master lies in slot 0 on the client, the cursor is empty
+		context.waitFor(mc -> instance.equals(instanceIn(mc.player.containerMenu.getSlot(0).getItem())) && mc.player.containerMenu.getCarried().isEmpty());
+		singleplayer.getConnection().waitForServerboundPackets();
+		String server = singleplayer.getServer().computeOnServer(s -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			boolean held = player.getInventory().getItem(SHULKER_TEST_SLOT).isEmpty() && player.containerMenu.getCarried().isEmpty();
+			boolean inBox = player.level().getBlockEntity(box) instanceof ShulkerBoxBlockEntity shulker && instance.equals(instanceIn(shulker.getItem(0)));
+			return held && inBox ? "ok" : "hotbar slot empty " + held + ", master in the box " + inBox;
+		});
+		check(server.equals("ok"), "the server: " + server);
+		check(cuesHeard(singleplayer).stream().noneMatch(c -> c == Cue.REFUSE), "no refusal sound: " + cuesHeard(singleplayer));
+		check(OVERLAY.isEmpty(), "and no line: " + OVERLAY);
+		context.takeScreenshot("shulker_accepts");
+
+		// Taken out again: back into the same hotbar slot
+		hover(context, 0);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitFor(mc -> instance.equals(instanceIn(mc.player.containerMenu.getCarried())));
 		hover(context, masterSlot);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
 		context.waitFor(mc -> mc.player.containerMenu.getCarried().isEmpty());
 		singleplayer.getConnection().waitForServerboundPackets();
 		check(context.computeOnClient(mc -> instance.equals(instanceIn(mc.player.getInventory().getItem(SHULKER_TEST_SLOT)))),
-			"the client's hotbar lost the master");
-		String server = singleplayer.getServer().computeOnServer(s -> {
+			"the client's hotbar has the master back");
+		String back = singleplayer.getServer().computeOnServer(s -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			boolean held = instance.equals(instanceIn(player.getInventory().getItem(SHULKER_TEST_SLOT))) && player.containerMenu.getCarried().isEmpty();
 			boolean empty = player.level().getBlockEntity(box) instanceof ShulkerBoxBlockEntity shulker && shulker.isEmpty();
 			return held && empty ? "ok" : "held " + held + ", box empty " + empty;
 		});
-		check(server.equals("ok"), "the server: " + server);
-		check(cuesHeard(singleplayer).stream().filter(c -> c == Cue.REFUSE).count() == 1, "one sound for the refused click: " + cuesHeard(singleplayer));
-		check(OVERLAY.isEmpty(), "and no line: " + OVERLAY);
+		check(back.equals("ok"), "the server after taking it out: " + back);
 		context.setScreen(() -> null);
 		context.waitTicks(3);
-		context.takeScreenshot("shulker_refused");
 		singleplayer.getServer().runOnServer(s ->
 			singleplayer.getConnection().getServerPlayer().level().setBlockAndUpdate(box, Blocks.AIR.defaultBlockState()));
 	}
@@ -3106,7 +3138,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		String name = playerName(context);
 		// The name of the held master, shown when it came back to the hotbar in the step before, fades after 40 ticks
 		context.waitTicks(45);
-		// The shulker notice of the step before still shows in the action bar
+		// Whatever the step before left in the action bar
 		context.runOnClient(mc -> {
 			mc.gui.hud.getChat().clearMessages(false);
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
@@ -3226,6 +3258,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static void repeat(ClientGameTestContext context, InputConstants.Key key) {
 		context.runOnClient(mc -> mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.REPEAT,
 			new KeyEvent(key.getValue(), SDLKeyboard.SDL_GetKeyFromScancode(key.getValue(), (short) 0, false), 0)));
+	}
+
+	// Waits up to a second for the server to have accepted this many presses (the predicate of waitFor runs on the client thread)
+	private static void waitForAccepted(ClientGameTestContext context, TestSingleplayerContext singleplayer, int total) {
+		for (int tick = 0; tick < 20 && pressesAccepted(singleplayer) != total; tick++) context.waitTick();
+		check(pressesAccepted(singleplayer) == total, "the press reached the server: " + pressesAccepted(singleplayer) + " of " + total);
 	}
 
 	private static int pressesAccepted(TestSingleplayerContext singleplayer) {

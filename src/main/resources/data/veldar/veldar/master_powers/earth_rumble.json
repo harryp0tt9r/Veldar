@@ -18,15 +18,6 @@
 			"min_stage": 1
 		},
 		{
-			"power": "veldar:wide_dig",
-			"source": "master",
-			"key": "none",
-			"priority": 10,
-			"min_stage": 1,
-			"mana": 0,
-			"mana_class": "drip"
-		},
-		{
 			"power": "veldar:pitfall",
 			"source": "master",
 			"key": "h",

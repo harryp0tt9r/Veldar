@@ -107,6 +107,31 @@ public class HeavyHitGameTest {
 		helper.succeed();
 	}
 
+	// The cut chain is heard within 8 blocks and not at 12 (a plain sound packet would carry 16)
+	@GameTest
+	public void theChainIsHeardWithinEightBlocks(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				Zombie zombie = s.zombie(8.0);
+				TestUtil.Connected near = s.add(8.5, 2.5);
+				TestUtil.Connected far = s.add(14.5, 2.5);
+				s.wearer.sent();
+				near.sent();
+				far.sent();
+				assertTaken(helper, blow(s, zombie), 6.0F, "the cut happened");
+				helper.assertTrue(chains(s.wearer.sent()) == 1, "the wearer hears it");
+				helper.assertTrue(chains(near.sent()) == 1, "6 blocks away hears it");
+				helper.assertTrue(chains(far.sent()) == 0, "12 blocks away does not");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	private static long chains(List<Object> sent) {
+		return TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
+			.filter(p -> p.getSound().value().location().equals(SoundEvents.CHAIN_HIT.location())).count();
+	}
+
 	// The cut is at most 3: a blow of 20 does 17; a blow of 12 is the point where a quarter is 3
 	@GameTest
 	public void theCutIsCappedAtThree(GameTestHelper helper) {

@@ -51,9 +51,4 @@ public class LodestarItem extends Item {
 	public int getUseDuration(ItemStack stack, LivingEntity entity) {
 		return USE_DURATION;
 	}
-
-	@Override
-	public boolean canFitInsideContainerItems() {
-		return false;
-	}
 }

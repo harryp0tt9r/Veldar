@@ -52,33 +52,41 @@ import dev.veldar.text.Cues.Cue;
 
 /**
  * Набат, stage 1 of the Железное Сердце chestplate (docs/powers/iron_heart.md, docs/dev/powers/iron_heart.md): a lethal
- * hit leaves 1 health and puts the wearer «на краю» for eight seconds (four when a player struck), time for a friend to
- * lift him. A passive that is free: it never asks for Ether and never calls a drop.
+ * hit leaves 1 health and puts the wearer «на краю» for forty seconds (twenty when a player struck), time for a friend to
+ * lift him or for him to heal the debt off. A passive that is free: it never asks for Ether and never calls a drop.
  * <p>
  * <b>Entering.</b> The first saver of DeathSaves (it runs before the totem, which is not spent). It saves when the chest
  * piece sounds (worn, granted, stage 1 or more: strangers, twins and blanks get nothing), the combat clock is not running
  * (the power is silent in combat) and the cooldown is ready; it starts the 20-minute cooldown (15 at memory tier 2, from the
  * table) at once. While the power cools down, or the death is the void, /kill or the debt, the hit kills as usual. The
- * debt starts as the excess of the hit over the health and absorption the player had, up to the cap.
+ * debt starts as the excess of the hit over the health and absorption the player had, up to the cap minus one: the first
+ * hit never kills.
  * <p>
  * <b>On the edge</b> (movement down 30% through a transient attribute modifier, no vanilla effect) a hit does not take
- * health: it adds to the debt, up to the cap. The amount counted is the damage after armor, Resistance and enchantments (the
+ * health: it adds to the debt; a debt that reaches the cap (20) is a death at the next pass. The amount counted is the damage after armor, Resistance and enchantments (the
  * number the hit would have taken from the health), not the raw one: it is the same measure as the excess of the lethal hit
  * and as the heavy-hit rider's, and the debt is collected as that much health. Only the end of the damage chain knows it
  * (observe, at DamageHooks.ORDER_EDGE), so the hit runs its course as in vanilla, hurt flash, armor wear, knockback and the
- * hurt cooldown included, and takes 0. Healing works.
+ * hurt cooldown included, and takes 0. Healing pays the debt: every point healed (LivingEntity.heal: food, Regeneration,
+ * potions, the powers) and every point of absorption gained goes into the debt one for one (payWithHeal, payWithAbsorption,
+ * the two hooks of LivingEntityMixin), and only what is over the debt reaches the health.
  * <p>
- * <b>Outcomes</b>, checked every two ticks in this order: (3) «Выздоровел»: health above the debt by 4 (recover_margin): the
- * debt is collected at once, the health stays at least 4; (1) «Выручка»: another player (not a spectator, not himself on the
+ * <b>Outcomes</b>, checked every two ticks in this order: (a) «Переполнение»: the debt has reached the cap: the player dies,
+ * the whole of health and absorption is collected as veldar:debt damage while the edge is still on (the PvP flag of the
+ * obelisk is read from it), a totem in the hand may still save him; (b) «Погашен»: the debt is 0: the edge ends, «Долг Ложа»
+ * is laid on, the health stays what the healing made it; (1) «Выручка»: another player (not a spectator, not himself on the
  * edge) within 3 blocks has crouched without a break for 2 s: the player stands up with 6 health (4 in PvP, where nothing is
  * forgiven), the debt is forgiven by the smaller of the debt and 20 and the rest is collected, never taking the health below
- * 1; (2) «Срок»: the term ran out: the whole debt is collected, the player lives when his health is above it and dies
- * otherwise (a totem in the hand may still save him, and the edge is not entered again by its own debt); the absorption
- * hearts count as health in every collection (the damage eats them first, as any hit does), so a golden apple eaten on the
- * edge does not buy the player out of the term; (4) leaving the game: the debt is forgiven, nothing dies, the cooldown goes
- * on, the health is not left under 4. After an outcome (not a death) «Долг Ложа» (LodgeDebt) is laid on for ten minutes. A
- * login that finds the edge in the player's file (the server stopped or crashed on the edge) takes the same way out as a
- * leave, so nobody is left at 1 health.
+ * 1; (2) «Срок»: the term ran out: any debt left kills, since the healing went into it (the whole health and absorption is
+ * collected; a totem in the hand may still save him, and the edge is not entered again by its own debt); a leave is not an outcome: the edge is paused (see
+ * below). After an outcome (not a death) «Долг Ложа» (LodgeDebt) is laid on for ten minutes.
+ * <p>
+ * <b>Leaving and crashing</b> do not forgive the debt. The term counts only the time the player is in the game: every pass
+ * writes the ticks left (EdgeState.remaining), a leave writes them again, drops the rescuer and keeps the debt, the PvP flag
+ * and the health 1; a login resumes the edge with a deadline of now plus the ticks left, as they are (the clock stands still while the
+ * client has not loaded the world, the game refuses the hit then). A leave past the term or at the cap resumes with 0 left and is collected
+ * at the first pass the game allows. A creative or spectator player is released by the first pass as always. A file with no remaining (the old kind) is
+ * cleaned up at login: the debt is forgiven and the health is not left under the floor of the rules.
  * <p>
  * <b>Seen and heard.</b> A bell (block.bell.use at volume 3, about 48 blocks) every two seconds with a red dust ring of six
  * blocks on the ground in step with it, no pillar; the rescuer wears «Выручаю», a rescue rings an anvil and
@@ -95,6 +103,9 @@ public final class Tocsin {
 	public static final int RING_POINTS = 48;
 	// How long past the term a collection the game refused is tried again at every look, before the debt is let go
 	public static final int COLLECT_RETRY_TICKS = 100;
+
+	// A debt this small is rounding left by fractional healing: it counts as paid
+	private static final float DEBT_DUST = 1.0E-3F;
 
 	private static final Identifier SLOW = Veldar.id("tocsin_edge");
 	private static volatile ToLongFunction<MinecraftServer> clock = MinecraftServer::getTickCount;
@@ -152,10 +163,61 @@ public final class Tocsin {
 			return amount;
 		}
 		if (!DeathSaves.saveable(source) || amount <= 0.0F) return amount;
-		EdgeState next = edge.withDebt(Math.min(rules().debtCap(), edge.debt() + amount));
+		TocsinRules rules = rules();
+		EdgeState next = edge.withDebt(Math.min(rules.debtCap(), edge.debt() + amount));
+		// The debt at the cap is a death at the next pass: the term is let run out now, so that a collection the game refuses
+		// is tried again for the usual window counted from this moment
+		if (next.debt() >= rules.debtCap()) next = next.withDeadline(Math.min(next.deadline(), now(player.level().getServer())));
 		player.setAttached(VeldarAttachments.EDGE, next);
 		SignService.number(player, SignIds.TOCSIN, Mth.ceil(next.debt()));
 		return 0.0F;
+	}
+
+	// ----- Healing pays the debt
+
+	// True while the debt is being collected by a hit: what the hit itself brings (a totem's absorption and health) is the
+	// player's, not payment for the debt being collected. The server thread only
+	private static boolean COLLECTING;
+
+	/**
+	 * The heal hook (LivingEntityMixin, heal): what a player on the edge is healed by goes into the debt one for one, and the
+	 * rest is returned for the health. Anyone else, a healing of nothing and a debt already at the cap (the death of the next
+	 * pass) are returned untouched.
+	 */
+	public static float payWithHeal(LivingEntity entity, float amount) {
+		if (!(entity instanceof ServerPlayer player) || !(amount > 0.0F)) return amount;
+		EdgeState edge = player.getAttached(VeldarAttachments.EDGE);
+		if (edge == null) return amount;
+		return amount - pay(player, edge, amount);
+	}
+
+	/**
+	 * The absorption hook (LivingEntityMixin, setAbsorptionAmount): of a rise of the absorption (as the game will clamp it) the
+	 * debt takes what it can, one for one; a drop (a hit eating the absorption) is not touched. Returns the amount to set.
+	 */
+	public static float payWithAbsorption(LivingEntity entity, float amount) {
+		if (!(entity instanceof ServerPlayer player)) return amount;
+		EdgeState edge = player.getAttached(VeldarAttachments.EDGE);
+		if (edge == null) return amount;
+		float target = Mth.clamp(amount, 0.0F, player.getMaxAbsorption());
+		float rise = target - player.getAbsorptionAmount();
+		if (!(rise > 0.0F)) return amount;
+		float paid = pay(player, edge, rise);
+		return paid > 0.0F ? target - paid : amount;
+	}
+
+	// Takes up to offered from the debt; returns what was taken. The sign follows. The edge ends at the next pass (debt 0)
+	private static float pay(ServerPlayer player, EdgeState edge, float offered) {
+		if (COLLECTING) return 0.0F;
+		if (edge.debt() >= rules().debtCap()) return 0.0F;
+		float paid = Math.min(edge.debt(), offered);
+		if (!(paid > 0.0F)) return 0.0F;
+		float left = edge.debt() - paid;
+		if (left < DEBT_DUST) left = 0.0F;
+		EdgeState next = edge.withDebt(left);
+		player.setAttached(VeldarAttachments.EDGE, next);
+		SignService.number(player, SignIds.TOCSIN, Mth.ceil(next.debt()));
+		return paid;
 	}
 
 	// ----- Entering the edge
@@ -170,10 +232,11 @@ public final class Tocsin {
 		TocsinRules rules = rules();
 		long now = now(player.level().getServer());
 		boolean pvp = HitSources.byOtherPlayer(source, player);
-		float debt = Math.min(rules.debtCap(), VeldarAttachments.runtime(player).takeStrikeExcess());
+		// The first hit never kills: the debt it writes stops one short of the cap
+		float debt = Math.min(rules.debtCap() - 1.0F, VeldarAttachments.runtime(player).takeStrikeExcess());
 		int term = pvp ? rules.pvpEdgeTicks() : rules.edgeTicks();
 		// The edge keeps no line schedule any more (the field stays for the saved data): the sign tells debt and time
-		EdgeState edge = new EdgeState(debt, pvp, now + term, now + rules.bellTicks(), 0L, Optional.empty(), 0L);
+		EdgeState edge = new EdgeState(debt, pvp, now + term, now + rules.bellTicks(), 0L, Optional.empty(), 0L, term);
 		player.setAttached(VeldarAttachments.EDGE, edge);
 		player.setHealth(1.0F);
 		slow(player, rules);
@@ -197,9 +260,27 @@ public final class Tocsin {
 		}
 		TocsinRules rules = rules();
 		long now = now(player.level().getServer());
+		if (!player.connection.hasClientLoaded()) {
+			// The game refuses every hit on a player whose client has not loaded the world (ServerPlayer.isInvulnerableTo, a timeout
+			// of 60 ticks): the clock stands still meanwhile, so no term is spent where it cannot be collected
+			edge = edge.withDeadline(edge.deadline() + PASS_PERIOD);
+			player.setAttached(VeldarAttachments.EDGE, edge);
+			return;
+		}
+		// The ticks left are written at every pass, so that a save of the autosave or of a crash carries them
+		int left = (int) Mth.clamp(edge.deadline() - now, 0L, Integer.MAX_VALUE);
+		if (edge.remaining() != left) {
+			edge = edge.withRemaining(left);
+			player.setAttached(VeldarAttachments.EDGE, edge);
+		}
 		slow(player, rules);
-		if (player.getHealth() > edge.debt() + rules.recoverMargin()) {
-			recover(player, edge, rules);
+		if (edge.debt() >= rules.debtCap()) {
+			// (a) Переполнение: the debt is the cap, the death is now (the edge stays on while it is collected)
+			expire(player, edge, rules, now);
+			return;
+		}
+		if (edge.debt() <= 0.0F) {
+			paid(player, edge);
 			return;
 		}
 		ServerPlayer rescuer = watchRescuer(player, edge, rules, now);
@@ -264,13 +345,12 @@ public final class Tocsin {
 
 	// ----- The outcomes
 
-	// (3) Выздоровел
-	private static void recover(ServerPlayer player, EdgeState edge, TocsinRules rules) {
+	// (b) Погашен: healing and absorption paid the whole debt; the health is what they left
+	private static void paid(ServerPlayer player, EdgeState edge) {
 		release(player);
-		collect(player, edge.debt(), rules.floor());
-		lodge(player, rules);
+		lodge(player, rules());
 		Cues.play(player, Cue.DONE);
-		Veldar.LOGGER.info("[Veldar] Набат: {} выздоровел на краю, долг {} взыскан", player.getPlainTextName(), Mth.ceil(edge.debt()));
+		Veldar.LOGGER.info("[Veldar] Набат: {} погасил долг на краю", player.getPlainTextName());
 	}
 
 	// (1) Выручка
@@ -290,11 +370,11 @@ public final class Tocsin {
 			Mth.ceil(edge.debt()), Mth.ceil(forgiven));
 	}
 
-	// (2) Срок
+	// (2) Срок, and (a) Переполнение, which is the term over at once
 	private static void expire(ServerPlayer player, EdgeState edge, TocsinRules rules, long now) {
 		// The edge stays on while the debt is taken (it does not touch veldar:debt). A hit the game refuses, in the few ticks of
 		// a dimension change or before the client has loaded the world, is tried again at the next looks instead of forgiven
-		boolean collected = collect(player, edge.debt(), 0.0F);
+		boolean collected = collectAll(player);
 		if (!collected && now < edge.deadline() + COLLECT_RETRY_TICKS) return;
 		release(player);
 		Veldar.LOGGER.info("[Veldar] Набат: срок {} вышел, долг {} {}, {}", player.getPlainTextName(), Mth.ceil(edge.debt()),
@@ -304,11 +384,10 @@ public final class Tocsin {
 		Cues.play(player, Cue.INTERRUPT);
 	}
 
-	// (4) The player leaves the game, or is found on the edge at login: the debt is forgiven and nobody is left at 1 health
+	// Legacy (a file with no remaining): the player is found on the edge at login and the debt is forgiven, so nobody is left at 1 health
 	private static void abandon(ServerPlayer player, String why) {
 		TocsinRules rules = rules();
 		release(player);
-		// A player who died on the edge (the void, /kill) and leaves from the death screen is dead and stays dead
 		if (player.isDeadOrDying()) return;
 		player.setHealth(Math.max(player.getHealth(), rules.floor()));
 		// Laid on quietly: the player is told when the debt is restored at login
@@ -316,12 +395,50 @@ public final class Tocsin {
 		Veldar.LOGGER.info("[Veldar] Набат: край {} снят ({}), долг прощён", player.getPlainTextName(), why);
 	}
 
+	/**
+	 * Leaving the game does not end the edge: the debt, the PvP flag and the health 1 stay, the rescuer is dropped, and the
+	 * ticks of the term left are written (the term counts only online time). A player who died on the edge (the void, /kill)
+	 * and leaves from the death screen is dead and stays dead: the edge is taken off.
+	 */
 	private static void onLeave(ServerPlayer player) {
-		if (onEdge(player)) abandon(player, "выход из игры");
+		EdgeState edge = edge(player);
+		if (edge == null) return;
+		if (player.isDeadOrDying()) {
+			release(player);
+			return;
+		}
+		long now = now(player.level().getServer());
+		edge.rescuer().ifPresent(rescuer -> dropRescueSign(player, rescuer));
+		SignService.remove(player, SignIds.TOCSIN);
+		int left = (int) Mth.clamp(edge.deadline() - now, 0L, Integer.MAX_VALUE);
+		player.setAttached(VeldarAttachments.EDGE, edge.withRescuer(Optional.empty(), 0L).withRemaining(left));
+		Veldar.LOGGER.info("[Veldar] Набат: {} вышел на краю, долг {}, осталось {} тиков срока", player.getPlainTextName(), Mth.ceil(edge.debt()), left);
 	}
 
+	/**
+	 * An edge in the player's file at login (he left on it, or the server crashed) goes on: the deadline is made from the
+	 * ticks left, as they are. A file with no remaining is the old kind and is cleaned up.
+	 */
 	private static void onJoin(ServerPlayer player) {
-		if (onEdge(player)) abandon(player, "край найден при входе, сервер остановился на краю");
+		EdgeState edge = edge(player);
+		if (edge == null) return;
+		if (player.isDeadOrDying()) {
+			release(player);
+			return;
+		}
+		if (edge.remaining() == EdgeState.NO_REMAINING) {
+			abandon(player, "край найден при входе, срок не записан");
+			return;
+		}
+		TocsinRules rules = rules();
+		long now = now(player.level().getServer());
+		int left = edge.remaining();
+		player.setAttached(VeldarAttachments.EDGE, new EdgeState(edge.debt(), edge.pvp(), now + left, now + rules.bellTicks(), 0L, Optional.empty(), 0L, left));
+		slow(player, rules);
+		pulse(player);
+		int term = edge.pvp() ? rules.pvpEdgeTicks() : rules.edgeTicks();
+		SignService.set(player, SignIds.TOCSIN, Math.max(term, left), left, Mth.ceil(edge.debt()));
+		Veldar.LOGGER.info("[Veldar] Набат: {} вернулся на край, долг {}, срок {} тиков", player.getPlainTextName(), Mth.ceil(edge.debt()), left);
 	}
 
 	/** Takes the edge off with no outcome: the attachment, the signs and the slowdown. The health and the debt of the Lodge stay as they are. */
@@ -339,6 +456,21 @@ public final class Tocsin {
 	}
 
 	/**
+	 * Collects what is left of the debt at the term or at the cap: the whole of health and absorption, so any debt is a death
+	 * (the healing went into the debt, nothing is left to pay it with). A hair over the sum, so that float rounding never leaves
+	 * a sliver of health. False when the game refused the hit (see collect).
+	 */
+	private static boolean collectAll(ServerPlayer player) {
+		ServerLevel level = player.level();
+		COLLECTING = true;
+		try {
+			return player.hurtServer(level, DebtDamage.debt(level), player.getHealth() + player.getAbsorptionAmount() + 1.0F);
+		} finally {
+			COLLECTING = false;
+		}
+	}
+
+	/**
 	 * Collects debt as damage of the type veldar:debt, never taking the health below floor: with a floor of 0 the whole sum
 	 * is taken and a player who has no more than that dies. The absorption hearts are life too: the damage eats them first,
 	 * so they count with the health above the floor (counted without them, the clamp would leave a player with any absorption
@@ -349,7 +481,12 @@ public final class Tocsin {
 		float take = Math.min(debt, Math.max(0.0F, player.getHealth() - floor) + player.getAbsorptionAmount());
 		if (take <= 0.0F) return true;
 		ServerLevel level = player.level();
-		return player.hurtServer(level, DebtDamage.debt(level), take);
+		COLLECTING = true;
+		try {
+			return player.hurtServer(level, DebtDamage.debt(level), take);
+		} finally {
+			COLLECTING = false;
+		}
 	}
 
 	// The movement down by the rules' fraction, one modifier with its own id (added once, kept through dimension changes)

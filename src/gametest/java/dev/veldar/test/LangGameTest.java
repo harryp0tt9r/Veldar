@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,10 +37,12 @@ import dev.veldar.item.VeldarItems;
 import dev.veldar.item.VeldarTags;
 import dev.veldar.hud.HudTexts;
 import dev.veldar.master.MasterDef;
+import dev.veldar.master.MasterHints;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
 import dev.veldar.power.PowerDef;
+import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKind;
 import dev.veldar.power.Powers;
 import dev.veldar.rite.RiteTexts;
@@ -142,23 +145,64 @@ public class LangGameTest {
 		// Power names and the time of a cooldown (0.1.9), rendered on the server
 		helper.assertValueEqual(PowerDef.name(Veldar.id("hearth_path")).getString(), "К огню", Component.literal("power name"));
 		helper.assertValueEqual(Texts.duration(1800).getString(), "1 мин 30 с", Component.literal("duration"));
-		// Key presses and the handshake (0.1.10): the names of the keys and their category, a key press notice
+		// Key presses and the handshake (0.1.10): the names of the keys and their category, 
 		helper.assertValueEqual(ru.get(Texts.KEY_CATEGORY), "Наследие Велдаров", Component.literal("key category"));
-		helper.assertValueEqual(List.of(ru.get(Texts.KEY_THIRD), ru.get(Texts.KEY_RESERVE_2), ru.get(Texts.KEY_RESERVE_3)),
-			List.of("Третья способность", "Запасная клавиша 2", "Запасная клавиша 3"), Component.literal("H and the reserve keys"));
+		helper.assertValueEqual(ru.get(Texts.KEY_THIRD), "Третья способность", Component.literal("the name of the key of H"));
+		helper.assertTrue(!ru.containsKey("key.veldar.reserve_2") && !ru.containsKey("key.veldar.reserve_3"), "the unused O and P keys are gone (0.2.14)");
 		// The mapping of H keeps the id of the first reserve key, so a binding saved before survives (0.2.4)
 		helper.assertValueEqual(Texts.KEY_THIRD, "key.veldar.reserve_1", Component.literal("the id of the mapping of H"));
-		// The toggle lines name the sign (Отвод is the sign of Искупление) and agree with the masculine names (0.2.4)
-		helper.assertValueEqual(Component.translatable(Texts.TOGGLE_OFF, PowerDef.toggleName(Veldar.id("undercut"))).getString(),
-			"Подруб: выключен", Component.literal("toggle line"));
-		helper.assertValueEqual(Component.translatable(Texts.TOGGLE_ON, PowerDef.toggleName(Veldar.id("atonement"))).getString(),
-			"Отвод: включён", Component.literal("toggle line of the sign, not the power"));
 		helper.assertValueEqual(PowerDef.name(Veldar.id("atonement")).getString(), "Искупление", Component.literal("the power keeps its name"));
 		// The reload notice (0.2.1) and the give stage range
 		helper.assertValueEqual(Component.translatable(Texts.ADMIN_POWER_TABLE_ERRORS, 3).getString(), "Реестр сил: ошибок - 3, подробности в журнале.",
 			Component.literal("power table notice"));
 		helper.assertValueEqual(Component.translatable(CommandTexts.GIVE_STAGE_RANGE, 1, 3).getString(), "Выдать можно со ступенью от 1 до 3.",
 			Component.literal("give stage range"));
+		helper.succeed();
+	}
+
+	/**
+	 * The tooltip hints (0.2.14): one per power of each master's file, in the file's order, at the stage the file gives it (the
+	 * client cannot read the file, so MasterHints holds the stages and this pins them); each at most three lines and four numbers,
+	 * the same in both languages, every placeholder filled and no raw key; the stage decides which show.
+	 */
+	@GameTest
+	public void hintsAreOnePerPowerWithinTheBudget(GameTestHelper helper) {
+		Map<String, String> ru = load(helper, "ru_ru");
+		Pattern number = Pattern.compile("\\d+(?:,\\d+)?");
+		for (MasterDef def : Masters.all()) {
+			List<Integer> fileStages = Powers.masterGrants(def.id()).stream().map(PowerGrant::minStage).toList();
+			helper.assertValueEqual(MasterHints.stages(def.path()), fileStages, Component.literal("hint stages of " + def.id() + " follow the grants of its file"));
+			for (int n = 1; n <= fileStages.size(); n++) {
+				String key = MasterHints.key(def.path(), n);
+				String text = ru.get(key);
+				helper.assertTrue(text != null && !text.isBlank(), "hint " + key + " exists");
+				helper.assertFalse(ru.containsKey(MasterHints.key(def.path(), fileStages.size() + 1)), "no extra hint of " + def.id());
+				List<String> lines = MasterHints.split(text);
+				helper.assertTrue(lines.size() <= MasterHints.MAX_LINES, key + " has " + lines.size() + " lines");
+				helper.assertTrue(lines.stream().noneMatch(l -> l.isBlank() || l.length() > 56), key + " lines are short: " + lines);
+				// Percent signs are doubled in a template; the numbers are counted in the text as it is read
+				String shown = PLACEHOLDER.matcher(text.replace("%%", "%")).replaceAll("");
+				Matcher digits = number.matcher(shown);
+				int numbers = 0;
+				while (digits.find()) numbers++;
+				helper.assertTrue(numbers <= MasterHints.MAX_NUMBERS, key + " has " + numbers + " numbers: " + text);
+			}
+			// The stage decides which hints show: stage 0 none, stage 1 the stage 1 powers, stage 3 all of them
+			Function<String, String> template = ru::get;
+			helper.assertValueEqual(MasterHints.lines(def, 0, Component::literal, template).size(), 0, Component.literal("no hint at stage 0 of " + def.id()));
+			for (int stage = 1; stage <= 3; stage++) {
+				long expected = 0;
+				for (int n = 1; n <= fileStages.size(); n++) {
+					if (fileStages.get(n - 1) <= stage) expected += MasterHints.split(ru.get(MasterHints.key(def.path(), n))).size();
+				}
+				List<Component> shown = MasterHints.lines(def, stage, Component::literal, template);
+				helper.assertValueEqual((long) shown.size(), expected, Component.literal("hint lines of " + def.id() + " at stage " + stage));
+				for (Component line : shown) {
+					String text = line.getString();
+					helper.assertTrue(!text.contains("%%") && !text.contains("$s") && !text.contains("veldar.master"), "a hint line is filled, its percent signs single: " + text);
+				}
+			}
+		}
 		helper.succeed();
 	}
 
@@ -184,6 +228,7 @@ public class LangGameTest {
 		for (MasterDef master : Masters.all()) {
 			keys.add(master.nameKey());
 			keys.addAll(master.descKeys());
+			for (int n = 1; n <= MasterHints.stages(master.path()).size(); n++) keys.add(MasterHints.key(master.path(), n));
 			keys.add(master.memory().unitKey());
 			for (int tier = 1; tier <= MemoryDef.MAX_TIER; tier++) keys.add(master.memory().tierKey(tier));
 		}
@@ -208,11 +253,7 @@ public class LangGameTest {
 		keys.addAll(RiteTexts.KEYS);
 		keys.add(Notch.translationKey(Notch.AWAKENING));
 		for (Identifier sign : SignIds.ALL) keys.add(Sign.nameKey(sign));
-		for (PowerDef def : Powers.all()) {
-			keys.add(PowerDef.nameKey(def.id()));
-			// A toggle goes by its sign in the notice of the flip (0.2.4)
-			if (def.kind() == PowerKind.TOGGLE) keys.add(PowerDef.toggleKey(def.id()));
-		}
+		for (PowerDef def : Powers.all()) keys.add(PowerDef.nameKey(def.id()));
 		return keys;
 	}
 
