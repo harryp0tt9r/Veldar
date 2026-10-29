@@ -20,8 +20,11 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.data.CooldownState;
+import dev.veldar.data.MasterRegistry;
 import dev.veldar.memory.MemoryRules;
+import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerDef;
 import dev.veldar.power.Powers;
@@ -71,19 +74,26 @@ public final class CooldownService {
 
 	/**
 	 * The only place a cooldown length is computed: the grant's base, shortened by the memory tier of the stack when the
-	 * grant is an event (a work power's lock is never cut, PowerGrant.cutByMemoryTier), never below the floor; the tier,
+	 * grant is an event (a work power's lock is never cut, PowerGrant.cutByMemoryTier) and the stage is at most 1 (0.2.14: from
+	 * stage 2 the power is stronger and the cut is gone), never below the floor; the tier,
 	 * the factor and the floor are the numbers of power_rules.json (docs: tier 2 cuts a quarter, all reductions stop at
 	 * 60%). The 0.7 helpers shorten and lengthen here too. At least one tick.
 	 */
 	public static int duration(PowerContext ctx) {
 		PowerRules rules = PowerTables.server().rules();
 		double reduce = 1.0;
-		if (ctx.grant().cutByMemoryTier() && MemoryRules.tier(ctx.stack()) >= rules.memoryTier()) reduce *= rules.memoryFactor();
+		if (ctx.grant().cutByMemoryTier() && MemoryRules.tier(ctx.stack()) >= rules.memoryTier() && stage(ctx) <= 1) reduce *= rules.memoryFactor();
 		// 0.7: Подпитка, reduce *= 0.80 while the forge charge lasts
 		reduce = Math.max(reduce, rules.cooldownFloor());
 		double mult = reduce;
 		// 0.7: Огрех, mult *= 1.5 when the forge flaw names ctx.power()
 		return Math.max(1, (int) Math.ceil(ctx.grant().cooldownTicks() * mult));
+	}
+
+	// The master's stage as the registry has it (the snapshot on the stack loses to it, as in the dispatcher's gate); a player's own
+	// artifact has no registry entry and answers with its stage 0, so the cut stands for it
+	private static int stage(PowerContext ctx) {
+		return LoadoutService.stage(Artifacts.data(ctx.stack()), MasterRegistry.get(ctx.player().level().getServer()));
 	}
 
 	/**

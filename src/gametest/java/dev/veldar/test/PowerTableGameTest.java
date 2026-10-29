@@ -57,6 +57,7 @@ import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaService;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterDef;
+import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.net.PowerTablePayload;
@@ -757,14 +758,30 @@ public class PowerTableGameTest {
 				helmet.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.MINUTES_WORN, helmetT2));
 				boots.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.FALLS_ABSORBED, bootsT2));
 				shovel.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.GROUND_DUG, shovelT2));
-				helper.assertValueEqual(duration(p, chest, "bulwark"), 2250, Component.literal("an event is cut by a quarter"));
-				helper.assertValueEqual(duration(p, chest, "tocsin"), 18000, Component.literal("the Набат: 20 minutes, 15 at tier 2"));
-				helper.assertValueEqual(duration(p, helmet, "wicket"), 1800, Component.literal("Калитка is an event"));
-				helper.assertValueEqual(duration(p, helmet, "patrol"), 400, Component.literal("a work lock is not cut"));
-				helper.assertValueEqual(duration(p, boots, "leap"), 120, Component.literal("Скок is a lock"));
-				helper.assertValueEqual(duration(p, boots, "star_road"), 200, Component.literal("and so is Звёздная дорога"));
-				helper.assertValueEqual(duration(p, shovel, "trench"), 160, Component.literal("Ров is a lock: 8 s whatever the tier"));
-				helper.assertValueEqual(duration(p, shovel, "pitfall"), 2250, Component.literal("Западня is an event: 3000 x 0.75 (the dev doc writes 2240, the card 112 s; the code derives it)"));
+				// 0.2.14: the cut is the stage 1's alone. At the stage 3 these stacks were issued at, tier 2 cuts nothing
+				helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("stage 3: no cut on an event"));
+				helper.assertValueEqual(duration(p, chest, "tocsin"), 24000, Component.literal("stage 3: the Набат keeps its 20 minutes"));
+				helper.assertValueEqual(duration(p, helmet, "wicket"), 2400, Component.literal("stage 3: Калитка uncut"));
+				helper.assertValueEqual(duration(p, shovel, "pitfall"), 3000, Component.literal("stage 3: Западня uncut"));
+				// Stage 2, set in the registry (it wins over the stack's own snapshot): still no cut
+				stage(helper, 2);
+				helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("stage 2: no cut on an event"));
+				helper.assertValueEqual(duration(p, chest, "tocsin"), 24000, Component.literal("stage 2: the Набат uncut"));
+				helper.assertValueEqual(duration(p, helmet, "wicket"), 2400, Component.literal("stage 2: Калитка uncut"));
+				helper.assertValueEqual(duration(p, shovel, "pitfall"), 3000, Component.literal("stage 2: Западня uncut"));
+				// Stage 1 and the stage a master falls to (0): the cut stands
+				for (int stage : new int[] {1, 0}) {
+					stage(helper, stage);
+					helper.assertValueEqual(duration(p, chest, "bulwark"), 2250, Component.literal("stage " + stage + ": an event is cut by a quarter"));
+					helper.assertValueEqual(duration(p, chest, "tocsin"), 18000, Component.literal("stage " + stage + ": the Набат: 20 minutes, 15 at tier 2"));
+					helper.assertValueEqual(duration(p, helmet, "wicket"), 1800, Component.literal("stage " + stage + ": Калитка is an event"));
+					helper.assertValueEqual(duration(p, helmet, "patrol"), 400, Component.literal("a work lock is not cut"));
+					helper.assertValueEqual(duration(p, boots, "leap"), 120, Component.literal("Скок is a lock"));
+					helper.assertValueEqual(duration(p, boots, "star_road"), 200, Component.literal("and so is Звёздная дорога"));
+					helper.assertValueEqual(duration(p, shovel, "trench"), 160, Component.literal("Ров is a lock: 8 s whatever the tier"));
+					helper.assertValueEqual(duration(p, shovel, "pitfall"), 2250, Component.literal("Западня is an event: 3000 x 0.75 (the dev doc writes 2240, the card 112 s; the code derives it)"));
+				}
+				stage(helper, 1);
 				// The rules are the table's: a higher tier and a stronger cut and a lower floor
 				TestUtil.withTable(table -> new PowerTable(table.defs(), table.masters(), new PowerRules(3, 0.5, 0.4, 200), table.revision()), () -> {
 					helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("tier 2 no longer cuts when the rule says 3"));
@@ -783,6 +800,13 @@ public class PowerTableGameTest {
 			}
 		}, "iron_heart", "night_hag", "starfall", "earth_rumble");
 		helper.succeed();
+	}
+
+	// The registry's stage of the four masters of tierCutSkipsWorkLocks, as an admin's /veldar stage sets it
+	private static void stage(GameTestHelper helper, int stage) {
+		for (String master : List.of("iron_heart", "night_hag", "starfall", "earth_rumble")) {
+			MasterService.setStage(helper.getLevel().getServer(), TestUtil.id(master), stage);
+		}
 	}
 
 	private static int duration(FakePlayer p, ItemStack stack, String power) {
