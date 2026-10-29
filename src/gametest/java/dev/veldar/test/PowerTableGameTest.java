@@ -281,11 +281,11 @@ public class PowerTableGameTest {
 			admin.sent();
 			PowerTableValidator.Result result = PowerTableLoader.reloadFrom(server.getResourceManager(), server.registryAccess());
 			helper.assertValueEqual(result.errors(), 0, Component.literal("errors"));
-			// One line for all the powers without an effect: the stubs (the Ров has its effect since 0.2.10)
-			// and one for the Копание 3x3, whose drip numbers stay in the file while no master is granted it (0.2.14; it returns in 0.3)
-			helper.assertValueEqual(result.warnings(), 2, Component.literal("warnings: " + result.problems()));
-			helper.assertTrue(result.problems().stream().anyMatch(p -> p.message().contains("veldar:wide_dig") && p.message().contains("drip")),
-				"the ungranted Копание 3x3 is the second warning: " + result.problems());
+			// One line for all the powers without an effect: the stubs (the Ров has its effect since 0.2.10); the Копание 3x3,
+			// whose drip numbers stay in the file while no master is granted it (0.2.14; it returns in 0.3), says nothing
+			helper.assertValueEqual(result.warnings(), 1, Component.literal("warnings: " + result.problems()));
+			helper.assertTrue(result.problems().stream().noneMatch(p -> p.message().contains("veldar:wide_dig")),
+				"the parked Копание 3x3 is silent: " + result.problems());
 			// The count is the active powers of the shipped table that have no effect in code yet; each step that builds one lowers it
 			long stubs = TABLE.stream().filter(r -> r.kind() == PowerKind.ACTIVE && !PowerEffects.hasCodeEffect(TestUtil.id(r.power()))).count();
 			helper.assertTrue(stubs > 0, "some active powers still have only the stub");
@@ -560,13 +560,34 @@ public class PowerTableGameTest {
 		PowerTable shipped = PowerTables.server();
 		PowerTableValidator.Result stubs = PowerTableValidator.validate(shipped.defs(), shipped.masters(), shipped.rules(), allMasters(), id -> false);
 		helper.assertValueEqual(stubs.errors(), 0, Component.literal("no errors"));
-		helper.assertValueEqual(stubs.warnings(), 2, Component.literal("the stubs line and the ungranted Копание 3x3 (0.2.14)"));
+		helper.assertValueEqual(stubs.warnings(), 1, Component.literal("the stubs line only: the parked Копание 3x3 is silent (0.2.14)"));
 		String line = stubs.problems().stream().map(PowerTableValidator.Problem::message).filter(m -> m.contains("заглушк")).findFirst().orElseThrow();
 		helper.assertTrue(line.contains("(20)") && line.contains("veldar:bulwark") && line.contains("veldar:flare"), line);
 		helper.assertFalse(line.contains("veldar:tocsin") || line.contains("veldar:atonement"), "passives and toggles need no effect: " + line);
 		PowerTableValidator.Result coded = PowerTableValidator.validate(shipped.defs(), shipped.masters(), shipped.rules(), allMasters(), id -> true);
-		helper.assertValueEqual(coded.problems().stream().map(PowerTableValidator.Problem::message).filter(m -> !m.contains("veldar:wide_dig")).toList(), List.of(),
-			Component.literal("all coded: nothing to say but the ungranted Копание 3x3"));
+		helper.assertValueEqual(coded.problems(), List.of(), Component.literal("all coded: nothing to say"));
+		helper.succeed();
+	}
+
+	// 0.2.14: drip numbers on a power no grant names are parked (no line); a grant of another class than the drop class
+	// leaves them unread and keeps the warning; a grant of the drop class pays them and says nothing
+	@GameTest
+	public void validatorParkedDripNumbers(GameTestHelper helper) {
+		PowerTable shipped = PowerTables.server();
+		Identifier wideDig = TestUtil.id("wide_dig");
+		helper.assertTrue(shipped.defs().get(wideDig).drip().size() > 0, "control: the shipped Копание 3x3 has drip numbers");
+		helper.assertTrue(shipped.masters().values().stream().flatMap(List::stream).noneMatch(g -> g.power().equals(wideDig)), "control: no master is granted it");
+		Map<Identifier, List<PowerGrant>> masters = new LinkedHashMap<>(shipped.masters());
+		List<PowerGrant> grants = new ArrayList<>(shipped.masterGrants(TestUtil.id("earth_rumble")));
+		grants.add(new PowerGrant(wideDig, GrantSource.MASTER, PowerKey.NONE, 0, List.of(), 1, 0, Map.of(), 0, Optional.empty()));
+		masters.put(TestUtil.id("earth_rumble"), grants);
+		PowerTableValidator.Result wrongClass = PowerTableValidator.validate(shipped.defs(), masters, shipped.rules(), allMasters(), id -> true);
+		helper.assertValueEqual(wrongClass.errors(), 0, Component.literal("errors: " + wrongClass.problems()));
+		helper.assertTrue(wrongClass.problems().stream().anyMatch(p -> p.level() == PowerTableValidator.Level.WARN
+			&& p.message().contains("veldar:wide_dig") && p.message().contains("drip")), "a grant of the wrong class keeps the warning: " + wrongClass.problems());
+		grants.set(grants.size() - 1, new PowerGrant(wideDig, GrantSource.MASTER, PowerKey.NONE, 0, List.of(), 1, 0, Map.of(), 0, Optional.of(ManaClass.DRIP)));
+		PowerTableValidator.Result dripClass = PowerTableValidator.validate(shipped.defs(), masters, shipped.rules(), allMasters(), id -> true);
+		helper.assertValueEqual(dripClass.problems(), List.of(), Component.literal("a grant of the drop class: nothing to say"));
 		helper.succeed();
 	}
 

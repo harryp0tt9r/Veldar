@@ -21,7 +21,7 @@ public final class ProtectionNotice {
 	public static final ThreadLocal<@Nullable ServerPlayer> CLICKER = new ThreadLocal<>();
 
 	public enum Kind {
-		// A protected stack into a shulker box slot or a bundle: the REFUSE cue
+		// The Hearth item into a shulker box slot, or a protected stack into a bundle: the REFUSE cue
 		CONTAINER(Notice.cue(Cue.REFUSE)),
 		// A protected stack in an anvil or a grindstone: the REFUSE cue
 		MODIFY(Notice.cue(Cue.REFUSE)),

@@ -335,7 +335,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mana(context, singleplayer);
 			manaGauge(context, singleplayer);
 			commands(context, singleplayer);
-			shulkerRefused(context, singleplayer);
+			shulkerAccepts(context, singleplayer);
 			commandReplies(context, singleplayer);
 			tocsinEdge(context, singleplayer);
 			combatSilence(context, singleplayer);
@@ -3028,11 +3028,11 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * 0.1.12: a master clicked into an open shulker box through the real mouse stays out of it. The client predicts the
-	 * refusal (the slot mixins run on both sides, so no ghost item shows), the server refuses it too and tells the player
-	 * in the action bar; put back, the master is in the same hotbar slot on both sides and the box is empty.
+	 * 0.2.14: a master clicked into an open shulker box through the real mouse goes in (it stayed out since 0.1.12). The
+	 * client predicts the move and the server confirms it, with no refusal sound and no line; taken out again, the master
+	 * is in the same hotbar slot on both sides and the box is empty.
 	 */
-	private static void shulkerRefused(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+	private static void shulkerAccepts(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		// A genuine master of this player into the last hotbar slot but one (no new twin: no admin report in the chat)
 		UUID instance = singleplayer.getServer().computeOnServer(server -> {
 			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
@@ -3072,32 +3072,40 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
 		context.waitFor(mc -> instance.equals(instanceIn(mc.player.containerMenu.getCarried())));
 		hover(context, 0);
-		// Press and release with no tick between: the server has not seen the click yet, so this is the client's own guess
-		context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
-		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
-		check(context.computeOnClient(mc -> !mc.player.containerMenu.getSlot(0).hasItem()
-			&& instance.equals(instanceIn(mc.player.containerMenu.getCarried()))), "the client predicted the master into the box");
-		waitForCue(context, singleplayer, Cue.REFUSE, 40);
-		check(context.computeOnClient(mc -> !mc.player.containerMenu.getSlot(0).hasItem()
-			&& instance.equals(instanceIn(mc.player.containerMenu.getCarried()))), "the client shows the master in the box");
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		// The server's round trip: the master lies in slot 0 on the client, the cursor is empty
+		context.waitFor(mc -> instance.equals(instanceIn(mc.player.containerMenu.getSlot(0).getItem())) && mc.player.containerMenu.getCarried().isEmpty());
+		singleplayer.getConnection().waitForServerboundPackets();
+		String server = singleplayer.getServer().computeOnServer(s -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			boolean held = player.getInventory().getItem(SHULKER_TEST_SLOT).isEmpty() && player.containerMenu.getCarried().isEmpty();
+			boolean inBox = player.level().getBlockEntity(box) instanceof ShulkerBoxBlockEntity shulker && instance.equals(instanceIn(shulker.getItem(0)));
+			return held && inBox ? "ok" : "hotbar slot empty " + held + ", master in the box " + inBox;
+		});
+		check(server.equals("ok"), "the server: " + server);
+		check(cuesHeard(singleplayer).stream().noneMatch(c -> c == Cue.REFUSE), "no refusal sound: " + cuesHeard(singleplayer));
+		check(OVERLAY.isEmpty(), "and no line: " + OVERLAY);
+		context.takeScreenshot("shulker_accepts");
+
+		// Taken out again: back into the same hotbar slot
+		hover(context, 0);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitFor(mc -> instance.equals(instanceIn(mc.player.containerMenu.getCarried())));
 		hover(context, masterSlot);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
 		context.waitFor(mc -> mc.player.containerMenu.getCarried().isEmpty());
 		singleplayer.getConnection().waitForServerboundPackets();
 		check(context.computeOnClient(mc -> instance.equals(instanceIn(mc.player.getInventory().getItem(SHULKER_TEST_SLOT)))),
-			"the client's hotbar lost the master");
-		String server = singleplayer.getServer().computeOnServer(s -> {
+			"the client's hotbar has the master back");
+		String back = singleplayer.getServer().computeOnServer(s -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			boolean held = instance.equals(instanceIn(player.getInventory().getItem(SHULKER_TEST_SLOT))) && player.containerMenu.getCarried().isEmpty();
 			boolean empty = player.level().getBlockEntity(box) instanceof ShulkerBoxBlockEntity shulker && shulker.isEmpty();
 			return held && empty ? "ok" : "held " + held + ", box empty " + empty;
 		});
-		check(server.equals("ok"), "the server: " + server);
-		check(cuesHeard(singleplayer).stream().filter(c -> c == Cue.REFUSE).count() == 1, "one sound for the refused click: " + cuesHeard(singleplayer));
-		check(OVERLAY.isEmpty(), "and no line: " + OVERLAY);
+		check(back.equals("ok"), "the server after taking it out: " + back);
 		context.setScreen(() -> null);
 		context.waitTicks(3);
-		context.takeScreenshot("shulker_refused");
 		singleplayer.getServer().runOnServer(s ->
 			singleplayer.getConnection().getServerPlayer().level().setBlockAndUpdate(box, Blocks.AIR.defaultBlockState()));
 	}
@@ -3130,7 +3138,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		String name = playerName(context);
 		// The name of the held master, shown when it came back to the hotbar in the step before, fades after 40 ticks
 		context.waitTicks(45);
-		// The shulker notice of the step before still shows in the action bar
+		// Whatever the step before left in the action bar
 		context.runOnClient(mc -> {
 			mc.gui.hud.getChat().clearMessages(false);
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);

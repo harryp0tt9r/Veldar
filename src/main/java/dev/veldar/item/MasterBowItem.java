@@ -51,9 +51,4 @@ public class MasterBowItem extends BowItem {
 		super.shootProjectile(shooter, projectile, index, power, uncertainty, angle, target);
 		ChaseSteer.steer(shooter, projectile, angle);
 	}
-
-	@Override
-	public boolean canFitInsideContainerItems() {
-		return false;
-	}
 }

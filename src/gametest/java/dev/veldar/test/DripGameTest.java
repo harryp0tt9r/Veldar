@@ -627,16 +627,21 @@ public class DripGameTest {
 	public void validatorChecksDripNumbers(GameTestHelper helper) {
 		Identifier bare = TestUtil.id("bare_drip");
 		Identifier lonely = TestUtil.id("lonely_numbers");
+		Identifier wrong = TestUtil.id("wrong_class");
 		Identifier master = TestUtil.id("iron_heart");
 		Map<Identifier, PowerDef> defs = Map.of(
 			bare, new PowerDef(bare, PowerKind.PASSIVE, Map.of()),
-			lonely, new PowerDef(lonely, PowerKind.PASSIVE, Map.of(), Optional.empty(), Optional.empty(), false, List.of(new DripEntry.Triggered("x", 0.1))));
+			lonely, new PowerDef(lonely, PowerKind.PASSIVE, Map.of(), Optional.empty(), Optional.empty(), false, List.of(new DripEntry.Triggered("x", 0.1))),
+			wrong, new PowerDef(wrong, PowerKind.PASSIVE, Map.of(), Optional.empty(), Optional.empty(), false, List.of(new DripEntry.Triggered("x", 0.1))));
 		PowerGrant grant = new PowerGrant(bare, GrantSource.MASTER, PowerKey.NONE, 10, List.of(), 1, 0, Map.of(), 0, Optional.of(ManaClass.DRIP));
-		PowerTableValidator.Result result = PowerTableValidator.validate(defs, Map.of(master, List.of(grant)), PowerRules.DEFAULT, Set.of(master), id -> true);
+		PowerGrant other = new PowerGrant(wrong, GrantSource.MASTER, PowerKey.NONE, 10, List.of(), 1, 0, Map.of(), 0, Optional.empty());
+		PowerTableValidator.Result result = PowerTableValidator.validate(defs, Map.of(master, List.of(grant, other)), PowerRules.DEFAULT, Set.of(master), id -> true);
 		long errors = result.problems().stream().filter(pr -> pr.level() == PowerTableValidator.Level.ERROR && pr.message().contains("bare_drip")).count();
-		long warnings = result.problems().stream().filter(pr -> pr.level() == PowerTableValidator.Level.WARN && pr.message().contains("lonely_numbers")).count();
+		long warnings = result.problems().stream().filter(pr -> pr.level() == PowerTableValidator.Level.WARN && pr.message().contains("wrong_class")).count();
+		long parked = result.problems().stream().filter(pr -> pr.message().contains("lonely_numbers")).count();
 		helper.assertValueEqual(errors, 1L, Component.literal("the class without numbers: " + result.problems()));
-		helper.assertValueEqual(warnings, 1L, Component.literal("numbers without the class: " + result.problems()));
+		helper.assertValueEqual(warnings, 1L, Component.literal("numbers on a granted power of another class: " + result.problems()));
+		helper.assertValueEqual(parked, 0L, Component.literal("numbers on a power no grant names are parked, no line: " + result.problems()));
 		helper.assertValueEqual(result.errors(), 1, Component.literal("only that one error"));
 		helper.succeed();
 	}
