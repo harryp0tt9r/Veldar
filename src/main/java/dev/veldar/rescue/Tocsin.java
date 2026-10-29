@@ -78,10 +78,15 @@ import dev.veldar.text.Cues.Cue;
  * edge) within 3 blocks has crouched without a break for 2 s: the player stands up with 6 health (4 in PvP, where nothing is
  * forgiven), the debt is forgiven by the smaller of the debt and 20 and the rest is collected, never taking the health below
  * 1; (2) «Срок»: the term ran out: any debt left kills, since the healing went into it (the whole health and absorption is
- * collected; a totem in the hand may still save him, and the edge is not entered again by its own debt); (4) leaving the game:
- * the debt is forgiven, nothing dies, the cooldown goes on, the health is not left under 4. After an outcome (not a death)
- * «Долг Ложа» (LodgeDebt) is laid on for ten minutes. A login that finds the edge in the player's file (the server stopped or
- * crashed on the edge) takes the same way out as a leave, so nobody is left at 1 health.
+ * collected; a totem in the hand may still save him, and the edge is not entered again by its own debt); a leave is not an outcome: the edge is paused (see
+ * below). After an outcome (not a death) «Долг Ложа» (LodgeDebt) is laid on for ten minutes.
+ * <p>
+ * <b>Leaving and crashing</b> do not forgive the debt. The term counts only the time the player is in the game: every pass
+ * writes the ticks left (EdgeState.remaining), a leave writes them again, drops the rescuer and keeps the debt, the PvP flag
+ * and the health 1; a login resumes the edge with a deadline of now plus the ticks left, never under LOGIN_GRACE (the spawn
+ * invulnerability would refuse the collection). A leave past the term or at the cap resumes with the grace and is collected
+ * then. A creative or spectator player is released by the first pass as always. A file with no remaining (the old kind) is
+ * cleaned up at login: the debt is forgiven and the health is not left under the floor of the rules.
  * <p>
  * <b>Seen and heard.</b> A bell (block.bell.use at volume 3, about 48 blocks) every two seconds with a red dust ring of six
  * blocks on the ground in step with it, no pillar; the rescuer wears «Выручаю», a rescue rings an anvil and
@@ -98,6 +103,9 @@ public final class Tocsin {
 	public static final int RING_POINTS = 48;
 	// How long past the term a collection the game refused is tried again at every look, before the debt is let go
 	public static final int COLLECT_RETRY_TICKS = 100;
+	// The least a resumed edge has left at login: the 60 ticks of spawn invulnerability and the wait for the client to load the world
+	// would refuse veldar:debt (it bypasses neither), and a term of a few ticks would then forgive it
+	public static final int LOGIN_GRACE = 100;
 
 	// A debt this small is rounding left by fractional healing: it counts as paid
 	private static final float DEBT_DUST = 1.0E-3F;
@@ -231,7 +239,7 @@ public final class Tocsin {
 		float debt = Math.min(rules.debtCap() - 1.0F, VeldarAttachments.runtime(player).takeStrikeExcess());
 		int term = pvp ? rules.pvpEdgeTicks() : rules.edgeTicks();
 		// The edge keeps no line schedule any more (the field stays for the saved data): the sign tells debt and time
-		EdgeState edge = new EdgeState(debt, pvp, now + term, now + rules.bellTicks(), 0L, Optional.empty(), 0L);
+		EdgeState edge = new EdgeState(debt, pvp, now + term, now + rules.bellTicks(), 0L, Optional.empty(), 0L, term);
 		player.setAttached(VeldarAttachments.EDGE, edge);
 		player.setHealth(1.0F);
 		slow(player, rules);
@@ -255,6 +263,12 @@ public final class Tocsin {
 		}
 		TocsinRules rules = rules();
 		long now = now(player.level().getServer());
+		// The ticks left are written at every pass, so that a save of the autosave or of a crash carries them
+		int left = (int) Mth.clamp(edge.deadline() - now, 0L, Integer.MAX_VALUE);
+		if (edge.remaining() != left) {
+			edge = edge.withRemaining(left);
+			player.setAttached(VeldarAttachments.EDGE, edge);
+		}
 		slow(player, rules);
 		if (edge.debt() >= rules.debtCap()) {
 			// (a) Переполнение: the debt is the cap, the death is now (the edge stays on while it is collected)
@@ -366,11 +380,10 @@ public final class Tocsin {
 		Cues.play(player, Cue.INTERRUPT);
 	}
 
-	// (4) The player leaves the game, or is found on the edge at login: the debt is forgiven and nobody is left at 1 health
+	// Legacy (a file with no remaining): the player is found on the edge at login and the debt is forgiven, so nobody is left at 1 health
 	private static void abandon(ServerPlayer player, String why) {
 		TocsinRules rules = rules();
 		release(player);
-		// A player who died on the edge (the void, /kill) and leaves from the death screen is dead and stays dead
 		if (player.isDeadOrDying()) return;
 		player.setHealth(Math.max(player.getHealth(), rules.floor()));
 		// Laid on quietly: the player is told when the debt is restored at login
@@ -378,12 +391,46 @@ public final class Tocsin {
 		Veldar.LOGGER.info("[Veldar] Набат: край {} снят ({}), долг прощён", player.getPlainTextName(), why);
 	}
 
+	/**
+	 * Leaving the game does not end the edge: the debt, the PvP flag and the health 1 stay, the rescuer is dropped, and the
+	 * ticks of the term left are written (the term counts only online time). A player who died on the edge (the void, /kill)
+	 * and leaves from the death screen is dead and stays dead: the edge is taken off.
+	 */
 	private static void onLeave(ServerPlayer player) {
-		if (onEdge(player)) abandon(player, "выход из игры");
+		EdgeState edge = edge(player);
+		if (edge == null) return;
+		if (player.isDeadOrDying()) {
+			release(player);
+			return;
+		}
+		long now = now(player.level().getServer());
+		edge.rescuer().ifPresent(rescuer -> dropRescueSign(player, rescuer));
+		SignService.remove(player, SignIds.TOCSIN);
+		int left = (int) Mth.clamp(edge.deadline() - now, 0L, Integer.MAX_VALUE);
+		player.setAttached(VeldarAttachments.EDGE, edge.withRescuer(Optional.empty(), 0L).withRemaining(left));
+		Veldar.LOGGER.info("[Veldar] Набат: {} вышел на краю, долг {}, осталось {} тиков срока", player.getPlainTextName(), Mth.ceil(edge.debt()), left);
 	}
 
+	/**
+	 * An edge in the player's file at login (he left on it, or the server crashed) goes on: the deadline is made from the
+	 * ticks left, never under LOGIN_GRACE. A file with no remaining is the old kind and is cleaned up.
+	 */
 	private static void onJoin(ServerPlayer player) {
-		if (onEdge(player)) abandon(player, "край найден при входе, сервер остановился на краю");
+		EdgeState edge = edge(player);
+		if (edge == null) return;
+		if (edge.remaining() == EdgeState.NO_REMAINING) {
+			abandon(player, "край найден при входе, срок не записан");
+			return;
+		}
+		TocsinRules rules = rules();
+		long now = now(player.level().getServer());
+		int left = Math.max(edge.remaining(), LOGIN_GRACE);
+		player.setAttached(VeldarAttachments.EDGE, new EdgeState(edge.debt(), edge.pvp(), now + left, now, 0L, Optional.empty(), 0L, left));
+		slow(player, rules);
+		pulse(player);
+		int term = edge.pvp() ? rules.pvpEdgeTicks() : rules.edgeTicks();
+		SignService.set(player, SignIds.TOCSIN, Math.max(term, left), left, Mth.ceil(edge.debt()));
+		Veldar.LOGGER.info("[Veldar] Набат: {} вернулся на край, долг {}, срок {} тиков", player.getPlainTextName(), Mth.ceil(edge.debt()), left);
 	}
 
 	/** Takes the edge off with no outcome: the attachment, the signs and the slowdown. The health and the debt of the Lodge stay as they are. */

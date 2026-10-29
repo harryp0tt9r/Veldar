@@ -17,6 +17,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
@@ -33,6 +34,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
@@ -156,7 +158,7 @@ public class TocsinGameTest {
 	// The term started over from now: a test that walks through several phases of one edge must not run out of the 40 seconds
 	private static void extendTerm(RescueScene s, ServerPlayer player) {
 		EdgeState e = edge(player);
-		player.setAttached(VeldarAttachments.EDGE, new EdgeState(e.debt(), e.pvp(), s.now + TERM, e.nextBell(), e.nextLine(), e.rescuer(), e.rescueSince()));
+		player.setAttached(VeldarAttachments.EDGE, new EdgeState(e.debt(), e.pvp(), s.now + TERM, e.nextBell(), e.nextLine(), e.rescuer(), e.rescueSince(), TERM));
 	}
 
 	// While this timer runs the server counts the player's client as not having loaded the world, and refuses every hit on him
@@ -544,7 +546,7 @@ public class TocsinGameTest {
 		helper.succeed();
 	}
 
-	// ----- The four ways out
+	// ----- The ways out
 
 	/**
 	 * (1) Выручка: another player within 3 blocks who crouches without a break for 2 s (looked at every 2 ticks) stands the
@@ -651,7 +653,7 @@ public class TocsinGameTest {
 				helper.assertTrue(edge(w).rescuer().isEmpty(), "a spectator does not rescue");
 				r.setGameMode(GameType.SURVIVAL);
 				r.setHealth(1.0F);
-				r.setAttached(VeldarAttachments.EDGE, new EdgeState(5.0F, false, s.now + 100_000L, s.now + 100_000L, s.now + 100_000L, Optional.empty(), 0L));
+				r.setAttached(VeldarAttachments.EDGE, new EdgeState(5.0F, false, s.now + 100_000L, s.now + 100_000L, s.now + 100_000L, Optional.empty(), 0L, 100_000));
 				s.passes(20);
 				helper.assertTrue(edge(w).rescuer().isEmpty(), "a player on the edge lifts nobody");
 				extendTerm(s, w);
@@ -1088,88 +1090,369 @@ public class TocsinGameTest {
 		helper.succeed();
 	}
 
+	// ----- Leaving and crashing: the edge is paused, never forgiven
+
+	// The player's file as the game would write it now (what a crash leaves behind if it comes after this moment)
+	private static CompoundTag saved(RescueScene s, ServerPlayer player) {
+		TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, s.level.registryAccess());
+		player.saveWithoutId(out);
+		return out.buildResult();
+	}
+
+	// Takes the field off every compound called key, anywhere in the tag; true when there was one that had it
+	private static boolean strip(CompoundTag tag, String key, String field) {
+		boolean found = false;
+		for (String name : List.copyOf(tag.keySet())) {
+			Tag child = tag.get(name);
+			if (!(child instanceof CompoundTag compound)) continue;
+			if (name.equals(key) && compound.contains(field)) {
+				compound.remove(field);
+				found = true;
+			} else {
+				found |= strip(compound, key, field);
+			}
+		}
+		return found;
+	}
+
+	// A login from this file: the data loaded before the player is placed (loaded runs on the player at that moment), the scene's clock jumped by gap first
+	private static TestUtil.Connected loginFrom(RescueScene s, TestUtil.Connected old, CompoundTag file, long gap, java.util.function.Consumer<ServerPlayer> loaded) {
+		GameProfile profile = old.player().getGameProfile();
+		s.now += gap;
+		CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
+		ServerPlayer fresh = new ServerPlayer(s.server, s.level, profile, cookie.clientInformation());
+		fresh.load(TagValueInput.create(ProblemReporter.DISCARDING, s.level.registryAccess(), file));
+		loaded.accept(fresh);
+		Connection connection = new Connection(PacketFlow.SERVERBOUND);
+		EmbeddedChannel channel = new EmbeddedChannel(connection);
+		s.server.getPlayerList().placeNewPlayer(connection, fresh, cookie);
+		return s.swap(old, new TestUtil.Connected(fresh, channel));
+	}
+
+	// A relog with the clock jumped by gap between the leave and the login (a night offline, a restarted tick counter)
+	private static TestUtil.Connected relogAfter(RescueScene s, TestUtil.Connected old, long gap) {
+		GameProfile profile = old.player().getGameProfile();
+		old.leave();
+		CompoundTag file = s.server.getPlayerList().loadPlayerData(new NameAndId(profile.id(), profile.name())).orElseThrow();
+		return loginFrom(s, old, file, gap, p -> { });
+	}
+
+	// A crash: the file captured earlier is what the login finds, whatever the leave of the old connection saved after it
+	private static TestUtil.Connected crashAfter(RescueScene s, TestUtil.Connected old, CompoundTag file, long gap, java.util.function.Consumer<ServerPlayer> loaded) {
+		old.leave();
+		return loginFrom(s, old, file, gap, loaded);
+	}
+
 	/**
-	 * (4) Выход из игры: leaving on the edge forgives the debt and kills nobody; the cooldown goes on, the health is not
-	 * left under 4, and on return «Долг Ложа» lays the maximum at 16. The debt counts only online time and survives
-	 * relogs: 6000 ticks, another relog, 6000 more, and it is paid.
+	 * Leaving on the edge does not forgive the debt: the player comes back on the same edge, debt 12, health 1, no PvP flag,
+	 * the term with the ticks he had left (200 of 800 were spent), the slowdown and the bell sign back, the cooldown still
+	 * running, no «Долг Ложа» until an outcome. The term then runs out in the game's time and kills the debt.
 	 */
 	@GameTest
-	public void leavingForgivesAndTheDebtOutlivesRelogs(GameTestHelper helper) {
+	public void leavingPausesTheEdge(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (RescueScene s = new RescueScene(helper)) {
 				s.lethal(1.0F, 13.0F);
 				helper.assertValueEqual(edge(s.w()).debt(), 12.0F, Component.literal("debt 12"));
-				helper.assertValueEqual(s.w().getHealth(), 1.0F, Component.literal("on 1 health"));
-				TestUtil.Connected back = s.swap(s.wearer, ManaTestUtil.relog(helper, s.wearer));
+				s.passes(200);
+				helper.assertValueEqual(edge(s.w()).remaining(), TERM - 200, Component.literal("every pass writes the ticks left"));
+				// The leave comes between two passes: the ticks left are counted again at the leave
+				s.now += 2;
+				TestUtil.Connected back = relogAfter(s, s.wearer, 0);
 				ServerPlayer w = back.player();
-				List<Object> login = back.sent();
-				helper.assertTrue(chats(login).isEmpty(), "no line at login: " + chats(login));
-				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK), Component.literal("told of the debt at login by a cue"));
-
-				helper.assertTrue(w.isAlive(), "back alive");
-				assertEdgeGone(helper, w, "after a leave");
-				helper.assertValueEqual(w.getHealth(), 4.0F, Component.literal("not left at 1 health: the floor of 4"));
-				helper.assertTrue(w.getAttached(VeldarAttachments.LODGE_DEBT).equals(new LodgeDebtState(4, 12000)), "«Долг Ложа» of 10 minutes: " + w.getAttached(VeldarAttachments.LODGE_DEBT));
-				helper.assertValueEqual(w.getMaxHealth(), 16.0F, Component.literal("two hearts off the maximum on return"));
-				helper.assertValueEqual(s.signs.sign(w, SignIds.LODGE_DEBT), new Sign(SignIds.LODGE_DEBT, 12000, 12000, 2), Component.literal("the chain with 2 hearts and the ten minutes, hung at login"));
-				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) == null, "and no bell of the edge that was left");
+				helper.assertTrue(chats(back.sent()).isEmpty(), "no line at login: " + chats(back.sent()));
+				helper.assertTrue(w.isAlive() && edge(w) != null, "back alive and still on the edge");
+				EdgeState e = edge(w);
+				helper.assertValueEqual(e.debt(), 12.0F, Component.literal("the debt is kept"));
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("the health stays 1"));
+				helper.assertFalse(e.pvp(), "no PvP flag");
+				helper.assertValueEqual(e.remaining(), TERM - 202, Component.literal("the term resumes with what was left"));
+				helper.assertValueEqual(e.deadline(), s.now + TERM - 202, Component.literal("and the deadline is made from it"));
+				helper.assertTrue(e.rescuer().isEmpty(), "no rescuer");
+				helper.assertTrue(hasModifier(w, Attributes.MOVEMENT_SPEED, SLOW), "the slowdown is back");
+				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, TERM, TERM - 202, 12), Component.literal("the bell sign is back with the ticks left"));
 				helper.assertFalse(CooldownService.ready(w, TOCSIN), "the cooldown keeps running");
-				helper.assertTrue(w.getActiveEffects().isEmpty(), "no vanilla effect");
-
-				LodgeDebt.advance(w, 6000);
-				back = s.swap(s.wearer, ManaTestUtil.relog(helper, s.wearer));
-				w = back.player();
-				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK), Component.literal("and told again at the next login"));
-				helper.assertValueEqual(LodgeDebt.remaining(w), 6000, Component.literal("a relog neither ends the debt nor lengthens it"));
-				helper.assertValueEqual(w.getMaxHealth(), 16.0F, Component.literal("still two hearts off"));
-				helper.assertValueEqual(s.signs.sign(w, SignIds.LODGE_DEBT), new Sign(SignIds.LODGE_DEBT, 12000, 6000, 2), Component.literal("the chain shows the half that is left"));
-				LodgeDebt.advance(w, 6000);
-				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.DONE), Component.literal("told that it is paid"));
-				helper.assertTrue(s.signs.sign(w, SignIds.LODGE_DEBT) == null, "the chain comes off when it is paid");
-				helper.assertFalse(LodgeDebt.active(w), "paid after 10 minutes of play");
-				helper.assertValueEqual(w.getMaxHealth(), 20.0F, Component.literal("the maximum is back"));
-				helper.assertTrue(w.getAttribute(Attributes.MAX_HEALTH).getModifiers().stream().noneMatch(m -> m.is(LODGE)), "and the modifier is gone");
+				helper.assertFalse(LodgeDebt.active(w), "no «Долг Ложа» before an outcome");
+				helper.assertValueEqual(w.getMaxHealth(), 20.0F, Component.literal("the maximum is whole"));
+				s.passes(TERM - 202 - 2);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "alive to the last pass of the term");
+				s.pass();
+				helper.assertFalse(w.isAlive(), "the debt kills at the term");
+				helper.assertTrue(w.getLastDamageSource().is(DebtDamage.DEBT), "of veldar:debt");
 			}
 		}, "iron_heart");
 		helper.succeed();
 	}
 
 	/**
-	 * A server that stopped or crashed on the edge: the file holds the edge, and the login that finds it takes the way of a
-	 * leave. The attachment really goes through the player's NBT (it is there after loading, before the join), and the
-	 * join removes it, so the player is never left at 1 health on the edge or with the slowdown, and «Долг Ложа» is laid
-	 * on with the maximum reduced.
+	 * The ticks left only fall: a relog neither lengthens the term nor shortens it, spamming it changes nothing, and what the
+	 * term has under LOGIN_GRACE (100) is raised to it, so the spawn invulnerability cannot swallow the collection.
 	 */
 	@GameTest
-	public void edgeFoundAtLoginAfterACrashIsCleanedUp(GameTestHelper helper) {
+	public void relogsDoNotExtendTheTermAndTheLoginGraceIsAFloor(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 13.0F);
+				s.passes(200);
+				ServerPlayer w = relogAfter(s, s.wearer, 0).player();
+				helper.assertValueEqual(edge(w).remaining(), 600, Component.literal("600 after the first relog"));
+				s.passes(100);
+				for (int i = 0; i < 4; i++) {
+					w = relogAfter(s, s.wearer, 0).player();
+					helper.assertValueEqual(edge(w).remaining(), 500, Component.literal("relog " + i + " leaves 500 and neither adds nor takes"));
+					helper.assertValueEqual(edge(w).deadline(), s.now + 500, Component.literal("the deadline follows"));
+				}
+				s.passes(460);
+				helper.assertValueEqual(edge(w).remaining(), 40, Component.literal("40 ticks left"));
+				w = relogAfter(s, s.wearer, 0).player();
+				helper.assertValueEqual(edge(w).remaining(), Tocsin.LOGIN_GRACE, Component.literal("raised to the grace"));
+				helper.assertValueEqual(edge(w).deadline(), s.now + Tocsin.LOGIN_GRACE, Component.literal("the deadline is the grace"));
+				s.passes(Tocsin.LOGIN_GRACE - 2);
+				helper.assertTrue(w.isAlive(), "the grace is lived through");
+				s.pass();
+				helper.assertFalse(w.isAlive(), "and then the debt is collected");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/**
+	 * Only the time spent in the game is spent: a night offline (the clock far ahead) and a restarted server (the tick counter
+	 * back at a small number) cost the edge nothing, and the term after them is the 500 ticks that were left.
+	 */
+	@GameTest
+	public void theTermCountsOnlyOnlineTimeAcrossARestart(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 13.0F);
+				s.passes(200);
+				ServerPlayer w = relogAfter(s, s.wearer, 1_000_000L).player();
+				helper.assertValueEqual(edge(w).remaining(), 600, Component.literal("a long night offline costs nothing"));
+				helper.assertValueEqual(edge(w).deadline(), s.now + 600, Component.literal("deadline from the new clock"));
+				s.passes(100);
+				w = relogAfter(s, s.wearer, -(s.now - 1_000L)).player();
+				helper.assertTrue(s.now == 1_000L, "the tick counter restarted");
+				helper.assertValueEqual(edge(w).remaining(), 500, Component.literal("a counter back at 1000 costs nothing"));
+				helper.assertValueEqual(edge(w).deadline(), 1_500L, Component.literal("deadline from the restarted clock"));
+				s.passes(498);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "alive to the last pass");
+				s.pass();
+				helper.assertFalse(w.isAlive(), "dead at the term of the online time");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/**
+	 * A server that crashed on the edge: the file was saved without any leave, and the ticks left are in it because every pass
+	 * writes them (the attachment is there after loading, before the join). The login resumes the edge from them.
+	 */
+	@GameTest
+	public void crashFileResumesTheEdge(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (RescueScene s = new RescueScene(helper)) {
 				TestUtil.Connected oldC = s.wearer;
-				ServerPlayer old = s.w();
 				s.lethal(1.0F, 13.0F);
-				TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, s.level.registryAccess());
-				old.saveWithoutId(out);
-				CompoundTag crashed = out.buildResult();
-				// The leave cleans the edge and saves again, so the file of the crash is the captured one
-				oldC.leave();
+				s.passes(100);
+				CompoundTag crashed = saved(s, s.w());
+				// The leave of the old connection is not part of the crash: the later pass shows the file is the captured one
+				s.passes(200);
+				List<Integer> inFile = new ArrayList<>();
+				ServerPlayer w = crashAfter(s, oldC, crashed, 5_000L, p -> {
+					helper.assertTrue(edge(p) != null, "the edge is in the saved file");
+					inFile.add(edge(p).remaining());
+				}).player();
+				helper.assertValueEqual(inFile, List.of(TERM - 100), Component.literal("with the ticks of the last pass before the crash"));
+				helper.assertTrue(w.isAlive() && edge(w) != null, "still on the edge after the login");
+				helper.assertValueEqual(edge(w).debt(), 12.0F, Component.literal("with its debt"));
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("at 1 health"));
+				helper.assertValueEqual(edge(w).deadline(), s.now + TERM - 100, Component.literal("deadline from the clock of the new run"));
+				helper.assertTrue(hasModifier(w, Attributes.MOVEMENT_SPEED, SLOW), "slowed");
+				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, TERM, TERM - 100, 12), Component.literal("and the bell sign"));
+				helper.assertFalse(LodgeDebt.active(w), "no «Долг Ложа»");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
 
-				GameProfile profile = old.getGameProfile();
-				CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
-				ServerPlayer fresh = new ServerPlayer(s.server, s.level, profile, cookie.clientInformation());
-				fresh.load(TagValueInput.create(ProblemReporter.DISCARDING, s.level.registryAccess(), crashed));
-				helper.assertTrue(fresh.getAttached(VeldarAttachments.EDGE) != null, "the edge is in the saved file");
-				helper.assertValueEqual(fresh.getAttached(VeldarAttachments.EDGE).debt(), 12.0F, Component.literal("with its debt"));
-				helper.assertValueEqual(fresh.getHealth(), 1.0F, Component.literal("at 1 health"));
-				Connection connection = new Connection(PacketFlow.SERVERBOUND);
-				EmbeddedChannel channel = new EmbeddedChannel(connection);
-				s.server.getPlayerList().placeNewPlayer(connection, fresh, cookie);
-				s.swap(oldC, new TestUtil.Connected(fresh, channel));
-
+	/** An old file, from before the ticks left were written, is still cleaned up at login: the health is raised to 4 and «Долг Ложа» is laid on. */
+	@GameTest
+	public void aLegacyFileWithoutRemainingIsStillCleanedUp(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				TestUtil.Connected oldC = s.wearer;
+				s.lethal(1.0F, 13.0F);
+				CompoundTag legacy = saved(s, s.w());
+				helper.assertTrue(strip(legacy, "veldar:edge", "remaining"), "the edge in the file had remaining and now has not");
+				ServerPlayer fresh = crashAfter(s, oldC, legacy, 0L, p -> {
+					helper.assertTrue(edge(p) != null && edge(p).remaining() == EdgeState.NO_REMAINING, "the old edge reads as no remaining");
+				}).player();
 				assertEdgeGone(helper, fresh, "after the login");
 				helper.assertTrue(fresh.isAlive(), "alive");
 				helper.assertValueEqual(fresh.getHealth(), 4.0F, Component.literal("never left at 1 health"));
 				helper.assertValueEqual(fresh.getMaxHealth(), 16.0F, Component.literal("with «Долг Ложа» on the maximum"));
 				helper.assertValueEqual(LodgeDebt.remaining(fresh), 12000, Component.literal("for 10 minutes"));
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/**
+	 * A debt of 19 survives a leave, and the next hit after the login fills the cap: dead at the next pass, with the deadline
+	 * of the cap counted from the hit.
+	 */
+	@GameTest
+	public void leavingAtNineteenThenAHitKillsThroughTheCap(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 40.0F);
+				helper.assertValueEqual(edge(s.w()).debt(), 19.0F, Component.literal("debt 19"));
+				ServerPlayer w = relogAfter(s, s.wearer, 0).player();
+				helper.assertValueEqual(edge(w).debt(), 19.0F, Component.literal("19 kept through the relog"));
+				RescueScene.hit(w, s.level.damageSources().generic(), 2.0F);
+				helper.assertValueEqual(edge(w).debt(), 20.0F, Component.literal("the hit fills the cap"));
+				s.pass();
+				helper.assertFalse(w.isAlive(), "dead of the cap at the next pass");
+				helper.assertTrue(w.getLastDamageSource().is(DebtDamage.DEBT), "of veldar:debt");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/**
+	 * A leave while the game refuses the collection (the retry window) does not forgive either: the edge comes back with the
+	 * login grace and is collected when the game allows, at the cap and at the term alike.
+	 */
+	@GameTest
+	public void leavingInTheRetryWindowForgivesNothing(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			// The cap
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 40.0F);
+				RescueScene.hit(s.w(), s.level.damageSources().generic(), 3.0F);
+				clientLoading(s.w(), true);
+				s.pass();
+				helper.assertTrue(s.w().isAlive() && edge(s.w()) != null, "refused: tried again");
+				ServerPlayer w = relogAfter(s, s.wearer, 0).player();
+				helper.assertTrue(w.isAlive() && edge(w) != null, "the leave did not forgive the debt");
+				helper.assertValueEqual(edge(w).remaining(), Tocsin.LOGIN_GRACE, Component.literal("the grace"));
+				clientLoading(w, true);
+				s.passes(190);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "still tried again inside the window from the grace");
+				clientLoading(w, false);
+				s.pass();
+				helper.assertFalse(w.isAlive(), "collected as soon as the game allows");
+			}
+			// The term
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 5.0F);
+				clientLoading(s.w(), true);
+				s.passes(TERM);
+				helper.assertTrue(s.w().isAlive() && edge(s.w()) != null, "refused at the term");
+				ServerPlayer w = relogAfter(s, s.wearer, 0).player();
+				helper.assertTrue(w.isAlive() && edge(w) != null, "not forgiven by the leave");
+				helper.assertValueEqual(edge(w).remaining(), Tocsin.LOGIN_GRACE, Component.literal("past the term: the grace"));
+				s.passes(Tocsin.LOGIN_GRACE - 2);
+				helper.assertTrue(w.isAlive(), "the grace first");
+				s.pass();
+				helper.assertFalse(w.isAlive(), "then the debt is collected");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/** A leave drops the rescuer: the count of the crouch starts over after the login, and the rescuer's palm is gone at once. */
+	@GameTest
+	public void leavingDropsTheRescuer(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				s.lethal(1.0F, 13.0F);
+				ServerPlayer r = s.add(3.5, 2.5).player();
+				r.setShiftKeyDown(true);
+				s.passes(20);
+				helper.assertTrue(edge(s.w()).rescuer().isPresent(), "the rescuer is counted");
+				helper.assertTrue(s.signs.sign(r, SignIds.TOCSIN_RESCUE) != null, "with his palm");
+				ServerPlayer w = relogAfter(s, s.wearer, 0).player();
+				helper.assertTrue(edge(w).rescuer().isEmpty(), "no rescuer after the login");
+				helper.assertTrue(s.signs.sign(r, SignIds.TOCSIN_RESCUE) == null, "the palm came off at the leave");
+				s.pass();
+				helper.assertTrue(edge(w).rescuer().isPresent(), "the crouch is counted anew");
+				s.passes(36);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "20 ticks of the old count do not carry over");
+				s.passes(4);
+				helper.assertTrue(w.isAlive() && edge(w) == null, "and the rescue completes after the whole crouch");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/** The PvP flag and its short term survive a leave: the debt death after the login is a player's kill for the obelisk. */
+	@GameTest
+	public void thePvpFlagSurvivesALeave(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			DEATH_FLAGS.clear();
+			watchingDeaths = true;
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer attacker = s.add(2.5, 4.5).player();
+				s.w().setHealth(1.0F);
+				RescueScene.hit(s.w(), s.level.damageSources().playerAttack(attacker), 6.0F);
+				helper.assertTrue(edge(s.w()).pvp(), "a PvP edge");
+				s.passes(100);
+				ServerPlayer w = relogAfter(s, s.wearer, 0).player();
+				helper.assertTrue(edge(w).pvp(), "the flag is kept");
+				helper.assertValueEqual(edge(w).remaining(), PVP_TERM - 100, Component.literal("with the short term"));
+				DEATH_FLAGS.clear();
+				s.passes(PVP_TERM - 100 - 2);
+				helper.assertTrue(w.isAlive(), "alive to the last pass");
+				s.pass();
+				helper.assertFalse(w.isAlive(), "dead of the debt");
+				helper.assertValueEqual(new ArrayList<>(DEATH_FLAGS), List.of(true), Component.literal("the obelisk reads a player's kill"));
+			} finally {
+				watchingDeaths = false;
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/** An operator who made the player creative or spectator while he was away: the first pass after the login ends the edge with no debt and no penalty. */
+	@GameTest
+	public void creativeOrSpectatorAtLoginEndsTheEdge(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			for (GameType mode : List.of(GameType.CREATIVE, GameType.SPECTATOR)) {
+				try (RescueScene s = new RescueScene(helper)) {
+					s.lethal(1.0F, 13.0F);
+					s.w().setGameMode(mode);
+					ServerPlayer w = relogAfter(s, s.wearer, 0).player();
+					helper.assertTrue(edge(w) != null, mode + ": resumed at the login");
+					s.pass();
+					assertEdgeGone(helper, w, mode + " at the first pass");
+					helper.assertFalse(LodgeDebt.active(w), mode + ": no debt of the Lodge");
+					helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("the health is left alone"));
+				}
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/** The totem kept in the hand through a crash still meets the debt at the term after the login (health 1, absorption kept, edge gone). */
+	@GameTest
+	public void theTotemMeetsTheDebtAfterACrash(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				s.w().setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+				s.lethal(1.0F, 5.0F);
+				s.passes(100);
+				// The test connection's leave empties the inventory, so the player comes back from the file of a crash, which keeps it
+				CompoundTag file = saved(s, s.w());
+				ServerPlayer w = crashAfter(s, s.wearer, file, 0, p -> { }).player();
+				helper.assertTrue(w.getOffhandItem().is(Items.TOTEM_OF_UNDYING), "the totem is kept in the file");
+				s.passes(TERM - 100 - 2);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "alive to the last pass");
+				s.pass();
+				helper.assertTrue(w.isAlive() && w.getOffhandItem().isEmpty(), "the totem met the debt left at the term");
+				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("totem health"));
+				helper.assertValueEqual(w.getAbsorptionAmount(), 8.0F, Component.literal("totem absorption is not eaten by the debt"));
+				assertEdgeGone(helper, w, "after the term");
 			}
 		}, "iron_heart");
 		helper.succeed();
