@@ -615,9 +615,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mc.player.setXRot(10F);
 		});
 		OVERLAY.clear();
-		// The real H switches the toggle on
+		// The real H switches the toggle on (no line, a cue)
 		context.getInput().pressKey(VeldarKeys.THIRD);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Подруб: включён"), 20);
+		context.waitTicks(10);
 		int ether = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			check(Toggles.state(player, UNDERCUT), "Подруб is on on the server");
@@ -1015,8 +1015,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		OVERLAY.clear();
 		int accepted = pressesAccepted(singleplayer);
 		context.getInput().pressKey(VeldarKeys.ABILITY);
-		context.waitFor(mc -> OVERLAY.stream().anyMatch(l -> l.startsWith("[Наследие] Обход: врагов рядом - ")), 20);
-		check(pressesAccepted(singleplayer) == accepted + 1, "the press reached the server");
+		waitForAccepted(context, singleplayer, accepted + 1);
+		check(OVERLAY.stream().noneMatch(l -> l.contains("Обход")), "no Обход line: " + OVERLAY);
 		check(lastReport(singleplayer).fired().equals(List.of(PATROL)), "X fired Обход: " + lastReport(singleplayer));
 		// The payload reaches the client, which outlines the zombie behind the wall
 		context.waitFor(mc -> ClientPatrol.kind(mc.level.getEntity(zombieId)) == ClientPatrol.ENEMY, 20);
@@ -1854,7 +1854,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 		// A second item while this Hearth burns (it also takes the used slot back, so the later layout stays: the helmet
 		// that slips off lands in slot 9). The client places the block ahead of the server, the server refuses: the block
-		// goes, the item comes back to the slot (the slots are sent again), the chat says where the first one burns
+		// goes, the item comes back to the slot (the slots are sent again), the refusal is a sound, no chat line
 		singleplayer.getServer().runOnServer(server ->
 			singleplayer.getConnection().getServerPlayer().getInventory().setItem(HEARTH_SLOT, new ItemStack(VeldarItems.LAST_HEARTH)));
 		context.waitFor(mc -> mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH));
@@ -1864,10 +1864,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		BlockHitResult aimedSecond = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult hit ? hit : null);
 		check(aimedSecond != null && aimedSecond.getBlockPos().equals(second.below()), "aimed at the ground under the second place");
-		String burning = singleplayer.getServer().computeOnServer(server ->
-			HearthService.where(GlobalPos.of(singleplayer.getConnection().getServerPlayer().level().dimension(), at)).getString());
+		CHAT.clear();
 		context.getInput().pressKey(options -> options.keyUse);
-		context.waitFor(mc -> CHAT.contains("[Наследие] Последний Очаг уже горит: " + burning + "."), 40);
 		context.waitFor(mc -> mc.level.getBlockState(second).isAir()
 			&& mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH), 20);
 		String refused = singleplayer.getServer().computeOnServer(server -> {
@@ -1878,6 +1876,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			return status.equals(new HearthStatus.Valid(GlobalPos.of(player.level().dimension(), at))) ? "" : "the point moved: " + status;
 		});
 		check(refused.isEmpty(), "the second Hearth refused: " + refused);
+		check(CHAT.stream().noneMatch(l -> l.contains("уже горит")), "no chat line for the refusal: " + CHAT);
 		context.getInput().lookAt(at);
 		context.waitTicks(5);
 		context.takeScreenshot("hearth_refused");
@@ -2403,8 +2402,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			context.runOnClient(mc -> KeyMapping.click(x));
 			context.waitTick();
 		}
-		// 0.2.12: the real Обход says how many enemies it shows, or that it is quiet
-		context.waitFor(mc -> OVERLAY.stream().anyMatch(l -> l.startsWith("[Наследие] Обход: ")), 20);
+		// 0.2.12: the real Обход shows its enemies by outline; since 0.2.14 it writes nothing
+		waitForAccepted(context, singleplayer, acceptedBefore + 1);
 		context.takeScreenshot("hold_x_one_press");
 		// Still held through a screen: opening it releases every mapping, an OS repeat after it closes (and on Windows and
 		// Linux the closing itself) sets X down again; the edge follows the key itself, so that is no new press
@@ -2424,7 +2423,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(patrol.fired().equals(List.of(PATROL)), "X went to Обход: " + patrol);
 		int lock = singleplayer.getServer().computeOnServer(server -> CooldownService.remainingTicks(singleplayer.getConnection().getServerPlayer(), PATROL));
 		check(lock > 300 && lock <= 400, "Обход started its lock once, not once per repeat: " + lock);
-		check(OVERLAY.stream().filter(l -> l.startsWith("[Наследие] Обход")).count() == 1, "one Обход line: " + OVERLAY);
+		check(OVERLAY.stream().noneMatch(l -> l.contains("Обход")), "no Обход line: " + OVERLAY);
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			CooldownService.resetAll(player);
@@ -2437,9 +2436,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	/**
 	 * 0.2.4: the real H. Бурелом (stage 1) in the hand with Подруб never flipped reads off; H sends one press, the server
-	 * flips Подруб on, says «Подруб: включён» on the action bar and spends no Ether and starts no cooldown, and the worn
-	 * armor (which has H powers of its own) is not reached because a master is in the hand. A second press says «Подруб:
-	 * выключен» and leaves nothing stored: a toggle back at its default takes up no room. Put back after.
+	 * flips Подруб on, writes nothing and spends no Ether and starts no cooldown, and the worn
+	 * armor (which has H powers of its own) is not reached because a master is in the hand. A second press flips it off
+	 * and leaves nothing stored: a toggle back at its default takes up no room. Put back after.
 	 */
 	private static void keyH(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		PowerTable shipped = axeUndercutOn(singleplayer);
@@ -2472,9 +2471,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		int accepted = pressesAccepted(singleplayer);
 		int sent = context.computeOnClient(mc -> VeldarKeys.sent());
 		context.getInput().pressKey(VeldarKeys.THIRD);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Подруб: включён"), 20);
+		waitForAccepted(context, singleplayer, accepted + 1);
+		check(OVERLAY.isEmpty(), "no line for the flip: " + OVERLAY);
 		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sent + 1, "one press sent for H");
-		check(pressesAccepted(singleplayer) == accepted + 1, "and accepted");
 		DispatchReport on = lastReport(singleplayer);
 		check(on.key() == PowerKey.H && on.fired().equals(List.of(UNDERCUT)) && on.steps().size() == 1, "H flipped Подруб and walked nothing else: " + on);
 		check(singleplayer.getServer().computeOnServer(server -> {
@@ -2485,8 +2484,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 		OVERLAY.clear();
+		int acceptedOn = pressesAccepted(singleplayer);
 		context.getInput().pressKey(VeldarKeys.THIRD);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Подруб: выключен"), 20);
+		waitForAccepted(context, singleplayer, acceptedOn + 1);
+		check(OVERLAY.isEmpty(), "and none for the flip back: " + OVERLAY);
 		check(singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			return !Toggles.state(player, UNDERCUT) && VeldarAttachments.toggles(player).states().isEmpty();
@@ -3249,6 +3250,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static void repeat(ClientGameTestContext context, InputConstants.Key key) {
 		context.runOnClient(mc -> mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.REPEAT,
 			new KeyEvent(key.getValue(), SDLKeyboard.SDL_GetKeyFromScancode(key.getValue(), (short) 0, false), 0)));
+	}
+
+	// Waits up to a second for the server to have accepted this many presses (the predicate of waitFor runs on the client thread)
+	private static void waitForAccepted(ClientGameTestContext context, TestSingleplayerContext singleplayer, int total) {
+		for (int tick = 0; tick < 20 && pressesAccepted(singleplayer) != total; tick++) context.waitTick();
+		check(pressesAccepted(singleplayer) == total, "the press reached the server: " + pressesAccepted(singleplayer) + " of " + total);
 	}
 
 	private static int pressesAccepted(TestSingleplayerContext singleplayer) {

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
 import org.jspecify.annotations.Nullable;
@@ -106,6 +107,7 @@ import dev.veldar.master.Masters;
 import dev.veldar.protect.Protection;
 import dev.veldar.protect.ProtectionNotice;
 import dev.veldar.text.AdminChannel;
+import dev.veldar.text.Cues;
 import dev.veldar.text.Cues.Cue;
 
 /**
@@ -117,7 +119,6 @@ import dev.veldar.text.Cues.Cue;
  */
 public class ProtectionGameTest {
 	private static final int INFINITE_AGE = -32768;
-	private static final String MERGE_TEXT = "[Наследие] Артефакт пропал бы при слиянии: положите его в первую ячейку.";
 
 	// Lava, fire and cactus cells, an explosion and lightning: the masters and a bow with a master id survive (the bow
 	// burns by its item, so only the invulnerability keeps it), a plain diamond sword in the same cell is destroyed
@@ -729,7 +730,7 @@ public class ProtectionGameTest {
 		helper.assertFalse(repair.matches(CraftingInput.of(2, 1, List.of(blank, blank.copy())), level), "repair of two blank masters");
 		helper.assertTrue(repair.matches(CraftingInput.of(2, 1, List.of(plain, damaged(Items.DIAMOND_SWORD))), level), "control: two plain swords");
 
-		// Grindstone: an artifact in slot 1 next to a sword in slot 0 gives nothing and tells why, in the chat
+		// Grindstone: an artifact in slot 1 next to a sword in slot 0 gives nothing and tells it with the REFUSE cue
 		TestUtil.Connected a = TestUtil.connect(helper);
 		try {
 			ServerPlayer clicker = a.player();
@@ -737,12 +738,19 @@ public class ProtectionGameTest {
 			grind.getSlot(GrindstoneMenu.INPUT_SLOT).set(damaged(Items.DIAMOND_SWORD));
 			a.sent();
 			grind.setCarried(framedA.copy());
-			grind.clicked(GrindstoneMenu.ADDITIONAL_SLOT, 0, ContainerInput.PICKUP, clicker);
+			List<Cue> heardCues = new ArrayList<>();
+			BiConsumer<ServerPlayer, Cue> cuesBefore = Cues.setRecorder((who, cue) -> heardCues.add(cue));
+			try {
+				grind.clicked(GrindstoneMenu.ADDITIONAL_SLOT, 0, ContainerInput.PICKUP, clicker);
+			} finally {
+				Cues.setRecorder(cuesBefore);
+			}
 			helper.assertTrue(grind.getSlot(GrindstoneMenu.ADDITIONAL_SLOT).hasItem() && !grind.getSlot(GrindstoneMenu.RESULT_SLOT).hasItem(),
 				"grindstone with an artifact second gives no result");
 			helper.assertTrue(VeldarAttachments.runtime(clicker).lastNotice() == ProtectionNotice.Kind.MERGE,
 				"MERGE told: " + VeldarAttachments.runtime(clicker).lastNotice());
-			helper.assertValueEqual(chats(a.sent()), List.of(MERGE_TEXT), Component.literal("the chat line"));
+			helper.assertValueEqual(heardCues, List.of(Cue.REFUSE), Component.literal("the refusal is a cue"));
+			helper.assertValueEqual(chats(a.sent()), List.of(), Component.literal("and no chat line"));
 		} finally {
 			a.leave();
 		}

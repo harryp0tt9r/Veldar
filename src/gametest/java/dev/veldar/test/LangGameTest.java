@@ -145,17 +145,12 @@ public class LangGameTest {
 		// Power names and the time of a cooldown (0.1.9), rendered on the server
 		helper.assertValueEqual(PowerDef.name(Veldar.id("hearth_path")).getString(), "К огню", Component.literal("power name"));
 		helper.assertValueEqual(Texts.duration(1800).getString(), "1 мин 30 с", Component.literal("duration"));
-		// Key presses and the handshake (0.1.10): the names of the keys and their category, a key press notice
+		// Key presses and the handshake (0.1.10): the names of the keys and their category, 
 		helper.assertValueEqual(ru.get(Texts.KEY_CATEGORY), "Наследие Велдаров", Component.literal("key category"));
 		helper.assertValueEqual(ru.get(Texts.KEY_THIRD), "Третья способность", Component.literal("the name of the key of H"));
 		helper.assertTrue(!ru.containsKey("key.veldar.reserve_2") && !ru.containsKey("key.veldar.reserve_3"), "the unused O and P keys are gone (0.2.14)");
 		// The mapping of H keeps the id of the first reserve key, so a binding saved before survives (0.2.4)
 		helper.assertValueEqual(Texts.KEY_THIRD, "key.veldar.reserve_1", Component.literal("the id of the mapping of H"));
-		// The toggle lines name the sign (Отвод is the sign of Искупление) and agree with the masculine names (0.2.4)
-		helper.assertValueEqual(Component.translatable(Texts.TOGGLE_OFF, PowerDef.toggleName(Veldar.id("undercut"))).getString(),
-			"Подруб: выключен", Component.literal("toggle line"));
-		helper.assertValueEqual(Component.translatable(Texts.TOGGLE_ON, PowerDef.toggleName(Veldar.id("atonement"))).getString(),
-			"Отвод: включён", Component.literal("toggle line of the sign, not the power"));
 		helper.assertValueEqual(PowerDef.name(Veldar.id("atonement")).getString(), "Искупление", Component.literal("the power keeps its name"));
 		// The reload notice (0.2.1) and the give stage range
 		helper.assertValueEqual(Component.translatable(Texts.ADMIN_POWER_TABLE_ERRORS, 3).getString(), "Реестр сил: ошибок - 3, подробности в журнале.",
@@ -258,11 +253,7 @@ public class LangGameTest {
 		keys.addAll(RiteTexts.KEYS);
 		keys.add(Notch.translationKey(Notch.AWAKENING));
 		for (Identifier sign : SignIds.ALL) keys.add(Sign.nameKey(sign));
-		for (PowerDef def : Powers.all()) {
-			keys.add(PowerDef.nameKey(def.id()));
-			// A toggle goes by its sign in the notice of the flip (0.2.4)
-			if (def.kind() == PowerKind.TOGGLE) keys.add(PowerDef.toggleKey(def.id()));
-		}
+		for (PowerDef def : Powers.all()) keys.add(PowerDef.nameKey(def.id()));
 		return keys;
 	}
 
