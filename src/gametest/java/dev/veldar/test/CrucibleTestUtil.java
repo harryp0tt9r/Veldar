@@ -37,16 +37,20 @@ final class CrucibleTestUtil {
 	}
 
 	static CrucibleBlockEntity freshCrucible(GameTestHelper helper, CrucibleBlockEntity original, CompoundTag tag) {
-		BlockEntity fresh = BlockEntity.loadStatic(original.getBlockPos(), original.getBlockState(), tag, TestUtil.regs(helper));
-		helper.assertTrue(fresh instanceof CrucibleBlockEntity, "new crucible object loaded");
-		return (CrucibleBlockEntity) fresh;
+		CrucibleBlockEntity fresh = new CrucibleBlockEntity(original.getBlockPos(), original.getBlockState());
+		fresh.setLevel(helper.getLevel());
+		fresh.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(
+			net.minecraft.util.ProblemReporter.DISCARDING, TestUtil.regs(helper), tag));
+		return fresh;
 	}
 
 	static PedestalBlockEntity freshPedestal(GameTestHelper helper, PedestalBlockEntity original) {
-		BlockEntity fresh = BlockEntity.loadStatic(original.getBlockPos(), original.getBlockState(),
-			original.saveWithFullMetadata(TestUtil.regs(helper)), TestUtil.regs(helper));
-		helper.assertTrue(fresh instanceof PedestalBlockEntity, "new pedestal object loaded");
-		return (PedestalBlockEntity) fresh;
+		PedestalBlockEntity fresh = new PedestalBlockEntity(original.getBlockPos(), original.getBlockState());
+		fresh.setLevel(helper.getLevel());
+		fresh.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(
+			net.minecraft.util.ProblemReporter.DISCARDING, TestUtil.regs(helper),
+			original.saveWithFullMetadata(TestUtil.regs(helper))));
+		return fresh;
 	}
 
 	static InteractionResult click(GameTestHelper helper, ServerPlayer player, BlockPos relative) {
@@ -56,7 +60,8 @@ final class CrucibleTestUtil {
 	}
 
 	static int countNearby(GameTestHelper helper, BlockPos relative, ItemStack expected) {
-		return TestUtil.itemsNear(helper, relative, 3).stream().filter(item -> ItemStack.matches(expected, item.getItem()))
+		return TestUtil.itemsNear(helper, relative, 3).stream()
+			.filter(item -> ItemStack.isSameItemSameComponents(expected, item.getItem()))
 			.mapToInt(item -> item.getItem().getCount()).sum();
 	}
 
