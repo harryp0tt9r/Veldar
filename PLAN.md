@@ -92,9 +92,10 @@
 - только новые ключи в `src/main/resources/assets/veldar/lang/ru_ru.json` и `en_us.json`;
 - новые `src/main/resources/data/veldar/recipe/crucible.json` (или фактический каталог recipe API 26.3), `src/main/resources/data/veldar/loot_table/blocks/{crucible,pedestal}.json`;
 - новые `src/gametest/java/dev/veldar/test/CrucibleGameTest.java` и `CrucibleTestUtil.java`;
-- новые synthetic test resources только под `src/gametest/resources/data/veldar-test/crucible/`.
+- новые synthetic test resources только под `src/gametest/resources/data/veldar-test/crucible/`;
+- при интеграционных красных проверках только точечные обновления `LangGameTest.java` и `MasterItemsGameTest.java`, учитывающие два новых блока без ослабления прежних утверждений.
 
-Запрещено: client source set, `VeldarClient.java`, общий `src/gametest/resources/fabric.mod.json`, существующие тесты, сетевые payload 0.3.2, документы, Gradle, балансные JSON.
+Запрещено: client source set, `VeldarClient.java`, общий `src/gametest/resources/fabric.mod.json`, другие существующие тесты, сетевые payload 0.3.2, документы, Gradle, балансные JSON.
 Готовность: все перечисленные server-сценарии реализованы без ослабления старых тестов; публичные API для CLIENT зафиксированы в отчёте; мелкие коммиты `0.3.3: ...`.
 Проверки задачи: `./gradlew compileJava compileGametestJava processResources`, JSON parse новых ресурсов, `git diff --check`; полный build/game-test не запускать.
 
