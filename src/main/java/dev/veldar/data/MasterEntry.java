@@ -1,17 +1,22 @@
 package dev.veldar.data;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.Mth;
 
+import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Grant;
 
@@ -19,22 +24,40 @@ import dev.veldar.artifact.Grant;
  * The world's truth about one master: the genuine instance, who owns it, who is allowed, its stage and the revision
  * that every change raises (the stack snapshot follows it). lastHolder is who held it last, for admins.
  */
-public record MasterEntry(UUID instance, Optional<Grant> owner, List<Grant> allowed, int stage, int revision,
-		long issuedTick, Optional<Grant> lastHolder) {
-	public static final Codec<MasterEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
-		UUIDUtil.CODEC.fieldOf("instance").forGetter(MasterEntry::instance),
-		Grant.CODEC.optionalFieldOf("owner").forGetter(MasterEntry::owner),
-		Codec.list(Grant.CODEC, 0, ArtifactData.MAX_ALLOWED).optionalFieldOf("allowed", List.of()).forGetter(MasterEntry::allowed),
-		Codec.intRange(0, ArtifactData.MAX_STAGE).optionalFieldOf("stage", 0).forGetter(MasterEntry::stage),
-		ExtraCodecs.NON_NEGATIVE_INT.optionalFieldOf("rev", 0).forGetter(MasterEntry::revision),
-		Codec.LONG.optionalFieldOf("issued", 0L).forGetter(MasterEntry::issuedTick),
-		Grant.CODEC.optionalFieldOf("last_holder").forGetter(MasterEntry::lastHolder)
-	).apply(i, MasterEntry::new));
+public record MasterEntry(UUID instance, Optional<Grant> owner, List<Grant> allowed, int stage, int peak, Set<Identifier> tuning,
+		int revision, long issuedTick, Optional<Grant> lastHolder) {
+	private static final Codec<Set<Identifier>> TUNING_CODEC = Identifier.CODEC.listOf().xmap(MasterEntry::sortedTuning, List::copyOf);
+
+	private static final Codec<MasterEntry> FULL_CODEC = RecordCodecBuilder.<Raw>create(i -> i.group(
+		UUIDUtil.CODEC.fieldOf("instance").forGetter(Raw::instance),
+		Grant.CODEC.optionalFieldOf("owner").forGetter(Raw::owner),
+		Codec.list(Grant.CODEC, 0, ArtifactData.MAX_ALLOWED).optionalFieldOf("allowed", List.of()).forGetter(Raw::allowed),
+		Codec.intRange(0, ArtifactData.MAX_STAGE).optionalFieldOf("stage", 0).forGetter(Raw::stage),
+		Codec.intRange(0, ArtifactData.MAX_STAGE).optionalFieldOf("peak").forGetter(Raw::peak),
+		TUNING_CODEC.optionalFieldOf("tuning", Set.of()).forGetter(Raw::tuning),
+		ExtraCodecs.NON_NEGATIVE_INT.optionalFieldOf("rev", 0).forGetter(Raw::revision),
+		Codec.LONG.optionalFieldOf("issued", 0L).forGetter(Raw::issuedTick),
+		Grant.CODEC.optionalFieldOf("last_holder").forGetter(Raw::lastHolder)
+	).apply(i, Raw::new)).xmap(Raw::entry, Raw::new);
+
+	public static final Codec<MasterEntry> CODEC = FULL_CODEC;
 
 	public MasterEntry {
 		allowed = List.copyOf(allowed);
 		stage = Mth.clamp(stage, 0, ArtifactData.MAX_STAGE);
+		if (peak < stage) {
+			Veldar.LOGGER.warn("[Veldar] восстановлена запись мастера {}: peak {} < stage {}", instance, peak, stage);
+			peak = stage;
+		}
+		peak = Mth.clamp(peak, stage, ArtifactData.MAX_STAGE);
+		tuning = sortedTuning(tuning);
 		revision = Math.max(0, revision);
+	}
+
+	// The pre-0.3.2 Java API: a new entry has reached exactly its current stage and has no tuning.
+	public MasterEntry(UUID instance, Optional<Grant> owner, List<Grant> allowed, int stage, int revision, long issuedTick,
+			Optional<Grant> lastHolder) {
+		this(instance, owner, allowed, stage, stage, Set.of(), revision, issuedTick, lastHolder);
 	}
 
 	public boolean isOwner(UUID player) {
@@ -54,19 +77,23 @@ public record MasterEntry(UUID instance, Optional<Grant> owner, List<Grant> allo
 	}
 
 	public MasterEntry withOwner(Optional<Grant> owner, int stage, int revision) {
-		return new MasterEntry(instance, owner, allowed, stage, revision, issuedTick, lastHolder);
+		return new MasterEntry(instance, owner, allowed, stage, peak, tuning, revision, issuedTick, lastHolder);
 	}
 
 	public MasterEntry withAllowed(List<Grant> allowed, int revision) {
-		return new MasterEntry(instance, owner, allowed, stage, revision, issuedTick, lastHolder);
+		return new MasterEntry(instance, owner, allowed, stage, peak, tuning, revision, issuedTick, lastHolder);
 	}
 
 	public MasterEntry withStage(int stage, int revision) {
-		return new MasterEntry(instance, owner, allowed, stage, revision, issuedTick, lastHolder);
+		return new MasterEntry(instance, owner, allowed, stage, Math.max(peak, stage), tuning, revision, issuedTick, lastHolder);
+	}
+
+	public MasterEntry withTuning(Set<Identifier> tuning, int revision) {
+		return new MasterEntry(instance, owner, allowed, stage, peak, tuning, revision, issuedTick, lastHolder);
 	}
 
 	public MasterEntry withLastHolder(Grant holder) {
-		return new MasterEntry(instance, owner, allowed, stage, revision, issuedTick, Optional.of(holder));
+		return new MasterEntry(instance, owner, allowed, stage, peak, tuning, revision, issuedTick, Optional.of(holder));
 	}
 
 	// Rewrites the display name of every grant with this UUID; returns this when nothing changes
@@ -89,6 +116,25 @@ public record MasterEntry(UUID instance, Optional<Grant> owner, List<Grant> allo
 			newHolder = Optional.of(fresh);
 			changed = true;
 		}
-		return changed ? new MasterEntry(instance, newOwner, newAllowed, stage, revision, issuedTick, newHolder) : this;
+		return changed ? new MasterEntry(instance, newOwner, newAllowed, stage, peak, tuning, revision, issuedTick, newHolder) : this;
+	}
+
+	private static Set<Identifier> sortedTuning(Iterable<Identifier> ids) {
+		List<Identifier> sorted = new ArrayList<>();
+		ids.forEach(sorted::add);
+		sorted.sort(Comparator.comparing(Identifier::toString));
+		return java.util.Collections.unmodifiableSet(new LinkedHashSet<>(sorted));
+	}
+
+	private record Raw(UUID instance, Optional<Grant> owner, List<Grant> allowed, int stage, Optional<Integer> peak,
+			Set<Identifier> tuning, int revision, long issuedTick, Optional<Grant> lastHolder) {
+		private Raw(MasterEntry entry) {
+			this(entry.instance(), entry.owner(), entry.allowed(), entry.stage(), Optional.of(entry.peak()), entry.tuning(),
+				entry.revision(), entry.issuedTick(), entry.lastHolder());
+		}
+
+		private MasterEntry entry() {
+			return new MasterEntry(instance, owner, allowed, stage, peak.orElse(stage), tuning, revision, issuedTick, lastHolder);
+		}
 	}
 }

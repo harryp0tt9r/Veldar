@@ -52,6 +52,7 @@ import dev.veldar.serpent.VeinHeart;
 import dev.veldar.sign.SignService;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.TrailMemory;
+import dev.veldar.upgrade.UpgradeLoader;
 import dev.veldar.windfall.Berserk;
 import dev.veldar.windfall.Undercut;
 
@@ -124,6 +125,7 @@ public class Veldar implements ModInitializer {
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload
 		PowerTableLoader.register();
+		UpgradeLoader.register();
 		LoadoutService.init();
 		// The Ether: after the join sweep and the loadout's listeners, since the login looks at the loadout
 		ManaService.init();
