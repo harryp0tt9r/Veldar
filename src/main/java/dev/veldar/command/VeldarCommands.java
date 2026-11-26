@@ -59,6 +59,7 @@ public final class VeldarCommands {
 	public static final String ARG_TARGET = "вещь";
 	public static final String ARG_PLAYER = "ник";
 	public static final String ARG_STAGE = "ступень";
+	public static final String ARG_TUNING = "доводка";
 	public static final String ARG_VALUE = "число";
 	public static final String ARG_COUNTER = "счётчик";
 
@@ -106,6 +107,7 @@ public final class VeldarCommands {
 			.then(admin(AccessCommands.allow()))
 			.then(admin(AccessCommands.deny()))
 			.then(admin(StateCommands.stage()))
+			.then(admin(TuneCommand.node()))
 			.then(admin(AccessCommands.access()))
 			.then(admin(InfoCommands.info()))
 			.then(admin(InfoCommands.list()))

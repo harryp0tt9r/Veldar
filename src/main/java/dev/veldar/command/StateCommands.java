@@ -27,6 +27,8 @@ import dev.veldar.cooldown.CooldownService;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
+import dev.veldar.master.MasterService.PromoteSource;
+import dev.veldar.master.MasterService.Promotion;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
 import dev.veldar.memory.MemoryService;
@@ -99,7 +101,7 @@ public final class StateCommands {
 	}
 
 	private static void stageOf(CommandSourceStack source, MasterDef def, int stage) throws CommandSyntaxException {
-		switch (MasterService.setStage(source.getServer(), def.id(), stage)) {
+		switch (MasterService.promote(source.getServer(), def.id(), new Promotion.Stage(stage), PromoteSource.ADMIN, false).status()) {
 			case CHANGED -> VeldarCommands.report(source,
 				Component.translatable(CommandTexts.STAGE_DONE, Texts.master(def.id()), CommandTexts.stageValue(stage)));
 			case UNCHANGED -> throw VeldarCommands.failure(CommandTexts.STAGE_SAME, Texts.master(def.id()), CommandTexts.stageValue(stage));
