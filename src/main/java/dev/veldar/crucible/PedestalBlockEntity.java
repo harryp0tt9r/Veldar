@@ -55,6 +55,11 @@ public final class PedestalBlockEntity extends BlockEntity {
 	}
 
 	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+		if (level instanceof ServerLevel serverLevel) CrucibleService.dropContents(serverLevel, this);
+	}
+
+	@Override
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		output.store("item", ItemStack.OPTIONAL_CODEC, item.copy());
@@ -63,7 +68,12 @@ public final class PedestalBlockEntity extends BlockEntity {
 	@Override
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
-		item = input.read("item", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY).copy();
+		try {
+			item = input.read("item", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY).copy();
+		} catch (RuntimeException error) {
+			dev.veldar.Veldar.LOGGER.error("Invalid pedestal data at {} in {}", worldPosition, level != null ? level.dimension() : "unbound", error);
+			throw error;
+		}
 	}
 
 	@Override
