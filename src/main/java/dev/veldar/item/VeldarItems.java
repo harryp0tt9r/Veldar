@@ -49,6 +49,13 @@ public final class VeldarItems {
 			// Tags are bound late, so the damage resistance is a delayed component
 			.delayedComponent(DataComponents.DAMAGE_RESISTANT, regs -> new DamageResistant(regs.getOrThrow(VeldarTags.ARTIFACT_IMMUNE)))));
 
+	public static final ResourceKey<Item> CRUCIBLE_KEY = ResourceKey.create(Registries.ITEM, Veldar.id("crucible"));
+	public static final ResourceKey<Item> PEDESTAL_KEY = ResourceKey.create(Registries.ITEM, Veldar.id("pedestal"));
+	public static final Item CRUCIBLE = Registry.register(BuiltInRegistries.ITEM, CRUCIBLE_KEY,
+		new net.minecraft.world.item.BlockItem(VeldarBlocks.CRUCIBLE, new Item.Properties().setId(CRUCIBLE_KEY).useBlockDescriptionPrefix()));
+	public static final Item PEDESTAL = Registry.register(BuiltInRegistries.ITEM, PEDESTAL_KEY,
+		new net.minecraft.world.item.BlockItem(VeldarBlocks.PEDESTAL, new Item.Properties().setId(PEDESTAL_KEY).useBlockDescriptionPrefix()));
+
 	private VeldarItems() {
 	}
 
