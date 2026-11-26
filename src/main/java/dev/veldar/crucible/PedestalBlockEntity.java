@@ -1,0 +1,80 @@
+package dev.veldar.crucible;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+
+public final class PedestalBlockEntity extends BlockEntity {
+	private ItemStack item = ItemStack.EMPTY;
+
+	public PedestalBlockEntity(BlockPos pos, BlockState state) {
+		super(CrucibleBlockEntities.PEDESTAL, pos, state);
+	}
+
+	public ItemStack getItem() {
+		return item;
+	}
+
+	public ItemStack getItemForRender() {
+		return item.copy();
+	}
+
+	public boolean placeItem(ItemStack held) {
+		if (!item.isEmpty() || held.isEmpty()) return false;
+		setItem(held.split(1));
+		return true;
+	}
+
+	public ItemStack takeItem() {
+		ItemStack taken = item.copy();
+		if (!taken.isEmpty()) setItem(ItemStack.EMPTY);
+		return taken;
+	}
+
+	private void setItem(ItemStack next) {
+		item = next.isEmpty() ? ItemStack.EMPTY : next.copy();
+		setChanged();
+		if (level instanceof ServerLevel serverLevel) {
+			serverLevel.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_ALL);
+		}
+	}
+
+	public ItemStack drainItem() {
+		ItemStack taken = item.copy();
+		item = ItemStack.EMPTY;
+		setChanged();
+		return taken;
+	}
+
+	@Override
+	protected void saveAdditional(ValueOutput output) {
+		super.saveAdditional(output);
+		output.store("item", ItemStack.OPTIONAL_CODEC, item.copy());
+	}
+
+	@Override
+	protected void loadAdditional(ValueInput input) {
+		super.loadAdditional(input);
+		item = input.read("item", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY).copy();
+	}
+
+	@Override
+	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+		CompoundTag tag = new CompoundTag();
+		tag.store("item", ItemStack.OPTIONAL_CODEC, item.copy());
+		return tag;
+	}
+
+	@Override
+	public ClientboundBlockEntityDataPacket getUpdatePacket() {
+		return ClientboundBlockEntityDataPacket.create(this);
+	}
+}
