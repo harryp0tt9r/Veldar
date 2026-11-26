@@ -154,6 +154,11 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	}
 
 	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+		if (level instanceof ServerLevel serverLevel) CrucibleService.dropContents(serverLevel, this);
+	}
+
+	@Override
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		List<Stock> saved = stocks.entrySet().stream()
@@ -165,11 +170,16 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	@Override
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
-		Persistent loaded = input.read(PERSISTENT_CODEC).orElseThrow();
-		item = loaded.item().copy();
-		Map<UUID, List<ItemStack>> decoded = new TreeMap<>(Comparator.comparing(UUID::toString));
-		for (Stock stock : loaded.stocks()) decoded.put(stock.player(), stock.items().stream().map(ItemStack::copy).toList());
-		stocks = Map.copyOf(decoded);
+		try {
+			Persistent loaded = input.read(PERSISTENT_CODEC).orElseThrow();
+			item = loaded.item().copy();
+			Map<UUID, List<ItemStack>> decoded = new TreeMap<>(Comparator.comparing(UUID::toString));
+			for (Stock stock : loaded.stocks()) decoded.put(stock.player(), stock.items().stream().map(ItemStack::copy).toList());
+			stocks = Map.copyOf(decoded);
+		} catch (RuntimeException error) {
+			Veldar.LOGGER.error("Invalid crucible data at {} in {}", worldPosition, level != null ? level.dimension() : "unbound", error);
+			throw error;
+		}
 	}
 
 	@Override
@@ -186,7 +196,9 @@ public final class CrucibleBlockEntity extends BlockEntity {
 
 	private static DataResult<List<Stock>> uniquePlayers(List<Stock> stocks) {
 		long distinct = stocks.stream().map(Stock::player).distinct().count();
-		return distinct == stocks.size() ? DataResult.success(stocks) : DataResult.error(() -> "duplicate crucible stock UUID");
+		if (distinct != stocks.size()) return DataResult.error(() -> "duplicate crucible stock UUID");
+		if (stocks.stream().anyMatch(stock -> stock.items().isEmpty())) return DataResult.error(() -> "empty crucible stock");
+		return DataResult.success(stocks);
 	}
 
 	public record Content(ItemStack stack, @org.jspecify.annotations.Nullable UUID owner) {
