@@ -3,7 +3,6 @@ package dev.veldar.command;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -12,6 +11,7 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -19,7 +19,6 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.MasterService.PromoteResult;
 import dev.veldar.master.MasterService.PromoteSource;
-import dev.veldar.master.MasterService.PromoteStatus;
 import dev.veldar.master.MasterService.Promotion;
 import dev.veldar.text.Texts;
 import dev.veldar.upgrade.Upgrades;
@@ -42,7 +41,7 @@ public final class TuneCommand {
 			.then(Commands.literal(Texts.TARGET_ALL)
 				.executes(context -> tune(context, true, false))
 				.then(Commands.literal(Texts.FORCE).executes(context -> tune(context, true, true))))
-			.then(Commands.argument(VeldarCommands.ARG_TUNING, StringArgumentType.word()).suggests(TUNING)
+			.then(Commands.argument(VeldarCommands.ARG_TUNING, IdentifierArgument.id()).suggests(TUNING)
 				.executes(context -> tune(context, false, false))
 				.then(Commands.literal(Texts.FORCE).executes(context -> tune(context, false, true)))));
 	}
@@ -52,7 +51,7 @@ public final class TuneCommand {
 		if (!(TargetArgument.get(context, VeldarCommands.ARG_TARGET) instanceof ArtifactTarget.Master(MasterDef def))) {
 			throw VeldarCommands.failure(CommandTexts.TUNE_MASTER_ONLY);
 		}
-		Promotion promotion = all ? new Promotion.All() : new Promotion.Tuning(tuning(context, def));
+		Promotion promotion = all ? new Promotion.All() : new Promotion.Tuning(IdentifierArgument.getId(context, VeldarCommands.ARG_TUNING));
 		PromoteResult result = MasterService.promote(source.getServer(), def.id(), promotion, PromoteSource.ADMIN, force);
 		Identifier tuning = all ? null : ((Promotion.Tuning) promotion).tuning();
 		switch (result.status()) {
@@ -70,12 +69,5 @@ public final class TuneCommand {
 			case OUT_OF_RANGE -> throw VeldarCommands.failure(CommandTexts.STAGE_RANGE, def.maxStage());
 		}
 		return 1;
-	}
-
-	private static Identifier tuning(CommandContext<CommandSourceStack> context, MasterDef def) throws CommandSyntaxException {
-		String value = StringArgumentType.getString(context, VeldarCommands.ARG_TUNING);
-		Identifier tuning = Identifier.tryParse(value);
-		if (tuning == null) throw VeldarCommands.failure(CommandTexts.TUNE_UNKNOWN, Texts.master(def.id()), value);
-		return tuning;
 	}
 }
