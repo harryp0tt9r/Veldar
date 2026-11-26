@@ -33,9 +33,9 @@ public final class PedestalBlock extends BaseEntityBlock {
 		if (!(level.getBlockEntity(pos) instanceof PedestalBlockEntity pedestal)) return InteractionResult.PASS;
 		if (!(level instanceof ServerLevel)) return InteractionResult.SUCCESS;
 		if (!pedestal.getItem().isEmpty()) {
-			ItemStack taken = pedestal.getItem().copy();
-			return player.getInventory().add(taken) && ItemStack.matches(taken, pedestal.takeItem())
-				? InteractionResult.SUCCESS : InteractionResult.FAIL;
+			if (!player.getInventory().add(pedestal.getItem().copy())) return InteractionResult.FAIL;
+			pedestal.takeItem();
+			return InteractionResult.SUCCESS;
 		}
 		return pedestal.placeItem(held) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 	}
