@@ -79,7 +79,7 @@ public final class PedestalBlockEntity extends BlockEntity {
 	@Override
 	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
 		CompoundTag tag = new CompoundTag();
-		tag.store("item", ItemStack.OPTIONAL_CODEC, item.copy());
+		tag.store("item", ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), item.copy());
 		return tag;
 	}
 
