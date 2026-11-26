@@ -68,10 +68,13 @@
 			"dev.veldar.test.ObeliskDrainGameTest",
 			"dev.veldar.test.ObeliskRecordGameTest",
 			"dev.veldar.test.ObeliskVoidGameTest",
-			"dev.veldar.test.ObeliskSeamsGameTest"
+			"dev.veldar.test.ObeliskSeamsGameTest",
+			"dev.veldar.test.CrucibleGameTest",
+			"dev.veldar.test.CrucibleIntegrationGameTest"
 		],
 		"fabric-client-gametest": [
-			"dev.veldar.test.VeldarClientGameTest"
+			"dev.veldar.test.VeldarClientGameTest",
+			"dev.veldar.test.CrucibleClientGameTest"
 		]
 	},
 	"depends": {
