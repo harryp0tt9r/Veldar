@@ -254,11 +254,18 @@ public final class PowerDispatcher {
 				case GRANTED -> {
 				}
 			}
-			int stage = LoadoutService.stage(Artifacts.data(stack), MasterRegistry.get(player.level().getServer()));
-			if (stage < entry.grant().minStage()) return new Gate(Outcome.STAGE, stack, access, null);
+			ArtifactData data = Artifacts.data(stack);
+			MasterRegistry registry = MasterRegistry.get(player.level().getServer());
+			int stage = LoadoutService.stage(data, registry);
+			if (stage < entry.grant().minStage() || !LoadoutService.tuningAvailable(data, entry.grant(), registry)) {
+				return new Gate(Outcome.STAGE, stack, access, null);
+			}
 			PowerContext ctx = new PowerContext(player, stack, entry.slot(), entry.power(), entry.grant(), key, useKey);
 			return switch (entry.power().kind()) {
-				case TOGGLE -> new Gate(Outcome.FIRED, stack, access, Toggles.flip(player, entry.power()));
+				case TOGGLE -> {
+					if (entry.power().skill() && (key != PowerKey.H || useKey || !player.isShiftKeyDown())) yield skipped(stack);
+					yield new Gate(Outcome.FIRED, stack, access, Toggles.flip(player, entry.power()));
+				}
 				case ACTIVE -> active(ctx, access);
 				case PASSIVE -> skipped(stack);
 			};
