@@ -1,0 +1,18 @@
+{
+  "master": "veldar:dry_wind",
+  "tuning": "veldar-test:zeta",
+  "required_stage": 3,
+  "adds": [
+    {
+      "power": "veldar:census",
+      "source": "master",
+      "key": "h"
+    },
+    {
+      "power": "veldar:drought",
+      "source": "master",
+      "params": { "zeta": 1.0 }
+    }
+  ],
+  "params": { "shared": 30.0 }
+}

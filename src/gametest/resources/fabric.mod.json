@@ -13,6 +13,7 @@
 			"dev.veldar.test.LangGameTest",
 			"dev.veldar.test.MasterItemsGameTest",
 			"dev.veldar.test.RegistryGameTest",
+			"dev.veldar.test.UpgradeGameTest",
 			"dev.veldar.test.AccessGameTest",
 			"dev.veldar.test.ReconcileGameTest",
 			"dev.veldar.test.PowersGameTest",

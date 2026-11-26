@@ -1,0 +1,12 @@
+{
+  "master": "veldar:dry_wind",
+  "stage": 2,
+  "adds": [
+    {
+      "power": "veldar:drought",
+      "source": "master",
+      "params": { "list": 1.0 }
+    }
+  ],
+  "params": { "shared": 1.0 }
+}
