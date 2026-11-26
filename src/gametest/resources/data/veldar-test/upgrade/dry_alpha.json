@@ -1,0 +1,14 @@
+{
+  "master": "veldar:dry_wind",
+  "tuning": "veldar-test:alpha",
+  "required_stage": 2,
+  "adds": [
+    {
+      "power": "veldar:thirst",
+      "source": "master",
+      "key": "x",
+      "params": { "alpha": 1.0 }
+    }
+  ],
+  "params": { "shared": 20.0 }
+}
