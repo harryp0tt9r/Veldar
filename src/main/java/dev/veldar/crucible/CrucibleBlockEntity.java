@@ -46,6 +46,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 
 	private ItemStack item = ItemStack.EMPTY;
 	private Map<UUID, List<ItemStack>> stocks = Map.of();
+	private boolean contentsDropped;
 
 	public CrucibleBlockEntity(BlockPos pos, BlockState state) {
 		super(CrucibleBlockEntities.CRUCIBLE, pos, state);
@@ -143,6 +144,8 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	}
 
 	public List<Content> drainContents() {
+		if (contentsDropped) return List.of();
+		contentsDropped = true;
 		List<Content> drops = new ArrayList<>();
 		if (!item.isEmpty()) drops.add(new Content(item.copy(), Artifacts.data(item) != null && Artifacts.data(item).owner().isPresent()
 			? Artifacts.data(item).owner().get().id() : null));
@@ -174,7 +177,11 @@ public final class CrucibleBlockEntity extends BlockEntity {
 			Persistent loaded = input.read(PERSISTENT_CODEC).orElseThrow();
 			item = loaded.item().copy();
 			Map<UUID, List<ItemStack>> decoded = new TreeMap<>(Comparator.comparing(UUID::toString));
-			for (Stock stock : loaded.stocks()) decoded.put(stock.player(), stock.items().stream().map(ItemStack::copy).toList());
+			for (Stock stock : loaded.stocks()) {
+				if (decoded.containsKey(stock.player())) throw new IllegalStateException("duplicate crucible stock UUID " + stock.player());
+				if (stock.items().isEmpty()) throw new IllegalStateException("empty crucible stock " + stock.player());
+				decoded.put(stock.player(), stock.items().stream().map(ItemStack::copy).toList());
+			}
 			stocks = Map.copyOf(decoded);
 		} catch (RuntimeException error) {
 			Veldar.LOGGER.error("Invalid crucible data at {} in {}", worldPosition, level != null ? level.dimension() : "unbound", error);
