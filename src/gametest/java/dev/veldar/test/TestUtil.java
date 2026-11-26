@@ -73,6 +73,8 @@ import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.table.PowerTable;
 import dev.veldar.power.table.PowerTables;
+import dev.veldar.upgrade.UpgradeTable;
+import dev.veldar.upgrade.Upgrades;
 
 /**
  * Test harness rules: every mock player is named test-mock-player, so distinct players are FakePlayers with random
@@ -377,6 +379,18 @@ public final class TestUtil {
 		}
 	}
 
+	public static void withUpgrades(UpgradeTable table, Runnable body) {
+		UpgradeTable saved = Upgrades.table();
+		try {
+			Upgrades.restore(table);
+			LoadoutService.invalidateAll();
+			body.run();
+		} finally {
+			Upgrades.restore(saved);
+			LoadoutService.invalidateAll();
+		}
+	}
+
 	/**
 	 * Runs body on the server's table with every price taken off (no Ether, no class): the tests of the dispatcher's walk
 	 * are about who fires and what is said, not about what it costs, and the Ether tests (ManaGameTest) use the shipped
@@ -386,7 +400,7 @@ public final class TestUtil {
 		withTable(table -> {
 			Map<Identifier, List<PowerGrant>> masters = new LinkedHashMap<>();
 			table.masters().forEach((master, grants) -> masters.put(master, grants.stream().map(g -> new PowerGrant(g.power(), g.source(), g.key(),
-				g.priority(), g.conditions(), g.minStage(), g.cooldownTicks(), g.params(), 0, Optional.empty())).toList()));
+				g.priority(), g.conditions(), g.minStage(), g.cooldownTicks(), g.params(), 0, Optional.empty(), g.requiresTuning())).toList()));
 			return new PowerTable(table.defs(), masters, table.rules(), table.revision());
 		}, body);
 	}
@@ -404,7 +418,7 @@ public final class TestUtil {
 		PowerDef def = defs.get(Veldar.id(power));
 		Map<String, Float> merged = new LinkedHashMap<>(def.params());
 		merged.putAll(params);
-		defs.put(def.id(), new PowerDef(def.id(), def.kind(), merged, def.property(), def.strength(), def.silentInCombat(), def.drip(), def.defaultOn()));
+		defs.put(def.id(), new PowerDef(def.id(), def.kind(), merged, def.property(), def.strength(), def.silentInCombat(), def.drip(), def.defaultOn(), def.skill()));
 		return new PowerTable(defs, base.masters(), base.rules(), base.revision());
 	}
 

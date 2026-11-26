@@ -32,6 +32,7 @@ import dev.veldar.data.PowerToggles;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
+import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.KeyPressPayload;
 import dev.veldar.power.DispatchReport;
@@ -50,6 +51,7 @@ import dev.veldar.power.Toggles;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTableValidator;
 import dev.veldar.text.Cues.Cue;
+import dev.veldar.upgrade.UpgradeTable;
 
 /**
  * The key H (0.2.4): the walk of X over the H grants (the main hand first, a master held in it keeps the press from the
@@ -90,6 +92,24 @@ public class KeyHGameTest {
 	// The shipped axe has no Подруб since 0.2.13 (off for play): these tests give it back for their step
 	private static void withAxe(GameTestHelper helper, Runnable body, String... paths) {
 		TestUtil.withAxeUndercut(() -> TestUtil.withMasters(helper, body, paths));
+	}
+
+	private static PowerDef asSkill(PowerDef def) {
+		return new PowerDef(def.id(), def.kind(), def.params(), def.property(), def.strength(), def.silentInCombat(), def.drip(), def.defaultOn(), true);
+	}
+
+	private static void withTunedSkill(GameTestHelper helper, Runnable body) {
+		Identifier tuning = Identifier.parse("veldar-test:alpha");
+		UpgradeTable upgrades = UpgradeTestUtil.table(UpgradeTestUtil.tuning(TestUtil.id("snake_tongue"), tuning.toString(), 3, 20));
+		TestUtil.withTable(table -> {
+			Map<Identifier, PowerDef> defs = new java.util.LinkedHashMap<>(table.defs());
+			defs.put(ATONEMENT, asSkill(defs.get(ATONEMENT)));
+			PowerGrant old = table.masterGrants(TestUtil.id("snake_tongue")).stream().filter(g -> g.power().equals(ATONEMENT)).findFirst().orElseThrow();
+			PowerGrant conditional = new PowerGrant(old.power(), old.source(), old.key(), old.priority(), old.conditions(), old.minStage(),
+				old.cooldownTicks(), old.params(), old.mana(), old.manaClass(), Optional.of(tuning));
+			return TestUtil.withMasterGrants(new dev.veldar.power.table.PowerTable(defs, table.masters(), table.rules(), table.revision()),
+				"snake_tongue", grants -> TestUtil.replace(grants, "atonement", conditional));
+		}, () -> TestUtil.withUpgrades(upgrades, () -> TestUtil.withMasters(helper, body, "snake_tongue")));
 	}
 
 	/** Подруб never flipped reads off and Отвод on, from the files; the flip is the first press and the second brings back the default. */
@@ -391,6 +411,123 @@ public class KeyHGameTest {
 		helper.assertTrue(result.problems().stream().anyMatch(p -> p.level() == PowerTableValidator.Level.WARN && p.message().contains("veldar:odd")),
 			"a warning names the passive: " + result.problems());
 		helper.assertTrue(result.problems().stream().noneMatch(p -> p.message().contains("veldar:undercut")), "and not the toggle: " + result.problems());
+		helper.succeed();
+	}
+
+	@GameTest
+	public void skillRequiresShiftAndTuningWithoutFalsePositives(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		Identifier tuning = Identifier.parse("veldar-test:alpha");
+		withTunedSkill(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			try {
+				ItemStack bow = TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3);
+				p.setItemSlot(EquipmentSlot.MAINHAND, bow);
+				p.setShiftKeyDown(true);
+				press(helper, p, PowerKey.H);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "missing requires_tuning cannot flip");
+				MasterService.promote(server, TestUtil.id("snake_tongue"), tuning, MasterService.PromoteSource.ADMIN, false);
+				p.setShiftKeyDown(false);
+				press(helper, p, PowerKey.H);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "H without shift cannot flip a skill");
+				p.setShiftKeyDown(true);
+				press(helper, p, PowerKey.X);
+				press(helper, p, PowerKey.Z);
+				KeyPressHandler.handleHeld(p, ATONEMENT);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "X, Z and held use cannot flip a skill");
+				p.setShiftKeyDown(false);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "shift alone sends no key press");
+				p.setShiftKeyDown(true);
+				MasterService.setStage(server, TestUtil.id("snake_tongue"), 2);
+				press(helper, p, PowerKey.H);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "insufficient current stage cannot flip");
+				MasterService.setStage(server, TestUtil.id("snake_tongue"), 3);
+				rest(p);
+				int full = ManaService.centi(p);
+				DispatchReport off = press(helper, p, PowerKey.H);
+				helper.assertFalse(Toggles.state(p, ATONEMENT), "H+shift switches off");
+				helper.assertValueEqual(off.cues(), List.of(Cue.INTERRUPT), Component.literal("off cue"));
+				DispatchReport on = press(helper, p, PowerKey.H);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "second H+shift switches on");
+				helper.assertValueEqual(on.cues(), List.of(Cue.ACK), Component.literal("on cue"));
+				helper.assertValueEqual(ManaService.centi(p), full, Component.literal("skill flips are free"));
+				helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "skill flips start no cooldown");
+
+				ItemStack twin = bow.copy();
+				TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3);
+				MasterService.promote(server, TestUtil.id("snake_tongue"), tuning, MasterService.PromoteSource.ADMIN, false);
+				p.setItemSlot(EquipmentSlot.MAINHAND, twin);
+				press(helper, p, PowerKey.H);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "a twin cannot flip");
+
+				FakePlayer stranger = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+				stranger.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", TestUtil.player(), 3));
+				MasterService.promote(server, TestUtil.id("snake_tongue"), tuning, MasterService.PromoteSource.ADMIN, false);
+				stranger.setShiftKeyDown(true);
+				press(helper, stranger, PowerKey.H);
+				helper.assertTrue(Toggles.state(stranger, ATONEMENT), "a stranger cannot flip");
+			} finally {
+				ManaTestUtil.done(p);
+			}
+		});
+		helper.succeed();
+	}
+
+	@GameTest
+	public void skillHandThenArmorAndOldToggleOnShift(GameTestHelper helper) {
+		TestUtil.withTable(table -> {
+			Map<Identifier, PowerDef> defs = new java.util.LinkedHashMap<>(table.defs());
+			defs.put(ATONEMENT, asSkill(defs.get(ATONEMENT)));
+			PowerDef candle = defs.get(CANDLE);
+			defs.put(CANDLE, asSkill(new PowerDef(candle.id(), PowerKind.TOGGLE, candle.params(), candle.property(), candle.strength(),
+				candle.silentInCombat(), candle.drip(), candle.defaultOn())));
+			return new dev.veldar.power.table.PowerTable(defs, table.masters(), table.rules(), table.revision());
+		}, () -> TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 3));
+			p.setShiftKeyDown(true);
+			press(helper, p, PowerKey.H);
+			helper.assertFalse(Toggles.state(p, CANDLE), "H+shift reaches a skill on armor with an empty hand");
+			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3));
+			press(helper, p, PowerKey.H);
+			helper.assertFalse(Toggles.state(p, ATONEMENT), "the main-hand skill answers");
+			helper.assertFalse(Toggles.state(p, CANDLE), "the armor skill was not flipped twice");
+		}, "night_hag", "snake_tongue"));
+		withAxe(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			try {
+				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", p.nameAndId(), 1));
+				p.setShiftKeyDown(true);
+				press(helper, p, PowerKey.H);
+				helper.assertTrue(Toggles.state(p, UNDERCUT), "an old toggle still answers ordinary H while shifting");
+			} finally {
+				ManaTestUtil.done(p);
+			}
+		}, "windfall");
+		helper.succeed();
+	}
+
+	@GameTest
+	@SuppressWarnings("removal")
+	public void skillToggleSurvivesRespawn(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		withTunedSkill(helper, () -> {
+			ServerPlayer player = helper.makeMockServerPlayerInLevel();
+			ServerPlayer fresh = null;
+			try {
+				player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", player.nameAndId(), 3));
+				MasterService.promote(server, TestUtil.id("snake_tongue"), Identifier.parse("veldar-test:alpha"), MasterService.PromoteSource.ADMIN, false);
+				player.setShiftKeyDown(true);
+				press(helper, player, PowerKey.H);
+				helper.assertFalse(Toggles.state(player, ATONEMENT), "skill switched off before death");
+				fresh = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+				helper.assertFalse(Toggles.state(fresh, ATONEMENT), "skill state is copied on respawn");
+			} finally {
+				ServerPlayer listed = fresh != null ? fresh : player;
+				listed.getInventory().clearContent();
+				server.getPlayerList().remove(listed);
+			}
+		});
 		helper.succeed();
 	}
 

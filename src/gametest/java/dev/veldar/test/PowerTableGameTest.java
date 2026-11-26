@@ -241,6 +241,7 @@ public class PowerTableGameTest {
 				helper.assertValueEqual(g.manaClass(), Optional.ofNullable(r.manaClass()), Component.literal("mana class of " + what));
 				helper.assertValueEqual(g.conditions(), r.conditions(), Component.literal("conditions of " + what));
 				helper.assertValueEqual(g.params(), Map.of(), Component.literal("grant params of " + what));
+				helper.assertValueEqual(g.requiresTuning(), Optional.empty(), Component.literal("no tuning requirement in the shipped table: " + what));
 				PowerDef def = table.def(g.power()).orElseThrow();
 				helper.assertValueEqual(def.kind(), r.kind(), Component.literal("kind of " + what));
 				helper.assertValueEqual(def.params(), r.params(), Component.literal("def params of " + what));
@@ -251,6 +252,7 @@ public class PowerTableGameTest {
 				helper.assertValueEqual(def.strength(), Optional.empty(), Component.literal("strength of " + what));
 				helper.assertValueEqual(def.silentInCombat(), SILENT_IN_COMBAT.contains(r.power()), Component.literal("silent in combat: " + what));
 				helper.assertValueEqual(def.defaultOn(), !OFF_BY_DEFAULT.contains(r.power()), Component.literal("a toggle's default: " + what));
+				helper.assertFalse(def.skill(), "no skill in the shipped table: " + what);
 				helper.assertValueEqual(def.name().getString(), r.name(), Component.literal("name of " + what));
 				helper.assertValueEqual(PowerDef.nameKey(g.power()), "veldar.power." + r.power(), Component.literal("name key of " + what));
 				// A price without a class would be charged as nothing; a class with a price of 0 keeps its price in the params
@@ -389,6 +391,43 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(PowerTablePayload.STREAM_CODEC.decode(payload).table(), table, Component.literal("payload round trip"));
 		helper.assertValueEqual(PowerTablePayload.TYPE.id(), TestUtil.id("power_table"), Component.literal("channel"));
 		helper.assertTrue(payload.writerIndex() < 32 * 1024, "a few kilobytes: " + payload.writerIndex());
+		helper.succeed();
+	}
+
+	@GameTest
+	public void skillAndTuningCodecDefaultsAndRoundTrip(GameTestHelper helper) {
+		Identifier power = TestUtil.id("atonement");
+		Identifier tuning = Identifier.parse("veldar-test:alpha");
+		PowerDef bare = PowerDef.fileCodec(power).parse(JsonOps.INSTANCE, JsonParser.parseString("{\"kind\":\"toggle\"}")).getOrThrow();
+		helper.assertFalse(bare.skill(), "file skill defaults to false");
+		PowerDef skill = PowerDef.fileCodec(power).parse(JsonOps.INSTANCE,
+			JsonParser.parseString("{\"kind\":\"toggle\",\"skill\":true}")).getOrThrow();
+		helper.assertTrue(skill.skill(), "explicit file skill");
+		helper.assertValueEqual(PowerDef.CODEC.parse(JsonOps.INSTANCE,
+			JsonParser.parseString("{\"id\":\"veldar:atonement\",\"kind\":\"toggle\",\"skill\":true}")).getOrThrow(), skill,
+			Component.literal("explicit synced skill"));
+		helper.assertTrue(PowerDef.fileCodec(power).parse(JsonOps.INSTANCE,
+			JsonParser.parseString("{\"kind\":\"toggle\",\"skill\":\"yes\"}")).isError(), "skill rejects a string");
+		helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerDef.CODEC, bare), bare, Component.literal("default def NBT"));
+		helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerDef.CODEC, skill), skill, Component.literal("skill def NBT"));
+		helper.assertTrue(skill.withDefaultOn(false).skill(), "copy keeps skill");
+
+		PowerGrant ordinary = grantFromJson("{\"power\":\"veldar:atonement\",\"source\":\"master\"}");
+		helper.assertValueEqual(ordinary.requiresTuning(), Optional.empty(), Component.literal("grant tuning defaults to absent"));
+		PowerGrant tuned = grantFromJson("{\"power\":\"veldar:atonement\",\"source\":\"master\",\"requires_tuning\":\"veldar-test:alpha\"}");
+		helper.assertValueEqual(tuned.requiresTuning(), Optional.of(tuning), Component.literal("explicit grant tuning"));
+		helper.assertTrue(PowerGrant.CODEC.parse(JsonOps.INSTANCE,
+			JsonParser.parseString("{\"power\":\"veldar:atonement\",\"source\":\"master\",\"requires_tuning\":false}")).isError(),
+			"requires_tuning rejects a boolean");
+		helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerGrant.CODEC, ordinary), ordinary, Component.literal("default grant NBT"));
+		helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerGrant.CODEC, tuned), tuned, Component.literal("tuned grant NBT"));
+		for (PowerTable original : List.of(new PowerTable(Map.of(power, bare), Map.of(TestUtil.id("snake_tongue"), List.of(ordinary)), PowerRules.DEFAULT, 0),
+				new PowerTable(Map.of(power, skill), Map.of(TestUtil.id("snake_tongue"), List.of(tuned)), PowerRules.DEFAULT, 0))) {
+			RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), TestUtil.regs(helper));
+			PowerTable.STREAM_CODEC.encode(buf, original);
+			helper.assertValueEqual(PowerTable.STREAM_CODEC.decode(buf), original, Component.literal("explicit and default fields over the stream"));
+			helper.assertFalse(buf.isReadable(), "whole synthetic table read");
+		}
 		helper.succeed();
 	}
 
