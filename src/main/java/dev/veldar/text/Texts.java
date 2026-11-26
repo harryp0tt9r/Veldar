@@ -82,6 +82,8 @@ public final class Texts {
 	public static final String CMD_ALLOW = "allow";
 	public static final String CMD_DENY = "deny";
 	public static final String CMD_STAGE = "stage";
+	public static final String CMD_TUNE = "tune";
+	public static final String FORCE = "force";
 	public static final String CMD_ACCESS = "access";
 	public static final String CMD_INFO = "info";
 	public static final String CMD_LIST = "list";

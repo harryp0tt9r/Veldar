@@ -192,13 +192,13 @@ public final class InfoCommands {
 		// The player's own client answers it (HudSettingsCommand); the server only knows it
 		lines.add(Component.translatable(HudTexts.HELP, HudCommand.syntax()));
 		if (VeldarPermissions.isAdmin(source)) {
-			lines.add(Component.translatable(CommandTexts.HELP_ADMIN, Texts.TARGET_HAND, Texts.CMD_GIVE, Texts.TARGET_ALL, Texts.CMD_ALLOW, Texts.CMD_DENY));
 			lines.add(Component.translatable(CommandTexts.HELP_GIVE, GiveCommand.syntax(false)));
 			lines.add(Component.translatable(CommandTexts.HELP_FRAME, Texts.cmd(Texts.CMD_FRAME, CommandTexts.playerOptional())));
 			lines.add(Component.translatable(CommandTexts.HELP_OWNER, Texts.cmd(Texts.CMD_OWNER, CommandTexts.master(), CommandTexts.player())));
 			lines.add(Component.translatable(CommandTexts.HELP_ALLOW, Texts.cmd(Texts.CMD_ALLOW, CommandTexts.targetOrAll(), CommandTexts.player())));
 			lines.add(Component.translatable(CommandTexts.HELP_DENY, Texts.cmd(Texts.CMD_DENY, CommandTexts.targetOrAll(), CommandTexts.player())));
 			lines.add(Component.translatable(CommandTexts.HELP_STAGE, Texts.cmd(Texts.CMD_STAGE, CommandTexts.master(), CommandTexts.stage())));
+			lines.add(Component.translatable(CommandTexts.HELP_TUNE, Texts.cmd(Texts.CMD_TUNE, CommandTexts.master(), CommandTexts.tuning(), CommandTexts.optional(Texts.FORCE))));
 			lines.add(Component.translatable(CommandTexts.HELP_ACCESS, Texts.cmd(Texts.CMD_ACCESS, CommandTexts.playerOptional())));
 			lines.add(Component.translatable(CommandTexts.HELP_INFO, Texts.cmd(Texts.CMD_INFO, CommandTexts.targetOptional()), Texts.cmd(Texts.CMD_LIST)));
 			lines.add(Component.translatable(CommandTexts.HELP_MEMORY, Texts.cmd(Texts.CMD_MEMORY, CommandTexts.number(), CommandTexts.counterOptional())));
