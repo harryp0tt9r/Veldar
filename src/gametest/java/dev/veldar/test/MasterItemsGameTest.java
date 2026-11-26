@@ -673,12 +673,14 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(tab.getDisplayName().getString(), "Наследие Велдаров", Component.literal("tab title"));
 		tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
 		List<ItemStack> items = List.copyOf(tab.getDisplayItems());
-		helper.assertValueEqual(items.size(), 1 + Masters.all().size(), Component.literal("Hearth + 10 masters"));
+		helper.assertValueEqual(items.size(), 3 + Masters.all().size(), Component.literal("Hearth + crucible + pedestal + 10 masters"));
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
+		helper.assertTrue(items.get(1).is(VeldarItems.CRUCIBLE), "the crucible comes second");
+		helper.assertTrue(items.get(2).is(VeldarItems.PEDESTAL), "the pedestal comes third");
 		Set<UUID> instances = new HashSet<>();
 		for (int i = 0; i < Masters.all().size(); i++) {
 			MasterDef def = Masters.all().get(i);
-			ItemStack s = items.get(i + 1);
+			ItemStack s = items.get(i + 3);
 			ArtifactData d = s.get(VeldarComponents.ARTIFACT);
 			helper.assertTrue(d != null && d.master().equals(Optional.of(def.id())), "tab entry " + i + " is " + def.id() + ": " + d);
 			helper.assertTrue(s.is(def.item()), def.path() + " is its own item");
