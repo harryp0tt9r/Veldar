@@ -14,6 +14,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 public final class PedestalBlockEntity extends BlockEntity {
 	private ItemStack item = ItemStack.EMPTY;
+	private boolean contentsDropped;
 
 	public PedestalBlockEntity(BlockPos pos, BlockState state) {
 		super(CrucibleBlockEntities.PEDESTAL, pos, state);
@@ -48,6 +49,8 @@ public final class PedestalBlockEntity extends BlockEntity {
 	}
 
 	public ItemStack drainItem() {
+		if (contentsDropped) return ItemStack.EMPTY;
+		contentsDropped = true;
 		ItemStack taken = item.copy();
 		item = ItemStack.EMPTY;
 		setChanged();
