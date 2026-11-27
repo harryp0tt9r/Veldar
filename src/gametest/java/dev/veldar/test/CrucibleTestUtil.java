@@ -45,11 +45,14 @@ final class CrucibleTestUtil {
 	}
 
 	static PedestalBlockEntity freshPedestal(GameTestHelper helper, PedestalBlockEntity original) {
+		return freshPedestal(helper, original, original.saveWithFullMetadata(TestUtil.regs(helper)));
+	}
+
+	static PedestalBlockEntity freshPedestal(GameTestHelper helper, PedestalBlockEntity original, CompoundTag tag) {
 		PedestalBlockEntity fresh = new PedestalBlockEntity(original.getBlockPos(), original.getBlockState());
 		fresh.setLevel(helper.getLevel());
 		fresh.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(
-			net.minecraft.util.ProblemReporter.DISCARDING, TestUtil.regs(helper),
-			original.saveWithFullMetadata(TestUtil.regs(helper))));
+			net.minecraft.util.ProblemReporter.DISCARDING, TestUtil.regs(helper), tag));
 		return fresh;
 	}
 

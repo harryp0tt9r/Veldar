@@ -70,6 +70,18 @@ public class CrucibleGameTest {
 		CompoundTag badUuid = first.copy();
 		((CompoundTag) badUuid.getListOrEmpty("stocks").get(0)).putString("player", "bad");
 		assertMalformed(helper, () -> CrucibleTestUtil.freshCrucible(helper, crucible, badUuid), "bad UUID");
+		CompoundTag numericItem = first.copy();
+		numericItem.putInt("item", 7);
+		assertMalformed(helper, () -> CrucibleTestUtil.freshCrucible(helper, crucible, numericItem), "numeric item");
+		CompoundTag scalarStocks = first.copy();
+		scalarStocks.putInt("stocks", 7);
+		assertMalformed(helper, () -> CrucibleTestUtil.freshCrucible(helper, crucible, scalarStocks), "scalar stocks");
+		CompoundTag partialItem = first.copy();
+		CompoundTag unknownItem = new CompoundTag();
+		unknownItem.putString("id", "veldar:not_an_item");
+		unknownItem.putInt("count", 1);
+		partialItem.put("item", unknownItem);
+		assertMalformed(helper, () -> CrucibleTestUtil.freshCrucible(helper, crucible, partialItem), "partial item error");
 		helper.succeed();
 	}
 
@@ -88,6 +100,19 @@ public class CrucibleGameTest {
 		helper.assertTrue(ItemStack.matches(new ItemStack(Items.EMERALD), loaded.getItem()), "new object has stack");
 		helper.assertTrue(loaded.getUpdateTag(TestUtil.regs(helper)).contains("item"), "pedestal update item");
 		helper.assertTrue(loaded.getUpdatePacket() != null, "pedestal vanilla update packet");
+		CompoundTag pedestalTag = loaded.saveWithFullMetadata(TestUtil.regs(helper));
+		CompoundTag defaults = pedestalTag.copy();
+		defaults.remove("item");
+		helper.assertTrue(CrucibleTestUtil.freshPedestal(helper, pedestal, defaults).getItem().isEmpty(), "pedestal missing item default");
+		CompoundTag numeric = pedestalTag.copy();
+		numeric.putInt("item", 7);
+		assertMalformed(helper, () -> CrucibleTestUtil.freshPedestal(helper, pedestal, numeric), "pedestal numeric item");
+		CompoundTag unknown = pedestalTag.copy();
+		CompoundTag unknownItem = new CompoundTag();
+		unknownItem.putString("id", "veldar:not_an_item");
+		unknownItem.putInt("count", 1);
+		unknown.put("item", unknownItem);
+		assertMalformed(helper, () -> CrucibleTestUtil.freshPedestal(helper, pedestal, unknown), "pedestal partial item error");
 		player.getInventory().clearContent();
 		helper.succeed();
 	}
