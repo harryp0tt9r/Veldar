@@ -21,6 +21,7 @@ import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
+import dev.veldar.mana.reserve.CampId;
 import dev.veldar.rite.EtherRite;
 import dev.veldar.rite.EtherRites;
 
@@ -56,10 +57,7 @@ public class ManaGrowthGameTest {
 		helper.succeed();
 	}
 
-	/**
-	 * The codec: only the flags that are set are written; data with fewer fields (an earlier version) or more (a later one:
-	 * camps, the anchor...) loads, and the later ones are simply not known yet.
-	 */
+	/** The codec reads old sparse data and ignores fields belonging to still later versions. */
 	@GameTest
 	public void codecRoundTripsAndToleratesOtherVersions(GameTestHelper helper) {
 		for (ManaGrowth growth : List.of(ManaGrowth.EMPTY, new ManaGrowth(true, false, false, false), new ManaGrowth(true, true, true, true), new ManaGrowth(false, true, false, true))) {
@@ -69,7 +67,7 @@ public class ManaGrowthGameTest {
 		helper.assertValueEqual(ManaGrowth.CODEC.encodeStart(JsonOps.INSTANCE, new ManaGrowth(true, false, false, false)).getOrThrow().toString(), "{\"awakening\":true}",
 			Component.literal("only what is set is written"));
 		helper.assertValueEqual(ManaGrowth.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{}")).getOrThrow(), ManaGrowth.EMPTY, Component.literal("an old file with no fields"));
-		helper.assertValueEqual(ManaGrowth.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"awakening\":true,\"camps\":[1,2],\"anchor\":true,\"particles\":7}")).getOrThrow(),
+		helper.assertValueEqual(ManaGrowth.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"awakening\":true,\"particles\":7}")).getOrThrow(),
 			new ManaGrowth(true, false, false, false), Component.literal("a later version's fields do not stop an earlier one"));
 		helper.succeed();
 	}
