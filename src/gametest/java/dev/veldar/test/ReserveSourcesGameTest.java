@@ -53,9 +53,9 @@ public class ReserveSourcesGameTest {
 					}
 					int withoutAnchor = 4 - tier;
 					int withAnchor = 3 - tier;
-					player.setAttached(VeldarAttachments.MANA_GROWTH, growth(withoutAnchor, false));
+					player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, false, false, false, camps(withoutAnchor), false, List.of()));
 					helper.assertTrue(ManaRules.reserve(player) >= 30, "solo route without anchor at tier " + tier);
-					player.setAttached(VeldarAttachments.MANA_GROWTH, growth(withAnchor, true));
+					player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, false, false, false, camps(withAnchor), true, List.of()));
 					helper.assertTrue(ManaRules.reserve(player) >= 30, "solo route with anchor at tier " + tier);
 				}
 			} finally {
