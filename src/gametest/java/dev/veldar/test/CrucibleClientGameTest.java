@@ -45,12 +45,17 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 					check(pedestal.placeItem(new ItemStack(Items.IRON_INGOT)), "pedestal accepts its offering");
 				}
 				ItemStack artifact = MasterService.reissue(server, Masters.byId(Veldar.id("dry_wind")).orElseThrow(), player.nameAndId(), 1).stack();
+				CrucibleBlockEntity crucible = (CrucibleBlockEntity) server.overworld().getBlockEntity(pos);
+				check(crucible.isGenuineOwner(artifact, player.getUUID()), "the created artifact belongs to the interacting player");
 				player.getInventory().setItem(0, artifact);
 				player.getInventory().setSelectedSlot(0);
 				player.teleportTo(pos.getX() + 2.5, pos.getY(), pos.getZ() + 2.5);
 				return pos.immutable();
 			});
 			singleplayer.getConnection().waitForChunksRender();
+			context.waitFor(mc -> Math.abs(mc.player.getX() - (centre.getX() + 2.5)) < 0.01
+				&& Math.abs(mc.player.getZ() - (centre.getZ() + 2.5)) < 0.01
+				&& mc.player.getMainHandItem().is(dev.veldar.item.VeldarItems.DRY_WIND), 40);
 			aim(context, centre);
 			check(renderState(context, centre, true).item.isEmpty(), "an empty crucible has an empty item render state");
 			check(renderStates(context, centre).stream().allMatch(state -> !state.item.isEmpty()), "all four pedestal item states resolved");
