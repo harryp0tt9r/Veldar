@@ -6,7 +6,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 import dev.veldar.mana.ManaRules;
 
-final class CrucibleRiteRules {
+public final class CrucibleRiteRules {
 	private static volatile ToIntFunction<ServerPlayer> reserve = ManaRules::reserve;
 
 	private CrucibleRiteRules() {
