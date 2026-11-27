@@ -25,6 +25,7 @@ public final class ManaStats {
 	private static final Map<UUID, Map<Income, Long>> INCOME = new HashMap<>();
 	private static final Map<UUID, Long> COMBAT_SECONDS = new HashMap<>();
 	private static final Map<UUID, Long> FULL_COMBAT_SECONDS = new HashMap<>();
+	private static final Map<UUID, long[]> COLD_SECONDS = new HashMap<>();
 
 	// Where Ether came from: the once-per-second regeneration, and the flask a night's sleep filled
 	public enum Income {
@@ -54,6 +55,20 @@ public final class ManaStats {
 		if (!inCombat) return;
 		COMBAT_SECONDS.merge(player, 1L, Long::sum);
 		if (full) FULL_COMBAT_SECONDS.merge(player, 1L, Long::sum);
+	}
+
+	static void coldSecond(UUID player, int zone, boolean inCombat) {
+		if (inCombat && zone > 0) COLD_SECONDS.computeIfAbsent(player, id -> new long[4])[zone]++;
+	}
+
+	public static long coldSeconds(UUID player, int zone) {
+		long[] zones = COLD_SECONDS.get(player);
+		return zones == null || zone <= 0 || zone >= zones.length ? 0L : zones[zone];
+	}
+
+	public static long coldSeconds(UUID player) {
+		long[] zones = COLD_SECONDS.get(player);
+		return zones == null ? 0L : zones[1] + zones[2] + zones[3];
 	}
 
 	static void drained(UUID player, long centi) {
@@ -119,6 +134,7 @@ public final class ManaStats {
 		INCOME.clear();
 		COMBAT_SECONDS.clear();
 		FULL_COMBAT_SECONDS.clear();
+		COLD_SECONDS.clear();
 	}
 
 	// Tests: one player's accounting forgotten
@@ -130,5 +146,6 @@ public final class ManaStats {
 		INCOME.remove(player);
 		COMBAT_SECONDS.remove(player);
 		FULL_COMBAT_SECONDS.remove(player);
+		COLD_SECONDS.remove(player);
 	}
 }

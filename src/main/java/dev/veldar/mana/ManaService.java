@@ -56,7 +56,10 @@ public final class ManaService {
 
 	public static void init() {
 		ServerPlayerEvents.JOIN.register(ManaService::onJoin);
-		ServerPlayerEvents.LEAVE.register(player -> RUNTIME.remove(player.getUUID()));
+		ServerPlayerEvents.LEAVE.register(player -> {
+			ChillService.clear(player);
+			RUNTIME.remove(player.getUUID());
+		});
 		// Fabric copies the copyOnDeath attachments in the default phase of AFTER_RESPAWN; the death rule runs after it
 		ServerPlayerEvents.AFTER_RESPAWN.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_COPY);
 		ServerPlayerEvents.AFTER_RESPAWN.register(AFTER_COPY, ManaService::onRespawn);
@@ -148,6 +151,7 @@ public final class ManaService {
 	 */
 	public static boolean spend(ServerPlayer player, int centi, @Nullable Identifier power) {
 		if (centi <= 0) return true;
+		if (power != null && paidPowerSilent(player)) return false;
 		int now = centi(player);
 		if (now < centi) return false;
 		store(player, now - centi);
@@ -260,6 +264,7 @@ public final class ManaService {
 	public static @Nullable Shortfall shortfall(ServerPlayer player, PowerGrant grant, int cost) {
 		int have = centi(player);
 		int price = cost * 100;
+		if (cost > 0 && paidPowerSilent(player)) return new Shortfall(true, 0, null);
 		if (have < price) return new Shortfall(true, 0, null);
 		if (grant.manaClass().orElse(null) != ManaClass.WORK) return null;
 		Remainder remainder = remainder(player);
@@ -285,9 +290,15 @@ public final class ManaService {
 	 */
 	public static boolean drain(ServerPlayer player, Identifier power, int centi) {
 		if (player.isCreative() || player.isSpectator() || centi <= 0) return true;
+		if (paidPowerSilent(player)) return false;
 		boolean whole = centi(player) >= centi;
 		chargeDrop(player, centi, power);
 		return whole;
+	}
+
+	public static boolean paidPowerSilent(ServerPlayer player) {
+		return !player.isCreative() && !player.isSpectator()
+			&& ManaRules.coldZone(centi(player), maxCenti(player)) == ManaRules.ZONE_VOID;
 	}
 
 	/**
@@ -315,6 +326,7 @@ public final class ManaService {
 		// A first login has no value yet: the flask starts full. A saved one is kept as it was (nothing grows offline)
 		centi(player);
 		trim(player);
+		ChillService.checkSecondWind(player, runtime, false);
 		DripService.markRecompute(runtime);
 		ManaSync.send(player, false);
 	}
@@ -324,20 +336,30 @@ public final class ManaService {
 	 * from the End (alive) is no death and keeps the value. The new player's value is Fabric's copy of the old one.
 	 */
 	private static void onRespawn(ServerPlayer oldPlayer, ServerPlayer player, boolean alive) {
-		ManaRuntime runtime = runtime(player);
 		if (!alive) {
+			ManaRuntime runtime = runtime(player);
 			int reserve = ManaRules.reserve(player);
 			store(player, (reserve + 1) / 2 * 100);
 			runtime.carryTenths = 0;
-			runtime.warmUntil = now(player) + WARM_TICKS;
 			DripService.markRecompute(runtime);
+			warm(player);
+		} else {
+			ManaSync.send(player, false);
 		}
+	}
+
+	/** Sixty seconds without cold penalties after a respawn or a successful stage rite. */
+	public static void warm(ServerPlayer player) {
+		ManaRuntime runtime = runtime(player);
+		runtime.warmUntil = now(player) + WARM_TICKS;
+		ChillService.clear(player);
 		ManaSync.send(player, false);
 	}
 
 	// A change of equipment or memory: the value is cut to a smaller reserve, never raised to a bigger one
 	public static void refresh(ServerPlayer player) {
 		trim(player);
+		ChillService.checkSecondWind(player, runtime(player), true);
 		ManaSync.ifChanged(player);
 	}
 
@@ -384,11 +406,14 @@ public final class ManaService {
 		}
 		if (centi >= max) runtime.carryTenths = 0;
 		DripService.pass(player, runtime);
+		ChillService.checkSecondWind(player, runtime, true);
+		ChillService.pass(player, runtime, now);
 		ManaSync.afterPass(player, runtime, now);
 	}
 
 	// A player's own state forgotten (a fake player of a test); a real one leaves with LEAVE
 	public static void forget(ServerPlayer player) {
+		ChillService.clear(player);
 		RUNTIME.remove(player.getUUID());
 		ManaStats.forget(player.getUUID());
 	}

@@ -340,6 +340,16 @@ public class PowerTableGameTest {
 				"{\"marks.per_server\":-5}", "{\"marks.crowd\":-1}")) {
 			helper.assertTrue(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(bad)).isError(), "refused: " + bad);
 		}
+		PowerRules cold = PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(
+			"{\"chill.scale\":0.5,\"second_wind.threshold\":50,\"second_wind.mult\":1.5,\"second_wind.fill_below\":0.8}")).getOrThrow();
+		helper.assertValueEqual(cold.chillScale(), 0.5, Component.literal("chill scale"));
+		helper.assertValueEqual(cold.secondWindThreshold(), 50, Component.literal("second wind threshold"));
+		helper.assertValueEqual(cold.secondWindMultiplier(), 1.5, Component.literal("second wind multiplier"));
+		helper.assertValueEqual(cold.secondWindFillBelow(), 0.8, Component.literal("second wind fill"));
+		for (String bad : List.of("{\"chill.scale\":-0.1}", "{\"chill.scale\":1.1}", "{\"second_wind.threshold\":0}",
+				"{\"second_wind.mult\":0.9}", "{\"second_wind.fill_below\":1.1}")) {
+			helper.assertTrue(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(bad)).isError(), "refused: " + bad);
+		}
 		JsonElement written = PowerRules.CODEC.encodeStart(JsonOps.INSTANCE, PowerRules.DEFAULT).getOrThrow();
 		helper.assertValueEqual(PowerRules.CODEC.parse(JsonOps.INSTANCE, written).getOrThrow(), PowerRules.DEFAULT, Component.literal("round trip"));
 		helper.succeed();

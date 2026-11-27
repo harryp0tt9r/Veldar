@@ -98,7 +98,7 @@ public class ManaStatsGameTest {
 		helper.succeed();
 	}
 
-	// The report: four lines, the powers biggest first, the weak time in seconds, «ничего» when empty
+	// The report: five lines, the powers biggest first, the weak time and the cold share of combat in seconds
 	@GameTest
 	public void statsCommandTells(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -115,7 +115,8 @@ public class ManaStatsGameTest {
 					ManaService.fill(p);
 					String prefix = "[Наследие] " + anya + ": ";
 					expect(helper, server, console, "veldar mana " + anya + " stats", prefix + "приход эфира - восстановление 0, сон 0; обелиск забрал 0.",
-						prefix + "потрачено 0 - ничего.", prefix + "в бою 0 с, из них с полным флаконом 0 с (0%).", prefix + "вполсилы - ничего.");
+						prefix + "потрачено 0 - ничего.", prefix + "в бою 0 с, из них с полным флаконом 0 с (0%).", prefix + "вполсилы - ничего.",
+						prefix + "холод 0 с (0%); озноб 0, стынь 0, пустота 0 с.");
 
 					ManaService.spend(p, 250, HEAVY_HIT);
 					ManaService.spend(p, 100, CATCH_FALL);
@@ -124,15 +125,15 @@ public class ManaStatsGameTest {
 					CombatClock.start(p);
 					ManaService.set(p, 1000);
 					for (int i = 0; i < 4; i++) rig.second(p);
-					ManaService.set(p, 500);
+					ManaService.set(p, 250);
 					rig.second(p);
 					expect(helper, server, console, "veldar mana stats " + anya, prefix + "приход эфира - восстановление 0,08, сон 0; обелиск забрал 0,3.",
 						prefix + "потрачено 4 - heavy_hit 3, catch_fall 1.", prefix + "в бою 5 с, из них с полным флаконом 4 с (80%).",
-						prefix + "вполсилы - ничего.");
+						prefix + "вполсилы - ничего.", prefix + "холод 1 с (20%); озноб 1, стынь 0, пустота 0 с.");
 					// The admin's own report, without a name
 					expect(helper, server, admin(p), "veldar mana stats", prefix + "приход эфира - восстановление 0,08, сон 0; обелиск забрал 0,3.",
 						prefix + "потрачено 4 - heavy_hit 3, catch_fall 1.", prefix + "в бою 5 с, из них с полным флаконом 4 с (80%).",
-						prefix + "вполсилы - ничего.");
+						prefix + "вполсилы - ничего.", prefix + "холод 1 с (20%); озноб 1, стынь 0, пустота 0 с.");
 					TestUtil.Reply console2 = TestUtil.command(server, console, "veldar mana stats");
 					helper.assertTrue(!console2.succeeded() && console2.lines().getFirst().startsWith("Из консоли укажи ник:"), "console without a name: " + console2);
 				} finally {
@@ -160,7 +161,7 @@ public class ManaStatsGameTest {
 					ManaService.drip(p, HEAVY_HIT, "hit_taken");
 					for (int i = 0; i < 3; i++) rig.second(p);
 					TestUtil.Reply reply = TestUtil.command(server, server.createCommandSourceStack(), "veldar mana " + anya + " stats");
-					helper.assertValueEqual(reply.lines().getLast(), "[Наследие] " + anya + ": вполсилы - heavy_hit 3 с.", Component.literal("weak time"));
+					helper.assertValueEqual(reply.lines().get(3), "[Наследие] " + anya + ": вполсилы - heavy_hit 3 с.", Component.literal("weak time"));
 				} finally {
 					connected.leave();
 				}

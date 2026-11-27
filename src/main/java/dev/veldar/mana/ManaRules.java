@@ -21,6 +21,7 @@ import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.memory.MemoryRules;
 import dev.veldar.mana.reserve.ReserveSources;
+import dev.veldar.power.table.PowerTables;
 import dev.veldar.rite.EtherRites;
 
 /**
@@ -50,6 +51,14 @@ public final class ManaRules {
 	public static final int TENTHS_PER_UNIT = 1000;
 	public static final int HEARTH_FACTOR = 3;
 	public static final double HEARTH_RADIUS = 24.0;
+	public static final int SECOND_WIND_THRESHOLD = 60;
+	public static final int SECOND_WIND_NUMERATOR = 6;
+	public static final int SECOND_WIND_DENOMINATOR = 5;
+	public static final double SECOND_WIND_FILL_BELOW = 0.90;
+	public static final int ZONE_WARM = 0;
+	public static final int ZONE_CHILL = 1;
+	public static final int ZONE_FROST = 2;
+	public static final int ZONE_VOID = 3;
 
 	// The parts a reserve is made of, for /veldar mana <player> reserve
 	public record Reserve(int base, int items, int growth, int pledge) {
@@ -146,9 +155,31 @@ public final class ManaRules {
 		return nearHearth(player) && !CombatClock.inCombat(player) ? HEARTH_FACTOR : 1;
 	}
 
-	// Ether per second in tenths of a hundredth: (50 + 3 x the full reserve) x the place's factor
+	public static boolean secondWindOpen(ServerPlayer player) {
+		return fullReserve(player) >= PowerTables.server().rules().secondWindThreshold();
+	}
+
+	public static boolean secondWindActive(ServerPlayer player) {
+		int max = ManaService.maxCenti(player);
+		return secondWindOpen(player) && ManaService.centi(player) < Math.ceil(max * PowerTables.server().rules().secondWindFillBelow());
+	}
+
+	public static int coldZone(int centi, int maxCenti) {
+		if (centi < 100) return ZONE_VOID;
+		if (centi * 100 < maxCenti * 10) return ZONE_FROST;
+		if (centi * 100 < maxCenti * 30) return ZONE_CHILL;
+		return ZONE_WARM;
+	}
+
+	public static double coldStrength(ServerPlayer player) {
+		return Math.max(0.0, Math.min(1.0, (fullReserve(player) - 15.0) / 35.0)) * PowerTables.server().rules().chillScale();
+	}
+
+	// Ether per second in tenths of a hundredth: the largest of the place and second-wind factors, never their product
 	public static int rateTenths(ServerPlayer player) {
-		return (RATE_BASE_TENTHS + RATE_PER_RESERVE_TENTHS * fullReserve(player)) * placeFactor(player);
+		int base = RATE_BASE_TENTHS + RATE_PER_RESERVE_TENTHS * fullReserve(player);
+		double factor = Math.max(placeFactor(player), secondWindActive(player) ? PowerTables.server().rules().secondWindMultiplier() : 1.0);
+		return (int) Math.round(base * factor);
 	}
 
 	// Ether per second in units: 0.05 + 0.003 x the full reserve, times the place's factor

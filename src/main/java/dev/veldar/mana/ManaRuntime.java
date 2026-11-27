@@ -28,6 +28,10 @@ final class ManaRuntime {
 
 	// The server tick «Ложе греет» runs out at; 0 when it does not warm
 	long warmUntil;
+	boolean secondWindKnown;
+	boolean secondWind;
+	boolean lowNotice;
+	int coldZone = -1;
 
 	// Class П passives that went weak and have not woken yet: no entry means full strength
 	final Set<Identifier> weak = new HashSet<>();

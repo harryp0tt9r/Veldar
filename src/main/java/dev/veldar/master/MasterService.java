@@ -170,7 +170,12 @@ public final class MasterService {
 		if (!ritePreflight(server, master, instance, owner, revision)) {
 			return new PromoteResult(PromoteStatus.UNAVAILABLE, MasterRegistry.get(server).entry(master));
 		}
-		return promote(server, master, new Promotion.Stage(2), PromoteSource.RITE, false);
+		PromoteResult result = promote(server, master, new Promotion.Stage(2), PromoteSource.RITE, false);
+		if (result.changed()) {
+			ServerPlayer player = server.getPlayerList().getPlayer(owner);
+			if (player != null) dev.veldar.mana.ManaService.warm(player);
+		}
+		return result;
 	}
 
 	public static PromoteResult promote(MinecraftServer server, Identifier master, Promotion promotion, PromoteSource source,

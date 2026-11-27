@@ -44,13 +44,15 @@ public final class ManaSync {
 	}
 
 	private static ManaPayload payload(ServerPlayer player, ManaRuntime runtime, boolean spent, boolean drip, long now) {
-		return new ManaPayload(ManaService.centi(player), ManaService.maxCenti(player), ManaRules.rateCenti(player), (byte) 0,
+		int zone = ManaRules.coldZone(ManaService.centi(player), ManaService.maxCenti(player));
+		return new ManaPayload(ManaService.centi(player), ManaService.maxCenti(player), ManaRules.rateCenti(player), (byte) zone,
 			(byte) (flags(player, runtime, now) | (spent ? ManaPayload.FLAG_SPENT : 0) | (drip ? ManaPayload.FLAG_DRIP : 0)));
 	}
 
-	// The flags that describe the state, not the cause of a payload: «Ложе греет» and the Hearth's x3 (the flask's surface pulses)
+	// The flags that describe the state, not the cause of a payload: warmth, the second wind and the Hearth
 	private static int flags(ServerPlayer player, ManaRuntime runtime, long now) {
 		int flags = runtime.warm(now) ? ManaPayload.FLAG_BED_WARM : 0;
+		if (ManaRules.secondWindOpen(player)) flags |= ManaPayload.FLAG_SECOND_WIND;
 		if (ManaRules.placeFactor(player) == ManaRules.HEARTH_FACTOR) flags |= ManaPayload.FLAG_HEARTH;
 		return flags;
 	}

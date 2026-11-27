@@ -22,15 +22,17 @@ import net.minecraft.util.ExtraCodecs;
  */
 public record PowerRules(int memoryTier, double memoryFactor, double cooldownFloor, int combatTicks, double dripLineShare, double dripWakeShare,
 		boolean dripEnabled, boolean eventReserve, float macePlayerCap, int marksPerPlayer, int marksPerServer, int marksCrowd,
-		int obeliskDrainRadius, List<Double> obeliskDrainShares, int obeliskDrainPeriod) {
+		int obeliskDrainRadius, List<Double> obeliskDrainShares, int obeliskDrainPeriod, double chillScale,
+		int secondWindThreshold, double secondWindMultiplier, double secondWindFillBelow) {
 	public static final List<Double> DRAIN_SHARES = List.of(0.02, 0.01, 0.005);
-	public static final PowerRules DEFAULT = new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, true, 10.0F, 64, 256, 6, 6, DRAIN_SHARES, 20);
+	public static final PowerRules DEFAULT = new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, true, 10.0F, 64, 256, 6, 6,
+		DRAIN_SHARES, 20, 1.0, 60, 1.2, 0.90);
 
 	public PowerRules {
 		obeliskDrainShares = List.copyOf(obeliskDrainShares);
 	}
 
-	public static final Codec<PowerRules> CODEC = RecordCodecBuilder.create(i -> i.group(
+	private static final Codec<PowerRules> BASE_CODEC = RecordCodecBuilder.create(i -> i.group(
 		ExtraCodecs.POSITIVE_INT.optionalFieldOf("memory_tier", DEFAULT.memoryTier).forGetter(PowerRules::memoryTier),
 		Codec.doubleRange(0.0, 1.0).optionalFieldOf("memory_factor", DEFAULT.memoryFactor).forGetter(PowerRules::memoryFactor),
 		Codec.doubleRange(0.0, 1.0).optionalFieldOf("cooldown_floor", DEFAULT.cooldownFloor).forGetter(PowerRules::cooldownFloor),
@@ -49,7 +51,35 @@ public record PowerRules(int memoryTier, double memoryFactor, double cooldownFlo
 		ExtraCodecs.POSITIVE_INT.optionalFieldOf("obelisk.drain_period", DEFAULT.obeliskDrainPeriod).forGetter(PowerRules::obeliskDrainPeriod)
 	).apply(i, PowerRules::new));
 
-	// The 0.2.8 shape: the obelisk's drain at its shipped values
+	private record ColdRules(double scale, int threshold, double multiplier, double fillBelow) {
+		private static final Codec<ColdRules> CODEC = RecordCodecBuilder.create(i -> i.group(
+			Codec.doubleRange(0.0, 1.0).optionalFieldOf("chill.scale", DEFAULT.chillScale).forGetter(ColdRules::scale),
+			ExtraCodecs.POSITIVE_INT.optionalFieldOf("second_wind.threshold", DEFAULT.secondWindThreshold).forGetter(ColdRules::threshold),
+			Codec.doubleRange(1.0, 10.0).optionalFieldOf("second_wind.mult", DEFAULT.secondWindMultiplier).forGetter(ColdRules::multiplier),
+			Codec.doubleRange(0.0, 1.0).optionalFieldOf("second_wind.fill_below", DEFAULT.secondWindFillBelow).forGetter(ColdRules::fillBelow)
+		).apply(i, ColdRules::new));
+	}
+
+	public static final Codec<PowerRules> CODEC = Codec.pair(BASE_CODEC, ColdRules.CODEC).xmap(pair -> {
+		PowerRules base = pair.getFirst();
+		ColdRules cold = pair.getSecond();
+		return new PowerRules(base.memoryTier, base.memoryFactor, base.cooldownFloor, base.combatTicks, base.dripLineShare, base.dripWakeShare,
+			base.dripEnabled, base.eventReserve, base.macePlayerCap, base.marksPerPlayer, base.marksPerServer, base.marksCrowd,
+			base.obeliskDrainRadius, base.obeliskDrainShares, base.obeliskDrainPeriod, cold.scale, cold.threshold, cold.multiplier, cold.fillBelow);
+	}, rules -> com.mojang.datafixers.util.Pair.of(new PowerRules(rules.memoryTier, rules.memoryFactor, rules.cooldownFloor,
+		rules.combatTicks, rules.dripLineShare, rules.dripWakeShare, rules.dripEnabled, rules.eventReserve, rules.macePlayerCap,
+		rules.marksPerPlayer, rules.marksPerServer, rules.marksCrowd, rules.obeliskDrainRadius, rules.obeliskDrainShares,
+		rules.obeliskDrainPeriod), new ColdRules(rules.chillScale, rules.secondWindThreshold, rules.secondWindMultiplier,
+		rules.secondWindFillBelow)));
+
+	// The 0.2.8 shape: cold and second wind at their shipped values
+	public PowerRules(int memoryTier, double memoryFactor, double cooldownFloor, int combatTicks, double dripLineShare, double dripWakeShare,
+			boolean dripEnabled, boolean eventReserve, float macePlayerCap, int marksPerPlayer, int marksPerServer, int marksCrowd,
+			int obeliskDrainRadius, List<Double> obeliskDrainShares, int obeliskDrainPeriod) {
+		this(memoryTier, memoryFactor, cooldownFloor, combatTicks, dripLineShare, dripWakeShare, dripEnabled, eventReserve, macePlayerCap, marksPerPlayer,
+			marksPerServer, marksCrowd, obeliskDrainRadius, obeliskDrainShares, obeliskDrainPeriod, 1.0, 60, 1.2, 0.90);
+	}
+
 	public PowerRules(int memoryTier, double memoryFactor, double cooldownFloor, int combatTicks, double dripLineShare, double dripWakeShare,
 			boolean dripEnabled, boolean eventReserve, float macePlayerCap, int marksPerPlayer, int marksPerServer, int marksCrowd) {
 		this(memoryTier, memoryFactor, cooldownFloor, combatTicks, dripLineShare, dripWakeShare, dripEnabled, eventReserve, macePlayerCap, marksPerPlayer,

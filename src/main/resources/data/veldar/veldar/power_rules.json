@@ -13,5 +13,9 @@
 	"marks.crowd": 6,
 	"obelisk.drain_radius": 6,
 	"obelisk.drain_share_by_power": [0.02, 0.01, 0.005],
-	"obelisk.drain_period": 20
+	"obelisk.drain_period": 20,
+	"chill.scale": 1.0,
+	"second_wind.threshold": 60,
+	"second_wind.mult": 1.2,
+	"second_wind.fill_below": 0.9
 }
