@@ -20,6 +20,7 @@ import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.memory.MemoryRules;
+import dev.veldar.mana.reserve.ReserveSources;
 import dev.veldar.rite.EtherRites;
 
 /**
@@ -117,11 +118,10 @@ public final class ManaRules {
 		return entry != null && entry.instance().equals(data.instance()) && entry.isOwner(who);
 	}
 
-	// The rites of the veldar:mana_growth attachment, each at its gain from the data, for good; a rite counts only when every
-	// rite before it was done. Camps, the anchor and the particles join here when their steps come
+	// Ordered Ether rites plus camps, the anchor and registered permanent source credits.
 	public static int growth(ServerPlayer player) {
 		ManaGrowth growth = VeldarAttachments.growth(player);
-		int sum = 0;
+		int sum = ReserveSources.growth(growth);
 		for (int order = 1; order <= ManaGrowth.RITES; order++) {
 			if (growth.counts(order)) sum += EtherRites.gain(order);
 		}
