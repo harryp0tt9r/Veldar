@@ -1,167 +1,121 @@
-# PLAN: шаг 0.3.3 «Малое Горнило I»
+# PLAN: шаг 0.3.4 «Малое Горнило II»
 
-Статус: единственный источник правды для агентов этого цикла.
-Ветка интеграции: `feature/0.3.3-small-crucible`.
-База: актуальный `origin/feature/0.3.2-upgrade-framework`, коммит `3f9ccbc5c9cb4b5fab53da81771c25e10bb0a93e`.
-Предусловие выполнено: HEAD совпадает с origin, push 0.3.2 завершён, GitHub Actions `build` зелёный: https://github.com/harrypotterrust-del/Veldar/actions/runs/45904802144.
+Статус: единственный источник правды для агентов цикла.
+Ветка интеграции: `feature/0.3.4-crucible-stage-2`.
+База: `origin/feature/0.3.3-small-crucible`, коммит `db25c4f82a77f19befd4aa45c1037f61adecc796`.
+Предусловие выполнено: HEAD 0.3.3 совпадает с origin, GitHub Actions `build` зелёный: https://github.com/harrypotterrust-del/Veldar/actions/runs/45923777103.
 
-## 1. Цель и строгие границы
+## 1. Общие правила и границы
 
-Реализовать только `0.3.3` из `docs/ROADMAP.md`:
+Реализовать только задачу 0.3.4 и перенесённые из 0.3.6 источники резерва. Запрещены ступень 3, Сверка, неустойчивость, Вставшие, осколки в цене (`shards_enabled=false`), холод, Призыв, реальные вторые ACTIVE-эффекты, прочее содержимое 0.3.5+ и общий ребаланс сил. Вторая сила разблокируется существующим data-driven каркасом, но её эффект остаётся задачей собственной версии и не заявляется реализованным.
 
-- блоки `veldar:crucible` и `veldar:pedestal`, их block entity и регистрацию;
-- временный рецепт Горнила: ровно 4 железных слитка и 1 доменная печь;
-- один слот настоящей вещи мастера на Горниле и отображение этой вещи;
-- четыре позиции пьедесталов кольцом: север/восток/юг/запад, на том же Y, дистанция 2–4, на каждой стороне ближайший;
-- чтение и ручное помещение/изъятие предметов на пьедесталах без Container/WorldlyContainer/Fabric Storage;
-- визуальные лучи подношений без расхода предметов и без движка обряда;
-- личное persistent-хранилище предметов/осколков по UUID игроков;
-- защита обоих блоков от разрушения в фазе `veldar:gate`;
-- вещь на Горниле как заглушка: никакого повышения ступени, выдачи сил, списания эфира или подношений;
-- спайки и одностраничный итог в `NEXT.md`: предмет на пьедестале, автор `written_book_content`, пакеты title/subtitle, `extractRenderState`, срок привязки выброса.
+Не редактировать, не коммитить и не удалять пользовательские незакоммиченные документы: `AGENTS.md`, `docs/FINALE_CONCEPT.md`, `docs/LORE.md`, `docs/README.md`, `docs/BALANCE_AUDIT_BEF91EC.md`, `docs/GRIDLOCK_DIGEST.md`, `docs/GRIDLOCK_VIDEOS.md`, `docs/LORE_CLOSING_PROPOSAL.md`, `docs/LORE_LEDGER.md`, `docs/LORE_V2_BRIEF.md`, `docs/apodictic/`, `docs/archive/LORE_v1_2026-10-27.md`. Аудит разрешено только читать.
 
-Запрещено: движок обряда и фактический подъём на ступень 2; ворота 30; плата эфиром; помощники; атомарное списание; срывы; вторые силы; Призыв; холод; лагеря; якорь; Сверка; неустойчивость; доводки; содержимое 0.3.4+; любые балансные правки. Недостижимость ворот 30 фиксируется как риск перед 0.3.4, но не исправляется в этом шаге.
+Не работать в `main`, не делать force-push. Каждый разработчик — medium reasoning, отдельный worktree и ветка. Ревьюер — high reasoning и свежий контекст. Всем агентам работать молча, без промежуточных комментариев. Каждый начинает с `git diff` по своей задаче, читает только разрешённые файлы, прямые зависимости и документы требований, запускает проверки задачи, не выходит за разрешённые файлы, делает мелкие коммиты `0.3.4: ...` без соавторства. Задачи, выполняемые параллельно, не пересекаются по файлам.
 
-Не редактировать, не коммитить и не удалять пользовательские незакоммиченные документы: `AGENTS.md`, `docs/FINALE_CONCEPT.md`, `docs/LORE.md`, `docs/README.md`, `docs/BALANCE_AUDIT_BEF91EC.md`, `docs/GRIDLOCK_DIGEST.md`, `docs/GRIDLOCK_VIDEOS.md`, `docs/LORE_CLOSING_PROPOSAL.md`, `docs/LORE_LEDGER.md`, `docs/LORE_V2_BRIEF.md`, `docs/apodictic/`, `docs/archive/LORE_v1_2026-10-27.md`. `docs/BALANCE_AUDIT_BEF91EC.md` разрешено только читать; включать его в любой коммит запрещено.
+Обязательные требования движка: существующие centre slot, пьедесталы и persistent stocks 0.3.3; transient rite state/claims без сохранения незавершённого ритуала; предметы физически остаются на месте до commit; около 160 тиков; один атомарный commit с nonce; точное частичное потребление stacks; никаких Container/WorldlyContainer/Fabric Storage и автоматизации; claims освобождаются при любом исходе. Проверки запуска: владелец → резерв → осколки, если включены → эфир → пьедесталы; первая ошибка одной строкой до 55 знаков.
 
-Не работать в `main`, не делать force-push. Каждый разработчик — отдельный агент с medium reasoning, отдельный worktree и собственная ветка. Ревьюер — новый агент со свежим контекстом и high reasoning. Всем агентам: работать молча, без промежуточных комментариев; начать с `git diff` по своей задаче; читать только разрешённые файлы, прямые зависимости и документы требований; запускать проверки задачи; делать мелкие коммиты `0.3.3: ...` без соавторства. Задачи не пересекаются по файлам.
+Успех в последнем тике: повторно проверить всё, изъять точные подношения, атомарно списать ровно P эфира без частичных списаний, `MasterService.promote`, +8 к резерву с пустой новой глубиной, Зарубка и заголовок «Узнала руку», сообщение второй силы, `Component.keybind` о будущем Призыве без его реализации, контракт 60 секунд без штрафов холода без реализации холода. Бесплатные отмены: PvP-удар, разрушение/нарушение структуры, подмена вещи/владельца, Shift+ПКМ во время лучей, unload/restart, нехватка эфира в последнем тике, повтор завершённого commit. Платный срыв: владелец дальше 5 блоков, урон моба/мира, смерть, выход; дары и вещь сохраняются, осколков нет, частичных списаний у нескольких плательщиков нет.
 
-## 2. MIGRATE-0.3.3 — совместимость до кода
+Помощники: до трёх допущенных присевших игроков в радиусе 4; ворота только у владельца; выбывший перекладывает долю на ведущего; платёжеспособность всех проверяется в последнем тике; распределение `floor(P/N)` и остаток `P mod N` по одному, сумма строго P (11 при четырёх = 3+3+3+2).
 
-Исполнитель: отдельный агент, до SPIKE и всех разработчиков.
+## 2. MIGRATE-0.3.4 — совместимость до игрового кода
 
-Использовать принятые выводы `docs/MIGRATION_0.3.2.md` и фактический diff `bef91ec..3f9ccbc`; не анализировать повторно неизменённые форматы. Проанализировать только новые/изменяемые 0.3.3 области и их прямые зависимости. Результат — `docs/MIGRATION_0.3.3.md` со ссылками на фактический код/API:
+Исполнитель: отдельный агент до всех разработчиков. Использовать принятые `docs/MIGRATION_0.3.2.md`, `docs/MIGRATION_0.3.3.md`, фактический diff 0.3.3 и документы задачи; неизменённые форматы повторно не анализировать.
 
-- breaking changes и границы совместимости Java API;
-- NBT/codecs блоков, block entity и личных хранилищ; deterministic round-trip, defaults и обработка битых данных;
-- загрузка миров 0.3.2, поведение после перезагрузки/выгрузки чанка, backup и честные условия отката;
-- клиент/сервер, block-entity update packets, title/subtitle, отсутствие новых несовместимых пакетов либо их точный контракт; неизменный строгий `VersionCheck`;
-- регистрация блоков/items/block entities, client renderer и `extractRenderState`;
-- временный recipe, loot, datapack и `/reload`;
-- обязательные автоматические проверки, включая старый мир, сеть и отсутствие потери/дублирования;
-- риск: при текущем естественном потолке резерва 27 ворота 30 недостижимы; это не разрешение реализовать лагеря/якорь или менять баланс.
+Результат `docs/MIGRATION_0.3.4.md`: breaking changes; переход 0.3.3 → 0.3.4; хранение лагерей/якоря и идемпотентность; переиспользование centre slot, пьедесталов и stocks; transient rite без resume/escrow; атомарный promote и списания; сеть/клиент/сервер/VersionCheck; ритуальные JSON, теги, datapack и `/reload`; старые миры, backup и откат; обязательные проверки. Отдельно зафиксировать, что незавершённый ритуал после unload/restart всегда неактивен, предметы не скрыты; откат после новых данных — только полный backup.
 
-Разрешено: только новый `docs/MIGRATION_0.3.3.md`.
-Запрещено: игровой код, ресурсы, `PLAN.md`, `NEXT.md`, остальные документы и Gradle.
-Готовность: документ даёт однозначный контракт реализации и миграции по каждой области; никакого игрового кода.
-Проверки задачи: `git diff --check -- docs/MIGRATION_0.3.3.md`, проверка относительных ссылок и просмотр итогового diff документа.
+Разрешено: только новый `docs/MIGRATION_0.3.4.md`.
+Запрещено: игровой код, ресурсы, PLAN/NEXT, остальные документы и Gradle.
+Готовность: однозначный принятый контракт реализации и миграции по всем перечисленным областям.
+Проверки: `git diff --check -- docs/MIGRATION_0.3.4.md`, проверка ссылок и итогового diff.
 
-## 3. SPIKE-0.3.3 — API 26.3 и NEXT
+## 3. A — исправление отображения 0.3.3 (интегрируется первым)
 
-Зависимость: принятый MIGRATE-0.3.3. Выполняется до production-кода.
+Зависимость: принятый MIGRATE. После интеграции A остальные разработчики используют новый базовый HEAD.
 
-Проверить на реальных jar/source 26.3 и Fabric API 0.162.0, при необходимости временными некоммиттируемыми probe-файлами только в `build/`:
+Установить причину тёмных предметов до исправления: проверить реальный `lightCoords`, освещение, transforms и render state; не маскировать дефект случайной яркостью. Если вид полностью задан текстурой, не менять её и зафиксировать доказательство в отчёте/тесте. Уменьшить плотность и яркость лучей: тонкие разреженные точки в цвете мастера вместо сплошных белых END_ROD-крестов; траектория не пересекает centre item и предметы пьедесталов. Не ломать существующие client renderer/update packets.
 
-- ручное чтение/запись ItemStack в block entity пьедестала, update packet и поведение при разрушении;
-- `DataComponents.WRITTEN_BOOK_CONTENT`, получение автора подписанной книги и отличие никнейма от UUID;
-- точные классы/конструкторы title/subtitle пакетов и серверную отправку;
-- сигнатуру `BlockEntityRenderer`, `createRenderState`, `extractRenderState`, submit item model;
-- `ItemEntity.setTarget(owner)`, фактический срок/область привязки и ограничения защищённого выброса;
-- доступный particle API для лучей и границы client-only кода.
+Добавить client-сценарии и новые PNG: пустая конструкция; предметы без лучей; предметы с лучами; centre item крупно; ночь; день/ночь без потери читаемости. Просматривать только новые PNG.
 
-Разрешено: только новый `NEXT.md`; временные probe-файлы в `build/` не коммитить и удалить после проверки.
-Запрещено: production-код, ресурсы, `PLAN.md`, миграционный и остальные документы, Gradle.
-Готовность: `NEXT.md` не длиннее одной страницы, содержит подтверждённые сигнатуры/решения, непроверенное явно помечено и не выдаётся за факт.
-Проверки задачи: probe compile/smoke там, где применимо; `git diff --check -- NEXT.md`; чистый diff кроме NEXT.
+Разрешено: `src/client/java/dev/veldar/crucible/*.java`; `src/gametest/java/dev/veldar/test/CrucibleClientGameTest.java`; новый `src/main/java/dev/veldar/crucible/CrucibleVisuals.java`; при необходимости точечно `CrucibleBlockEntity.java`, `PedestalBlockEntity.java` только для передачи master colour/визуального триггера без rite state; новые client-test resources под `src/gametest/resources/assets/veldar-test/crucible/`.
+Запрещено: движок обряда, остальные main/server файлы, общие регистрации тестов, lang/docs/Gradle, изменение текстур без доказанной необходимости.
+Готовность: причина затемнения доказана и устранена либо доказано, что это сама текстура; новые кадры читаемы днём/ночью, лучи не закрывают предметы; старые пакеты и renderer API сохранены.
+Проверки: `./gradlew compileJava compileClientJava compileGametestJava`; изолированный client test/PNG-сценарий задачи, если доступен без полного прогона; `git diff --check`.
 
-## 4. CORE-0.3.3 — блоки, состояние, взаимодействие и server tests
+## 4. B — одиночный маршрут к резерва 30
 
-Зависимости: принятые MIGRATE и SPIKE.
+Зависимости: принятый MIGRATE и интегрированный A. Можно параллельно с C/D/E при соблюдении файловых границ.
 
-Реализовать:
+Реализовать перенос 0.3.6: «Ночь у чужого огня» +3 за лагерь, максимум четыре разных лагеря по `#minecraft:abandoned_camp`; «Якорь» +5; persistent состояние после перезагрузки; идемпотентность повторного обряда; включение вкладов в reserve/growth без изменения старых форматов сверх принятой миграции. Не выдумывать плотность лагерей: оставить риск непроверенной доступности в реальных мирах. ROADMAP обновляет E, не B.
 
-- регистрацию двух блоков, block items, block entities и creative-tab entries; immovable blocks с корректными drops;
-- `CrucibleBlockEntity`: один ItemStack, личные запасы по UUID с детерминированным сохранением, update tag/packet, setChanged/sendBlockUpdated; никакого ритуального состояния;
-- `PedestalBlockEntity`: один ItemStack, persistence и клиентская синхронизация;
-- фиксированный layout N/E/S/W на дистанциях 2–4 с ближайшим пьедесталом на стороне, без box scan и без принудительной загрузки чанков;
-- серверные hand interactions: владелец кладёт/забирает настоящую вещь; чужие/двойники/пустые записи не дают обхода; пьедесталы принимают/отдают предметы без дублирования; повторные и одновременные действия идемпотентны на server thread;
-- личный запас предметов/осколков по игрокам, без смешивания UUID и без потери при restart/chunk unload; автоматизация не имеет доступа;
-- один защищённый путь drops при разрешённом разрушении, включая centre item и личные запасы; `setTarget(owner)` по результатам SPIKE; никаких двойных vanilla/custom drops;
-- `PlayerBlockBreakEvents.BEFORE` в фазе `veldar:gate`: в этой фазе оба блока защищены от разрушения согласно принятому контракту прав владельца/admin; другие слушатели не ослабляются;
-- particle-only лучи от заполненных пьедесталов к Горнилу по явному безопасному триггеру, без скрытия/перемещения/расхода ItemStack и без фазы обряда;
-- временный shapeless recipe Горнила из 4 `minecraft:iron_ingot` + 1 `minecraft:blast_furnace`; рецепт пьедестала не выдумывать;
-- минимальные рабочие blockstate/model/item/loot/lang ресурсы; русские строки в `ru_ru.json` и `en_us.json` по конвенции проекта;
-- server game tests в новых классах: установка/разрушение, restart-модель через реальное сохранение и новое чтение, действия чужих игроков, chunk unload, дублирование/потеря, заполненные пьедесталы, recipe, NBT/update sync и лучи без расхода. Не регистрировать классы в общем `fabric.mod.json` — это задача TEST.
+Обязательная матрица: тир памяти 0–3 × лагеря 0–4 × якорь 0/1; у каждого тира есть одиночный маршрут R≥30; прежний максимум 27 не конечный потолок. Проверить restart и повтор без повторной награды.
 
-Разрешено:
+Разрешено: `src/main/java/dev/veldar/mana/ManaRules.java`, `ManaService.java`; `src/main/java/dev/veldar/data/ManaGrowth.java`, `VeldarAttachments.java`; новые `src/main/java/dev/veldar/mana/reserve/*.java`; `src/gametest/java/dev/veldar/test/ManaGrowthGameTest.java` и новый `ReserveSourcesGameTest.java`; новые synthetic resources только под `src/gametest/resources/data/veldar-test/reserve/`.
+Запрещено: crucible/ritual/master код, `Veldar.java` (регистрация из `ManaService.init`), общие lang/docs/Gradle/fabric.mod.json, плотность мира без измерения.
+Готовность: оба источника сохраняются и идемпотентны, вся матрица зелёная, одиночные маршруты доказаны тестами.
+Проверки: `./gradlew compileJava compileGametestJava processGametestResources`; изолированный server test задачи, если доступен; `git diff --check`.
 
-- новые `src/main/java/dev/veldar/crucible/*.java`;
-- `src/main/java/dev/veldar/Veldar.java`;
-- `src/main/java/dev/veldar/item/VeldarBlocks.java`, `VeldarItems.java`, `VeldarCreativeTab.java`;
-- новые ресурсы crucible/pedestal под `src/main/resources/assets/veldar/{blockstates,models,items,textures}/`;
-- только новые ключи в `src/main/resources/assets/veldar/lang/ru_ru.json` и `en_us.json`;
-- новые `src/main/resources/data/veldar/recipe/crucible.json` (или фактический каталог recipe API 26.3), `src/main/resources/data/veldar/loot_table/blocks/{crucible,pedestal}.json`;
-- новые `src/gametest/java/dev/veldar/test/CrucibleGameTest.java` и `CrucibleTestUtil.java`;
-- новые synthetic test resources только под `src/gametest/resources/data/veldar-test/crucible/`;
-- при интеграционных красных проверках только точечные обновления `LangGameTest.java` и `MasterItemsGameTest.java`, учитывающие два новых блока без ослабления прежних утверждений.
+## 5. C — данные десяти мастеров
 
-Запрещено: client source set, `VeldarClient.java`, общий `src/gametest/resources/fabric.mod.json`, другие существующие тесты, сетевые payload 0.3.2, документы, Gradle, балансные JSON.
-Готовность: все перечисленные server-сценарии реализованы без ослабления старых тестов; публичные API для CLIENT зафиксированы в отчёте; мелкие коммиты `0.3.3: ...`.
-Проверки задачи: `./gradlew compileJava compileGametestJava processResources`, JSON parse новых ресурсов, `git diff --check`; полный build/game-test не запускать.
+Зависимости: принятый MIGRATE и интегрированный A. Можно параллельно с B/D/E.
 
-## 5. CLIENT-0.3.3 — отображение и client test
+Добавить `data/veldar/ritual/<master>_stage_2.json` для всех десяти: `reserve_gate=30`; `mana_percent=35`, фактическая плата `ceil(0.35R)`, минимум 3; соответствующий дар; север Дар, восток Сплав = 2 железных слитка, юг Память = 6 гнилой плоти, запад Рука = подписанная владельцем книга; `shards_enabled=false`; разблокировка второй силы через существующий каркас 0.3.2 без реализации её ACTIVE-эффекта. Гул Земли: 16 гнилой плоти Дар плюс отдельно 6 Память. Все предметы проверить в Minecraft 26.3. Ошибочные JSON безопасно отклоняются, `/reload` атомарно публикует полную валидную таблицу либо сохраняет прежнюю.
 
-Зависимость: CORE интегрирован; использовать только его публичные API и выводы SPIKE.
+Дар stage 2 по аудиту: Железное Сердце — колокол ×1; Ночница — резная тыква ×1; Буревестник — козий рог ×1; Звездопад — звезда фейерверка ×3; Суховей — плачущий обсидиан ×2; Змееуст — стрела с ядом ×8; Полоз — золотой слиток ×10; Бурелом — золотое яблоко ×1; Гул Земли — гнилая плоть ×16; Путеводная Звезда — осколок аметиста ×16.
 
-Реализовать client-only renderer с `createRenderState`/`extractRenderState` для вещи на Горниле; при необходимости разделяемый renderer предмета пьедестала. Не вычислять серверные правила на клиенте и не передавать личные запасы других игроков. Зарегистрировать renderer в `VeldarClient`. Particle beams остаются server-driven; клиент не создаёт отдельный сетевой протокол.
+Разрешено: новые `src/main/java/dev/veldar/ritual/*.java` только loader/table/validation API; новые `src/main/resources/data/veldar/ritual/*_stage_2.json`; новые необходимые item tags только под `src/main/resources/data/veldar/tags/item/ritual*/**`; `src/gametest/java/dev/veldar/test/MasterItemsGameTest.java` и новый `RitualDataGameTest.java`; synthetic bad/good JSON под `src/gametest/resources/data/veldar-test/ritual/`.
+Запрещено: crucible engine, mana/reserve, команды/lang/docs/Gradle/Veldar.java, осколки в цене, эффекты сил.
+Готовность: десять валидных JSON и loader API готовы для D; все item id существуют; malformed/unknown/wrong count/duplicate/missing master отклоняются без падения и без частичной публикации.
+Проверки: `./gradlew compileJava compileGametestJava processResources processGametestResources`; JSON parse и изолированные data tests; `git diff --check`.
 
-Добавить изолированный client game test: реальная установка вещи и заполненные пьедесталы, извлечение render state, кадр с вещью и лучами, завершение двух клиентских входов без сетевых ошибок. Создать только нужные новые PNG с говорящими именами; старые PNG не пересматривать. Не регистрировать класс в общем `fabric.mod.json`.
+## 6. D — движок обряда
 
-Разрешено:
+Зависимости: принятый MIGRATE; интегрированный A; API C согласован по PLAN. B может разрабатываться параллельно: D использует только существующие публичные `ManaRules`/`ManaService`, новый +8 оформляет через собственный rite API без редактирования файлов B.
 
-- новые `src/client/java/dev/veldar/crucible/*.java`;
-- `src/client/java/dev/veldar/client/VeldarClient.java`;
-- новый `src/gametest/java/dev/veldar/test/CrucibleClientGameTest.java`;
-- новые client-test resources только под `src/gametest/resources/assets/veldar-test/crucible/`.
+Реализовать весь движок из раздела 1: ПКМ пустой рукой; порядок проверок; transient claims Горнила/используемых пьедесталов и запрет ручного изменения; последовательные цветные лучи через `CrucibleVisuals`; визуальный эфир без постепенного списания; поднятие вещи; около 160 тиков; единственный nonce-guarded atomic commit; повторные проверки; точные shrink; promote; +8 и пустая новая глубина; Зарубка/title/тексты через ключи E; keybind future Recall и контракт 60 секунд; все бесплатные отмены и платные срывы; помощники и точное распределение; очистка claims при любом исходе. Не сохранять transient state, не скрывать предметы после restart/unload. Не создавать параллельный формат хранения и automation API. Development debug API `state|abort|seed` предоставить E; seed только событийный, без механик 0.7.
 
-Запрещено: main/server код CORE, ресурсы production, существующий `VeldarClientGameTest.java`, общий `fabric.mod.json`, документы, Gradle.
-Готовность: renderer работает через актуальный API 26.3, тест проверяет кадр и сетевой вход, никакого gameplay повышения ступени; коммиты `0.3.3: ...`.
-Проверки задачи: `./gradlew compileClientJava compileGametestJava`, `git diff --check`; полный client game-test только на интеграции.
+Тесты: все десять solo stage-2 smoke; 1/2/4 игрока и точные взносы; ворота 27/29/30; R=30/32/38/49; успех/повтор/двойной клик; нехватка в последнем тике; выход помощника; смерть/урон моба/PvP; разрушение Горнила/пьедестала; unload/restart; два Горнила с общим пьедесталом; hopper/dispenser; часть stack; отсутствие lost/hidden/duplicated items; старый мир 0.3.3; чужая вещь/двойник не получают силу. Ошибочные JSON покрыты C. Не ослаблять старые тесты.
 
-## 6. TEST-0.3.3 — регистрация и пробелы интеграционных сценариев
+Разрешено после интеграции A: `src/main/java/dev/veldar/crucible/**`; `src/main/java/dev/veldar/Veldar.java`; `src/main/java/dev/veldar/master/MasterService.java` только необходимый atomic promote/Зарубка/notification seam; новые `src/main/java/dev/veldar/rite/crucible/**`; `src/gametest/java/dev/veldar/test/CrucibleGameTest.java`, `CrucibleIntegrationGameTest.java`, `CrucibleTestUtil.java`; новые `CrucibleRite*GameTest.java`; synthetic rite resources под `src/gametest/resources/data/veldar-test/crucible-rite/`.
+Запрещено: файлы B/C/E, `src/main/java/dev/veldar/ritual/**` loader, lang, docs, Gradle, общий fabric.mod.json, реальные ACTIVE-эффекты/Призыв/холод/осколки.
+Готовность: все обязательные сценарии зелёные; commit невозможен частично или дважды; claims не утекают; предметы не теряются/не дублируются/не остаются скрытыми.
+Проверки: `./gradlew compileJava compileGametestJava processGametestResources`; изолированные server tests задачи; `git diff --check`.
 
-Зависимости: CORE и CLIENT интегрированы.
+## 7. E — команды, тексты, регистрация и документация
 
-Зарегистрировать `CrucibleGameTest` и `CrucibleClientGameTest` в существующих списках entrypoints. В новом `CrucibleIntegrationGameTest.java` закрыть только фактически оставшиеся обязательные сценарии: реальное сохранение/новое чтение, выгрузка чанка, чужой игрок, полный круг, recipe, double-click/break dup, сетевые update packets. Не дублировать уже зелёные тесты и не менять их утверждения.
+Зависимости: принятый MIGRATE; публичные debug API D и имена тестовых классов B/C/D согласованы PLAN; интегрируется после кода.
 
-Разрешено: `src/gametest/resources/fabric.mod.json`, новый `src/gametest/java/dev/veldar/test/CrucibleIntegrationGameTest.java`.
-Запрещено: production-код, существующие тесты и resources, документы, Gradle.
-Готовность: все новые тестовые классы зарегистрированы, покрытие соответствует MIGRATE/PLAN, старые списки не сокращены; коммит `0.3.3: ...`.
-Проверки задачи: `./gradlew compileGametestJava processGametestResources`, JSON parse `fabric.mod.json`, `git diff --check`.
+Добавить только development `/veldar-dev crucible state|abort|seed`: state = фаза/claims/abort flags; abort = бесплатная отмена; seed = событийный seed без механик 0.7. Добавить ru_ru/en_us тексты (русские в обоих по конвенции), все строки отказа до 55 знаков, title/вторая сила/future Recall keybind. Зарегистрировать новые тестовые классы. Поднять версию до 0.3.4.
 
-## 7. DOC-0.3.3 — версия и фактическое состояние
+Обновить ROADMAP: 0.3.4 реализовано по факту, лагеря/якорь перенесены из 0.3.6 без дублирующего будущего шага. Обновить GORNILO_UPGRADE, dev/GORNILO_UPGRADE, CHECKLIST и NEXT фактическим состоянием, риском непроверенной плотности лагерей, отсутствием реальных вторых ACTIVE-эффектов/Призыва/холода и автоматическим характером проверок. Не менять принятую MIGRATION; ошибки возвращать автору.
 
-Зависимость: код и тесты интегрированы, до финальной проверки.
-
-Поднять только версию мода до `0.3.3`. Обновить ROADMAP/CHECKLIST и технические заметки так, чтобы реализованный каркас был отделён от будущего обряда 0.3.4. Зафиксировать риск ворот 30 перед 0.3.4 и отсутствие живой игры с друзьями. Не менять принятые MIGRATE и NEXT; фактические ошибки возвращать их авторам.
-
-Разрешено: `gradle.properties`, `docs/ROADMAP.md`, `docs/CHECKLIST.md`, `docs/GORNILO_UPGRADE.md`, `docs/dev/GORNILO_UPGRADE.md`.
-Запрещено: код, ресурсы, `PLAN.md`, `NEXT.md`, `docs/MIGRATION_0.3.3.md`, пользовательские документы из раздела 1, балансные числа.
-Готовность: jar должен называться `veldar-0.3.3.jar`; документы не заявляют обряд/ступень 2/живой плейтест; коммит `0.3.3: ...`.
-Проверки задачи: проверка ссылок и упоминаний версии, `git diff --check`; полный прогон выполняется один раз на итоговом дереве.
+Разрешено: `src/main/java/dev/veldar/command/VeldarCommands.java`, новый `src/main/java/dev/veldar/command/CrucibleDevCommand.java`; `src/main/resources/assets/veldar/lang/{ru_ru,en_us}.json`; `src/gametest/resources/fabric.mod.json`; `src/gametest/java/dev/veldar/test/LangGameTest.java` только новые ключи без ослабления; `gradle.properties`; `docs/ROADMAP.md`, `docs/CHECKLIST.md`, `docs/GORNILO_UPGRADE.md`, `docs/dev/GORNILO_UPGRADE.md`; `NEXT.md`.
+Запрещено: игровой движок/loader/mana/renderers, PLAN/MIGRATION, пользовательские документы, старые тесты кроме перечисленного LangGameTest.
+Готовность: development-only команда работает через D API; версии и документация соответствуют факту; нет дублирующего 0.3.6; jar будет `veldar-0.3.4.jar`.
+Проверки: `./gradlew compileJava compileGametestJava processResources processGametestResources`; JSON parse, проверка ссылок/версий и длины строк; `git diff --check`.
 
 ## 8. Интеграционные проверки
 
-`./gradlew tasks --group verification` уже выполнен один раз на базе: настроены `check`, `test`, `validateAccessWidener`; отдельный линтер не обнаружен. Не повторять discovery без необходимости.
+`./gradlew tasks --group verification` выполнен один раз: настроены `check`, `test`, `validateAccessWidener`; отдельный линтер не обнаружен. Не повторять discovery.
 
 После интеграции один раз, затем один раз после каждого полного круга исправлений ревью:
-
 1. `git diff --check`.
-2. `./gradlew clean build` (включает server game-tests и `verifyNestedGraves`).
+2. `./gradlew clean build`.
 3. `./gradlew runClientGameTest`.
 4. Просмотреть только PNG, созданные новыми client tests.
-5. Проверить `build/libs/veldar-0.3.3.jar`, `build/test-results/gametest/junit.xml`, остальные JUnit-отчёты и `git status`.
+5. Проверить `build/libs/veldar-0.3.4.jar`, `build/test-results/gametest/junit.xml`, остальные JUnit-отчёты и `git status`.
 
-Красные проверки возвращаются соответствующему разработчику до ревью. Тесты и старые утверждения не ослаблять. Живой плейтест не проводится и не заменяет автоматические проверки.
+Красные проверки возвращаются разработчику до ревью. Тесты не ослаблять. Живая игра с друзьями не проводится.
 
 ## 9. Ревью и исправления
 
-После зелёных проверок новый high-reasoning агент со свежим контекстом получает только `PLAN.md`, полный diff `3f9ccbc..HEAD` и результаты проверок, без рассуждений разработчиков. Формат каждого замечания: `blocker|major|minor`, файл и строка, что исправить.
+После зелёных проверок новый high-reasoning ревьюер получает только PLAN.md, полный diff `db25c4f..HEAD` и результаты проверок, без рассуждений разработчиков. Формат: `blocker|major|minor`, файл и строка, что исправить. Отдельно: атомарность, сохранность вещей, права, одиночная достижимость, взносы помощников, читаемость новых PNG.
 
-Blocker/major исправляют соответствующие разработчики в своих разрешённых файлах; minor записываются в отчёт. После завершения всего круга один раз повторить полные проверки и вызвать свежее ревью. Максимум 3 круга. Если после третьего остались blocker/major — не пушить.
+Blocker/major исправляют разработчики; minor записываются в отчёт. После полного круга исправлений один раз повторить полные проверки и вызвать свежее ревью. Максимум 3 круга. Если после третьего остались blocker/major — не пушить.
 
 ## 10. Git и итог
 
-Мелкие коммиты `0.3.3:`; без соавторства. Перед push полный зелёный прогон итогового дерева и чистое ревью обязательны. Push только `origin/feature/0.3.3-small-crucible`, затем дождаться зелёного GitHub CI. Не мержить в `main`, не создавать тег/release.
+Перед push полный зелёный прогон итогового дерева и чистое ревью обязательны. Push только `origin/feature/0.3.4-crucible-stage-2`, дождаться зелёного GitHub CI. Не мержить в `main`, не создавать тег/release.
 
-Итог: реализация, хэши и ссылка на ветку, результаты проверок/CI, риски/minor и обязательный раздел «Что сделалось в версии 0.3.3». Прямо указать, что проверки автоматические, а игра с друзьями не проводилась. `pmset sleepnow` разрешён только после успешного push, зелёного CI, завершения всех агентов/фоновых задач и подготовки итогового отчёта.
+Итог: реализация; причина и исправление визуального дефекта; хэши и ссылка на ветку; проверки/CI; риски/minor; обязательный раздел «Что сделалось в версии 0.3.4». Прямо указать, что проверки автоматические, игра с друзьями не проводилась.
