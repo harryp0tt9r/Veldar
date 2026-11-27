@@ -511,8 +511,9 @@ public final class CrucibleRiteEngineGameTest {
 				helper.setBlock(relative, VeldarBlocks.PEDESTAL);
 				PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, relative);
 				pedestal.takeItem();
-				pedestal.placeItem(new ItemStack(Items.IRON_INGOT));
-				pedestal.getItem().grow(stackCount - 1);
+				owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT, stackCount));
+				helper.assertTrue(CrucibleTestUtil.click(helper, owner, relative).consumesAction(), "initial offering placed by hand");
+				helper.assertTrue(owner.getMainHandItem().isEmpty(), "initial offering hand is empty");
 				pedestals.add(pedestal);
 			}
 			owner.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, reserve30Growth());
@@ -554,10 +555,17 @@ public final class CrucibleRiteEngineGameTest {
 			List<Direction> directions = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
 			for (int i = 0; i < 4; i++) {
 				PedestalBlockEntity pedestal = pedestals.get(i);
-				pedestal.takeItem();
+				BlockPos relative = centre.relative(directions.get(i), 2);
+				owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+				helper.assertTrue(CrucibleTestUtil.click(helper, owner, relative).consumesAction(), "old offering taken by hand");
+				helper.assertTrue(pedestal.getItem().isEmpty(), "taking the old offering empties the pedestal");
+				owner.getInventory().clearContent();
 				var requirement = step.requirement(directions.get(i));
-				pedestal.placeItem(shippedStack(requirement));
-				pedestal.getItem().grow(requirement.count() + 1);
+				owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, shippedStack(requirement));
+				helper.assertTrue(CrucibleTestUtil.click(helper, owner, relative).consumesAction(), "shipped offering placed by hand");
+				helper.assertTrue(owner.getMainHandItem().isEmpty(), "complete shipped offering leaves the hand");
+				helper.assertValueEqual(pedestal.getItem().getCount(), requirement.count() + 2,
+					Component.literal("shipped offering count placed without direct mutation"));
 			}
 			owner.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, reserve30Growth());
 			CrucibleRiteCatalog.resetForTest();

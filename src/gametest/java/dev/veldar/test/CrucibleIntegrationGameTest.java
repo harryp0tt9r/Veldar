@@ -151,8 +151,12 @@ public final class CrucibleIntegrationGameTest {
 			level.setBlock(pos, VeldarBlocks.PEDESTAL.defaultBlockState(), 3);
 			PedestalBlockEntity pedestal = (PedestalBlockEntity) level.getBlockEntity(pos);
 			var requirement = step.requirement(direction);
-			pedestal.placeItem(shippedStack(requirement, owner));
-			pedestal.getItem().grow(requirement.count() + 1);
+			owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, shippedStack(requirement, owner));
+			var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
+				net.minecraft.core.Direction.UP, pos, false);
+			helper.assertTrue(owner.gameMode.useItemOn(owner, level, owner.getMainHandItem(),
+				net.minecraft.world.InteractionHand.MAIN_HAND, hit).consumesAction(), "active rite offering placed by hand");
+			helper.assertTrue(owner.getMainHandItem().isEmpty(), "active rite offering leaves the hand exactly once");
 			originalPedestals.add(pedestal);
 		}
 		level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
