@@ -83,14 +83,14 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 	private static CrucibleRenderer.State renderState(ClientGameTestContext context, BlockPos pos, boolean crucible) {
 		return context.computeOnClient(mc -> {
 			CrucibleBlockEntity entity = (CrucibleBlockEntity) mc.level.getBlockEntity(pos);
-			return (CrucibleRenderer.State) mc.getBlockEntityRenderDispatcher().tryExtractRenderState(entity, 0.0F, null, true);
+			return (CrucibleRenderer.State) mc.getBlockEntityRenderDispatcher().tryExtractRenderState(entity, 0.0F, null, false);
 		});
 	}
 
 	private static List<PedestalRenderer.State> renderStates(ClientGameTestContext context, BlockPos centre) {
 		return context.computeOnClient(mc -> Direction.Plane.HORIZONTAL.stream().map(direction -> {
 			PedestalBlockEntity entity = (PedestalBlockEntity) mc.level.getBlockEntity(centre.relative(direction, 2));
-			return (PedestalRenderer.State) mc.getBlockEntityRenderDispatcher().tryExtractRenderState(entity, 0.0F, null, true);
+			return (PedestalRenderer.State) mc.getBlockEntityRenderDispatcher().tryExtractRenderState(entity, 0.0F, null, false);
 		}).toList());
 	}
 
