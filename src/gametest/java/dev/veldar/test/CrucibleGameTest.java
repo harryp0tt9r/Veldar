@@ -1,0 +1,253 @@
+package dev.veldar.test;
+
+import java.util.List;
+import java.util.UUID;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+
+import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.crucible.PedestalBlockEntity;
+import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.VeldarItems;
+
+public class CrucibleGameTest {
+	private static final BlockPos CENTRE = new BlockPos(5, 1, 5);
+
+	@GameTest
+	public void nbtDefaultsRoundTripAndMalformed(GameTestHelper helper) {
+		helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
+		CrucibleBlockEntity crucible = CrucibleTestUtil.crucible(helper, CENTRE);
+		UUID a = UUID.fromString("00000000-0000-0000-0000-000000000002");
+		UUID b = UUID.fromString("00000000-0000-0000-0000-000000000001");
+		ItemStack stock = new ItemStack(Items.DIAMOND, 3);
+		stock.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("stock"));
+		crucible.setStock(a, List.of(stock));
+		crucible.setStock(b, List.of(new ItemStack(Items.EMERALD, 2)));
+		CompoundTag first = crucible.saveWithFullMetadata(TestUtil.regs(helper));
+		CompoundTag second = crucible.saveWithFullMetadata(TestUtil.regs(helper));
+		helper.assertValueEqual(first, second, net.minecraft.network.chat.Component.literal("deterministic NBT"));
+		ListTag stocks = first.getListOrEmpty("stocks");
+		helper.assertValueEqual(stocks.size(), 2, net.minecraft.network.chat.Component.literal("two stocks"));
+		helper.assertTrue(stocks.get(0).toString().contains("00000000-0000-0000-0000-000000000001"), "canonical UUID order");
+		CrucibleBlockEntity loaded = CrucibleTestUtil.freshCrucible(helper, crucible, first);
+		helper.assertTrue(ItemStack.matches(stock, loaded.getStock(a).getFirst()), "full component stack restored");
+		helper.assertValueEqual(loaded.saveWithFullMetadata(TestUtil.regs(helper)), first,
+			net.minecraft.network.chat.Component.literal("decode encode round trip"));
+
+		CompoundTag defaults = first.copy();
+		defaults.remove("item");
+		defaults.remove("stocks");
+		CrucibleBlockEntity empty = CrucibleTestUtil.freshCrucible(helper, crucible, defaults);
+		helper.assertTrue(empty.getItem().isEmpty() && empty.getStock(a).isEmpty(), "missing fields default to empty");
+
+		CompoundTag duplicate = first.copy();
+		duplicate.getListOrEmpty("stocks").add(duplicate.getListOrEmpty("stocks").get(0).copy());
+		assertMalformed(helper, () -> CrucibleTestUtil.freshCrucible(helper, crucible, duplicate), "duplicate UUID");
+		CompoundTag badItem = first.copy();
+		badItem.putString("item", "not-an-item-stack");
+		assertMalformed(helper, () -> CrucibleTestUtil.freshCrucible(helper, crucible, badItem), "bad stack");
+		CompoundTag badUuid = first.copy();
+		((CompoundTag) badUuid.getListOrEmpty("stocks").get(0)).putString("player", "bad");
+		assertMalformed(helper, () -> CrucibleTestUtil.freshCrucible(helper, crucible, badUuid), "bad UUID");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void pedestalPersistenceAndUpdateTags(GameTestHelper helper) {
+		helper.setBlock(CENTRE, VeldarBlocks.PEDESTAL);
+		PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, CENTRE);
+		FakePlayer player = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 4));
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "place by hand");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 3, net.minecraft.network.chat.Component.literal("one consumed"));
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "take by hand");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 4, net.minecraft.network.chat.Component.literal("one returned"));
+		pedestal.placeItem(new ItemStack(Items.EMERALD));
+		PedestalBlockEntity loaded = CrucibleTestUtil.freshPedestal(helper, pedestal);
+		helper.assertTrue(ItemStack.matches(new ItemStack(Items.EMERALD), loaded.getItem()), "new object has stack");
+		helper.assertTrue(loaded.getUpdateTag(TestUtil.regs(helper)).contains("item"), "pedestal update item");
+		helper.assertTrue(loaded.getUpdatePacket() != null, "pedestal vanilla update packet");
+		player.getInventory().clearContent();
+		helper.succeed();
+	}
+
+	@GameTest
+	public void ownershipDoubleClickAndRealSave(GameTestHelper helper) {
+		NameAndId owner = TestUtil.player();
+		FakePlayer master = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		FakePlayer stranger = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		FakePlayer allowed = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
+		CrucibleBlockEntity crucible = CrucibleTestUtil.crucible(helper, CENTRE);
+		TestUtil.withMasters(helper, () -> {
+			ItemStack genuine = TestUtil.master(helper, "dry_wind", owner);
+			TestUtil.registry(helper).allow(TestUtil.id("dry_wind"), dev.veldar.artifact.Grant.of(allowed));
+			master.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
+			master.getInventory().setItem(1, genuine.copy());
+			ItemStack twin = genuine.copy();
+			twin.set(VeldarComponents.ARTIFACT, twin.get(VeldarComponents.ARTIFACT).withSchema(2));
+			stranger.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
+			allowed.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
+			helper.assertFalse(CrucibleTestUtil.click(helper, stranger, CENTRE).consumesAction(), "foreign owner refused");
+			helper.assertFalse(CrucibleTestUtil.click(helper, allowed, CENTRE).consumesAction(), "allowed is not owner");
+			helper.assertTrue(crucible.getItem().isEmpty(), "refusals do not place");
+
+			// A real owner identity and the genuine registry instance, not the test player's random UUID.
+			FakePlayer actualOwner = FakePlayer.get(helper.getLevel(), new com.mojang.authlib.GameProfile(owner.id(), owner.name()));
+			actualOwner.setGameMode(GameType.SURVIVAL);
+			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
+			helper.assertTrue(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner places");
+			helper.assertTrue(actualOwner.getMainHandItem().isEmpty(), "single item consumed");
+			helper.assertFalse(CrucibleTestUtil.click(helper, stranger, CENTRE).consumesAction(), "stranger cannot take");
+			helper.assertTrue(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner takes");
+			helper.assertTrue(crucible.getItem().isEmpty(), "one take empties slot");
+			helper.assertFalse(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "double click cannot duplicate");
+			helper.assertValueEqual(actualOwner.getMainHandItem().getCount(), 1, net.minecraft.network.chat.Component.literal("one in hand"));
+			crucible.placeItem(helper.getLevel(), owner.id(), actualOwner.getMainHandItem());
+			crucible.setStock(owner.id(), List.of(new ItemStack(Items.DIAMOND, 2)));
+			crucible.setStock(stranger.getUUID(), List.of(new ItemStack(Items.EMERALD)));
+			helper.getLevel().getChunkSource().save(true);
+			CrucibleBlockEntity loaded = CrucibleTestUtil.freshCrucible(helper, crucible);
+			helper.assertTrue(ItemStack.matches(genuine, loaded.getItem()), "restart model centre");
+			helper.assertValueEqual(loaded.getStock(owner.id()).getFirst().getCount(), 2, net.minecraft.network.chat.Component.literal("owner stock"));
+			helper.assertTrue(ItemStack.matches(new ItemStack(Items.EMERALD), loaded.getStock(stranger.getUUID()).getFirst()), "separate UUID stock");
+			helper.assertFalse(loaded.getUpdateTag(TestUtil.regs(helper)).contains("stocks"), "stocks absent from update tag");
+			actualOwner.getInventory().clearContent();
+		}, "dry_wind");
+		master.getInventory().clearContent();
+		stranger.getInventory().clearContent();
+		allowed.getInventory().clearContent();
+		helper.succeed();
+	}
+
+	@GameTest
+	public void breakProtectionAndSingleCustomDrops(GameTestHelper helper) {
+		NameAndId owner = TestUtil.player();
+		FakePlayer actualOwner = FakePlayer.get(helper.getLevel(), new com.mojang.authlib.GameProfile(owner.id(), owner.name()));
+		FakePlayer stranger = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		actualOwner.setGameMode(GameType.SURVIVAL);
+		helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
+		CrucibleBlockEntity crucible = CrucibleTestUtil.crucible(helper, CENTRE);
+		try {
+			TestUtil.withMasters(helper, () -> {
+				ItemStack genuine = TestUtil.master(helper, "dry_wind", owner);
+				crucible.placeItem(helper.getLevel(), owner.id(), genuine);
+				crucible.setStock(owner.id(), List.of(new ItemStack(Items.DIAMOND, 2)));
+				crucible.setStock(stranger.getUUID(), List.of(new ItemStack(Items.EMERALD, 3)));
+				helper.assertFalse(stranger.gameMode.destroyBlock(helper.absolutePos(CENTRE)), "foreign break refused");
+				helper.assertBlockPresent(VeldarBlocks.CRUCIBLE, CENTRE);
+				helper.assertTrue(actualOwner.gameMode.destroyBlock(helper.absolutePos(CENTRE)), "owner break allowed");
+				helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, new ItemStack(VeldarItems.CRUCIBLE)), 1,
+					net.minecraft.network.chat.Component.literal("one self loot"));
+				helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, genuine), 1,
+					net.minecraft.network.chat.Component.literal("one centre item"));
+				helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, new ItemStack(Items.DIAMOND)), 2,
+					net.minecraft.network.chat.Component.literal("owner stock once"));
+				helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, new ItemStack(Items.EMERALD)), 3,
+					net.minecraft.network.chat.Component.literal("other stock once"));
+				for (ItemEntity drop : TestUtil.itemsNear(helper, CENTRE, 3)) {
+					if (drop.getItem().is(Items.DIAMOND) || drop.getItem().is(Items.EMERALD)) {
+						net.minecraft.world.level.storage.TagValueOutput out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+							net.minecraft.util.ProblemReporter.DISCARDING, TestUtil.regs(helper));
+						drop.saveWithoutId(out);
+						CompoundTag tag = out.buildResult();
+						helper.assertTrue(tag.contains("Owner"), "stock drop has persistent target");
+					}
+				}
+				helper.assertFalse(actualOwner.gameMode.destroyBlock(helper.absolutePos(CENTRE)), "second break has no contents");
+			});
+		} finally {
+			CrucibleTestUtil.clearDrops(helper, CENTRE);
+			actualOwner.getInventory().clearContent();
+			stranger.getInventory().clearContent();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void pedestalBreakAndCreativeDrops(GameTestHelper helper) {
+		helper.setBlock(CENTRE, VeldarBlocks.PEDESTAL);
+		PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, CENTRE);
+		pedestal.placeItem(new ItemStack(Items.DIAMOND, 2));
+		FakePlayer creative = TestUtil.fakePlayer(helper, GameType.CREATIVE);
+		helper.assertTrue(creative.gameMode.destroyBlock(helper.absolutePos(CENTRE)), "pedestal break");
+		helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, new ItemStack(Items.DIAMOND)), 2,
+			net.minecraft.network.chat.Component.literal("creative custom drop"));
+		helper.assertTrue(CrucibleTestUtil.countNearby(helper, CENTRE, new ItemStack(VeldarItems.PEDESTAL)) == 0,
+			"creative has no vanilla self drop");
+		CrucibleTestUtil.clearDrops(helper, CENTRE);
+		helper.succeed();
+	}
+
+	@GameTest
+	public void fixedLayoutAndBeamsDoNotConsume(GameTestHelper helper) {
+		helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
+		CrucibleBlockEntity crucible = CrucibleTestUtil.crucible(helper, CENTRE);
+		for (Direction direction : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
+			helper.setBlock(CENTRE.relative(direction, 1), VeldarBlocks.PEDESTAL);
+			helper.setBlock(CENTRE.relative(direction, 4), VeldarBlocks.PEDESTAL);
+			helper.setBlock(CENTRE.relative(direction, 3), VeldarBlocks.PEDESTAL);
+			helper.setBlock(CENTRE.relative(direction, 5), VeldarBlocks.PEDESTAL);
+			PedestalBlockEntity nearest = CrucibleTestUtil.pedestal(helper, CENTRE.relative(direction, 3));
+			nearest.placeItem(new ItemStack(Items.DIAMOND));
+		}
+		helper.setBlock(CENTRE.north(2).above(), VeldarBlocks.PEDESTAL);
+		List<CrucibleBlockEntity.PedestalAt> layout = crucible.pedestals(helper.getLevel());
+		helper.assertValueEqual(layout.size(), 4, net.minecraft.network.chat.Component.literal("four cardinal nearest pedestals"));
+		for (CrucibleBlockEntity.PedestalAt at : layout) helper.assertValueEqual(at.distance(), 3,
+			net.minecraft.network.chat.Component.literal("nearest in distance 2..4"));
+		CompoundTag before = crucible.saveWithFullMetadata(TestUtil.regs(helper));
+		List<CompoundTag> pedestalBefore = layout.stream().map(at -> at.pedestal().saveWithFullMetadata(TestUtil.regs(helper))).toList();
+		helper.assertValueEqual(crucible.sendOfferingBeams(helper.getLevel()), 4, net.minecraft.network.chat.Component.literal("four beams"));
+		helper.assertValueEqual(crucible.saveWithFullMetadata(TestUtil.regs(helper)), before, net.minecraft.network.chat.Component.literal("centre unchanged"));
+		for (int i = 0; i < layout.size(); i++) helper.assertValueEqual(layout.get(i).pedestal().saveWithFullMetadata(TestUtil.regs(helper)),
+			pedestalBefore.get(i), net.minecraft.network.chat.Component.literal("offering unchanged"));
+		helper.succeed();
+	}
+
+	@GameTest
+	public void recipeAndLootDefinitions(GameTestHelper helper) {
+		ResourceKey<net.minecraft.world.item.crafting.Recipe<?>> key = ResourceKey.create(Registries.RECIPE, TestUtil.id("crucible"));
+		RecipeHolder<?> holder = helper.getLevel().getServer().getRecipeManager().byKey(key).orElseThrow();
+		net.minecraft.world.item.crafting.CraftingRecipe recipe = (net.minecraft.world.item.crafting.CraftingRecipe) holder.value();
+		List<ItemStack> ingredients = List.of(new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT),
+			new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT), new ItemStack(Items.BLAST_FURNACE));
+		CraftingInput input = CraftingInput.of(3, 2, ingredients);
+		helper.assertTrue(recipe.matches(input, helper.getLevel()), "exact five ingredients match");
+		helper.assertTrue(recipe.assemble(input).is(VeldarItems.CRUCIBLE), "crucible result");
+		helper.assertFalse(recipe.matches(CraftingInput.of(3, 2, ingredients.subList(0, 4)), helper.getLevel()), "missing ingredient fails");
+		helper.assertFalse(recipe.matches(CraftingInput.of(3, 3, java.util.stream.Stream.concat(ingredients.stream(),
+			java.util.stream.Stream.of(new ItemStack(Items.DIRT))).toList()), helper.getLevel()), "extra ingredient fails");
+		helper.succeed();
+	}
+
+	private static void assertMalformed(GameTestHelper helper, Runnable load, String what) {
+		boolean failed = false;
+		try {
+			load.run();
+		} catch (RuntimeException expected) {
+			failed = true;
+		}
+		helper.assertTrue(failed, what + " rejected");
+	}
+}

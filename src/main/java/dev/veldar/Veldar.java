@@ -21,6 +21,8 @@ import dev.veldar.combat.HeavyHit;
 import dev.veldar.combat.MaceCap;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.crucible.CrucibleBlockEntities;
+import dev.veldar.crucible.CrucibleService;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.drought.Drought;
 import dev.veldar.grave.ObeliskService;
@@ -65,6 +67,7 @@ public class Veldar implements ModInitializer {
 		VeldarComponents.init();
 		VeldarBlocks.init();
 		VeldarItems.init();
+		CrucibleBlockEntities.init();
 		// The table holds the registered items
 		Masters.bootstrap();
 		VeldarCreativeTab.init();
@@ -137,6 +140,7 @@ public class Veldar implements ModInitializer {
 		RiteService.init();
 		// The Hearth's break gate (its own phase ahead of the default one) and the drop of its item
 		HearthService.init();
+		CrucibleService.init();
 		// Last: the argument types, the tree (with the dev helper in a development environment) and the admin watch
 		VeldarCommands.init();
 		LOGGER.info("Veldar {} loaded", version());

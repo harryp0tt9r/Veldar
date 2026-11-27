@@ -42,6 +42,8 @@ public final class VeldarCreativeTab {
 			.icon(() -> new ItemStack(VeldarItems.LAST_HEARTH))
 			.displayItems((params, output) -> {
 				output.accept(VeldarItems.LAST_HEARTH);
+				output.accept(VeldarItems.CRUCIBLE);
+				output.accept(VeldarItems.PEDESTAL);
 				for (MasterDef def : Masters.all()) output.accept(MasterItems.create(def, params.holders(), displayData(def)));
 			})
 			.build());

@@ -157,6 +157,10 @@ public class LangGameTest {
 			Component.literal("power table notice"));
 		helper.assertValueEqual(Component.translatable(CommandTexts.GIVE_STAGE_RANGE, 1, 3).getString(), "Выдать можно со ступенью от 1 до 3.",
 			Component.literal("give stage range"));
+		helper.assertValueEqual(Component.translatable(CommandTexts.TUNE_DONE, "Суховей", "veldar-test:alpha").getString(),
+			"Суховей: доводка veldar-test:alpha получена.", Component.literal("tuning success"));
+		helper.assertValueEqual(Component.translatable(CommandTexts.TUNE_UNAVAILABLE, "Суховей", "veldar-test:zeta").getString(),
+			"Суховей: доводка veldar-test:zeta недоступна на текущей ступени.", Component.literal("tuning unavailable"));
 		helper.succeed();
 	}
 

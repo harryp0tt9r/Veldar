@@ -23,6 +23,15 @@ public final class VeldarBlocks {
 		new HearthBlock(BlockBehaviour.Properties.of().setId(LAST_HEARTH_KEY).mapColor(MapColor.METAL)
 			.strength(3.5F, 3_600_000F).sound(SoundType.LODESTONE).pushReaction(PushReaction.IMMOVEABLE)));
 
+	public static final ResourceKey<Block> CRUCIBLE_KEY = ResourceKey.create(Registries.BLOCK, Veldar.id("crucible"));
+	public static final ResourceKey<Block> PEDESTAL_KEY = ResourceKey.create(Registries.BLOCK, Veldar.id("pedestal"));
+	public static final Block CRUCIBLE = Registry.register(BuiltInRegistries.BLOCK, CRUCIBLE_KEY,
+		new dev.veldar.crucible.CrucibleBlock(BlockBehaviour.Properties.of().setId(CRUCIBLE_KEY).mapColor(MapColor.METAL)
+			.strength(3.5F, 6.0F).sound(SoundType.METAL).pushReaction(PushReaction.IMMOVEABLE)));
+	public static final Block PEDESTAL = Registry.register(BuiltInRegistries.BLOCK, PEDESTAL_KEY,
+		new dev.veldar.crucible.PedestalBlock(BlockBehaviour.Properties.of().setId(PEDESTAL_KEY).mapColor(MapColor.STONE)
+			.strength(2.0F, 6.0F).sound(SoundType.STONE).pushReaction(PushReaction.IMMOVEABLE)));
+
 	private VeldarBlocks() {
 	}
 

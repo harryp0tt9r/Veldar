@@ -1,0 +1,66 @@
+package dev.veldar.test;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.crucible.PedestalBlockEntity;
+
+final class CrucibleTestUtil {
+	private CrucibleTestUtil() {
+	}
+
+	static CrucibleBlockEntity crucible(GameTestHelper helper, BlockPos relative) {
+		BlockEntity entity = helper.getLevel().getBlockEntity(helper.absolutePos(relative));
+		helper.assertTrue(entity instanceof CrucibleBlockEntity, "crucible block entity at " + relative);
+		return (CrucibleBlockEntity) entity;
+	}
+
+	static PedestalBlockEntity pedestal(GameTestHelper helper, BlockPos relative) {
+		BlockEntity entity = helper.getLevel().getBlockEntity(helper.absolutePos(relative));
+		helper.assertTrue(entity instanceof PedestalBlockEntity, "pedestal block entity at " + relative);
+		return (PedestalBlockEntity) entity;
+	}
+
+	static CrucibleBlockEntity freshCrucible(GameTestHelper helper, CrucibleBlockEntity original) {
+		return freshCrucible(helper, original, original.saveWithFullMetadata(TestUtil.regs(helper)));
+	}
+
+	static CrucibleBlockEntity freshCrucible(GameTestHelper helper, CrucibleBlockEntity original, CompoundTag tag) {
+		BlockEntity fresh = BlockEntity.loadStatic(original.getBlockPos(), original.getBlockState(), tag, TestUtil.regs(helper));
+		helper.assertTrue(fresh instanceof CrucibleBlockEntity, "new crucible object loaded");
+		return (CrucibleBlockEntity) fresh;
+	}
+
+	static PedestalBlockEntity freshPedestal(GameTestHelper helper, PedestalBlockEntity original) {
+		BlockEntity fresh = BlockEntity.loadStatic(original.getBlockPos(), original.getBlockState(),
+			original.saveWithFullMetadata(TestUtil.regs(helper)), TestUtil.regs(helper));
+		helper.assertTrue(fresh instanceof PedestalBlockEntity, "new pedestal object loaded");
+		return (PedestalBlockEntity) fresh;
+	}
+
+	static InteractionResult click(GameTestHelper helper, ServerPlayer player, BlockPos relative) {
+		BlockPos at = helper.absolutePos(relative);
+		BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false);
+		return player.gameMode.useItemOn(player, helper.getLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+	}
+
+	static int countNearby(GameTestHelper helper, BlockPos relative, ItemStack expected) {
+		return TestUtil.itemsNear(helper, relative, 3).stream().filter(item -> ItemStack.matches(expected, item.getItem()))
+			.mapToInt(item -> item.getItem().getCount()).sum();
+	}
+
+	static void clearDrops(GameTestHelper helper, BlockPos relative) {
+		TestUtil.itemsNear(helper, relative, 6).forEach(ItemEntity::discard);
+	}
+}
