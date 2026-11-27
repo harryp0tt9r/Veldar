@@ -188,6 +188,34 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void fullPinnedNotchesAbortBeforeAnyCommitMutation(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "pinned notch rite started");
+				scene.tick(159);
+				List<dev.veldar.artifact.Notch> pinned = new ArrayList<>(16);
+				for (int i = 0; i < 16; i++) {
+					pinned.add(new dev.veldar.artifact.Notch("pinned_" + i, List.of(), 0, Optional.empty(), true));
+				}
+				dev.veldar.artifact.Notches full = new dev.veldar.artifact.Notches(pinned);
+				scene.crucible.getItem().set(dev.veldar.item.VeldarComponents.NOTCHES, full);
+				List<ItemStack> offerings = scene.pedestals.stream().map(p -> p.getItem().copy()).toList();
+				int revision = scene.entry().revision();
+				scene.tick(1);
+				scene.assertUnchanged(1800);
+				helper.assertValueEqual(scene.entry().revision(), revision, Component.literal("full pinned preflight changes no revision"));
+				helper.assertValueEqual(Artifacts.notches(scene.crucible.getItem()), full,
+					Component.literal("full pinned centre stack is untouched"));
+				for (int i = 0; i < 4; i++) {
+					helper.assertTrue(ItemStack.matches(offerings.get(i), scene.pedestals.get(i).getItem()),
+						"full pinned preflight consumes no offering");
+				}
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void pvpIsFreeAndWorldDamageDistanceDeathAndLogoutChargeOnce(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
