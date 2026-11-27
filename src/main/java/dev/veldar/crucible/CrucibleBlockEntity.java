@@ -48,6 +48,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	private ItemStack item = ItemStack.EMPTY;
 	private Map<UUID, List<ItemStack>> stocks = Map.of();
 	private boolean contentsDropped;
+	private int riteRise;
 
 	public CrucibleBlockEntity(BlockPos pos, BlockState state) {
 		super(CrucibleBlockEntities.CRUCIBLE, pos, state);
@@ -59,6 +60,19 @@ public final class CrucibleBlockEntity extends BlockEntity {
 
 	public ItemStack getItemForRender() {
 		return item.copy();
+	}
+
+	public int getRiteRise() {
+		return riteRise;
+	}
+
+	public void setRiteRise(int ticks) {
+		int next = Math.clamp(ticks, 0, 40);
+		if (riteRise == next) return;
+		riteRise = next;
+		if (level instanceof ServerLevel serverLevel) {
+			serverLevel.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_ALL);
+		}
 	}
 
 	public List<ItemStack> getStock(UUID player) {
@@ -185,6 +199,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 			}
 			item = loadedItem.copy();
 			stocks = Map.copyOf(decoded);
+			riteRise = CrucibleCodecs.readOrDefault(input, "rite_rise", com.mojang.serialization.Codec.INT, 0);
 		} catch (RuntimeException error) {
 			Veldar.LOGGER.error("Invalid crucible data at {} in {}", worldPosition, level != null ? level.dimension() : "unbound", error);
 			throw error;
@@ -195,6 +210,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
 		CompoundTag tag = new CompoundTag();
 		tag.store("item", ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), item.copy());
+		tag.putInt("rite_rise", riteRise);
 		return tag;
 	}
 

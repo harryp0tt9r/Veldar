@@ -101,6 +101,25 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			context.takeScreenshot("crucible_034_items_with_coloured_beams_day");
 
 			singleplayer.getServer().computeOnServer(server -> {
+				CrucibleBlockEntity crucible = (CrucibleBlockEntity) server.overworld().getBlockEntity(centre);
+				ItemStack persistent = crucible.getItem().copy();
+				dev.veldar.crucible.CrucibleVisuals.sendRiteRise(crucible, server.overworld(), 20);
+				check(ItemStack.matches(persistent, crucible.getItem()), "rise projection does not mutate the persistent centre stack");
+				check(!crucible.saveWithFullMetadata(server.registryAccess()).contains("rite_rise"),
+					"rise projection is absent from persistent block entity data");
+				return null;
+			});
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible && crucible.getRiteRise() == 20, 40);
+			check(renderState(context, centre).itemRise == 0.5F, "renderer extracts the server rise projection");
+			aim(context, centre, new Vec3(centre.getX() + 0.5, centre.getY() + 1.65, centre.getZ() + 0.5));
+			context.takeScreenshot("crucible_034_rite_rise_day");
+			singleplayer.getServer().computeOnServer(server -> {
+				((CrucibleBlockEntity) server.overworld().getBlockEntity(centre)).setRiteRise(0);
+				return null;
+			});
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible && crucible.getRiteRise() == 0, 40);
+
+			singleplayer.getServer().computeOnServer(server -> {
 				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 13000");
 				return null;
 			});

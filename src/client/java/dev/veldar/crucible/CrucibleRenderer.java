@@ -17,6 +17,7 @@ public final class CrucibleRenderer implements BlockEntityRenderer<CrucibleBlock
 	public static final class State extends BlockEntityRenderState {
 		public ItemStackRenderState item = new ItemStackRenderState();
 		public int itemLightCoords;
+		public float itemRise;
 	}
 
 	private final ItemModelResolver itemModelResolver;
@@ -37,6 +38,7 @@ public final class CrucibleRenderer implements BlockEntityRenderer<CrucibleBlock
 		state.item = new ItemStackRenderState();
 		state.itemLightCoords = entity.getLevel().getBrightness(net.minecraft.world.level.LightLayer.BLOCK, entity.getBlockPos().above()) << 4
 			| entity.getLevel().getBrightness(net.minecraft.world.level.LightLayer.SKY, entity.getBlockPos().above()) << 20;
+		state.itemRise = entity.getRiteRise() / 40.0F;
 		this.itemModelResolver.updateForTopItem(state.item, entity.getItemForRender(), ItemDisplayContext.FIXED,
 			entity.getLevel(), null, entity.getBlockPos().hashCode());
 	}
@@ -45,7 +47,7 @@ public final class CrucibleRenderer implements BlockEntityRenderer<CrucibleBlock
 	public void submit(State state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
 		if (state.item.isEmpty()) return;
 		poseStack.pushPose();
-		poseStack.translate(0.5F, 1.15F, 0.5F);
+		poseStack.translate(0.5F, 1.15F + state.itemRise, 0.5F);
 		poseStack.scale(0.65F, 0.65F, 0.65F);
 		state.item.submit(poseStack, collector, state.itemLightCoords, 0, 0);
 		poseStack.popPose();

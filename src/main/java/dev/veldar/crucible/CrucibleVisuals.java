@@ -72,6 +72,7 @@ public final class CrucibleVisuals {
 	}
 
 	public static void sendRiteRise(CrucibleBlockEntity crucible, ServerLevel level, int tick) {
+		crucible.setRiteRise(tick);
 		DustParticleOptions dust = new DustParticleOptions(masterColour(crucible), 0.4F);
 		double angle = tick * Math.PI / 10.0;
 		level.sendParticles(dust, crucible.getBlockPos().getX() + 0.5 + Math.cos(angle) * 0.45,
