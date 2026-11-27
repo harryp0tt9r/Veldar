@@ -38,8 +38,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 		UUIDUtil.CODEC.fieldOf("player").forGetter(Stock::player),
 		ItemStack.OPTIONAL_CODEC.listOf().fieldOf("items").forGetter(Stock::items)
 	).apply(i, Stock::new));
-	private static final Codec<List<Stock>> STOCKS_CODEC = strict(STOCK_CODEC.listOf().validate(CrucibleBlockEntity::uniquePlayers));
-	private static final Codec<ItemStack> ITEM_CODEC = strict(ItemStack.OPTIONAL_CODEC);
+	private static final Codec<List<Stock>> STOCKS_CODEC = CrucibleCodecs.strict(STOCK_CODEC.listOf().validate(CrucibleBlockEntity::uniquePlayers));
 	private static final MapCodec<Persistent> PERSISTENT_CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
 		ItemStack.OPTIONAL_CODEC.optionalFieldOf("item", ItemStack.EMPTY).forGetter(Persistent::item),
 		STOCKS_CODEC.optionalFieldOf("stocks", List.of()).forGetter(Persistent::stocks)
@@ -175,10 +174,8 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		try {
-			boolean hasItem = input.child("item").isPresent() || input.getString("item").isPresent();
-			ItemStack loadedItem = hasItem ? input.read("item", ITEM_CODEC).orElseThrow() : ItemStack.EMPTY;
-			boolean hasStocks = input.childrenList("stocks").isPresent();
-			List<Stock> loadedStocks = hasStocks ? input.read("stocks", STOCKS_CODEC).orElseThrow() : List.of();
+			ItemStack loadedItem = CrucibleCodecs.readOrDefault(input, "item", ItemStack.OPTIONAL_CODEC, ItemStack.EMPTY);
+			List<Stock> loadedStocks = CrucibleCodecs.readOrDefault(input, "stocks", STOCKS_CODEC, List.of());
 			Map<UUID, List<ItemStack>> decoded = new TreeMap<>(Comparator.comparing(UUID::toString));
 			for (Stock stock : loadedStocks) {
 				if (decoded.containsKey(stock.player())) throw new IllegalStateException("duplicate crucible stock UUID " + stock.player());
@@ -203,23 +200,6 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	@Override
 	public ClientboundBlockEntityDataPacket getUpdatePacket() {
 		return ClientboundBlockEntityDataPacket.create(this);
-	}
-
-	private static <T> Codec<T> strict(Codec<T> codec) {
-		return new Codec<>() {
-			@Override
-			public <S> DataResult<com.mojang.datafixers.util.Pair<T, S>> decode(com.mojang.serialization.DynamicOps<S> ops, S input) {
-				DataResult<com.mojang.datafixers.util.Pair<T, S>> decoded = codec.decode(ops, input);
-				if (decoded.error().isEmpty()) return decoded;
-				String message = decoded.error().orElseThrow().message();
-				return DataResult.error(() -> message);
-			}
-
-			@Override
-			public <S> DataResult<S> encode(T value, com.mojang.serialization.DynamicOps<S> ops, S prefix) {
-				return codec.encode(value, ops, prefix);
-			}
-		};
 	}
 
 	private static DataResult<List<Stock>> uniquePlayers(List<Stock> stocks) {
