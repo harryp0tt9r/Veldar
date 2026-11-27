@@ -45,6 +45,18 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 	private static final Identifier IRON = BuiltInRegistries.ITEM.getKey(Items.IRON_INGOT);
 	private static final Identifier FLESH = BuiltInRegistries.ITEM.getKey(Items.ROTTEN_FLESH);
 	private static final Identifier BOOK = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
+	private static final Map<Identifier, RitualRequirement> GIFTS = Map.of(
+		Veldar.id("iron_heart"), gift(Items.BELL, 1, false),
+		Veldar.id("night_hag"), gift(Items.CARVED_PUMPKIN, 1, false),
+		Veldar.id("storm_petrel"), gift(Items.GOAT_HORN, 1, false),
+		Veldar.id("starfall"), gift(Items.FIREWORK_STAR, 3, false),
+		Veldar.id("dry_wind"), gift(Items.CRYING_OBSIDIAN, 2, false),
+		Veldar.id("snake_tongue"), gift(Items.TIPPED_ARROW, 8, true),
+		Veldar.id("great_serpent"), gift(Items.GOLD_INGOT, 10, false),
+		Veldar.id("windfall"), gift(Items.GOLDEN_APPLE, 1, false),
+		Veldar.id("earth_rumble"), gift(Items.ROTTEN_FLESH, 16, false),
+		Veldar.id("lodestar"), gift(Items.AMETHYST_SHARD, 16, false)
+	);
 	private static volatile @Nullable MinecraftServer server;
 
 	private final HolderLookup.Provider registries;
@@ -152,6 +164,12 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 				return;
 			}
 		}
+		RitualRequirement expectedGift = GIFTS.get(step.master());
+		if (!step.gift().equals(expectedGift)) {
+			errors.add(file + ": Дар требует " + expectedGift.item() + " x" + expectedGift.count()
+				+ (expectedGift.poison() ? " с ядом" : ""));
+			return;
+		}
 		if (!step.alloy().item().equals(IRON) || step.alloy().count() != 2) {
 			errors.add(file + ": Сплав требует minecraft:iron_ingot x2");
 			return;
@@ -165,6 +183,10 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 			return;
 		}
 		next.put(step.master(), step);
+	}
+
+	private static RitualRequirement gift(net.minecraft.world.item.Item item, int count, boolean poison) {
+		return new RitualRequirement(BuiltInRegistries.ITEM.getKey(item), count, false, poison);
 	}
 
 	private static void checkFields(Identifier file, JsonObject object, Set<String> allowed, String path, List<String> errors) {
