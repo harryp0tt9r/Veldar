@@ -347,6 +347,10 @@ public final class CrucibleRiteService {
 	}
 
 	private static void finish(Rite rite) {
+		ServerLevel centreLevel = rite.owner.level().getServer().getLevel(rite.centre.dimension());
+		if (centreLevel != null && centreLevel.getBlockEntity(rite.centre.pos()) instanceof CrucibleBlockEntity crucible) {
+			crucible.setRiteRise(0);
+		}
 		RITES.remove(rite.centre);
 		for (int i = 0; i < rite.pedestals.size(); i++) setHidden(rite, i, false);
 		CLAIMS.entrySet().removeIf(entry -> entry.getValue().nonce.equals(rite.nonce));
