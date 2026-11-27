@@ -3,7 +3,9 @@ package dev.veldar.test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
@@ -11,7 +13,6 @@ import net.minecraft.world.level.GameType;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.fabricmc.loader.api.FabricLoader;
 
 import dev.veldar.Veldar;
 import dev.veldar.client.ChillOverlay;
@@ -28,6 +29,7 @@ import dev.veldar.sign.Sign;
 public final class ChillClientGameTest implements FabricClientGameTest {
 	private static final List<String> SHOTS = List.of("chill_035_warm", "chill_035_chill", "chill_035_frost", "chill_035_void",
 		"chill_035_day", "chill_035_night", "chill_035_bed_warm", "chill_035_cold_six_signs_flask", "chill_035_vanilla_powder_snow");
+	private static final Map<String, Path> SCREENSHOTS = new HashMap<>();
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
@@ -121,17 +123,16 @@ public final class ChillClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void shot(ClientGameTestContext context, String name) {
-		context.takeScreenshot(name);
-		Path path = screenshot(name);
+		Path path = context.takeScreenshot(name);
+		SCREENSHOTS.put(name, path);
 		check(Files.isRegularFile(path) && size(path) > 0, "screenshot was automatically created: " + path);
 	}
 
 	private static void checkScreenshots() {
-		for (String name : SHOTS) check(Files.isRegularFile(screenshot(name)), "required screenshot is present: " + name);
-	}
-
-	private static Path screenshot(String name) {
-		return FabricLoader.getInstance().getGameDir().resolve("screenshots").resolve(name + ".png");
+		for (String name : SHOTS) {
+			Path path = SCREENSHOTS.get(name);
+			check(path != null && Files.isRegularFile(path) && size(path) > 0, "required screenshot is present: " + name);
+		}
 	}
 
 	private static long size(Path path) {
