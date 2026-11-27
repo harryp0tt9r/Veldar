@@ -29,6 +29,8 @@ public final class Texts {
 
 	// The line of a master item's tooltip: the Ether the player holds (the flask is drawn since 0.2.5)
 	public static final String MANA_LINE = "veldar.mana.line";
+	public static final String MANA_LOW = "veldar.mana.low";
+	public static final String SECOND_WIND_OPEN = "veldar.mana.second_wind_open";
 
 	// Набат and «Долг Ложа» (0.2.6): the death messages of the two damage types (the key is death.attack.<message_id>, and
 	// with .player added when the dead one has a kill credit: the types carry no entity, so vanilla asks for the credited
@@ -111,7 +113,7 @@ public final class Texts {
 
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(PREFIX, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS,
-		DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE,
+		DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE, MANA_LOW, SECOND_WIND_OPEN,
 		DENY_HINT, DENY_HINT_HAND, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, ADMIN_HEARTH_LIT,
 		ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD);
 

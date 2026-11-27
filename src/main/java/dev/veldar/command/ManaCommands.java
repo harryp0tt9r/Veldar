@@ -166,6 +166,9 @@ public final class ManaCommands {
 		long full = ManaStats.fullInCombatSeconds(id);
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_COMBAT, name, combat, full, combat == 0 ? 0 : full * 100 / combat));
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_WEAK, name, listed(ManaStats.weakTicksBy(id), false)));
+		long cold = ManaStats.coldSeconds(id);
+		VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_COLD, name, cold,
+			combat == 0 ? 0 : cold * 100 / combat, ManaStats.coldSeconds(id, 1), ManaStats.coldSeconds(id, 2), ManaStats.coldSeconds(id, 3)));
 		return 1;
 	}
 
