@@ -1,20 +1,24 @@
-# NEXT — SPIKE-0.3.3
+# NEXT — 0.3.4 «Малое Горнило II»
 
-Проверено на mapped Minecraft `26.3`, Fabric API `0.162.0+26.3`: `javap`/bytecode и отдельный compile probe (Java 25, client compile classpath). Production-код не менялся.
+Версия мода - `0.3.4`; итоговый артефакт - `veldar-0.3.4.jar`. Контракт реализации и миграции: `PLAN.md` и `docs/MIGRATION_0.3.4.md`.
 
-## CORE
+## Фактический объём
 
-- **Слот пьедестала:** `ItemStack item = ItemStack.EMPTY`; в `saveAdditional(ValueOutput)` — `output.store("item", ItemStack.OPTIONAL_CODEC, item)`, в `loadAdditional(ValueInput)` — `input.read("item", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY)`. Оба вызова и `super` компилируются; codec сохраняет item/components, registry lookup предоставляет `ValueInput`.
-- **Изменение/синхронизация:** после реального изменения `setChanged()` и `level.sendBlockUpdated(pos, oldState, newState, Block.UPDATE_ALL)`. `getUpdatePacket()` возвращает `ClientboundBlockEntityDataPacket.create(this)`, `getUpdateTag(HolderLookup.Provider)` содержит только `item`. В `stocks` применимы `ValueOutput.childrenList/list` и соответствующие `ValueInput`; их в update tag не включать.
-- **Рука:** `player.getItemInHand(hand)`, `setItemInHand(hand, stack)`, `held.split(1)`; изъятие — через `player.getInventory().add(stack)` с очисткой слота только при успехе. Все переходы выполнять один раз на server thread; пустой слот — `EMPTY`, не `null`. При разрушении — единственный custom-drop путь содержимого, block item остаётся в self-loot.
-- **Книга:** `stack.get(DataComponents.WRITTEN_BOOK_CONTENT)` возвращает `WrittenBookContent` либо `null`; `content.author()` — `String`. Это сохранённое авторское имя/ник, **не UUID** и не доказательство текущей личности; для прав владельца использовать UUID мастера, не автора книги.
-- **Title/subtitle:** `new ClientboundSetTitleTextPacket(Component)` и `new ClientboundSetSubtitleTextPacket(Component)`; отправка `serverPlayer.connection.send(packet)`. Для 0.3.3 не нужны новые payload.
-- **Защищённый выброс:** `ItemEntity.setTarget(UUID owner)` записывает `target`; `playerTouch` разрешает pickup только при равном UUID. Поле сохраняется как NBT `Owner` через `UUIDUtil.CODEC` и восстанавливается после reload. Привязка не имеет отдельного таймера: действует всё время жизни entity, обычный despawn — `age >= 6000` тиков (5 минут), если не задан другой срок. Это только фильтр подбора: не защищает от despawn, урона, огня/лавы, не доставляет предмет офлайн-владельцу и не мешает физике/слиянию само по себе.
-- **Лучи:** сервер вызывает `<T extends ParticleOptions> int ServerLevel.sendParticles(T, double x,y,z, int count, double dx,dy,dz, double speed)`; для точек отрезка подходит `ParticleTypes.END_ROD`, `count=1`, нулевые spread/speed, интерполяция координат между пьедесталом и центром. Это визуальный эффект без изменения stacks и без client-only классов в main.
+- Десять ясных `_stage_2` ritual JSON: резерв 30, плата `max(3, ceil(0,35R))`, `shards_enabled=false`, фиксированные N/E/S/W, железо и гнилая плоть вместо будущих веладия и Золы. Полная таблица валидируется и публикуется атомарно.
+- Обряд около 160 тиков переиспользует centre slot, пьедесталы и stocks. Transient state/claims не сохраняются; предметы остаются на месте до одного nonce-guarded commit, точные shrink и списание строго P не допускают частичного commit. После unload/restart обряд неактивен и предметы видимы.
+- До трёх допущенных присевших помощников в радиусе 4 делят плату по `floor(P/N)` с остатком по одному. Реализованы бесплатные отмены, платные срывы и очистка claims при любом исходе.
+- Успех даёт stage 2, +8 резерва с пустой новой глубиной, pinned Зарубку и title «Узнала руку», тексты второй силы, будущего Призыва через `Component.keybind("key.veldar.recall")` и 60-секундного контракта без штрафов холода.
+- Лагеря +3 (максимум четыре разных `#minecraft:abandoned_camp`) и якорь +5 перенесены из 0.3.6, persistent и идемпотентны. На каждом тире памяти есть одиночный маршрут к резерву 30; плотность лагерей в реальных мирах не проверена.
+- Development `/veldar-dev crucible state|abort|seed`: фаза/claims/abort flags, бесплатная отмена и только событийный seed. Новые тексты используют префикс `veldar.crucible.*`; строки отказа не длиннее 55 знаков.
 
-## CLIENT
+## Границы
 
-- Следовать `ObeliskRenderer`: `BlockEntityRenderer<T,S extends BlockEntityRenderState>`, `S createRenderState()`, `extractRenderState(T,S,float,Vec3,ModelFeatureRenderer.CrumblingOverlay)` с `BlockEntityRenderState.extractBase(entity,state,crumbling)`, затем `submit(S,PoseStack,SubmitNodeCollector,CameraRenderState)`. Регистрация `BlockEntityRenderers.register(type, Renderer::new)` доступна через текущий classtweaker.
-- Хранить в state готовый `ItemStackRenderState`, не entity/level. Resolver брать из `context.itemModelResolver()`; в extract: `updateForTopItem(renderState, stack.copy(), ItemDisplayContext.FIXED, entity.getLevel(), null, seed)`. В submit после transforms: `renderState.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0)`. Пустой результат проверять через `isEmpty()`.
+Вторая сила только разблокирована существующим data-driven каркасом; её ACTIVE-эффект не реализован. Призыв, регистрация его keybind и возврат вещи, холод, ступень 3, Сверка, неустойчивость, Вставшие и осколки в цене не реализованы. Сообщения о будущем Призыве и 60 секундах не заявляют эти механики готовыми.
 
-**Не проверено runtime:** реальный кадр renderer, приём update packets двумя клиентами и сохранение/выгрузка мира — закрыть game tests CORE/CLIENT/TEST; compile probe эти сценарии не заменяет.
+Мир 0.3.3 открывается без офлайн-конвертера, но клиент и сервер должны обновиться вместе. После записи новых данных откат - только полный backup.
+
+## Проверки
+
+Проверки сценариев 0.3.4 автоматические. Полный `clean build`, `runClientGameTest`, JUnit-отчёты, jar и просмотр только новых PNG выполняются на интеграции после объединения кода; этот документ не утверждает, что они уже выполнены. Живая игра с друзьями не проводилась, ручные галочки `docs/CHECKLIST.md` не отмечены.
+
+При приёме результата сверить `build/libs/veldar-0.3.4.jar`, JUnit-отчёты, новые PNG и `git status`. Отдельного будущего шага 0.3.6 для лагерей и якоря нет.
