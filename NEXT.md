@@ -28,3 +28,30 @@
 - Просмотрены только новые PNG, созданные client game-tests.
 
 Живая игра с друзьями не проводилась, ручные галочки `docs/CHECKLIST.md` не отмечены. Отдельного будущего шага 0.3.6 для лагерей и якоря нет.
+
+## SPIKE 0.3.5 — vanilla powder-snow/frost overlay (Minecraft 26.3)
+
+Проверены именно mapped/deobf JAR текущего `minecraft_version=26.3`: `minecraft-clientonly-deobf-26.3.jar` и `minecraft-common-deobf-26.3.jar` из Fabric Loom cache. Сигнатуры и тела ниже подтверждены `javap -p -c`, а не названиями из предыдущих версий.
+
+### Доказанные API и поток vanilla
+
+- Фактический renderer находится в `net.minecraft.client.gui.Hud`, не в старом `Gui` и не в `ScreenEffectRenderer`. Приватный метод `Hud.extractCameraOverlays(GuiGraphicsExtractor, DeltaTracker)` проверяет `LocalPlayer.getTicksFrozen() > 0`, затем вызывает `extractTextureOverlay(graphics, POWDER_SNOW_OUTLINE_LOCATION, player.getPercentFrozen())`.
+- `Hud.POWDER_SNOW_OUTLINE_LOCATION` — приватный static `Identifier`, инициализированный как `Identifier.withDefaultNamespace("textures/misc/powder_snow_outline.png")`. Файл `assets/minecraft/textures/misc/powder_snow_outline.png` действительно присутствует в client JAR.
+- Общий метод `Hud.extractTextureOverlay(GuiGraphicsExtractor, Identifier, float)` **private**. Его тело превращает float в цвет через `ARGB.white(float)` и вызывает `GuiGraphicsExtractor.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0F, 0F, guiWidth(), guiHeight(), guiWidth(), guiHeight(), color)`. Отдельного public vanilla-метода «render frost с произвольным alpha» нет; без mixin/invoker готовый приватный метод вызвать нельзя.
+- Нужная тонкая операция доступна публично: `GuiGraphicsExtractor.blit(RenderPipeline, Identifier, int x, int y, float u, float v, int width, int height, int textureWidth, int textureHeight, int color)`. `RenderPipelines.GUI_TEXTURED` public static; `Identifier.withDefaultNamespace(String)` и `ARGB.white(float)` public static. Vanilla alpha здесь — именно ARGB color последним аргументом `blit`.
+- `Entity.getPercentFrozen()` public и возвращает `min(getTicksFrozen(), getTicksRequiredToFreeze()) / (float)getTicksRequiredToFreeze()`. Поэтому использовать его для нашего процента нельзя без изменения freezing state. `Entity.setTicksFrozen(int)`, `getTicksFrozen()` и `clearFreeze()` в нашем пути не вызываются вообще.
+- Точка подключения уже используемого Fabric API подтверждена: `HudElementRegistry.attachElementAfter(Identifier, Identifier, HudElement)`; `VanillaHudElements.MISC_OVERLAYS` существует. Существующий `ManaHud` также доказывает совместимость сигнатуры `HudElement`: `extract(GuiGraphicsExtractor, DeltaTracker)`.
+
+### Выбранный путь
+
+Выбран **тонкий `ChillOverlay` поверх vanilla texture**, без собственной текстуры и без invoker в приватный `Hud`: зарегистрировать отдельный HUD element около `VanillaHudElements.MISC_OVERLAYS`, взять `minecraft:textures/misc/powder_snow_outline.png` через `Identifier.withDefaultNamespace`, ограничить наш alpha диапазоном `0..1` (`ARGB.white(alpha)`) и выполнить ровно тот же полноэкранный `blit`, что и `Hud.extractTextureOverlay`. Процент/alpha приходит только из нашего клиентского состояния `ManaPayload`; `getPercentFrozen()` не подменяется и не используется.
+
+Vanilla frost остаётся отдельным вызовом vanilla `Hud`: наш renderer ничего не пишет в `LocalPlayer`, `Entity`, server state или блоки. Следовательно, он не меняет `ticksFrozen`, не запускает freezing damage, не создаёт/изменяет powder snow и не влияет на leather armor. При одновременном vanilla freezing оба независимых overlay могут быть видны; тест CLIENT обязан проверить этот случай отдельно.
+
+### Sounds/effects
+
+- Безопасный локальный one-shot: `LocalPlayer.playSound(SoundEvent, float volume, float pitch)`; bytecode показывает только `Level.playLocalSound(..., false)`. Для выдоха существует `SoundEvents.PLAYER_BREATH` с id `entity.player.breath`. Использовать редко, только на доказанном переходе/по MANA_CORE, без проигрывания каждый кадр.
+- Не использовать `PLAYER_HURT_FREEZE`: это звук урона и ложно сообщает о freezing damage. `POWDER_SNOW_STEP/FALL/BREAK/PLACE/HIT` тоже не подходят для маны: они обозначают взаимодействие с рыхлым снегом.
+- MobEffect, freezing ticks, block particles и powder-snow fog для нашего холода не добавлять: overlay уже даёт требуемый эффект без серверных побочных состояний.
+
+Проверка документации: `git diff --check -- NEXT.md`.
