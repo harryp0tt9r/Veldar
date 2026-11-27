@@ -138,11 +138,14 @@ public final class CrucibleIntegrationGameTest {
 		CompoundTag before = crucible.saveWithFullMetadata(TestUtil.regs(helper));
 		CompoundTag pedestalBefore = pedestal.saveWithFullMetadata(TestUtil.regs(helper));
 		Object oldResources = server.getRecipeManager();
-		helper.assertTrue(TestUtil.command(server, server.createCommandSourceStack(), "reload").succeeded(), "real /reload accepted");
+		boolean[] accepted = {false};
+		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withCallback((success, result) ->
+			accepted[0] = success && result > 0), "reload");
 		boolean[] done = {false};
 		helper.onEachTick(() -> {
 			if (done[0] || server.getRecipeManager() == oldResources) return;
 			try {
+				helper.assertTrue(accepted[0], "real /reload accepted");
 				CrucibleBlockEntity after = CrucibleTestUtil.crucible(helper, CENTRE);
 				PedestalBlockEntity pedestalAfter = CrucibleTestUtil.pedestal(helper, pedestalPos);
 				helper.assertValueEqual(after.saveWithFullMetadata(TestUtil.regs(helper)), before,
