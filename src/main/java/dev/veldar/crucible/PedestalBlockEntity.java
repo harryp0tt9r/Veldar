@@ -72,7 +72,7 @@ public final class PedestalBlockEntity extends BlockEntity {
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		try {
-			item = input.read("item", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY).copy();
+			item = CrucibleCodecs.readOrDefault(input, "item", ItemStack.OPTIONAL_CODEC, ItemStack.EMPTY).copy();
 		} catch (RuntimeException error) {
 			dev.veldar.Veldar.LOGGER.error("Invalid pedestal data at {} in {}", worldPosition, level != null ? level.dimension() : "unbound", error);
 			throw error;
