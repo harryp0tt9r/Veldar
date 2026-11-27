@@ -1,0 +1,187 @@
+package dev.veldar.ritual;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+
+import org.jspecify.annotations.Nullable;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.JsonOps;
+
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.FileToIdConverter;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.item.Items;
+
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.resource.v1.DataResourceLoader;
+
+import dev.veldar.Veldar;
+import dev.veldar.master.MasterDef;
+import dev.veldar.master.Masters;
+import dev.veldar.text.AdminChannel;
+
+public final class RitualLoader extends SimplePreparableReloadListener<RitualLoader.Parsed> {
+	public static final Identifier ID = Veldar.id("rituals");
+	private static final FileToIdConverter FILES = FileToIdConverter.json("ritual");
+	private static final Identifier IRON = BuiltInRegistries.ITEM.getKey(Items.IRON_INGOT);
+	private static final Identifier FLESH = BuiltInRegistries.ITEM.getKey(Items.ROTTEN_FLESH);
+	private static final Identifier BOOK = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
+	private static volatile @Nullable MinecraftServer server;
+
+	private final HolderLookup.Provider registries;
+
+	private RitualLoader(HolderLookup.Provider registries) {
+		this.registries = registries;
+	}
+
+	public static void register() {
+		DataResourceLoader.get().registerReloadListener(ID, RitualLoader::new);
+		ServerLifecycleEvents.SERVER_STARTING.register(started -> server = started);
+		ServerLifecycleEvents.SERVER_STOPPED.register(stopped -> {
+			server = null;
+			Rituals.stopped();
+		});
+	}
+
+	@Override
+	protected Parsed prepare(ResourceManager manager, ProfilerFiller profiler) {
+		return read(manager, registries);
+	}
+
+	@Override
+	protected void apply(Parsed parsed, ResourceManager manager, ProfilerFiller profiler) {
+		publish(parsed);
+	}
+
+	public static RitualReloadResult reloadFrom(ResourceManager manager, HolderLookup.Provider registries) {
+		return publish(read(manager, registries));
+	}
+
+	public static Parsed read(ResourceManager manager, HolderLookup.Provider registries) {
+		DynamicOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
+		Map<Identifier, RitualStep> steps = new TreeMap<>(java.util.Comparator.comparing(Identifier::toString));
+		List<String> errors = new ArrayList<>();
+		FILES.listMatchingResources(manager).forEach((file, resource) -> {
+			Identifier id = FILES.fileToId(file);
+			try (BufferedReader reader = resource.openAsReader()) {
+				JsonElement json = JsonParser.parseReader(reader);
+				if (json instanceof JsonObject object) checkFields(file, object, RitualStep.FIELDS, "", errors);
+				DataResult<RitualStep> decoded = RitualStep.CODEC.parse(ops, json);
+				Optional<RitualStep> step = decoded.result();
+				if (decoded.error().isEmpty() && step.isPresent()) {
+					steps.put(id, step.orElseThrow());
+				} else {
+					errors.add(file + ": " + decoded.error().orElseThrow().message());
+				}
+			} catch (IOException | RuntimeException e) {
+				errors.add(file + ": " + e.getMessage());
+			}
+		});
+		return new Parsed(steps, errors);
+	}
+
+	private static RitualReloadResult publish(Parsed parsed) {
+		List<String> errors = new ArrayList<>(parsed.errors());
+		Map<Identifier, RitualStep> next = new HashMap<>();
+		Map<Identifier, Identifier> seen = new HashMap<>();
+		parsed.steps().forEach((file, step) -> validate(file, step, next, seen, errors));
+		Set<Identifier> expected = Masters.all().stream().map(MasterDef::id).collect(java.util.stream.Collectors.toSet());
+		Set<Identifier> missing = new HashSet<>(expected);
+		missing.removeAll(next.keySet());
+		if (!missing.isEmpty()) errors.add("ritual: отсутствуют мастера " + missing.stream().sorted().toList());
+		if (!errors.isEmpty()) {
+			for (String error : errors) Veldar.LOGGER.error("[Veldar] реестр обрядов: {}", error);
+			MinecraftServer running = server;
+			if (running != null) {
+				AdminChannel.send(running, Component.literal("Ошибки данных обрядов: " + errors.size() + "; подробности в журнале"));
+			}
+			return new RitualReloadResult(Rituals.table(), errors, false);
+		}
+		RitualTable table = new RitualTable(next);
+		Rituals.publish(table);
+		Veldar.LOGGER.info("[Veldar] реестр обрядов: опубликовано {} ступеней 2", table.steps().size());
+		return new RitualReloadResult(table, List.of(), true);
+	}
+
+	private static void validate(Identifier file, RitualStep step, Map<Identifier, RitualStep> next,
+			Map<Identifier, Identifier> seen, List<String> errors) {
+		if (step.step() != 2 || step.reserveGate() != 30 || step.manaPercent() != 35 || step.shardsEnabled()) {
+			errors.add(file + ": требуются step=2, reserve_gate=30, mana_percent=35, shards_enabled=false");
+			return;
+		}
+		if (Masters.byId(step.master()).isEmpty()) {
+			errors.add(file + ": неизвестный мастер " + step.master());
+			return;
+		}
+		Identifier expectedFile = step.master().withPath(step.master().getPath() + "_stage_2");
+		if (!file.equals(expectedFile)) {
+			errors.add(file + ": ожидался файл " + expectedFile);
+			return;
+		}
+		Identifier previous = seen.putIfAbsent(step.master(), file);
+		if (previous != null) {
+			errors.add(file + ": мастер уже определён в " + previous);
+			return;
+		}
+		for (RitualRequirement requirement : List.of(step.gift(), step.alloy(), step.memory(), step.hand())) {
+			if (!BuiltInRegistries.ITEM.containsKey(requirement.item())) {
+				errors.add(file + ": неизвестный предмет " + requirement.item());
+				return;
+			}
+			if (!requirement.validShape()) {
+				errors.add(file + ": неверный matcher предмета " + requirement.item());
+				return;
+			}
+		}
+		if (!step.alloy().item().equals(IRON) || step.alloy().count() != 2) {
+			errors.add(file + ": Сплав требует minecraft:iron_ingot x2");
+			return;
+		}
+		if (!step.memory().item().equals(FLESH) || step.memory().count() != 6) {
+			errors.add(file + ": Память требует minecraft:rotten_flesh x6");
+			return;
+		}
+		if (!step.hand().item().equals(BOOK) || step.hand().count() != 1 || !step.hand().signedByOwner()) {
+			errors.add(file + ": Рука требует подписанную владельцем книгу");
+			return;
+		}
+		next.put(step.master(), step);
+	}
+
+	private static void checkFields(Identifier file, JsonObject object, Set<String> allowed, String path, List<String> errors) {
+		for (String key : object.keySet()) {
+			if (!allowed.contains(key)) errors.add(file + ": неизвестное поле " + path + key);
+		}
+		for (String key : List.of("gift", "alloy", "memory", "hand")) {
+			if (path.isEmpty() && object.get(key) instanceof JsonObject requirement) {
+				checkFields(file, requirement, RitualRequirement.FIELDS, key + ".", errors);
+			}
+		}
+	}
+
+	public record Parsed(Map<Identifier, RitualStep> steps, List<String> errors) {
+		public Parsed {
+			steps = Map.copyOf(steps);
+			errors = List.copyOf(errors);
+		}
+	}
+}

@@ -1,0 +1,11 @@
+{
+  "master": "veldar:iron_heart",
+  "step": 2,
+  "reserve_gate": 30,
+  "mana_percent": 35,
+  "shards_enabled": false,
+  "gift": { "item": "minecraft:bell", "count": 1 },
+  "alloy": { "item": "minecraft:iron_ingot", "count": 2 },
+  "memory": { "item": "minecraft:rotten_flesh", "count": 6 },
+  "hand": { "item": "minecraft:written_book", "count": 1, "signed_by_owner": true }
+}
