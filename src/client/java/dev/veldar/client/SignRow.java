@@ -64,7 +64,16 @@ public final class SignRow {
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
 		if (player == null || player.isSpectator()) return;
-		List<ClientSigns.Shown> signs = ClientSigns.get();
+		List<ClientSigns.Shown> signs = new ArrayList<>(ClientSigns.get());
+		ClientMana.View mana = ClientMana.get();
+		if (mana != null && mana.zone() > 0 && !player.isCreative()) {
+			String cold = switch (mana.zone()) {
+				case 1 -> "chill";
+				case 2 -> "frost";
+				default -> "void";
+			};
+			signs.addFirst(new ClientSigns.Shown(new Sign(Veldar.id(cold), 0, 0, Sign.NO_NUMBER), 0));
+		}
 		if (signs.isEmpty()) return;
 		float partial = deltaTracker.getGameTimeDeltaPartialTick(true);
 		Font font = client.font;

@@ -55,8 +55,8 @@ import dev.veldar.power.PowerSlot;
  * slice for 30 ticks with «-14»; a refusal flash (red outline, a red wash on the empty part) for 6 ticks; a flash of the surface
  * row and a rising bubble for the drops, the surface pulsing at the Hearth, a gold spark at the tip for the second wind. A full
  * flask fades to 35% after 200 ticks and comes back at once on any change; an empty one never fades. Reduced motion drops the
- * flashes, the pulse and the bubble but keeps the price. The cold looks (0.3.5), the amulet's column (0.7), the Вьюн's
- * shimmer (0.3.8) and the Пожиратель's flash (0.5) are not drawn yet.
+ * flashes, the pulse and the bubble but keeps the price. The cold looks are drawn since 0.3.5; the amulet's column (0.7),
+ * the Вьюн's shimmer (0.3.8) and the Пожиратель's flash (0.5) are not drawn yet.
  * <p>
  * State is static (one client), moved on the client tick; the level eases up and drops at once, and is drawn between the last
  * two ticks by the partial tick. Reset when the connection ends.
@@ -106,6 +106,7 @@ public final class ManaHud {
 	private static int centi = -1;
 	private static int maxCenti = -1;
 	private static byte flags;
+	private static byte zone;
 	private static int idle;
 	private static long ticks;
 	private static int previewTicks;
@@ -143,10 +144,12 @@ public final class ManaHud {
 		boolean first = centi < 0;
 		// Any change brings a faded flask back: the value, the reserve, a state flag that went on or off (against the stored ones, before
 		// they are replaced), a spend, a drop
-		boolean changed = payload.centi() != centi || payload.maxCenti() != maxCenti || flagsOf(payload) != flags || payload.spent() || payload.drip();
+		boolean changed = payload.centi() != centi || payload.maxCenti() != maxCenti || flagsOf(payload) != flags || payload.zone() != zone
+			|| payload.spent() || payload.drip();
 		centi = payload.centi();
 		maxCenti = payload.maxCenti();
 		flags = (byte) flagsOf(payload);
+		zone = payload.zone();
 		float target = target();
 		if (first) {
 			shown = target;
@@ -187,6 +190,7 @@ public final class ManaHud {
 		centi = -1;
 		maxCenti = -1;
 		flags = 0;
+		zone = 0;
 		idle = 0;
 		previewTicks = 0;
 		flashTicks = 0;
@@ -437,6 +441,7 @@ public final class ManaHud {
 		}
 
 		marks(g, shape, fade, rows, level);
+		cold(g, shape, fade, still);
 		if (previewTicks > 0) preview(g, shape, fade, level);
 		g.blitSprite(RenderPipelines.GUI_TEXTURED, SHINE, 0, 0, ManaHudLayout.DROP_W, ManaHudLayout.DROP_H, argb(0xFFFFFF, fade));
 
@@ -448,7 +453,7 @@ public final class ManaHud {
 		if ((flags & ManaPayload.FLAG_SECOND_WIND) != 0) {
 			int tip = shape.left(0) + inset;
 			boolean on = still || ((ticks / 4) & 1) == 0;
-			g.fill(tip, 0, tip + 2, 2, argb(on ? SPARK : mix(SPARK, FILL_TOP, 0.5F), fade));
+			g.fill(tip, 0, tip + 2, 2, argb(on ? SPARK : mix(SPARK, OUTLINE, 0.35F), fade));
 		}
 
 		// The number: «-14» while the price shows, else the Ether
@@ -456,10 +461,31 @@ public final class ManaHud {
 		g.pose().popMatrix();
 	}
 
+	private static void cold(GuiGraphicsExtractor g, DropShape shape, float fade, boolean still) {
+		if (zone == 0) return;
+		int inset = DropShape.BORDER;
+		for (int row = 1; row < Math.min(8, shape.height()); row++) {
+			int x = inset + shape.left(row) - 1;
+			g.fill(x, inset + row, x + 1, inset + row + 1, argb(0xCDE8F7, fade));
+			if ((row & 1) == 0) g.fill(x + 1, inset + row, x + 2, inset + row + 1, argb(0xCDE8F7, fade));
+		}
+		if (zone == 2 && (still || ((ticks / 10) & 1) == 0)) {
+			for (int row = 0; row < shape.height(); row++) {
+				g.fill(inset + shape.left(row), inset + row, inset + shape.right(row), inset + row + 1, argb(0xE3F7FF, 0x30, fade));
+			}
+		}
+		if (zone == 3) {
+			float pulse = still ? 0.8F : 0.7F + 0.2F * (0.5F + 0.5F * Mth.sin((float) (ticks * Math.PI * 2.0 / 60.0)));
+			for (int row = 0; row < shape.height(); row++) {
+				g.fill(inset + shape.left(row), inset + row, inset + shape.right(row), inset + row + 1, argb(0x140D08, pulse * fade));
+			}
+		}
+	}
+
 	// The lines of the glass: 30% across, 10% half across, the quarters on the rim, the cheapest ready event outside the left rim
 	private static void marks(GuiGraphicsExtractor g, DropShape shape, float fade, int rows, float level) {
 		int inset = DropShape.BORDER;
-		int cream = argb(CREAM, fade);
+		int cream = argb(zone > 0 ? 0xCDE8F7 : CREAM, fade);
 		int dark = argb(NOTCH_DARK, fade);
 		// 30%: the whole width of the glass on its row; 10%: the middle half of it. One row of cream and dark pixels in turn, so one of
 		// the two shows on the liquid and on the empty part alike
@@ -521,7 +547,7 @@ public final class ManaHud {
 
 	private static void number(GuiGraphicsExtractor g, Font font, HudConfig config, ManaHudLayout.Layout layout, float fade) {
 		String text;
-		int color = CREAM;
+		int color = zone == 3 ? 0xA0A0A0 : CREAM;
 		if (previewTicks > 0) {
 			text = "-" + (previewCenti + 99) / 100;
 			if (centi < previewCenti) color = REFUSAL;

@@ -40,6 +40,7 @@ public class VeldarClient implements ClientModInitializer {
 		// row and its payload, and the settings command of the flask; all dropped with the connection
 		HudConfig.reload();
 		ManaHud.register();
+		ChillOverlay.register();
 		ClientSigns.register();
 		SignRow.register();
 		HudSettingsCommand.register();
