@@ -8,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -46,7 +47,7 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 				ItemStack artifact = MasterService.reissue(server, Masters.byId(Veldar.id("dry_wind")).orElseThrow(), player.nameAndId(), 1).stack();
 				player.getInventory().setItem(0, artifact);
 				player.getInventory().setSelectedSlot(0);
-				player.teleportTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 5.5);
+				player.teleportTo(pos.getX() + 2.5, pos.getY(), pos.getZ() + 2.5);
 				return pos.immutable();
 			});
 			singleplayer.getConnection().waitForChunksRender();
@@ -55,6 +56,7 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			check(renderStates(context, centre).stream().allMatch(state -> !state.item.isEmpty()), "all four pedestal item states resolved");
 			context.takeScreenshot("crucible_client_empty");
 
+			context.waitFor(mc -> mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(centre), 20);
 			context.getInput().pressKey(options -> options.keyUse);
 			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible && !crucible.getItemForRender().isEmpty(), 40);
 			check(!renderState(context, centre, true).item.isEmpty(), "the real client use placed and resolved the centre item");
