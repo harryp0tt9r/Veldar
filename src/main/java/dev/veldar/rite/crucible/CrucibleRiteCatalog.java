@@ -5,14 +5,24 @@ import java.util.Optional;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 
+import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+
+import dev.veldar.ritual.RitualRequirement;
+import dev.veldar.ritual.RitualStep;
+import dev.veldar.ritual.Rituals;
 
 /** The engine's immutable view of one published ritual-table snapshot. */
 public final class CrucibleRiteCatalog {
-	public record Offering(int count, BiPredicate<ItemStack, String> matcher) {
-		public boolean matches(ItemStack stack, String ownerName) {
-			return stack.getCount() >= count && matcher.test(stack, ownerName);
+	public record Offering(int count, BiPredicate<ItemStack, ServerPlayer> matcher) {
+		public boolean matches(ItemStack stack, ServerPlayer owner) {
+			return stack.getCount() >= count && matcher.test(stack, owner);
+		}
+
+		private static Offering of(RitualRequirement requirement) {
+			return new Offering(requirement.count(), requirement::matches);
 		}
 	}
 
@@ -24,11 +34,17 @@ public final class CrucibleRiteCatalog {
 		}
 
 		public int price(int reserve) {
-			return Math.max(3, (manaPercent * reserve + 99) / 100);
+			return Math.max(3, Math.ceilDiv(manaPercent * reserve, 100));
+		}
+
+		private static Definition of(RitualStep step) {
+			return new Definition(step.master(), step.reserveGate(), step.manaPercent(), step.shardsEnabled(),
+				List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST).stream()
+					.map(step::requirement).map(Offering::of).toList());
 		}
 	}
 
-	private static volatile Function<Identifier, Optional<Definition>> lookup = id -> Optional.empty();
+	private static volatile Function<Identifier, Optional<Definition>> lookup = CrucibleRiteCatalog::published;
 
 	private CrucibleRiteCatalog() {
 	}
@@ -37,12 +53,15 @@ public final class CrucibleRiteCatalog {
 		return lookup.apply(master);
 	}
 
-	/** Integration seam for RitualLoader's immutable table; tests may install a synthetic complete table. */
-	public static void bind(Function<Identifier, Optional<Definition>> definitions) {
+	private static Optional<Definition> published(Identifier master) {
+		return Rituals.stage2(master).map(Definition::of);
+	}
+
+	public static void bindForTest(Function<Identifier, Optional<Definition>> definitions) {
 		lookup = definitions;
 	}
 
-	public static void unbind() {
-		lookup = id -> Optional.empty();
+	public static void resetForTest() {
+		lookup = CrucibleRiteCatalog::published;
 	}
 }
