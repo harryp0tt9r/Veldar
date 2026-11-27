@@ -60,7 +60,8 @@ public final class CrucibleRiteService {
 	public static void init() {
 		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damageTaken, blocked) -> {
 			if (entity instanceof ServerPlayer player && damageTaken > 0.0F) {
-				flag(player, source.getEntity() instanceof Player ? AbortFlag.PVP : AbortFlag.DAMAGE);
+				boolean pvp = source.getEntity() instanceof Player attacker && !attacker.getUUID().equals(player.getUUID());
+				flag(player, pvp ? AbortFlag.PVP : AbortFlag.DAMAGE);
 			}
 		});
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
@@ -125,6 +126,7 @@ public final class CrucibleRiteService {
 		if (rite == null) return;
 		AbortFlag flag = FLAGS.get(rite.owner.getUUID());
 		if (flag != null) {
+			if (flag == AbortFlag.PVP) rite.owner.sendSystemMessage(text("aborted"));
 			finishAbort(rite, flag == AbortFlag.PVP ? null : flag.messageKey());
 			return;
 		}
@@ -284,15 +286,20 @@ public final class CrucibleRiteService {
 		GlobalPos removed = GlobalPos.of(level.dimension(), pos);
 		Rite direct = RITES.get(removed);
 		if (direct != null) {
-			finishAbort(direct, null);
+			finishAbort(direct, flaggedPenalty(direct));
 			return;
 		}
 		Claim claim = CLAIMS.get(removed);
 		if (claim != null) {
 			Rite rite = RITES.get(claim.centre);
-			if (rite != null) finishAbort(rite, null);
+			if (rite != null) finishAbort(rite, flaggedPenalty(rite));
 			else CLAIMS.remove(removed);
 		}
+	}
+
+	private static @Nullable String flaggedPenalty(Rite rite) {
+		AbortFlag flag = FLAGS.get(rite.owner.getUUID());
+		return flag != null && flag != AbortFlag.PVP ? "failed" : null;
 	}
 
 	public static boolean shiftCancel(ServerPlayer player, CrucibleBlockEntity crucible) {

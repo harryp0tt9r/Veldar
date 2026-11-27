@@ -151,9 +151,10 @@ public class CrucibleGameTest {
 			helper.assertTrue(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner places");
 			helper.assertTrue(actualOwner.getMainHandItem().isEmpty(), "single item consumed");
 			helper.assertFalse(CrucibleTestUtil.click(helper, stranger, CENTRE).consumesAction(), "stranger cannot take");
-			helper.assertTrue(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner takes");
+			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+			helper.assertTrue(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner takes with a non-empty hand");
 			helper.assertTrue(crucible.getItem().isEmpty(), "one take empties slot");
-			actualOwner.getInventory().setItem(2, actualOwner.getMainHandItem().copy());
+			actualOwner.getInventory().setItem(2, genuine.copy());
 			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 			helper.assertFalse(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "double click cannot duplicate");
 			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, actualOwner.getInventory().getItem(2).copy());
