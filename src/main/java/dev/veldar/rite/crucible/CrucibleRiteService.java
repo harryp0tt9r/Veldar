@@ -167,11 +167,15 @@ public final class CrucibleRiteService {
 		if (COMPLETED.contains(rite.nonce) || !RITES.containsKey(rite.centre)) return;
 		ServerLevel level = (ServerLevel) crucible.getLevel();
 		MasterEntry current = MasterRegistry.get(level.getServer()).entry(rite.master);
-		if (current == null || !validStructure(rite, crucible, online, true)) {
+		if (current == null || !validCentreAndClaims(rite, crucible, online)) {
 			finishAbort(rite, null);
 			return;
 		}
 		if (CrucibleRiteRules.reserve(online) < rite.definition.reserveGate()) {
+			finishAbort(rite, null);
+			return;
+		}
+		if (rite.definition.shardsEnabled()) {
 			finishAbort(rite, null);
 			return;
 		}
@@ -181,7 +185,8 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
-		if (!CrucibleRiteReserve.available(online, rite.instance)
+		if (!validPedestals(rite, crucible, online)
+			|| !CrucibleRiteReserve.available(online, rite.instance)
 			|| !MasterService.ritePreflight(level.getServer(), rite.master, rite.instance, online.getUUID(), rite.revision)) {
 			finishAbort(rite, null);
 			return;
@@ -211,6 +216,10 @@ public final class CrucibleRiteService {
 	}
 
 	private static boolean validStructure(Rite rite, CrucibleBlockEntity crucible, ServerPlayer online, boolean commit) {
+		return validCentreAndClaims(rite, crucible, online) && validPedestals(rite, crucible, online);
+	}
+
+	private static boolean validCentreAndClaims(Rite rite, CrucibleBlockEntity crucible, ServerPlayer online) {
 		if (!(crucible.getLevel() instanceof ServerLevel level) || crucible.isRemoved()) return false;
 		GlobalPos centre = GlobalPos.of(level.dimension(), crucible.getBlockPos());
 		if (!centre.equals(rite.centre) || !claims(rite)) return false;
@@ -220,7 +229,11 @@ public final class CrucibleRiteService {
 			|| !data.instance().equals(rite.instance) || stack.getCount() != 1
 			|| !crucible.isGenuineOwner(stack, online.getUUID())) return false;
 		MasterEntry entry = MasterRegistry.get(level.getServer()).entry(rite.master);
-		if (entry == null || entry.stage() != 1 || entry.revision() != rite.revision || !entry.isOwner(online.getUUID())) return false;
+		return entry != null && entry.stage() == 1 && entry.revision() == rite.revision && entry.isOwner(online.getUUID());
+	}
+
+	private static boolean validPedestals(Rite rite, CrucibleBlockEntity crucible, ServerPlayer online) {
+		if (!(crucible.getLevel() instanceof ServerLevel level)) return false;
 		List<CrucibleBlockEntity.PedestalAt> layout = crucible.pedestals(level);
 		if (layout.size() != 4) return false;
 		for (int i = 0; i < 4; i++) if (!layout.get(i).pos().equals(rite.pedestals.get(i))) return false;

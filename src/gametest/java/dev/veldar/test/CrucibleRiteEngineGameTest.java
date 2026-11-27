@@ -90,6 +90,9 @@ public final class CrucibleRiteEngineGameTest {
 			for (int helpers : new int[] {1, 3}) {
 				try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
 					List<ServerPlayer> payers = scene.addHelpers(helpers);
+					if (helpers == 1) {
+						CrucibleRiteRules.bindReserveForTest(player -> player.getUUID().equals(scene.owner.getUUID()) ? 30 : 27);
+					}
 					scene.startAndComplete();
 					List<ServerPlayer> ordered = new ArrayList<>(payers);
 					ServerPlayer owner = ordered.removeFirst();
@@ -134,6 +137,15 @@ public final class CrucibleRiteEngineGameTest {
 				scene.tick(1);
 				helper.assertTrue(scene.inactive(), "last tick shortfall aborts");
 				scene.assertUnchanged(0);
+			}
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+				ServerPlayer helperPlayer = scene.addHelpers(1).get(1);
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "helper shortfall rite started");
+				scene.tick(159);
+				ManaService.set(helperPlayer, 0);
+				scene.tick(1);
+				scene.assertUnchanged(1800);
+				helper.assertValueEqual(ManaService.centi(helperPlayer), 0, Component.literal("no partial helper debit"));
 			}
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
 				scene.startAndComplete();
@@ -216,6 +228,25 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void sharedPedestalClaimsAreAtomicAndReleased(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene first = new Scene(helper, "dry_wind", 30, 2);
+					Scene second = new Scene(helper, "windfall", 30, 2, null, null, CENTRE.north(4))) {
+				CrucibleRiteCatalog.bind(id -> id.equals(TestUtil.id("dry_wind")) || id.equals(TestUtil.id("windfall"))
+					? Optional.of(Scene.definition(id)) : Optional.empty());
+				helper.assertTrue(CrucibleRiteService.start(first.owner, first.crucible), "first crucible claims shared pedestal");
+				helper.assertFalse(CrucibleRiteService.start(second.owner, second.crucible), "second crucible cannot share a claim");
+				helper.assertValueEqual(first.state().claims().size(), 5, Component.literal("failed second claim changes nothing"));
+				helper.assertTrue(second.inactive(), "second has no partial rite");
+				CrucibleRiteService.abort(helper.getLevel(), helper.absolutePos(CENTRE));
+				helper.assertTrue(CrucibleRiteService.start(second.owner, second.crucible), "released shared pedestal can be claimed");
+				CrucibleRiteService.abort(helper.getLevel(), helper.absolutePos(CENTRE.north(4)));
+			}
+		}, "dry_wind", "windfall");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void foreignTwinAllowedPlayerAndAutomationCannotPromote(GameTestHelper helper) {
 		NameAndId ownerId = TestUtil.player();
 		FakePlayer owner = FakePlayer.get(helper.getLevel(), new com.mojang.authlib.GameProfile(ownerId.id(), ownerId.name()));
@@ -256,27 +287,34 @@ public final class CrucibleRiteEngineGameTest {
 		private final List<PedestalBlockEntity> pedestals = new ArrayList<>(4);
 		private final ServerPlayer owner;
 		private final String master;
+		private final BlockPos centre;
 		private int awards;
 
 		private Scene(GameTestHelper helper, String master, int reserve, int stackCount) {
-			this(helper, master, reserve, stackCount, null, null);
+			this(helper, master, reserve, stackCount, null, null, CENTRE);
 		}
 
 		private Scene(GameTestHelper helper, String master, int reserve, int stackCount, @org.jspecify.annotations.Nullable FakePlayer existing,
 				@org.jspecify.annotations.Nullable ItemStack existingStack) {
+			this(helper, master, reserve, stackCount, existing, existingStack, CENTRE);
+		}
+
+		private Scene(GameTestHelper helper, String master, int reserve, int stackCount, @org.jspecify.annotations.Nullable FakePlayer existing,
+				@org.jspecify.annotations.Nullable ItemStack existingStack, BlockPos centre) {
 			this.helper = helper;
 			this.master = master;
+			this.centre = centre;
 			NameAndId ownerId = existing == null ? TestUtil.player() : existing.nameAndId();
 			owner = existing != null ? existing : FakePlayer.get(helper.getLevel(), new com.mojang.authlib.GameProfile(ownerId.id(), ownerId.name()));
 			owner.setGameMode(GameType.SURVIVAL);
-			BlockPos absolute = helper.absolutePos(CENTRE);
+			BlockPos absolute = helper.absolutePos(centre);
 			owner.snapTo(absolute.getX() + 0.5, absolute.getY() + 1, absolute.getZ() + 0.5);
-			helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
-			crucible = CrucibleTestUtil.crucible(helper, CENTRE);
+			helper.setBlock(centre, VeldarBlocks.CRUCIBLE);
+			crucible = CrucibleTestUtil.crucible(helper, centre);
 			ItemStack genuine = existingStack != null ? existingStack.copy() : TestUtil.master(helper, master, ownerId);
 			helper.assertTrue(crucible.placeItem(helper.getLevel(), owner.getUUID(), genuine), "genuine centre stack");
 			for (Direction direction : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
-				BlockPos relative = CENTRE.relative(direction, 2);
+				BlockPos relative = centre.relative(direction, 2);
 				helper.setBlock(relative, VeldarBlocks.PEDESTAL);
 				PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, relative);
 				pedestal.placeItem(new ItemStack(Items.IRON_INGOT, stackCount));
@@ -331,11 +369,11 @@ public final class CrucibleRiteEngineGameTest {
 		}
 
 		private CrucibleRiteService.DebugState state() {
-			return CrucibleRiteService.state(helper.getLevel(), helper.absolutePos(CENTRE)).orElseThrow();
+			return CrucibleRiteService.state(helper.getLevel(), helper.absolutePos(centre)).orElseThrow();
 		}
 
 		private boolean inactive() {
-			return CrucibleRiteService.state(helper.getLevel(), helper.absolutePos(CENTRE)).isEmpty();
+			return CrucibleRiteService.state(helper.getLevel(), helper.absolutePos(centre)).isEmpty();
 		}
 
 		private MasterEntry entry() {
@@ -354,7 +392,7 @@ public final class CrucibleRiteEngineGameTest {
 
 		@Override
 		public void close() {
-			CrucibleRiteService.abort(helper.getLevel(), helper.absolutePos(CENTRE));
+			CrucibleRiteService.abort(helper.getLevel(), helper.absolutePos(centre));
 			CrucibleRiteCatalog.unbind();
 			CrucibleRiteReserve.unbind();
 			CrucibleRiteRules.resetReserveForTest();
