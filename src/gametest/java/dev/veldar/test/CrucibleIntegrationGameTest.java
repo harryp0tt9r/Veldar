@@ -82,7 +82,8 @@ public final class CrucibleIntegrationGameTest {
 		level.setChunkForced(chunk.x(), chunk.z(), false);
 		boolean[] done = {false};
 		helper.onEachTick(() -> {
-			if (done[0] || level.getChunkSource().getChunkNow(chunk.x(), chunk.z()) != null) return;
+			if (done[0] || level.getChunkSource().getChunkNow(chunk.x(), chunk.z()) != null
+				|| !original.isRemoved() || !originalPedestal.isRemoved()) return;
 			try {
 				level.getChunk(chunk.x(), chunk.z());
 				level.setChunkForced(chunk.x(), chunk.z(), true);
