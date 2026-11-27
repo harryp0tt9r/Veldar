@@ -66,6 +66,23 @@ public class LangGameTest {
 		"veldar.tooltip.nobody", "veldar.tooltip.twin", "veldar.tooltip.sockets", "veldar.tooltip.memory",
 		"veldar.tooltip.notches", "veldar.tooltip.notch_line", "veldar.tooltip.notches_more");
 
+	private static final List<String> CRUCIBLE_KEYS = List.of(
+		"veldar.crucible.owner_only", "veldar.crucible.not_genuine", "veldar.crucible.wrong_stage",
+		"veldar.crucible.reserve_low", "veldar.crucible.shards_low", "veldar.crucible.ether_low",
+		"veldar.crucible.table_unavailable", "veldar.crucible.pedestal_missing", "veldar.crucible.offering_wrong",
+		"veldar.crucible.pedestal_busy", "veldar.crucible.pedestal_busy_other", "veldar.crucible.crucible_busy",
+		"veldar.crucible.started", "veldar.crucible.stopped", "veldar.crucible.aborted", "veldar.crucible.penalty",
+		"veldar.crucible.penalty_unpaid", "veldar.crucible.title", "veldar.crucible.notch",
+		"veldar.crucible.second_power", "veldar.crucible.recall_future", "veldar.crucible.calm_contract",
+		"veldar.crucible.north", "veldar.crucible.east", "veldar.crucible.south", "veldar.crucible.west",
+		"key.veldar.recall");
+
+	private static final List<String> CRUCIBLE_REFUSAL_KEYS = List.of(
+		"veldar.crucible.owner_only", "veldar.crucible.not_genuine", "veldar.crucible.wrong_stage",
+		"veldar.crucible.reserve_low", "veldar.crucible.shards_low", "veldar.crucible.ether_low",
+		"veldar.crucible.table_unavailable", "veldar.crucible.pedestal_missing", "veldar.crucible.offering_wrong",
+		"veldar.crucible.pedestal_busy", "veldar.crucible.pedestal_busy_other", "veldar.crucible.crucible_busy");
+
 	// In-game names of the masters, in table order
 	private static final List<String> MASTER_NAMES = List.of("Железное Сердце", "Ночница", "Буревестник", "Звездопад", "Суховей",
 		"Змееуст", "Полоз", "Бурелом", "Гул Земли", "Путеводная Звезда");
@@ -161,6 +178,10 @@ public class LangGameTest {
 			"Суховей: доводка veldar-test:alpha получена.", Component.literal("tuning success"));
 		helper.assertValueEqual(Component.translatable(CommandTexts.TUNE_UNAVAILABLE, "Суховей", "veldar-test:zeta").getString(),
 			"Суховей: доводка veldar-test:zeta недоступна на текущей ступени.", Component.literal("tuning unavailable"));
+		for (String key : CRUCIBLE_REFUSAL_KEYS) {
+			String text = Component.translatable(key, "30", "100").getString();
+			helper.assertTrue(text.length() <= 55, key + " is longer than 55 characters: " + text);
+		}
 		helper.succeed();
 	}
 
@@ -216,6 +237,7 @@ public class LangGameTest {
 
 	static List<String> usedKeys() {
 		List<String> keys = new ArrayList<>(TOOLTIP_KEYS);
+		keys.addAll(CRUCIBLE_KEYS);
 		keys.add(MasterDef.KEY_X);
 		keys.add(MasterDef.KEY_Z);
 		for (SocketState state : SocketState.values()) keys.add(state.translationKey());
