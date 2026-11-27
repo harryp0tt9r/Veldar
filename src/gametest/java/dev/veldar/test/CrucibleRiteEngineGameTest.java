@@ -282,6 +282,127 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void breakingCrucibleAndUsedPedestalDuringBeamsDropsOnceAndAbortsFree(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			for (boolean breakCrucible : new boolean[] {true, false}) {
+				try (Scene scene = new Scene(helper, "dry_wind", 30, 5)) {
+					helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "break rite started");
+					scene.tick(25);
+					ItemStack centreBefore = scene.crucible.getItem().copy();
+					List<ItemStack> offeringsBefore = scene.pedestals.stream().map(p -> p.getItem().copy()).toList();
+					BlockPos broken = breakCrucible ? CENTRE : CENTRE.north(2);
+					helper.assertTrue(helper.getLevel().destroyBlock(helper.absolutePos(broken), true), "block destroyed during beams");
+					scene.assertUnchanged(1800);
+					if (breakCrucible) {
+						helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, centreBefore), 1,
+							Component.literal("one centre master drop"));
+						helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, new ItemStack(dev.veldar.item.VeldarItems.CRUCIBLE)), 1,
+							Component.literal("one crucible self drop"));
+					} else {
+						helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE.north(2), offeringsBefore.getFirst()), 5,
+							Component.literal("whole offering stack dropped once"));
+						helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE.north(2),
+							new ItemStack(dev.veldar.item.VeldarItems.PEDESTAL)), 1, Component.literal("one pedestal self drop"));
+						helper.assertTrue(ItemStack.matches(centreBefore, scene.crucible.getItem()), "centre stack survives pedestal break");
+					}
+					for (int i = 1; i < 4; i++) {
+						helper.assertTrue(ItemStack.matches(offeringsBefore.get(i), scene.pedestals.get(i).getItem()),
+							"untouched offering survives break");
+					}
+					CrucibleTestUtil.clearDrops(helper, CENTRE);
+				}
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void shiftUseDuringBeamsCancelsWithoutSpendingOrHiding(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 5)) {
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "shift rite started");
+				scene.tick(25);
+				List<ItemStack> before = scene.pedestals.stream().map(p -> p.getItem().copy()).toList();
+				setCrouching(scene.owner, true);
+				helper.assertTrue(CrucibleTestUtil.click(helper, scene.owner, CENTRE).consumesAction(), "shift empty-hand use");
+				scene.assertUnchanged(1800);
+				for (int i = 0; i < 4; i++) {
+					helper.assertTrue(ItemStack.matches(before.get(i), scene.pedestals.get(i).getItem()), "shift preserves exact stack");
+					helper.assertTrue(ItemStack.matches(before.get(i), scene.pedestals.get(i).getItemForRender()), "shift reveals every stack");
+				}
+				setCrouching(scene.owner, false);
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void completedNonceReplayIsNoOp(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "nonce rite started");
+				UUID nonce = scene.state().nonce();
+				scene.tick(160);
+				helper.assertValueEqual(scene.entry().stage(), 2, Component.literal("commit succeeded"));
+				int revision = scene.entry().revision();
+				helper.assertFalse(CrucibleRiteService.commitNonceForTest(helper.getLevel(), helper.absolutePos(CENTRE), nonce),
+					"completed nonce cannot commit again");
+				helper.assertValueEqual(scene.entry().revision(), revision, Component.literal("repeat revision unchanged"));
+				helper.assertValueEqual(ManaService.centi(scene.owner), 700, Component.literal("repeat spends nothing"));
+				helper.assertValueEqual(scene.awards, 1, Component.literal("repeat awards nothing"));
+				for (PedestalBlockEntity pedestal : scene.pedestals) helper.assertTrue(pedestal.getItem().isEmpty(), "repeat consumes nothing");
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void realHopperAndDispenserCannotMoveCrucibleOrPedestalItems(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			Scene scene = new Scene(helper, "dry_wind", 30, 5);
+			ItemStack centreBefore = scene.crucible.getItem().copy();
+			List<ItemStack> offeringsBefore = scene.pedestals.stream().map(p -> p.getItem().copy()).toList();
+			List<BlockPos> automated = List.of(CENTRE, CENTRE.north(2));
+			List<net.minecraft.world.level.block.entity.HopperBlockEntity> extractionHoppers = new ArrayList<>();
+			List<net.minecraft.world.level.block.entity.HopperBlockEntity> insertionHoppers = new ArrayList<>();
+			for (BlockPos relative : automated) {
+				BlockPos above = relative.above();
+				helper.setBlock(above, Blocks.HOPPER);
+				extractionHoppers.add(helper.getBlockEntity(above, net.minecraft.world.level.block.entity.HopperBlockEntity.class));
+				BlockPos side = relative.west();
+				helper.setBlock(side, Blocks.HOPPER.defaultBlockState().setValue(net.minecraft.world.level.block.HopperBlock.FACING,
+					Direction.EAST));
+				var hopper = helper.getBlockEntity(side, net.minecraft.world.level.block.entity.HopperBlockEntity.class);
+				hopper.setItem(0, new ItemStack(Items.DIAMOND));
+				insertionHoppers.add(hopper);
+				BlockPos dispenserPos = relative.above(2);
+				helper.setBlock(dispenserPos, Blocks.DISPENSER.defaultBlockState().setValue(net.minecraft.world.level.block.DispenserBlock.FACING,
+					Direction.DOWN));
+				helper.getBlockEntity(dispenserPos, net.minecraft.world.level.block.entity.DispenserBlockEntity.class)
+					.setItem(0, new ItemStack(Items.DIAMOND));
+				helper.setBlock(relative.above(3), Blocks.REDSTONE_BLOCK);
+			}
+			helper.runAfterDelay(30, () -> {
+				try {
+					helper.assertTrue(ItemStack.matches(centreBefore, scene.crucible.getItem()), "hopper/dispenser centre unchanged");
+					for (int i = 0; i < 4; i++) {
+						helper.assertTrue(ItemStack.matches(offeringsBefore.get(i), scene.pedestals.get(i).getItem()),
+							"hopper/dispenser offering unchanged");
+					}
+					for (var hopper : extractionHoppers) helper.assertTrue(java.util.stream.IntStream.range(0, hopper.getContainerSize())
+						.mapToObj(hopper::getItem).allMatch(stack -> stack.isEmpty() || stack.is(Items.DIAMOND)),
+						"only dispensed diamonds are collected");
+					for (var hopper : insertionHoppers) helper.assertValueEqual(hopper.getItem(0).getCount(), 1,
+						Component.literal("nothing inserted from hopper"));
+				} finally {
+					scene.close();
+				}
+				helper.succeed();
+			});
+		}, "dry_wind");
+	}
+
+	@GameTest
 	public void foreignTwinAllowedPlayerAndAutomationCannotPromote(GameTestHelper helper) {
 		NameAndId ownerId = TestUtil.player();
 		FakePlayer owner = FakePlayer.get(helper.getLevel(), new com.mojang.authlib.GameProfile(ownerId.id(), ownerId.name()));
@@ -315,6 +436,7 @@ public final class CrucibleRiteEngineGameTest {
 		player.connection.handlePlayerInput(new net.minecraft.network.protocol.game.ServerboundPlayerInputPacket(
 			new net.minecraft.world.entity.player.Input(false, false, false, false, false, crouching, false)));
 		player.setPose(crouching ? net.minecraft.world.entity.Pose.CROUCHING : net.minecraft.world.entity.Pose.STANDING);
+		player.setShiftKeyDown(crouching);
 	}
 
 	private static boolean sceneClassIsContainer() {

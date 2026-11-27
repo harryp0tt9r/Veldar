@@ -61,6 +61,8 @@ public final class CrucibleIntegrationGameTest {
 		helper.assertFalse(level.hasChunkAt(centre), "the isolated chunk starts unloaded");
 		level.getChunk(chunk.x(), chunk.z());
 		level.setChunkForced(chunk.x(), chunk.z(), true);
+		level.setBlock(centre, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+		level.setBlock(pedestalPos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
 		level.setBlock(centre, VeldarBlocks.CRUCIBLE.defaultBlockState(), 3);
 		level.setBlock(pedestalPos, VeldarBlocks.PEDESTAL.defaultBlockState(), 3);
 		CrucibleBlockEntity original = (CrucibleBlockEntity) level.getBlockEntity(centre);
@@ -115,6 +117,102 @@ public final class CrucibleIntegrationGameTest {
 			if (!done[0]) {
 				level.setChunkForced(chunk.x(), chunk.z(), false);
 				helper.fail("the isolated chunk did not unload and reload");
+			}
+		});
+	}
+
+	@GameTest(maxTicks = 600)
+	public void activeRiteChunkUnloadHasNoResumeHiddenOrDuplicatedItems(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos far = ObeliskTestUtil.far(71);
+		ChunkPos chunk = ChunkPos.containing(far);
+		BlockPos centre = new BlockPos(chunk.getMinBlockX() + 8, far.getY(), chunk.getMinBlockZ() + 8);
+		List<net.minecraft.core.Direction> directions = List.of(net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.EAST,
+			net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.WEST);
+		level.getChunk(chunk.x(), chunk.z());
+		level.setChunkForced(chunk.x(), chunk.z(), true);
+		level.setBlock(centre, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+		level.setBlock(centre, VeldarBlocks.CRUCIBLE.defaultBlockState(), 3);
+		CrucibleBlockEntity original = (CrucibleBlockEntity) level.getBlockEntity(centre);
+		NameAndId ownerId = TestUtil.player();
+		FakePlayer owner = FakePlayer.get(level, new com.mojang.authlib.GameProfile(ownerId.id(), ownerId.name()));
+		owner.setGameMode(GameType.SURVIVAL);
+		owner.snapTo(centre.getX() + 0.5, centre.getY() + 1, centre.getZ() + 0.5);
+		Identifier master = TestUtil.id("storm_petrel");
+		MasterEntry previous = TestUtil.registry(helper).entry(master);
+		ItemStack genuine = dev.veldar.master.MasterService.reissue(level.getServer(), TestUtil.def("storm_petrel"), ownerId).stack();
+		helper.assertTrue(original.placeItem(level, ownerId.id(), genuine), "active rite centre stored");
+		ItemStack centreBeforeUnload = original.getItem().copy();
+		var step = dev.veldar.ritual.Rituals.stage2(master).orElseThrow();
+		List<PedestalBlockEntity> originalPedestals = new java.util.ArrayList<>(4);
+		for (var direction : directions) {
+			BlockPos pos = centre.relative(direction, 2);
+			level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+			level.setBlock(pos, VeldarBlocks.PEDESTAL.defaultBlockState(), 3);
+			PedestalBlockEntity pedestal = (PedestalBlockEntity) level.getBlockEntity(pos);
+			var requirement = step.requirement(direction);
+			pedestal.placeItem(shippedStack(requirement, owner));
+			pedestal.getItem().grow(requirement.count() + 1);
+			originalPedestals.add(pedestal);
+		}
+		level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+			new net.minecraft.world.phys.AABB(centre).inflate(8)).forEach(net.minecraft.world.entity.Entity::discard);
+		owner.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, reserve30Growth());
+		dev.veldar.mana.ManaService.set(owner, 3000);
+		helper.assertTrue(dev.veldar.rite.crucible.CrucibleRiteService.start(owner, original), "active rite starts in isolated chunk");
+		for (int i = 0; i < 25; i++) dev.veldar.rite.crucible.CrucibleRiteService.tick(original);
+		helper.assertTrue(originalPedestals.getFirst().getItemForRender().isEmpty(), "beam display projection is hidden before unload");
+		CompoundTag savedCrucible = original.saveWithFullMetadata(TestUtil.regs(helper));
+		List<CompoundTag> savedPedestals = originalPedestals.stream().map(p -> p.saveWithFullMetadata(TestUtil.regs(helper))).toList();
+		level.getChunkSource().save(true);
+		level.setChunkForced(chunk.x(), chunk.z(), false);
+		boolean[] done = {false};
+		Runnable cleanup = () -> {
+			TestUtil.registry(helper).restore(master, previous);
+			level.setChunkForced(chunk.x(), chunk.z(), false);
+			owner.getInventory().clearContent();
+			owner.removeAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH);
+		};
+		helper.onEachTick(() -> {
+			if (done[0] || level.getChunkSource().getChunkNow(chunk.x(), chunk.z()) != null
+				|| !original.isRemoved() || originalPedestals.stream().anyMatch(p -> !p.isRemoved())) return;
+			try {
+				helper.assertTrue(dev.veldar.rite.crucible.CrucibleRiteService.state(level, centre).isEmpty(),
+					"unload clears rite state and all claims before reload");
+				level.getChunk(chunk.x(), chunk.z());
+				level.setChunkForced(chunk.x(), chunk.z(), true);
+				CrucibleBlockEntity loaded = (CrucibleBlockEntity) level.getBlockEntity(centre);
+				helper.assertTrue(loaded != original, "reload creates a fresh crucible");
+				helper.assertValueEqual(loaded.saveWithFullMetadata(TestUtil.regs(helper)), savedCrucible,
+					Component.literal("centre stack survives exactly once"));
+				helper.assertTrue(ItemStack.matches(centreBeforeUnload, loaded.getItemForRender()), "centre is visible after reload");
+				for (int i = 0; i < 4; i++) {
+					PedestalBlockEntity loadedPedestal = (PedestalBlockEntity) level.getBlockEntity(centre.relative(directions.get(i), 2));
+					helper.assertTrue(loadedPedestal != originalPedestals.get(i), "reload creates a fresh used pedestal");
+					helper.assertValueEqual(loadedPedestal.saveWithFullMetadata(TestUtil.regs(helper)), savedPedestals.get(i),
+						Component.literal("offering stack survives exactly once"));
+					helper.assertTrue(ItemStack.matches(loadedPedestal.getItem(), loadedPedestal.getItemForRender()),
+						"no hidden display state survives reload");
+				}
+				helper.assertTrue(dev.veldar.rite.crucible.CrucibleRiteService.state(level, centre).isEmpty(), "no rite resumes after reload");
+				for (int i = 0; i < 200; i++) dev.veldar.rite.crucible.CrucibleRiteService.tick(loaded);
+				helper.assertValueEqual(TestUtil.registry(helper).entry(master).stage(), 1, Component.literal("no resumed promotion"));
+				helper.assertValueEqual(dev.veldar.mana.ManaService.centi(owner), 3000, Component.literal("no resumed payment"));
+				helper.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+					new net.minecraft.world.phys.AABB(centre).inflate(8)).isEmpty(), "unload and reload create no item entities");
+				cleanup.run();
+				done[0] = true;
+				helper.succeed();
+			} catch (RuntimeException | Error error) {
+				cleanup.run();
+				done[0] = true;
+				throw error;
+			}
+		});
+		helper.runAtTickTime(595, () -> {
+			if (!done[0]) {
+				cleanup.run();
+				helper.fail("active rite chunk did not unload and reload");
 			}
 		});
 	}
@@ -224,6 +322,33 @@ public final class CrucibleIntegrationGameTest {
 		legacyPlayer.getInventory().clearContent();
 		loadedPlayer.getInventory().clearContent();
 		helper.succeed();
+	}
+
+	private static dev.veldar.data.ManaGrowth reserve30Growth() {
+		List<dev.veldar.mana.reserve.CampId> camps = new java.util.ArrayList<>(4);
+		for (int i = 0; i < 4; i++) {
+			camps.add(new dev.veldar.mana.reserve.CampId(
+				net.minecraft.world.level.Level.OVERWORLD,
+				new net.minecraft.world.level.ChunkPos(i, 0)));
+		}
+		return new dev.veldar.data.ManaGrowth(true, false, false, false, camps, false, List.of());
+	}
+
+	private static ItemStack shippedStack(dev.veldar.ritual.RitualRequirement requirement,
+		net.minecraft.server.level.ServerPlayer owner) {
+		ItemStack stack = requirement.poison()
+			? net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+				Items.TIPPED_ARROW, net.minecraft.world.item.alchemy.Potions.POISON)
+			: new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM
+				.get(requirement.item()).orElseThrow().value());
+		stack.setCount(requirement.count() + 2);
+		if (requirement.signedByOwner()) {
+			stack.set(net.minecraft.core.component.DataComponents.WRITTEN_BOOK_CONTENT,
+				new net.minecraft.world.item.component.WrittenBookContent(
+					net.minecraft.server.network.Filterable.passThrough("Рука"),
+					owner.getGameProfile().name(), 0, List.of(), true));
+		}
+		return stack;
 	}
 
 	private static void assertRecipe(GameTestHelper helper) {
