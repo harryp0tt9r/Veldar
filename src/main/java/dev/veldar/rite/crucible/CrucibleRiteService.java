@@ -381,6 +381,18 @@ public final class CrucibleRiteService {
 		owner.sendSystemMessage(text("contract"));
 	}
 
+	public static boolean commitNonceForTest(ServerLevel level, BlockPos pos, UUID nonce) {
+		GlobalPos centre = GlobalPos.of(level.dimension(), pos);
+		Rite rite = RITES.get(centre);
+		if (rite == null || !rite.nonce.equals(nonce) || COMPLETED.contains(nonce)
+			|| !(level.getBlockEntity(pos) instanceof CrucibleBlockEntity crucible)) return false;
+		ServerPlayer online = owner(level, rite.owner.getUUID());
+		if (online == null && rite.owner.level() == level && !rite.owner.isRemoved()) online = rite.owner;
+		if (online == null) return false;
+		commit(rite, crucible, online);
+		return COMPLETED.contains(nonce);
+	}
+
 	public static Optional<DebugState> state(ServerLevel level, BlockPos pos) {
 		Rite rite = RITES.get(GlobalPos.of(level.dimension(), pos));
 		if (rite == null) return Optional.empty();
