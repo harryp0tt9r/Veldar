@@ -21,7 +21,6 @@ import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
-import dev.veldar.mana.reserve.CampId;
 import dev.veldar.rite.EtherRite;
 import dev.veldar.rite.EtherRites;
 

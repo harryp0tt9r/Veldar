@@ -5,9 +5,8 @@ import java.util.List;
 import java.util.UUID;
 
 import com.google.gson.JsonParser;
-import com.mojang.serialization.JsonOps;
-
 import com.mojang.authlib.GameProfile;
+import com.mojang.serialization.JsonOps;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
