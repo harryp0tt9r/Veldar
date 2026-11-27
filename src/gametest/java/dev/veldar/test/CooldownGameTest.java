@@ -449,7 +449,7 @@ public class CooldownGameTest {
 	/**
 	 * The development helper (runClient only), under /veldar dev since 0.1.11: open to admins, not to a plain player; it
 	 * starts a power through the service with the stack that carries it, answers in Russian, refuses what changed nothing;
-	 * give, frame, stage and reset left it for the real commands, and the old root /veldar-dev is gone.
+	 * give, frame, stage and reset left it for the real commands; /veldar-dev now contains only crucible diagnostics.
 	 */
 	@GameTest
 	public void devCommand(GameTestHelper helper) {
@@ -493,8 +493,8 @@ public class CooldownGameTest {
 		expectReply(helper, server, admin, "veldar dev cooldown Bulwark", false, "Нет такой силы.");
 		expectReply(helper, server, admin, "veldar dev cooldown nothing", false, "Нет такой силы.");
 		expectReply(helper, server, admin, "veldar dev stranger Great_serpent", false, "Нет такой вещи мастера.");
-		// The real commands do these now (point: the lit Hearth aims the lodestar, 0.1.13); the old root is gone. Absent from
-		// the tree, not merely failing: the old frame and stage would fail here too (nothing in the hand, the stage already 2)
+		// The real commands do these now (point: the lit Hearth aims the lodestar, 0.1.13). Absent from the tree, not merely
+		// failing: the old frame and stage would fail here too (nothing in the hand, the stage already 2)
 		for (String gone : List.of("veldar dev give storm_petrel", "veldar dev frame", "veldar dev stage iron_heart 2", "veldar dev reset",
 				"veldar-dev cooldown bulwark", "veldar dev point")) {
 			helper.assertFalse(TestUtil.parses(server, admin, gone), gone + " is gone");
@@ -503,7 +503,12 @@ public class CooldownGameTest {
 		CommandNode<CommandSourceStack> dev = server.getCommands().getDispatcher().getRoot().getChild(Texts.CMD_ROOT).getChild(Texts.CMD_DEV);
 		helper.assertValueEqual(dev.getChildren().stream().map(CommandNode::getName).sorted().toList(), List.of("all", "cooldown", "obelisk", "stranger"),
 			Component.literal("what the helper keeps (the obelisk helpers of 0.2.7 included)"));
-		helper.assertTrue(server.getCommands().getDispatcher().getRoot().getChild("veldar-dev") == null, "no old root");
+		CommandNode<CommandSourceStack> crucibleRoot = server.getCommands().getDispatcher().getRoot().getChild("veldar-dev");
+		helper.assertTrue(crucibleRoot != null, "the development crucible root is registered");
+		helper.assertValueEqual(crucibleRoot.getChildren().stream().map(CommandNode::getName).toList(), List.of("crucible"),
+			Component.literal("the separate root contains only crucible diagnostics"));
+		helper.assertValueEqual(crucibleRoot.getChild("crucible").getChildren().stream().map(CommandNode::getName).sorted().toList(),
+			List.of("abort", "seed", "state"), Component.literal("crucible debug actions"));
 		helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 2250, Component.literal("the gone reset did nothing"));
 
 		// Registry writes say what happened; a write that changed nothing is a refusal
