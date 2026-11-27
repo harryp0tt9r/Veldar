@@ -64,22 +64,28 @@ public final class SignRow {
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
 		if (player == null || player.isSpectator()) return;
-		List<ClientSigns.Shown> signs = new ArrayList<>(ClientSigns.get());
 		ClientMana.View mana = ClientMana.get();
-		if (mana != null && mana.zone() > 0 && !player.isCreative()) {
-			String cold = switch (mana.zone()) {
-				case 1 -> "chill";
-				case 2 -> "frost";
-				default -> "void";
-			};
-			signs.addFirst(new ClientSigns.Shown(new Sign(Veldar.id(cold), 0, 0, Sign.NO_NUMBER), 0));
-		}
+		List<ClientSigns.Shown> signs = withCold(ClientSigns.get(), mana == null ? 0 : mana.zone(), player.isCreative());
 		if (signs.isEmpty()) return;
 		float partial = deltaTracker.getGameTimeDeltaPartialTick(true);
 		Font font = client.font;
 		for (Placed placed : layout(signs, graphics.guiWidth(), graphics.guiHeight(), ManaHud.footprint(graphics.guiWidth(), graphics.guiHeight()))) {
 			draw(graphics, font, placed, partial);
 		}
+	}
+
+	/** Cold takes the first of the six places, displacing the last master sign rather than adding a seventh. */
+	public static List<ClientSigns.Shown> withCold(List<ClientSigns.Shown> masters, int zone, boolean creative) {
+		List<ClientSigns.Shown> signs = new ArrayList<>(masters);
+		if (zone > 0 && !creative) {
+			String cold = switch (zone) {
+				case 1 -> "chill";
+				case 2 -> "frost";
+				default -> "void";
+			};
+			signs.addFirst(new ClientSigns.Shown(new Sign(Veldar.id(cold), 0, 0, Sign.NO_NUMBER), 0));
+		}
+		return signs.size() <= MAX ? signs : new ArrayList<>(signs.subList(0, MAX));
 	}
 
 	/** Where each of the first six signs goes (HudRows.signs); a sign that would meet what the flask covers starts the next row up. */

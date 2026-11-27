@@ -1,0 +1,155 @@
+package dev.veldar.test;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameType;
+
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.loader.api.FabricLoader;
+
+import dev.veldar.Veldar;
+import dev.veldar.client.ChillOverlay;
+import dev.veldar.client.ClientMana;
+import dev.veldar.client.ClientSigns;
+import dev.veldar.client.ManaHud;
+import dev.veldar.client.SignRow;
+import dev.veldar.hud.HudConfig;
+import dev.veldar.net.ManaPayload;
+import dev.veldar.net.SignsPayload;
+import dev.veldar.sign.Sign;
+
+@SuppressWarnings("UnstableApiUsage")
+public final class ChillClientGameTest implements FabricClientGameTest {
+	private static final List<String> SHOTS = List.of("chill_035_warm", "chill_035_chill", "chill_035_frost", "chill_035_void",
+		"chill_035_day", "chill_035_night", "chill_035_bed_warm", "chill_035_cold_six_signs_flask", "chill_035_vanilla_powder_snow");
+
+	@Override
+	public void runTest(ClientGameTestContext context) {
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+			singleplayer.getConnection().waitForChunksRender();
+			context.runOnClient(mc -> HudConfig.DEFAULT.with(HudConfig.Setting.DISPLAY, "always")
+				.with(HudConfig.Setting.REDUCE_MOTION, "true").apply());
+			singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().setGameMode(GameType.SURVIVAL));
+			pureChecks();
+			zone(context, singleplayer, 5000, 5000, ManaRulesZones.WARM, (byte) 0, "chill_035_warm");
+			zone(context, singleplayer, 1000, 5000, ManaRulesZones.CHILL, (byte) 0, "chill_035_chill");
+			zone(context, singleplayer, 400, 5000, ManaRulesZones.FROST, (byte) 0, "chill_035_frost");
+			zone(context, singleplayer, 50, 5000, ManaRulesZones.VOID, (byte) 0, "chill_035_void");
+			singleplayer.getServer().runOnServer(server -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 1000"));
+			context.waitTicks(3);
+			shot(context, "chill_035_day");
+			singleplayer.getServer().runOnServer(server -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 13000"));
+			context.waitTicks(10);
+			shot(context, "chill_035_night");
+			zone(context, singleplayer, 400, 5000, ManaRulesZones.FROST, ManaPayload.FLAG_BED_WARM, "chill_035_bed_warm");
+			sixSigns(context, singleplayer);
+			vanillaPowderSnow(context, singleplayer);
+			checkScreenshots();
+		} finally {
+			ClientSigns.clear();
+			HudConfig.DEFAULT.apply();
+		}
+	}
+
+	private static void pureChecks() {
+		check(ChillOverlay.TEXTURE.toString().equals("minecraft:textures/misc/powder_snow_outline.png"), "the exact vanilla outline texture is used");
+		ClientMana.View chill = new ClientMana.View(1000, 5000, 0, (byte) 1, (byte) 0);
+		ClientMana.View frost = new ClientMana.View(400, 5000, 0, (byte) 2, (byte) 0);
+		ClientMana.View voidMana = new ClientMana.View(50, 5000, 0, (byte) 3, (byte) 0);
+		check(ChillOverlay.alpha(chill, 0F, true) < ChillOverlay.alpha(frost, 0F, true), "frost is stronger than chill");
+		check(ChillOverlay.alpha(frost, 0F, true) < ChillOverlay.alpha(voidMana, 0F, true), "void is stronger than frost");
+		check(ChillOverlay.alpha(new ClientMana.View(50, 1000, 0, (byte) 3, (byte) 0), 0F, true) > 0F,
+			"visual teaching remains at reserve <= 15");
+		List<ClientSigns.Shown> masters = masters(6);
+		List<ClientSigns.Shown> row = SignRow.withCold(masters, 2, false);
+		check(row.size() == SignRow.MAX, "cold plus six masters still has six signs");
+		check(row.getFirst().sign().id().equals(Veldar.id("frost")), "cold takes the first place");
+		check(row.getLast().sign().id().equals(masters.get(4).sign().id()), "the last master sign is displaced");
+		check(SignRow.withCold(masters, 2, true).size() == 6, "creative adds no cold sign");
+		check(SignRow.layout(row, 480, 270, null).size() == 6, "the placed row has no seventh sign");
+	}
+
+	private static void zone(ClientGameTestContext context, TestSingleplayerContext singleplayer, int centi, int maxCenti,
+			byte zone, byte flags, String name) {
+		context.runOnClient(mc -> ManaHud.receive(new ManaPayload(centi, maxCenti, 0, zone, flags)));
+		context.waitFor(mc -> ClientMana.get() != null && ClientMana.get().zone() == zone, 20);
+		context.waitTicks(2);
+		shot(context, name);
+		check(context.computeOnClient(mc -> mc.player.getTicksFrozen() == 0), name + " does not set vanilla ticksFrozen");
+	}
+
+	private static void sixSigns(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		context.runOnClient(mc -> {
+			ClientSigns.receive(new SignsPayload(masters(6).stream().map(ClientSigns.Shown::sign).toList()));
+			ManaHud.receive(new ManaPayload(400, 5000, 0, (byte) 2, (byte) 0));
+		});
+		context.waitTicks(3);
+		List<SignRow.Placed> placed = context.computeOnClient(mc -> SignRow.layout(
+			SignRow.withCold(ClientSigns.get(), ClientMana.get().zone(), mc.player.isCreative()), 480, 270, null));
+		check(placed.size() == 6 && placed.getFirst().shown().sign().id().equals(Veldar.id("frost")), "the visible cold row is capped at six");
+		int before = ManaHud.draws();
+		shot(context, "chill_035_cold_six_signs_flask");
+		check(ManaHud.draws() > before, "the existing ManaHud flask is drawn beside the cold row");
+	}
+
+	private static void vanillaPowderSnow(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		context.runOnClient(mc -> {
+			ClientSigns.clear();
+			ManaHud.receive(new ManaPayload(5000, 5000, 0, (byte) 0, (byte) 0));
+			mc.player.setTicksFrozen(mc.player.getTicksRequiredToFreeze());
+		});
+		context.waitTicks(3);
+		check(context.computeOnClient(mc -> mc.player.getTicksFrozen() > 0), "vanilla powder-snow fixture has real freezing ticks");
+		shot(context, "chill_035_vanilla_powder_snow");
+		context.runOnClient(mc -> mc.player.setTicksFrozen(0));
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(player.getTicksFrozen() == 0, "the separate vanilla client fixture does not alter server freezing state");
+		});
+	}
+
+	private static List<ClientSigns.Shown> masters(int count) {
+		List<ClientSigns.Shown> signs = new ArrayList<>();
+		for (int i = 0; i < count; i++) signs.add(new ClientSigns.Shown(new Sign(Veldar.id("test_" + i), 0, 0, Sign.NO_NUMBER), 0));
+		return signs;
+	}
+
+	private static void shot(ClientGameTestContext context, String name) {
+		context.takeScreenshot(name);
+		Path path = screenshot(name);
+		check(Files.isRegularFile(path) && size(path) > 0, "screenshot was automatically created: " + path);
+	}
+
+	private static void checkScreenshots() {
+		for (String name : SHOTS) check(Files.isRegularFile(screenshot(name)), "required screenshot is present: " + name);
+	}
+
+	private static Path screenshot(String name) {
+		return FabricLoader.getInstance().getGameDir().resolve("screenshots").resolve(name + ".png");
+	}
+
+	private static long size(Path path) {
+		try {
+			return Files.size(path);
+		} catch (java.io.IOException error) {
+			throw new IllegalStateException(error);
+		}
+	}
+
+	private static void check(boolean condition, String message) {
+		if (!condition) throw new AssertionError(message);
+	}
+
+	private static final class ManaRulesZones {
+		private static final byte WARM = 0;
+		private static final byte CHILL = 1;
+		private static final byte FROST = 2;
+		private static final byte VOID = 3;
+	}
+}
