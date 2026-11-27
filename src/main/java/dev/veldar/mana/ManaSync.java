@@ -72,6 +72,7 @@ public final class ManaSync {
 		runtime.sentCenti = payload.centi();
 		runtime.sentMax = payload.maxCenti();
 		runtime.sentRate = payload.rateCentiPerSec();
+		runtime.sentZone = payload.zone();
 		runtime.sentFlags = flags(player, runtime, now);
 		runtime.sentTick = now;
 		runtime.pendingDrop = false;
@@ -79,12 +80,13 @@ public final class ManaSync {
 	}
 
 	/**
-	 * A drop (or a drain) took Ether: told at once when the last payload is older than the window, else in the first
-	 * pass after it. At most one payload per second whatever the number of drops.
+	 * A drop (or a drain) took Ether: told at once when the last payload is older than the window or the cold zone changed,
+	 * else in the first pass after it. At most one payload per second whatever the number of drops within one zone.
 	 */
 	static void drop(ServerPlayer player) {
 		ManaRuntime runtime = ManaService.runtime(player);
-		if (runtime.sinceSent(ManaService.now(player)) >= DROP_WINDOW) {
+		int zone = ManaRules.coldZone(ManaService.centi(player), ManaService.maxCenti(player));
+		if (zone != runtime.sentZone || runtime.sinceSent(ManaService.now(player)) >= DROP_WINDOW) {
 			send(player, true, true);
 		} else {
 			runtime.pendingDrop = true;
@@ -92,13 +94,15 @@ public final class ManaSync {
 	}
 
 	/**
-	 * The once-per-second look: a changed reserve, rate or warmth is told at once; the drops that waited are told when
+	 * The once-per-second look: a changed reserve, rate, zone or warmth is told at once; the drops that waited are told when
 	 * the window allows; while the flask is not full a reminder every 100 ticks; and the value it filled up to.
 	 */
 	static void afterPass(ServerPlayer player, ManaRuntime runtime, long now) {
 		int max = ManaService.maxCenti(player);
 		int centi = ManaService.centi(player);
-		boolean changed = max != runtime.sentMax || ManaRules.rateCenti(player) != runtime.sentRate || flags(player, runtime, now) != runtime.sentFlags;
+		int zone = ManaRules.coldZone(centi, max);
+		boolean changed = max != runtime.sentMax || ManaRules.rateCenti(player) != runtime.sentRate || zone != runtime.sentZone
+			|| flags(player, runtime, now) != runtime.sentFlags;
 		long since = runtime.sinceSent(now);
 		if (changed) {
 			send(player, runtime.pendingDrop, runtime.pendingDrop);
@@ -114,6 +118,9 @@ public final class ManaSync {
 	// A change of the reserve or the rate between passes (an equipment change): told when it differs from the last payload
 	static void ifChanged(ServerPlayer player) {
 		ManaRuntime runtime = ManaService.runtime(player);
-		if (ManaService.maxCenti(player) != runtime.sentMax || ManaRules.rateCenti(player) != runtime.sentRate) send(player, false);
+		int zone = ManaRules.coldZone(ManaService.centi(player), ManaService.maxCenti(player));
+		if (ManaService.maxCenti(player) != runtime.sentMax || ManaRules.rateCenti(player) != runtime.sentRate || zone != runtime.sentZone) {
+			send(player, false);
+		}
 	}
 }

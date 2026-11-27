@@ -26,8 +26,8 @@ import dev.veldar.text.Cues;
  * larger of drip.line_share of the effective reserve and the remainder rule. A drop is paid only if the Ether left stays
  * at or above the line. Each power has a flag, full or weak, with hysteresis: it goes weak at the first refused drop and is
  * full again once the Ether reaches the line plus drip.wake_share of the reserve, so a passive hovering at the line does
- * not flicker. Never a refusal, never a cooldown, never cold; creative and spectator pay nothing and stay full; a drop
- * never posts a noise event (there is no noise bus yet: when the Ищейка comes, drops stay silent for it).
+ * not flicker. Never a cooldown; in void a paid drop is weak without a debit, while creative and spectator pay nothing and
+ * stay full. A drop never posts a noise event (there is no noise bus yet: when the Ищейка comes, drops stay silent for it).
  * <p>
  * The flags are server memory, recomputed on login and after a death. Торная дорога pays by the second: perSecond.
  */
@@ -99,6 +99,10 @@ public final class DripService {
 			return Result.PAID;
 		}
 		recomputeIfDue(player, runtime);
+		if (ManaService.paidPowerSilent(player)) {
+			runtime.weak.add(power);
+			return Result.WEAK;
+		}
 		int line = line(player);
 		int centi = ManaService.centi(player);
 		if (runtime.weak.contains(power)) {

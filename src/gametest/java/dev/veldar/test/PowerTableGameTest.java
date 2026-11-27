@@ -340,14 +340,17 @@ public class PowerTableGameTest {
 				"{\"marks.per_server\":-5}", "{\"marks.crowd\":-1}")) {
 			helper.assertTrue(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(bad)).isError(), "refused: " + bad);
 		}
-		PowerRules cold = PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(
-			"{\"chill.scale\":0.5,\"second_wind.threshold\":50,\"second_wind.mult\":1.5,\"second_wind.fill_below\":0.8}")).getOrThrow();
-		helper.assertValueEqual(cold.chillScale(), 0.5, Component.literal("chill scale"));
-		helper.assertValueEqual(cold.secondWindThreshold(), 50, Component.literal("second wind threshold"));
-		helper.assertValueEqual(cold.secondWindMultiplier(), 1.5, Component.literal("second wind multiplier"));
-		helper.assertValueEqual(cold.secondWindFillBelow(), 0.8, Component.literal("second wind fill"));
-		for (String bad : List.of("{\"chill.scale\":-0.1}", "{\"chill.scale\":1.1}", "{\"second_wind.threshold\":0}",
-				"{\"second_wind.mult\":0.9}", "{\"second_wind.fill_below\":1.1}")) {
+		PowerRules secondWind = PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(
+			"{\"second_wind.threshold\":50,\"second_wind.mult\":1.5,\"second_wind.fill_below\":0.8}")).getOrThrow();
+		helper.assertValueEqual(secondWind.secondWindThreshold(), 50, Component.literal("second wind threshold"));
+		helper.assertValueEqual(secondWind.secondWindMultiplier(), 1.5, Component.literal("second wind multiplier"));
+		helper.assertValueEqual(secondWind.secondWindFillBelow(), 0.8, Component.literal("second wind fill"));
+		helper.assertValueEqual(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{}")).getOrThrow(), PowerRules.DEFAULT,
+			Component.literal("a 0.3.4 rules file gets the shipped second wind"));
+		for (String bad : List.of("{\"second_wind.threshold\":-1}", "{\"second_wind.threshold\":121}",
+				"{\"second_wind.threshold\":60.5}", "{\"second_wind.mult\":0}", "{\"second_wind.mult\":-1}",
+				"{\"second_wind.mult\":\"fast\"}", "{\"second_wind.mult\":NaN}", "{\"second_wind.mult\":Infinity}",
+				"{\"second_wind.fill_below\":-0.1}", "{\"second_wind.fill_below\":1.1}")) {
 			helper.assertTrue(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(bad)).isError(), "refused: " + bad);
 		}
 		JsonElement written = PowerRules.CODEC.encodeStart(JsonOps.INSTANCE, PowerRules.DEFAULT).getOrThrow();
@@ -548,14 +551,34 @@ public class PowerTableGameTest {
 	@GameTest
 	public void reloadReadsTheRules(GameTestHelper helper) {
 		PowerTable saved = PowerTables.server();
+		FakePlayer player = ManaTestUtil.survivor(helper);
 		try {
-			PowerTableValidator.Result changed = reloadWithPack(helper, "rules_changed", Map.of("veldar/veldar/power_rules.json", "{\"memory_tier\":3,\"combat_ticks\":300}"));
+			PowerTableValidator.Result changed = reloadWithPack(helper, "rules_changed", Map.of("veldar/veldar/power_rules.json",
+				"{\"memory_tier\":3,\"combat_ticks\":300,\"second_wind.threshold\":50,\"second_wind.mult\":1.5,\"second_wind.fill_below\":0.8}"));
 			helper.assertValueEqual(changed.errors(), 0, Component.literal("errors: " + changed.problems()));
-			helper.assertValueEqual(changed.table().rules(), new PowerRules(3, 0.75, 0.60, 300), Component.literal("rules from the pack"));
-			PowerTableValidator.Result bad = reloadWithPack(helper, "rules_bad", Map.of("veldar/veldar/power_rules.json", "{\"memory_tier\":0}"));
+			helper.assertValueEqual(changed.table().rules(), new PowerRules(3, 0.75, 0.60, 300, 0.30, 0.10, true, true, 10.0F, 64, 256, 6, 6,
+				PowerRules.DRAIN_SHARES, 20, 50, 1.5, 0.8), Component.literal("rules from the pack"));
+			ChillTestUtil.credits(player, 50);
+			dev.veldar.mana.ManaService.set(player, 1000);
+			dev.veldar.mana.ManaService.pass(player);
+			helper.assertValueEqual(dev.veldar.mana.ManaRules.rateTenths(player), 345, Component.literal("valid reload applies on the next pass"));
+			PowerTableValidator.Result partial = reloadWithPack(helper, "rules_second_wind_partial",
+				Map.of("veldar/veldar/power_rules.json", "{\"second_wind.threshold\":50}"));
+			helper.assertValueEqual(partial.table().rules().secondWindThreshold(), 50, Component.literal("partial override"));
+			helper.assertValueEqual(partial.table().rules().secondWindMultiplier(), 1.2, Component.literal("partial multiplier default"));
+			helper.assertValueEqual(partial.table().rules().secondWindFillBelow(), 0.9, Component.literal("partial fill default"));
+			PowerTableValidator.Result bad = reloadWithPack(helper, "rules_bad", Map.of("veldar/veldar/power_rules.json",
+				"{\"memory_tier\":0,\"second_wind.threshold\":50,\"second_wind.mult\":0}"));
 			helper.assertValueEqual(bad.errors(), 1, Component.literal("a bad rules file is one error: " + bad.problems()));
-			helper.assertValueEqual(bad.table().rules(), PowerRules.DEFAULT, Component.literal("and the defaults stand"));
+			helper.assertValueEqual(bad.table().rules(), PowerRules.DEFAULT, Component.literal("bad second-wind fields are not applied partially"));
+			PowerTableValidator.Result corrected = reloadWithPack(helper, "rules_second_wind_corrected",
+				Map.of("veldar/veldar/power_rules.json", "{\"second_wind.threshold\":61,\"second_wind.mult\":1.25,\"second_wind.fill_below\":0.95}"));
+			helper.assertValueEqual(corrected.errors(), 0, Component.literal("corrected reload errors"));
+			helper.assertValueEqual(corrected.table().rules().secondWindThreshold(), 61, Component.literal("corrected threshold"));
+			helper.assertValueEqual(corrected.table().rules().secondWindMultiplier(), 1.25, Component.literal("corrected multiplier"));
+			helper.assertValueEqual(corrected.table().rules().secondWindFillBelow(), 0.95, Component.literal("corrected fill"));
 		} finally {
+			ManaTestUtil.done(player);
 			restore(saved);
 		}
 		helper.succeed();

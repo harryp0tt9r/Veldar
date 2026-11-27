@@ -32,10 +32,11 @@ import dev.veldar.rite.EtherRites;
  * tier 1-3, at most 9, taken from the best single item on the player (worn or in the inventory), never the sum; an item
  * the player only has access to (a guest's) raises nothing, nor does a twin or a blank. Growth is what
  * the Ether rites gave (step 0.2.5, the veldar:mana_growth attachment); the pledge (land a later power holds back) is a seam that
- * answers 0 until its step. Second wind (0.3.5) is not here.
+ * answers 0 until its step.
  * <p>
- * rate = 0.05 + 0.003 x the full reserve per second, times 3 within 24 blocks of the lit Последний Очаг in the same
- * world; the places are silent during the combat clock and never multiply. Kept as whole tenths of a hundredth.
+ * rate = 0.05 + 0.003 x the full reserve per second, times the greater of the Hearth and second-wind factors. The Hearth
+ * applies within 24 blocks of the lit Последний Очаг in the same world and is silent during the combat clock. Kept as whole
+ * tenths of a hundredth.
  */
 public final class ManaRules {
 	public static final int BASE_RESERVE = 10;
@@ -51,10 +52,6 @@ public final class ManaRules {
 	public static final int TENTHS_PER_UNIT = 1000;
 	public static final int HEARTH_FACTOR = 3;
 	public static final double HEARTH_RADIUS = 24.0;
-	public static final int SECOND_WIND_THRESHOLD = 60;
-	public static final int SECOND_WIND_NUMERATOR = 6;
-	public static final int SECOND_WIND_DENOMINATOR = 5;
-	public static final double SECOND_WIND_FILL_BELOW = 0.90;
 	public static final int ZONE_WARM = 0;
 	public static final int ZONE_CHILL = 1;
 	public static final int ZONE_FROST = 2;
@@ -160,26 +157,30 @@ public final class ManaRules {
 	}
 
 	public static boolean secondWindActive(ServerPlayer player) {
+		if (!secondWindOpen(player)) return false;
 		int max = ManaService.maxCenti(player);
-		return secondWindOpen(player) && ManaService.centi(player) < Math.ceil(max * PowerTables.server().rules().secondWindFillBelow());
+		int centi = ManaService.centi(player);
+		double fillBelow = PowerTables.server().rules().secondWindFillBelow();
+		if (fillBelow == 0.90) return (long) centi * 100 < (long) max * 90;
+		return centi < Math.ceil(max * fillBelow);
 	}
 
 	public static int coldZone(int centi, int maxCenti) {
 		if (centi < 100) return ZONE_VOID;
-		if (centi * 100 < maxCenti * 10) return ZONE_FROST;
-		if (centi * 100 < maxCenti * 30) return ZONE_CHILL;
+		if ((long) centi * 100 < (long) maxCenti * 10) return ZONE_FROST;
+		if ((long) centi * 100 < (long) maxCenti * 30) return ZONE_CHILL;
 		return ZONE_WARM;
 	}
 
 	public static double coldStrength(ServerPlayer player) {
-		return Math.max(0.0, Math.min(1.0, (fullReserve(player) - 15.0) / 35.0)) * PowerTables.server().rules().chillScale();
+		return Math.max(0.0, Math.min(1.0, (fullReserve(player) - 15.0) / 35.0));
 	}
 
 	// Ether per second in tenths of a hundredth: the largest of the place and second-wind factors, never their product
 	public static int rateTenths(ServerPlayer player) {
 		int base = RATE_BASE_TENTHS + RATE_PER_RESERVE_TENTHS * fullReserve(player);
 		double factor = Math.max(placeFactor(player), secondWindActive(player) ? PowerTables.server().rules().secondWindMultiplier() : 1.0);
-		return (int) Math.round(base * factor);
+		return (int) Math.min(Integer.MAX_VALUE, Math.round(base * factor));
 	}
 
 	// Ether per second in units: 0.05 + 0.003 x the full reserve, times the place's factor
