@@ -160,6 +160,19 @@ public final class MasterService {
 		return change;
 	}
 
+	public static boolean ritePreflight(MinecraftServer server, Identifier master, UUID instance, UUID owner, int revision) {
+		MasterEntry entry = MasterRegistry.get(server).entry(master);
+		return entry != null && entry.instance().equals(instance) && entry.isOwner(owner) && entry.revision() == revision
+			&& entry.stage() == 1 && Masters.byId(master).map(def -> def.maxStage() >= 2).orElse(false);
+	}
+
+	public static PromoteResult promoteRite(MinecraftServer server, Identifier master, UUID instance, UUID owner, int revision) {
+		if (!ritePreflight(server, master, instance, owner, revision)) {
+			return new PromoteResult(PromoteStatus.UNAVAILABLE, MasterRegistry.get(server).entry(master));
+		}
+		return promote(server, master, new Promotion.Stage(2), PromoteSource.RITE, false);
+	}
+
 	public static PromoteResult promote(MinecraftServer server, Identifier master, Promotion promotion, PromoteSource source,
 			boolean force) {
 		MasterRegistry registry = MasterRegistry.get(server);

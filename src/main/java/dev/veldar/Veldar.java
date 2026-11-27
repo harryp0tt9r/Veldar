@@ -44,6 +44,8 @@ import dev.veldar.power.LoadoutService;
 import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.protect.Protection;
 import dev.veldar.rite.RiteService;
+import dev.veldar.rite.crucible.CrucibleRiteIntegration;
+import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rescue.DeathSaves;
 import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Tocsin;
@@ -129,6 +131,7 @@ public class Veldar implements ModInitializer {
 		// The power files: one reload listener, the sync to clients on join and after /reload
 		PowerTableLoader.register();
 		UpgradeLoader.register();
+		CrucibleRiteIntegration.registerRitualLoader();
 		LoadoutService.init();
 		// The Ether: after the join sweep and the loadout's listeners, since the login looks at the loadout
 		ManaService.init();
@@ -141,6 +144,7 @@ public class Veldar implements ModInitializer {
 		// The Hearth's break gate (its own phase ahead of the default one) and the drop of its item
 		HearthService.init();
 		CrucibleService.init();
+		CrucibleRiteService.init();
 		// Last: the argument types, the tree (with the dev helper in a development environment) and the admin watch
 		VeldarCommands.init();
 		LOGGER.info("Veldar {} loaded", version());

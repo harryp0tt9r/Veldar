@@ -1,6 +1,7 @@
 package dev.veldar.crucible;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -32,6 +33,10 @@ public final class PedestalBlock extends BaseEntityBlock {
 			InteractionHand hand, BlockHitResult hit) {
 		if (!(level.getBlockEntity(pos) instanceof PedestalBlockEntity pedestal)) return InteractionResult.PASS;
 		if (!(level instanceof ServerLevel)) return InteractionResult.SUCCESS;
+		if (dev.veldar.rite.crucible.CrucibleRiteService.isClaimed(pedestal)) {
+			player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
+			return InteractionResult.FAIL;
+		}
 		if (!pedestal.getItem().isEmpty()) {
 			if (!player.getInventory().add(pedestal.getItem().copy())) return InteractionResult.FAIL;
 			pedestal.takeItem();

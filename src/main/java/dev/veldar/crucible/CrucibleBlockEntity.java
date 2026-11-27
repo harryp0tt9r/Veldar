@@ -32,6 +32,7 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.rite.crucible.CrucibleRiteService;
 
 public final class CrucibleBlockEntity extends BlockEntity {
 	private static final Codec<Stock> STOCK_CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -83,13 +84,13 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	}
 
 	public boolean placeItem(ServerLevel serverLevel, UUID player, ItemStack held) {
-		if (!item.isEmpty() || !isGenuineOwner(held, player)) return false;
+		if (CrucibleRiteService.isClaimed(this) || !item.isEmpty() || !isGenuineOwner(held, player)) return false;
 		setItem(held.split(1));
 		return true;
 	}
 
 	public boolean canTakeItem(UUID player, boolean admin) {
-		return !item.isEmpty() && (isGenuineOwner(item, player) || admin);
+		return !CrucibleRiteService.isClaimed(this) && !item.isEmpty() && (isGenuineOwner(item, player) || admin);
 	}
 
 	public Optional<ItemStack> takeItem(UUID player, boolean admin) {
@@ -97,6 +98,14 @@ public final class CrucibleBlockEntity extends BlockEntity {
 		ItemStack taken = item.copy();
 		setItem(ItemStack.EMPTY);
 		return Optional.of(taken);
+	}
+
+	public void syncAfterRite(UUID nonce) {
+		if (!CrucibleRiteService.claimMatches(this, nonce)) throw new IllegalStateException("crucible claim lost");
+		setChanged();
+		if (level instanceof ServerLevel serverLevel) {
+			serverLevel.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_ALL);
+		}
 	}
 
 	private void setItem(ItemStack next) {
@@ -141,7 +150,16 @@ public final class CrucibleBlockEntity extends BlockEntity {
 
 	@Override
 	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
-		if (level instanceof ServerLevel serverLevel) CrucibleService.dropContents(serverLevel, this);
+		if (level instanceof ServerLevel serverLevel) {
+			CrucibleRiteService.onRemoved(serverLevel, pos);
+			CrucibleService.dropContents(serverLevel, this);
+		}
+	}
+
+	@Override
+	public void setRemoved() {
+		if (level instanceof ServerLevel serverLevel) CrucibleRiteService.onRemoved(serverLevel, worldPosition);
+		super.setRemoved();
 	}
 
 	@Override
