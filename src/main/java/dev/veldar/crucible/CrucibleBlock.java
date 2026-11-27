@@ -3,6 +3,7 @@ package dev.veldar.crucible;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -12,10 +13,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 import dev.veldar.VeldarPermissions;
+import dev.veldar.rite.crucible.CrucibleRiteService;
 
 public final class CrucibleBlock extends BaseEntityBlock {
 	public CrucibleBlock(Properties properties) {
@@ -25,6 +29,14 @@ public final class CrucibleBlock extends BaseEntityBlock {
 	@Override
 	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
 		return new CrucibleBlockEntity(pos, state);
+	}
+
+	@Override
+	public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(Level level, BlockState state,
+			BlockEntityType<T> type) {
+		if (level.isClientSide()) return null;
+		return createTickerHelper(type, CrucibleBlockEntities.CRUCIBLE,
+			(serverLevel, pos, blockState, crucible) -> CrucibleRiteService.tick(crucible));
 	}
 
 	@Override
@@ -38,10 +50,17 @@ public final class CrucibleBlock extends BaseEntityBlock {
 		if (!(level.getBlockEntity(pos) instanceof CrucibleBlockEntity crucible)) return InteractionResult.PASS;
 		if (!(level instanceof ServerLevel serverLevel)) return InteractionResult.SUCCESS;
 		if (player.isSecondaryUseActive() && held.isEmpty()) {
-			crucible.sendOfferingBeams(serverLevel);
+			if (!CrucibleRiteService.shiftCancel((ServerPlayer) player, crucible)) crucible.sendOfferingBeams(serverLevel);
 			return InteractionResult.SUCCESS;
 		}
 		if (!crucible.getItem().isEmpty()) {
+			if (CrucibleRiteService.isClaimed(crucible)) {
+				player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
+				return InteractionResult.FAIL;
+			}
+			if (held.isEmpty() && player instanceof ServerPlayer serverPlayer) {
+				return CrucibleRiteService.start(serverPlayer, crucible) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+			}
 			boolean admin = player instanceof ServerPlayer serverPlayer && VeldarPermissions.isAdmin(serverPlayer);
 			if (!crucible.canTakeItem(player.getUUID(), admin) || !player.getInventory().add(crucible.getItem().copy())) {
 				return InteractionResult.FAIL;

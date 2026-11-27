@@ -1,5 +1,7 @@
 package dev.veldar.crucible;
 
+import java.util.UUID;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -12,9 +14,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
+import dev.veldar.rite.crucible.CrucibleRiteService;
+
 public final class PedestalBlockEntity extends BlockEntity {
 	private ItemStack item = ItemStack.EMPTY;
 	private boolean contentsDropped;
+	private transient boolean riteHidden;
 
 	public PedestalBlockEntity(BlockPos pos, BlockState state) {
 		super(CrucibleBlockEntities.PEDESTAL, pos, state);
@@ -25,23 +30,47 @@ public final class PedestalBlockEntity extends BlockEntity {
 	}
 
 	public ItemStack getItemForRender() {
-		return item.copy();
+		return riteHidden ? ItemStack.EMPTY : item.copy();
 	}
 
 	public boolean placeItem(ItemStack held) {
-		if (!item.isEmpty() || held.isEmpty()) return false;
+		if (CrucibleRiteService.isClaimed(this) || !item.isEmpty() || held.isEmpty()) return false;
 		setItem(held.split(1));
 		return true;
 	}
 
 	public ItemStack takeItem() {
+		if (CrucibleRiteService.isClaimed(this)) return ItemStack.EMPTY;
 		ItemStack taken = item.copy();
 		if (!taken.isEmpty()) setItem(ItemStack.EMPTY);
 		return taken;
 	}
 
+	public void consumeForRite(UUID nonce, int count) {
+		if (!CrucibleRiteService.claimMatches(this, nonce)) throw new IllegalStateException("pedestal claim lost");
+		if (item.getCount() < count) throw new IllegalStateException("preflighted offering disappeared");
+		ItemStack next = item.copy();
+		next.shrink(count);
+		item = next.isEmpty() ? ItemStack.EMPTY : next;
+		riteHidden = false;
+		setChangedAndSync();
+	}
+
+	public void setRiteHidden(UUID nonce, boolean hidden) {
+		if (!CrucibleRiteService.claimMatches(this, nonce)) return;
+		if (riteHidden == hidden) return;
+		riteHidden = hidden;
+		if (level instanceof ServerLevel serverLevel) {
+			serverLevel.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_ALL);
+		}
+	}
+
 	private void setItem(ItemStack next) {
 		item = next.isEmpty() ? ItemStack.EMPTY : next.copy();
+		setChangedAndSync();
+	}
+
+	private void setChangedAndSync() {
 		setChanged();
 		if (level instanceof ServerLevel serverLevel) {
 			serverLevel.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_ALL);
@@ -53,13 +82,23 @@ public final class PedestalBlockEntity extends BlockEntity {
 		contentsDropped = true;
 		ItemStack taken = item.copy();
 		item = ItemStack.EMPTY;
+		riteHidden = false;
 		setChanged();
 		return taken;
 	}
 
 	@Override
 	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
-		if (level instanceof ServerLevel serverLevel) CrucibleService.dropContents(serverLevel, this);
+		if (level instanceof ServerLevel serverLevel) {
+			CrucibleRiteService.onRemoved(serverLevel, pos);
+			CrucibleService.dropContents(serverLevel, this);
+		}
+	}
+
+	@Override
+	public void setRemoved() {
+		if (level instanceof ServerLevel serverLevel) CrucibleRiteService.onRemoved(serverLevel, worldPosition);
+		super.setRemoved();
 	}
 
 	@Override
@@ -73,6 +112,7 @@ public final class PedestalBlockEntity extends BlockEntity {
 		super.loadAdditional(input);
 		try {
 			item = CrucibleCodecs.readOrDefault(input, "item", ItemStack.OPTIONAL_CODEC, ItemStack.EMPTY).copy();
+			riteHidden = false;
 		} catch (RuntimeException error) {
 			dev.veldar.Veldar.LOGGER.error("Invalid pedestal data at {} in {}", worldPosition, level != null ? level.dimension() : "unbound", error);
 			throw error;
@@ -82,7 +122,8 @@ public final class PedestalBlockEntity extends BlockEntity {
 	@Override
 	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
 		CompoundTag tag = new CompoundTag();
-		tag.store("item", ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), item.copy());
+		tag.store("item", ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE),
+			getItemForRender());
 		return tag;
 	}
 

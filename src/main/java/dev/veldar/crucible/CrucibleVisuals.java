@@ -51,6 +51,34 @@ public final class CrucibleVisuals {
 		return beams;
 	}
 
+	public static void sendRitePull(CrucibleBlockEntity crucible, ServerLevel level, net.minecraft.core.BlockPos pedestal,
+			int tick) {
+		DustParticleOptions dust = new DustParticleOptions(masterColour(crucible), 0.4F);
+		double progress = (tick % 5) / 4.0;
+		double x = pedestal.getX() + 0.5 + (crucible.getBlockPos().getX() - pedestal.getX()) * progress;
+		double z = pedestal.getZ() + 0.5 + (crucible.getBlockPos().getZ() - pedestal.getZ()) * progress;
+		double y = crucible.getBlockPos().getY() + 1.65 + Math.sin(progress * Math.PI) * 0.18;
+		level.sendParticles(dust, x, y, z, 1, 0, 0, 0, 0);
+	}
+
+	public static void sendRiteEther(CrucibleBlockEntity crucible, ServerLevel level,
+			net.minecraft.server.level.ServerPlayer owner, int tick) {
+		DustParticleOptions dust = new DustParticleOptions(masterColour(crucible), 0.35F);
+		double progress = (tick % 10) / 9.0;
+		double x = owner.getX() + (crucible.getBlockPos().getX() + 0.5 - owner.getX()) * progress;
+		double y = owner.getEyeY() + (crucible.getBlockPos().getY() + 1.5 - owner.getEyeY()) * progress;
+		double z = owner.getZ() + (crucible.getBlockPos().getZ() + 0.5 - owner.getZ()) * progress;
+		level.sendParticles(dust, x, y, z, 1, 0, 0, 0, 0);
+	}
+
+	public static void sendRiteRise(CrucibleBlockEntity crucible, ServerLevel level, int tick) {
+		DustParticleOptions dust = new DustParticleOptions(masterColour(crucible), 0.4F);
+		double angle = tick * Math.PI / 10.0;
+		level.sendParticles(dust, crucible.getBlockPos().getX() + 0.5 + Math.cos(angle) * 0.45,
+			crucible.getBlockPos().getY() + 1.4 + tick / 80.0,
+			crucible.getBlockPos().getZ() + 0.5 + Math.sin(angle) * 0.45, 1, 0, 0, 0, 0);
+	}
+
 	private static int masterColour(CrucibleBlockEntity crucible) {
 		ArtifactData data = Artifacts.data(crucible.getItem());
 		if (data == null || data.master().isEmpty()) return FALLBACK_COLOUR;

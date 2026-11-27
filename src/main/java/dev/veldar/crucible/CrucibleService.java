@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import dev.veldar.VeldarPermissions;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.rite.crucible.CrucibleRiteService;
 
 public final class CrucibleService {
 	private CrucibleService() {
@@ -30,6 +31,9 @@ public final class CrucibleService {
 
 	private static boolean beforeBreak(Level level, Player player, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity) {
 		if (!state.is(VeldarBlocks.CRUCIBLE) && !state.is(VeldarBlocks.PEDESTAL) || !(level instanceof ServerLevel)) return true;
+		if (blockEntity != null && CrucibleRiteService.isClaimed(blockEntity)) {
+			return player instanceof ServerPlayer serverPlayer && VeldarPermissions.isAdmin(serverPlayer);
+		}
 		if (state.is(VeldarBlocks.PEDESTAL)) return true;
 		if (!(blockEntity instanceof CrucibleBlockEntity crucible) || crucible.getItem().isEmpty()) return true;
 		boolean owner = crucible.isGenuineOwner(crucible.getItem(), player.getUUID());
