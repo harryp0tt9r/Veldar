@@ -26,9 +26,10 @@ import net.minecraft.resources.Identifier;
  * <p>
  * defaultOn is the state a TOGGLE reads for a player who never flipped it (0.2.4; default_on in the file, true when
  * absent: the Skript rule «absent = on»). Подруб is off until the first press of H, Отвод is on. Other kinds ignore it.
+ * skill makes a TOGGLE answer only H while sneaking (0.3.2).
  */
 public record PowerDef(Identifier id, PowerKind kind, Map<String, Float> params, Optional<Identifier> property, Optional<String> strength,
-		boolean silentInCombat, List<DripEntry> drip, boolean defaultOn) {
+		boolean silentInCombat, List<DripEntry> drip, boolean defaultOn, boolean skill) {
 	// One entry or a list of them; always written as a list
 	private static final Codec<List<DripEntry>> DRIP_CODEC = Codec.withAlternative(DripEntry.CODEC.listOf(), DripEntry.CODEC, List::of);
 
@@ -40,12 +41,13 @@ public record PowerDef(Identifier id, PowerKind kind, Map<String, Float> params,
 		Codec.STRING.optionalFieldOf("strength").forGetter(PowerDef::strength),
 		Codec.BOOL.optionalFieldOf("silent_in_combat", false).forGetter(PowerDef::silentInCombat),
 		DRIP_CODEC.optionalFieldOf("drip", List.of()).forGetter(PowerDef::drip),
-		Codec.BOOL.optionalFieldOf("default_on", true).forGetter(PowerDef::defaultOn)
+		Codec.BOOL.optionalFieldOf("default_on", true).forGetter(PowerDef::defaultOn),
+		Codec.BOOL.optionalFieldOf("skill", false).forGetter(PowerDef::skill)
 	).apply(i, PowerDef::new));
 
 	// The body of a power file: everything but the id
 	private record Body(PowerKind kind, Map<String, Float> params, Optional<Identifier> property, Optional<String> strength, boolean silentInCombat,
-			List<DripEntry> drip, boolean defaultOn) {
+			List<DripEntry> drip, boolean defaultOn, boolean skill) {
 		static final Codec<Body> CODEC = RecordCodecBuilder.create(i -> i.group(
 			PowerKind.CODEC.fieldOf("kind").forGetter(Body::kind),
 			Codec.unboundedMap(Codec.STRING, Codec.FLOAT).optionalFieldOf("params", Map.of()).forGetter(Body::params),
@@ -53,15 +55,16 @@ public record PowerDef(Identifier id, PowerKind kind, Map<String, Float> params,
 			Codec.STRING.optionalFieldOf("strength").forGetter(Body::strength),
 			Codec.BOOL.optionalFieldOf("silent_in_combat", false).forGetter(Body::silentInCombat),
 			DRIP_CODEC.optionalFieldOf("drip", List.of()).forGetter(Body::drip),
-			Codec.BOOL.optionalFieldOf("default_on", true).forGetter(Body::defaultOn)
+			Codec.BOOL.optionalFieldOf("default_on", true).forGetter(Body::defaultOn),
+			Codec.BOOL.optionalFieldOf("skill", false).forGetter(Body::skill)
 		).apply(i, Body::new));
 	}
 
 	// The codec of the file whose path gave this id
 	public static Codec<PowerDef> fileCodec(Identifier id) {
 		return Body.CODEC.xmap(body -> new PowerDef(id, body.kind(), body.params(), body.property(), body.strength(), body.silentInCombat(), body.drip(),
-				body.defaultOn()),
-			def -> new Body(def.kind(), def.params(), def.property(), def.strength(), def.silentInCombat(), def.drip(), def.defaultOn()));
+				body.defaultOn(), body.skill()),
+			def -> new Body(def.kind(), def.params(), def.property(), def.strength(), def.silentInCombat(), def.drip(), def.defaultOn(), def.skill()));
 	}
 
 	public PowerDef {
@@ -69,7 +72,12 @@ public record PowerDef(Identifier id, PowerKind kind, Map<String, Float> params,
 		drip = List.copyOf(drip);
 	}
 
-	// A def that is on by default: the shape before 0.2.4
+	// The pre-0.3.2 shapes: no skill
+	public PowerDef(Identifier id, PowerKind kind, Map<String, Float> params, Optional<Identifier> property, Optional<String> strength,
+			boolean silentInCombat, List<DripEntry> drip, boolean defaultOn) {
+		this(id, kind, params, property, strength, silentInCombat, drip, defaultOn, false);
+	}
+
 	public PowerDef(Identifier id, PowerKind kind, Map<String, Float> params, Optional<Identifier> property, Optional<String> strength,
 			boolean silentInCombat, List<DripEntry> drip) {
 		this(id, kind, params, property, strength, silentInCombat, drip, true);
@@ -86,7 +94,7 @@ public record PowerDef(Identifier id, PowerKind kind, Map<String, Float> params,
 
 	// The same def with another state for a toggle nobody flipped
 	public PowerDef withDefaultOn(boolean on) {
-		return new PowerDef(id, kind, params, property, strength, silentInCombat, drip, on);
+		return new PowerDef(id, kind, params, property, strength, silentInCombat, drip, on, skill);
 	}
 
 	// The drop this trigger pays, if the power names the trigger

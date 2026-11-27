@@ -1,11 +1,13 @@
 package dev.veldar.test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -29,11 +31,15 @@ import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterService;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.memory.MemoryService;
+import dev.veldar.power.GrantSource;
 import dev.veldar.power.Loadout;
 import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerSlot;
+import dev.veldar.power.PowerGrant;
+import dev.veldar.upgrade.UpgradeLoader;
+import dev.veldar.upgrade.UpgradeTable;
 
 // The cached loadout (§5.2): order, sounding by access and stage, every way it goes stale, and the instance check
 public class LoadoutGameTest {
@@ -313,6 +319,88 @@ public class LoadoutGameTest {
 			LoadoutService.markDirty(p);
 			helper.assertTrue(LoadoutService.get(p).isEmpty(), "a player artifact gives nothing without crystals");
 		}, "great_serpent", "night_hag");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void upgradeAdditionsKeepOrderDuplicatesAndParams(GameTestHelper helper) {
+		Identifier master = TestUtil.id("dry_wind");
+		Identifier tuning = Identifier.parse("veldar-test:alpha");
+		PowerGrant first = new PowerGrant(TestUtil.id("thirst"), GrantSource.MASTER, PowerKey.NONE, 20, List.of(), 0, 0, Map.of("first", 1.0F));
+		PowerGrant second = new PowerGrant(TestUtil.id("thirst"), GrantSource.MASTER, PowerKey.NONE, 20, List.of(), 0, 0, Map.of("second", 1.0F));
+		UpgradeTable upgrades = UpgradeTestUtil.table(
+			UpgradeTestUtil.stage(master, 2, 1, first),
+			UpgradeTestUtil.tuning(master, tuning.toString(), 2, 20, second, UpgradeTestUtil.grant("census", "third")));
+		TestUtil.withUpgrades(upgrades, () -> TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", p.nameAndId(), 2));
+			MasterService.promote(helper.getLevel().getServer(), master, tuning, MasterService.PromoteSource.ADMIN, false);
+			Loadout loadout = LoadoutService.get(p);
+			List<PowerGrant> thirst = loadout.entries().stream().filter(e -> e.power().id().equals(TestUtil.id("thirst"))).map(LoadoutEntry::grant).toList();
+			helper.assertValueEqual(thirst.size(), 3, Component.literal("base grant and both additions, without deduplication"));
+			helper.assertValueEqual(thirst.stream().map(PowerGrant::params).toList(),
+				List.of(Map.of(), Map.of("first", 1.0F), Map.of("second", 1.0F)), Component.literal("base then stage then tuning additions"));
+			for (LoadoutEntry entry : loadout.entries()) {
+				helper.assertValueEqual(entry.power().params().get("shared"), 20.0F, Component.literal("last unlocked numeric override"));
+			}
+		}, "dry_wind"));
+		helper.succeed();
+	}
+
+	@GameTest
+	public void requiresTuningLifecycleAndNoTwinBypass(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		Identifier master = TestUtil.id("dry_wind");
+		Identifier tuning = Identifier.parse("veldar-test:alpha");
+		PowerGrant conditional = new PowerGrant(TestUtil.id("atonement"), GrantSource.MASTER, PowerKey.H, 0, List.of(), 0, 0,
+			Map.of(), 0, Optional.empty(), Optional.of(tuning));
+		UpgradeTable upgrades = UpgradeTestUtil.table(UpgradeTestUtil.tuning(master, tuning.toString(), 2, 20));
+		TestUtil.withTable(table -> TestUtil.withMasterGrants(table, "dry_wind", grants -> {
+			List<PowerGrant> out = new java.util.ArrayList<>(grants);
+			out.add(conditional);
+			return out;
+		}), () -> TestUtil.withUpgrades(upgrades, () -> TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			ItemStack genuine = TestUtil.master(helper, "dry_wind", p.nameAndId(), 3);
+			p.setItemSlot(EquipmentSlot.MAINHAND, genuine);
+			helper.assertFalse(entry(helper, LoadoutService.get(p), "atonement").sounding(), "before tuning");
+			MasterService.promote(server, master, tuning, MasterService.PromoteSource.ADMIN, false);
+			helper.assertTrue(entry(helper, LoadoutService.get(p), "atonement").sounding(), "after tuning at sufficient stage");
+			MasterService.setStage(server, master, 1);
+			helper.assertFalse(entry(helper, LoadoutService.get(p), "atonement").sounding(), "after lowering below tuning stage");
+			MasterService.setStage(server, master, 3);
+			helper.assertTrue(entry(helper, LoadoutService.get(p), "atonement").sounding(), "raised again");
+
+			FakePlayer stranger = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			stranger.setItemSlot(EquipmentSlot.MAINHAND, genuine.copy());
+			helper.assertFalse(entry(helper, LoadoutService.get(stranger), "atonement").sounding(), "stranger has no bypass");
+			ItemStack twin = genuine.copy();
+			TestUtil.master(helper, "dry_wind", p.nameAndId(), 3);
+			p.setItemSlot(EquipmentSlot.MAINHAND, twin);
+			helper.assertFalse(entry(helper, LoadoutService.get(p), "atonement").sounding(), "twin has no bypass");
+			p.setItemSlot(EquipmentSlot.MAINHAND, p.getMainHandItem());
+			ItemStack current = TestUtil.master(helper, "dry_wind", p.nameAndId(), 3);
+			p.setItemSlot(EquipmentSlot.MAINHAND, current);
+			MasterService.setOwner(server, master, TestUtil.player());
+			helper.assertFalse(entry(helper, LoadoutService.get(p), "atonement").sounding(), "owner change caps current stage");
+		}, "dry_wind")));
+		helper.succeed();
+	}
+
+	@GameTest
+	public void upgradeReloadInvalidatesLoadout(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", p.nameAndId(), 3));
+			MasterService.promoteAll(server, TestUtil.id("dry_wind"), MasterService.PromoteSource.ADMIN, false);
+			Loadout before = LoadoutService.get(p);
+			helper.assertTrue(before.entries().size() > 3, "synthetic upgrade additions are active");
+			helper.assertFalse(LoadoutService.isDirty(p), "fresh before reload");
+			UpgradeLoader.reloadFrom(server.getResourceManager(), server.registryAccess());
+			helper.assertTrue(LoadoutService.isDirty(p), "reload invalidates cached loadouts");
+			helper.assertValueEqual(powers(LoadoutService.get(p)), powers(before), Component.literal("same published data after reload"));
+		}, "dry_wind");
 		helper.succeed();
 	}
 

@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -138,8 +139,8 @@ public final class MasterRegistry extends SavedData {
 		if (e.isOwner(owner.id())) return Change.UNCHANGED;
 		List<Grant> allowed = new ArrayList<>(e.allowed());
 		allowed.removeIf(g -> g.id().equals(owner.id()));
-		MasterEntry next = new MasterEntry(e.instance(), Optional.of(owner), allowed, Math.min(e.stage(), OWNER_CHANGE_STAGE),
-			e.revision() + 1, e.issuedTick(), e.lastHolder());
+		MasterEntry next = new MasterEntry(e.instance(), Optional.of(owner), allowed, Math.min(e.stage(), OWNER_CHANGE_STAGE), e.peak(),
+			e.tuning(), e.revision() + 1, e.issuedTick(), e.lastHolder());
 		put(id, next);
 		changed();
 		return Change.CHANGED;
@@ -151,6 +152,18 @@ public final class MasterRegistry extends SavedData {
 		if (e == null) return Change.NO_ENTRY;
 		if (e.stage() == stage) return Change.UNCHANGED;
 		put(id, e.withStage(stage, e.revision() + 1));
+		changed();
+		return Change.CHANGED;
+	}
+
+	public Change addTuning(Identifier id, Identifier tuning) {
+		MasterEntry e = entries.get(id);
+		if (e == null) return Change.NO_ENTRY;
+		if (e.tuning().contains(tuning)) return Change.UNCHANGED;
+		Set<Identifier> next = new java.util.TreeSet<>(java.util.Comparator.comparing(Identifier::toString));
+		next.addAll(e.tuning());
+		next.add(tuning);
+		put(id, e.withTuning(next, e.revision() + 1));
 		changed();
 		return Change.CHANGED;
 	}
@@ -177,7 +190,7 @@ public final class MasterRegistry extends SavedData {
 		List<Grant> allowed = new ArrayList<>(e.allowed());
 		allowed.removeIf(g -> g.id().equals(who));
 		Optional<Grant> owner = e.isOwner(who) ? Optional.empty() : e.owner();
-		put(id, new MasterEntry(e.instance(), owner, allowed, e.stage(), e.revision() + 1, e.issuedTick(), e.lastHolder()));
+		put(id, new MasterEntry(e.instance(), owner, allowed, e.stage(), e.peak(), e.tuning(), e.revision() + 1, e.issuedTick(), e.lastHolder()));
 		changed();
 		return Change.CHANGED;
 	}

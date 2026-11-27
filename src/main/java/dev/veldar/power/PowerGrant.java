@@ -14,10 +14,12 @@ import net.minecraft.util.ExtraCodecs;
  * How one source grants a power: the key, the priority among grants on the same key (lower first), extra conditions,
  * the minimum stage of the source, the base cooldown in ticks (0 = none) and parameter overrides of the def. The slot
  * is not a field: it comes from the stack (PowerSlot.of). mana and manaClass are the Ether price and its cost class
- * (0.2.1: data only, charged from 0.2.2); no class means the free class 0.
+ * (0.2.1: data only, charged from 0.2.2); no class means the free class 0. requiresTuning additionally limits the
+ * grant to a genuine master with that tuning currently available (0.3.2).
  */
 public record PowerGrant(Identifier power, GrantSource source, PowerKey key, int priority, List<PowerCondition> conditions,
-		int minStage, int cooldownTicks, Map<String, Float> params, int mana, Optional<ManaClass> manaClass) {
+		int minStage, int cooldownTicks, Map<String, Float> params, int mana, Optional<ManaClass> manaClass,
+		Optional<Identifier> requiresTuning) {
 	public static final Codec<PowerGrant> CODEC = RecordCodecBuilder.create(i -> i.group(
 		Identifier.CODEC.fieldOf("power").forGetter(PowerGrant::power),
 		GrantSource.CODEC.fieldOf("source").forGetter(PowerGrant::source),
@@ -28,12 +30,19 @@ public record PowerGrant(Identifier power, GrantSource source, PowerKey key, int
 		ExtraCodecs.NON_NEGATIVE_INT.optionalFieldOf("cooldown", 0).forGetter(PowerGrant::cooldownTicks),
 		Codec.unboundedMap(Codec.STRING, Codec.FLOAT).optionalFieldOf("params", Map.of()).forGetter(PowerGrant::params),
 		ExtraCodecs.NON_NEGATIVE_INT.optionalFieldOf("mana", 0).forGetter(PowerGrant::mana),
-		ManaClass.CODEC.optionalFieldOf("mana_class").forGetter(PowerGrant::manaClass)
+		ManaClass.CODEC.optionalFieldOf("mana_class").forGetter(PowerGrant::manaClass),
+		Identifier.CODEC.optionalFieldOf("requires_tuning").forGetter(PowerGrant::requiresTuning)
 	).apply(i, PowerGrant::new));
 
 	public PowerGrant {
 		conditions = List.copyOf(conditions);
 		params = Map.copyOf(params);
+	}
+
+	// The pre-0.3.2 shape: no tuning requirement
+	public PowerGrant(Identifier power, GrantSource source, PowerKey key, int priority, List<PowerCondition> conditions, int minStage,
+			int cooldownTicks, Map<String, Float> params, int mana, Optional<ManaClass> manaClass) {
+		this(power, source, key, priority, conditions, minStage, cooldownTicks, params, mana, manaClass, Optional.empty());
 	}
 
 	// A grant without a price: the 0.1 shape

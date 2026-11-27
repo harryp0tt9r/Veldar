@@ -2,6 +2,7 @@ package dev.veldar.power;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,6 +28,8 @@ import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.RuntimeState;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.upgrade.UpgradeAdditions;
+import dev.veldar.upgrade.Upgrades;
 
 /**
  * The cached loadout of each player (§5.2): built from the main hand and the four armor slots when first asked after
@@ -80,11 +83,17 @@ public final class LoadoutService {
 			AccessResult access = AccessService.check(player.getUUID(), stack, registry);
 			ArtifactData data = Artifacts.data(stack);
 			instances.put(slot, data.instance());
-			int stage = stage(data, registry);
-			for (PowerGrant grant : Powers.grants(stack, data)) {
-				PowerDef def = Powers.def(grant.power()).orElse(null);
-				if (def == null) continue;
-				boolean sounding = access == AccessResult.GRANTED && stage >= grant.minStage();
+			MasterEntry master = genuine(data, registry);
+			int stage = master != null ? master.stage() : data.stage();
+			UpgradeAdditions additions = master == null ? UpgradeAdditions.EMPTY : Upgrades.additions(data.master().orElseThrow(), master);
+			List<PowerGrant> grants = new ArrayList<>(Powers.grants(stack, data));
+			grants.addAll(additions.grants());
+			for (PowerGrant grant : grants) {
+				PowerDef base = Powers.def(grant.power()).orElse(null);
+				if (base == null) continue;
+				PowerDef def = withParams(base, additions.params());
+				boolean sounding = access == AccessResult.GRANTED && stage >= grant.minStage()
+					&& tuningAvailable(data.master().orElse(null), master, grant);
 				entries.add(new LoadoutEntry(slot, data.instance(), grant, def, access, stage, sounding));
 			}
 		}
@@ -93,13 +102,34 @@ public final class LoadoutService {
 		return loadout;
 	}
 
+	private static PowerDef withParams(PowerDef base, Map<String, Float> additions) {
+		if (additions.isEmpty()) return base;
+		Map<String, Float> params = new LinkedHashMap<>(base.params());
+		params.putAll(additions);
+		return new PowerDef(base.id(), base.kind(), params, base.property(), base.strength(), base.silentInCombat(), base.drip(), base.defaultOn(), base.skill());
+	}
+
+	private static @Nullable MasterEntry genuine(ArtifactData data, MasterRegistry registry) {
+		if (data.master().isEmpty()) return null;
+		MasterEntry entry = registry.entry(data.master().get());
+		return entry != null && entry.instance().equals(data.instance()) ? entry : null;
+	}
+
 	// A genuine master's stage is the registry's, whatever the snapshot says; anything else answers with its own
 	public static int stage(ArtifactData data, MasterRegistry registry) {
-		if (data.master().isPresent()) {
-			MasterEntry entry = registry.entry(data.master().get());
-			if (entry != null && entry.instance().equals(data.instance())) return entry.stage();
-		}
-		return data.stage();
+		MasterEntry entry = genuine(data, registry);
+		return entry != null ? entry.stage() : data.stage();
+	}
+
+	public static boolean tuningAvailable(ArtifactData data, PowerGrant grant, MasterRegistry registry) {
+		return tuningAvailable(data.master().orElse(null), genuine(data, registry), grant);
+	}
+
+	private static boolean tuningAvailable(@Nullable Identifier masterId, @Nullable MasterEntry master, PowerGrant grant) {
+		if (grant.requiresTuning().isEmpty()) return true;
+		if (masterId == null || master == null || !master.tuning().contains(grant.requiresTuning().get())) return false;
+		return Upgrades.table().tuning(masterId, grant.requiresTuning().get())
+			.map(step -> master.stage() >= step.requiredStage()).orElse(false);
 	}
 
 	public static void markDirty(ServerPlayer player) {
