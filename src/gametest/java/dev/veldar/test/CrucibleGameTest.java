@@ -48,7 +48,8 @@ public class CrucibleGameTest {
 		helper.assertValueEqual(first, second, net.minecraft.network.chat.Component.literal("deterministic NBT"));
 		ListTag stocks = first.getListOrEmpty("stocks");
 		helper.assertValueEqual(stocks.size(), 2, net.minecraft.network.chat.Component.literal("two stocks"));
-		helper.assertTrue(stocks.get(0).toString().contains("00000000-0000-0000-0000-000000000001"), "canonical UUID order");
+		UUID firstPlayer = ((CompoundTag) stocks.get(0)).read("player", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
+		helper.assertValueEqual(firstPlayer, b, net.minecraft.network.chat.Component.literal("canonical UUID order"));
 		CrucibleBlockEntity loaded = CrucibleTestUtil.freshCrucible(helper, crucible, first);
 		helper.assertTrue(ItemStack.matches(stock, loaded.getStock(a).getFirst()), "full component stack restored");
 		helper.assertValueEqual(loaded.saveWithFullMetadata(TestUtil.regs(helper)), first,
@@ -121,7 +122,11 @@ public class CrucibleGameTest {
 			helper.assertFalse(CrucibleTestUtil.click(helper, stranger, CENTRE).consumesAction(), "stranger cannot take");
 			helper.assertTrue(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner takes");
 			helper.assertTrue(crucible.getItem().isEmpty(), "one take empties slot");
+			actualOwner.getInventory().setItem(2, actualOwner.getMainHandItem().copy());
+			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 			helper.assertFalse(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "double click cannot duplicate");
+			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, actualOwner.getInventory().getItem(2).copy());
+			actualOwner.getInventory().setItem(2, ItemStack.EMPTY);
 			helper.assertValueEqual(actualOwner.getMainHandItem().getCount(), 1, net.minecraft.network.chat.Component.literal("one in hand"));
 			crucible.placeItem(helper.getLevel(), owner.id(), actualOwner.getMainHandItem());
 			crucible.setStock(owner.id(), List.of(new ItemStack(Items.DIAMOND, 2)));
@@ -151,7 +156,7 @@ public class CrucibleGameTest {
 		try {
 			TestUtil.withMasters(helper, () -> {
 				ItemStack genuine = TestUtil.master(helper, "dry_wind", owner);
-				crucible.placeItem(helper.getLevel(), owner.id(), genuine);
+				crucible.placeItem(helper.getLevel(), owner.id(), genuine.copy());
 				crucible.setStock(owner.id(), List.of(new ItemStack(Items.DIAMOND, 2)));
 				crucible.setStock(stranger.getUUID(), List.of(new ItemStack(Items.EMERALD, 3)));
 				helper.assertFalse(stranger.gameMode.destroyBlock(helper.absolutePos(CENTRE)), "foreign break refused");
@@ -189,6 +194,7 @@ public class CrucibleGameTest {
 		helper.setBlock(CENTRE, VeldarBlocks.PEDESTAL);
 		PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, CENTRE);
 		pedestal.placeItem(new ItemStack(Items.DIAMOND, 2));
+		pedestal.getItem().grow(1);
 		FakePlayer creative = TestUtil.fakePlayer(helper, GameType.CREATIVE);
 		helper.assertTrue(creative.gameMode.destroyBlock(helper.absolutePos(CENTRE)), "pedestal break");
 		helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, new ItemStack(Items.DIAMOND)), 2,
@@ -232,11 +238,11 @@ public class CrucibleGameTest {
 		net.minecraft.world.item.crafting.CraftingRecipe recipe = (net.minecraft.world.item.crafting.CraftingRecipe) holder.value();
 		List<ItemStack> ingredients = List.of(new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT),
 			new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT), new ItemStack(Items.BLAST_FURNACE));
-		CraftingInput input = CraftingInput.of(3, 2, ingredients);
+		CraftingInput input = CraftingInput.of(5, 1, ingredients);
 		helper.assertTrue(recipe.matches(input, helper.getLevel()), "exact five ingredients match");
 		helper.assertTrue(recipe.assemble(input).is(VeldarItems.CRUCIBLE), "crucible result");
-		helper.assertFalse(recipe.matches(CraftingInput.of(3, 2, ingredients.subList(0, 4)), helper.getLevel()), "missing ingredient fails");
-		helper.assertFalse(recipe.matches(CraftingInput.of(3, 3, java.util.stream.Stream.concat(ingredients.stream(),
+		helper.assertFalse(recipe.matches(CraftingInput.of(4, 1, ingredients.subList(0, 4)), helper.getLevel()), "missing ingredient fails");
+		helper.assertFalse(recipe.matches(CraftingInput.of(6, 1, java.util.stream.Stream.concat(ingredients.stream(),
 			java.util.stream.Stream.of(new ItemStack(Items.DIRT))).toList()), helper.getLevel()), "extra ingredient fails");
 		helper.succeed();
 	}
