@@ -114,7 +114,7 @@ public final class CrucibleRiteService {
 		for (GlobalPos position : positions) CLAIMS.put(position, claim);
 		List<ItemStack> snapshots = layout.stream().map(at -> at.pedestal().getItem().copy()).toList();
 		Rite rite = new Rite(centre, nonce, owner, masterId, entry.instance(), entry.revision(), definition,
-			price, layout.stream().map(CrucibleBlockEntity.PedestalAt::pos).toList(), snapshots,
+			price, payment, layout.stream().map(CrucibleBlockEntity.PedestalAt::pos).toList(), snapshots,
 			level.getGameTime());
 		RITES.put(centre, rite);
 		FLAGS.remove(owner.getUUID());
@@ -181,7 +181,8 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
-		CrucibleRitePayment payment = payers(level, rite.centre.pos(), online, current, rite.price, false);
+		CrucibleRitePayment payment = rite.initialPayment.retain(
+			payers(level, rite.centre.pos(), online, current, rite.price, false).players());
 		if (!payment.canPay()) {
 			online.sendSystemMessage(text("ether"));
 			finishAbort(rite, null);
@@ -475,14 +476,15 @@ public final class CrucibleRiteService {
 		private final int revision;
 		private final CrucibleRiteCatalog.Definition definition;
 		private final int price;
+		private final CrucibleRitePayment initialPayment;
 		private final List<BlockPos> pedestals;
 		private final List<ItemStack> snapshots;
 		private final long startTick;
 		private int elapsed;
 
 		private Rite(GlobalPos centre, UUID nonce, ServerPlayer owner, Identifier master, UUID instance, int revision,
-				CrucibleRiteCatalog.Definition definition, int price, List<BlockPos> pedestals, List<ItemStack> snapshots,
-				long startTick) {
+				CrucibleRiteCatalog.Definition definition, int price, CrucibleRitePayment initialPayment,
+				List<BlockPos> pedestals, List<ItemStack> snapshots, long startTick) {
 			this.centre = centre;
 			this.nonce = nonce;
 			this.owner = owner;
@@ -491,6 +493,7 @@ public final class CrucibleRiteService {
 			this.revision = revision;
 			this.definition = definition;
 			this.price = price;
+			this.initialPayment = initialPayment;
 			this.pedestals = List.copyOf(pedestals);
 			this.snapshots = snapshots.stream().map(ItemStack::copy).toList();
 			this.startTick = startTick;
