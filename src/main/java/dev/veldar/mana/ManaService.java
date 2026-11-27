@@ -70,6 +70,7 @@ public final class ManaService {
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> onServerStopped());
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> onServerStopped());
 		ManaSleep.init();
+		dev.veldar.mana.reserve.ReserveSources.init();
 	}
 
 	// ----- The value
