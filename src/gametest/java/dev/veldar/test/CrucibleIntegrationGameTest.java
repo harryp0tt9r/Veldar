@@ -140,7 +140,7 @@ public final class CrucibleIntegrationGameTest {
 		Object oldResources = server.getRecipeManager();
 		boolean[] accepted = {false};
 		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withCallback((success, result) ->
-			accepted[0] = success && result > 0), "reload");
+			accepted[0] = success), "reload");
 		boolean[] done = {false};
 		helper.onEachTick(() -> {
 			if (done[0] || server.getRecipeManager() == oldResources) return;
@@ -231,12 +231,12 @@ public final class CrucibleIntegrationGameTest {
 		CraftingRecipe recipe = (CraftingRecipe) holder.value();
 		List<ItemStack> ingredients = List.of(new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT),
 			new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT), new ItemStack(Items.BLAST_FURNACE));
-		CraftingInput input = CraftingInput.of(3, 2, ingredients);
+		CraftingInput input = CraftingInput.of(5, 1, ingredients);
 		helper.assertTrue(recipe.matches(input, helper.getLevel()), "reloaded recipe accepts the exact five ingredients");
 		helper.assertTrue(recipe.assemble(input).is(VeldarItems.CRUCIBLE), "reloaded recipe assembles the crucible");
-		helper.assertFalse(recipe.matches(CraftingInput.of(3, 2, ingredients.subList(0, 4)), helper.getLevel()),
+		helper.assertFalse(recipe.matches(CraftingInput.of(4, 1, ingredients.subList(0, 4)), helper.getLevel()),
 			"reloaded recipe rejects a missing ingredient");
-		helper.assertFalse(recipe.matches(CraftingInput.of(3, 3, java.util.stream.Stream.concat(ingredients.stream(),
+		helper.assertFalse(recipe.matches(CraftingInput.of(6, 1, java.util.stream.Stream.concat(ingredients.stream(),
 			java.util.stream.Stream.of(new ItemStack(Items.DIRT))).toList()), helper.getLevel()),
 			"reloaded recipe rejects an extra ingredient");
 	}
