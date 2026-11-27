@@ -8,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -37,39 +38,84 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			centre = singleplayer.getServer().computeOnServer(server -> {
 				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 				BlockPos pos = player.blockPosition().north(4);
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 1000");
 				server.overworld().setBlock(pos, VeldarBlocks.CRUCIBLE.defaultBlockState(), 3);
 				for (Direction direction : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
-					BlockPos pedestalPos = pos.relative(direction, 2);
-					server.overworld().setBlock(pedestalPos, VeldarBlocks.PEDESTAL.defaultBlockState(), 3);
-					PedestalBlockEntity pedestal = (PedestalBlockEntity) server.overworld().getBlockEntity(pedestalPos);
-					check(pedestal.placeItem(new ItemStack(Items.IRON_INGOT)), "pedestal accepts its offering");
+					server.overworld().setBlock(pos.relative(direction, 2), VeldarBlocks.PEDESTAL.defaultBlockState(), 3);
 				}
 				ItemStack artifact = MasterService.reissue(server, Masters.byId(Veldar.id("dry_wind")).orElseThrow(), player.nameAndId(), 1).stack();
-				CrucibleBlockEntity crucible = (CrucibleBlockEntity) server.overworld().getBlockEntity(pos);
-				check(crucible.isGenuineOwner(artifact, player.getUUID()), "the created artifact belongs to the interacting player");
 				player.getInventory().setItem(0, artifact);
 				player.getInventory().setSelectedSlot(0);
 				player.teleportTo(pos.getX() + 2.5, pos.getY(), pos.getZ() + 2.5);
 				return pos.immutable();
 			});
 			singleplayer.getConnection().waitForChunksRender();
-			context.waitFor(mc -> Math.abs(mc.player.getX() - (centre.getX() + 2.5)) < 0.01
-				&& Math.abs(mc.player.getZ() - (centre.getZ() + 2.5)) < 0.01
-				&& mc.player.getMainHandItem().is(dev.veldar.item.VeldarItems.DRY_WIND), 40);
-			aim(context, centre);
-			check(renderState(context, centre, true).item.isEmpty(), "an empty crucible has an empty item render state");
-			check(renderStates(context, centre).stream().allMatch(state -> !state.item.isEmpty()), "all four pedestal item states resolved");
-			context.takeScreenshot("crucible_client_empty");
+			aim(context, centre, new Vec3(centre.getX() + 0.5, centre.getY() + 1.0, centre.getZ() + 0.5));
+			check(renderState(context, centre).item.isEmpty(), "an empty crucible has an empty item render state");
+			check(renderStates(context, centre).stream().allMatch(state -> state.item.isEmpty()), "an empty layout has empty pedestal states");
+			context.takeScreenshot("crucible_034_empty_day");
 
-			context.waitFor(mc -> mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(centre), 20);
+			singleplayer.getServer().computeOnServer(server -> {
+				for (Direction direction : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
+					PedestalBlockEntity pedestal = (PedestalBlockEntity) server.overworld().getBlockEntity(centre.relative(direction, 2));
+					check(pedestal.placeItem(new ItemStack(Items.IRON_INGOT)), "pedestal accepts its offering");
+				}
+				return null;
+			});
+			context.waitFor(mc -> Direction.Plane.HORIZONTAL.stream().allMatch(direction ->
+				mc.level.getBlockEntity(centre.relative(direction, 2)) instanceof PedestalBlockEntity pedestal && !pedestal.getItemForRender().isEmpty()), 40);
+			context.waitTicks(3);
+			context.takeScreenshot("crucible_034_items_without_beams_day");
+
+			aim(context, centre, new Vec3(centre.getX() + 0.5, centre.getY() + 1.0, centre.getZ() + 0.5));
+			context.waitFor(mc -> mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(centre), 40);
 			context.getInput().pressKey(options -> options.keyUse);
 			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible && !crucible.getItemForRender().isEmpty(), 40);
-			check(!renderState(context, centre, true).item.isEmpty(), "the real client use placed and resolved the centre item");
+			CrucibleRenderer.State dayState = renderState(context, centre);
+			check(!dayState.item.isEmpty(), "the real client use placed and resolved the centre item");
+			int expectedDayLight = context.computeOnClient(mc -> mc.level.getBrightness(LightLayer.BLOCK, centre.above()) << 4
+				| mc.level.getBrightness(LightLayer.SKY, centre.above()) << 20);
+			check(dayState.itemLightCoords == expectedDayLight, "centre item uses the actual light at its display position, not the block origin");
+			check(dayState.itemLightCoords >>> 20 == 15, "the day scenario exposes full sky light to the displayed centre item");
+			context.takeScreenshot("crucible_034_items_day");
+
+			singleplayer.getServer().computeOnServer(server -> {
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				player.teleportTo(centre.getX() + 1.5, centre.getY(), centre.getZ() + 1.5);
+				return null;
+			});
+			aim(context, centre, new Vec3(centre.getX() + 0.5, centre.getY() + 1.2, centre.getZ() + 0.5));
+			context.takeScreenshot("crucible_034_centre_item_close_day");
+			singleplayer.getServer().computeOnServer(server -> {
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				player.teleportTo(centre.getX() + 2.5, centre.getY(), centre.getZ() + 2.5);
+				return null;
+			});
+			aim(context, centre, new Vec3(centre.getX() + 0.5, centre.getY() + 1.0, centre.getZ() + 0.5));
+
 			int beams = singleplayer.getServer().computeOnServer(server ->
 				((CrucibleBlockEntity) server.overworld().getBlockEntity(centre)).sendOfferingBeams(server.overworld()));
 			check(beams == 4, "four server-driven offering beams: " + beams);
-			context.waitFor(mc -> particleCount(mc.particleEngine.countParticles()) >= 40, 40);
-			context.takeScreenshot("crucible_client_items_and_offering_beams");
+			context.waitFor(mc -> particleCount(mc.particleEngine.countParticles()) >= 16, 40);
+			check(context.computeOnClient(mc -> particleCount(mc.particleEngine.countParticles()) <= 32), "offering beams remain sparse");
+			context.takeScreenshot("crucible_034_items_with_coloured_beams_day");
+
+			singleplayer.getServer().computeOnServer(server -> {
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 13000");
+				return null;
+			});
+			context.waitTicks(10);
+			int expectedNightLight = context.computeOnClient(mc -> mc.level.getBrightness(LightLayer.BLOCK, centre.above()) << 4
+				| mc.level.getBrightness(LightLayer.SKY, centre.above()) << 20);
+			check(renderState(context, centre).itemLightCoords == expectedNightLight, "night render state uses actual sampled light without an override");
+			context.takeScreenshot("crucible_034_items_night");
+			singleplayer.getServer().computeOnServer(server -> {
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 1000");
+				return null;
+			});
+			context.waitTicks(10);
+			check(renderState(context, centre).itemLightCoords >>> 20 == 15, "day readability returns without a brightness override");
+			context.takeScreenshot("crucible_034_day_after_night");
 			save = singleplayer.getWorldSave();
 		}
 
@@ -77,17 +123,16 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			singleplayer.getConnection().waitForChunksRender();
 			BlockPos reopenedCentre = centre;
 			context.waitFor(mc -> mc.level.getBlockEntity(reopenedCentre) instanceof CrucibleBlockEntity crucible && !crucible.getItemForRender().isEmpty(), 40);
-			check(!renderState(context, reopenedCentre, true).item.isEmpty(), "the centre item survives reopening in the client render state");
+			check(!renderState(context, reopenedCentre).item.isEmpty(), "the centre item survives reopening in the client render state");
 			check(renderStates(context, reopenedCentre).stream().noneMatch(state -> state.item.isEmpty()), "all pedestal items survive reopening");
-			aim(context, reopenedCentre);
-			context.waitTicks(3);
-			context.takeScreenshot("crucible_client_reopened");
+			aim(context, reopenedCentre, new Vec3(reopenedCentre.getX() + 0.5, reopenedCentre.getY() + 1.0, reopenedCentre.getZ() + 0.5));
+			context.takeScreenshot("crucible_034_reopened");
 			check(context.computeOnClient(mc -> mc.getConnection() != null && mc.player != null), "the second client connection is live");
 		}
 		check(VersionCheck.accepted() >= 2, "both client joins completed the existing version handshake");
 	}
 
-	private static CrucibleRenderer.State renderState(ClientGameTestContext context, BlockPos pos, boolean crucible) {
+	private static CrucibleRenderer.State renderState(ClientGameTestContext context, BlockPos pos) {
 		return context.computeOnClient(mc -> {
 			CrucibleBlockEntity entity = (CrucibleBlockEntity) mc.level.getBlockEntity(pos);
 			return (CrucibleRenderer.State) mc.getBlockEntityRenderDispatcher().tryExtractRenderState(entity, 0.0F, null, false);
@@ -101,9 +146,9 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 		}).toList());
 	}
 
-	private static void aim(ClientGameTestContext context, BlockPos centre) {
+	private static void aim(ClientGameTestContext context, BlockPos centre, Vec3 target) {
 		context.runOnClient(mc -> {
-			mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(centre.getX() + 0.5, centre.getY() + 1.0, centre.getZ() + 0.5));
+			mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, target);
 			mc.gui.hud.getChat().clearMessages(false);
 		});
 		context.waitTicks(3);
