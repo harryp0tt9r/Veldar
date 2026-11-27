@@ -119,20 +119,21 @@ public final class CrucibleRiteEngineGameTest {
 			}
 			for (int helpers : new int[] {1, 3}) {
 				try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
-					List<ServerPlayer> payers = scene.addHelpers(helpers);
+					List<ServerPlayer> ordered = orderedPayers(scene.addHelpers(helpers));
 					if (helpers == 1) {
 						CrucibleRiteRules.bindReserveForTest(player -> player.getUUID().equals(scene.owner.getUUID()) ? 30 : 27);
 					}
 					scene.startAndComplete();
-					List<ServerPlayer> ordered = new ArrayList<>(payers);
-					ServerPlayer owner = ordered.removeFirst();
-					ordered.sort(Comparator.comparing(player -> player.getUUID().toString()));
-					ordered.addFirst(owner);
+					int total = 0;
 					for (int i = 0; i < ordered.size(); i++) {
 						int share = 11 / ordered.size() + (i < 11 % ordered.size() ? 1 : 0);
+						if (ordered.size() == 4) helper.assertValueEqual(share, List.of(3, 3, 3, 2).get(i),
+							Component.literal("explicit four-payer share " + i));
+						total += share;
 						helper.assertValueEqual(ManaService.centi(ordered.get(i)), 1800 - share * 100,
 							Component.literal("payer " + i + " of " + ordered.size()));
 					}
+					helper.assertValueEqual(total, 11, Component.literal("shares always sum to price"));
 				}
 			}
 		}, "dry_wind");
@@ -140,18 +141,88 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
-	public void helperLeavingTransfersShareToLeader(GameTestHelper helper) {
+	public void fourToThreeTransfersDepartedShareOnlyToOwnerAndReplayIsNoOp(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
-				ServerPlayer helperPlayer = scene.addHelpers(1).get(1);
-				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "rite started");
-				setCrouching(helperPlayer, false);
+				List<ServerPlayer> ordered = orderedPayers(scene.addHelpers(3));
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "four-payer rite started");
+				UUID nonce = scene.state().nonce();
+				setCrouching(ordered.get(1), false);
 				scene.tick(160);
-				helper.assertValueEqual(ManaService.centi(scene.owner), 700, Component.literal("leader pays all eleven"));
-				helper.assertValueEqual(ManaService.centi(helperPlayer), 1800, Component.literal("departed helper pays nothing"));
+				List<Integer> finalShares = List.of(6, 0, 3, 2);
+				assertFinalShares(helper, ordered, finalShares);
+				int revision = scene.entry().revision();
+				List<Integer> balances = ordered.stream().map(ManaService::centi).toList();
+				helper.assertFalse(CrucibleRiteService.commitNonceForTest(helper.getLevel(), helper.absolutePos(CENTRE), nonce),
+					"completed four-to-three nonce cannot commit again");
+				helper.assertValueEqual(scene.entry().revision(), revision, Component.literal("replay revision unchanged"));
+				helper.assertValueEqual(ordered.stream().map(ManaService::centi).toList(), balances,
+					Component.literal("replay changes no payer balance"));
 			}
 		}, "dry_wind");
 		helper.succeed();
+	}
+
+	@GameTest
+	public void sequentialHelperDeparturesFourToOnePreserveTotal(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			for (int departed = 1; departed <= 3; departed++) {
+				try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+					List<ServerPlayer> ordered = orderedPayers(scene.addHelpers(3));
+					helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "rite started before departure " + departed);
+					for (int i = 1; i <= departed; i++) setCrouching(ordered.get(i), false);
+					scene.tick(160);
+					List<Integer> initialShares = List.of(3, 3, 3, 2);
+					List<Integer> finalShares = new ArrayList<>(initialShares);
+					int ownerShare = initialShares.getFirst();
+					for (int i = 1; i <= departed; i++) {
+						ownerShare += initialShares.get(i);
+						finalShares.set(i, 0);
+					}
+					finalShares.set(0, ownerShare);
+					assertFinalShares(helper, ordered, finalShares);
+				}
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void ownerShortfallAfterAcceptingHelperShareAbortsWithoutAnyDebit(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+				List<ServerPlayer> ordered = orderedPayers(scene.addHelpers(3));
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "rite started with solvent owner");
+				setCrouching(ordered.get(1), false);
+				scene.tick(159);
+				ManaService.set(scene.owner, 500);
+				scene.tick(1);
+				scene.assertUnchanged(500);
+				for (int i = 1; i < ordered.size(); i++) {
+					helper.assertValueEqual(ManaService.centi(ordered.get(i)), 1800,
+						Component.literal("no partial debit for helper " + i));
+				}
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	private static List<ServerPlayer> orderedPayers(List<ServerPlayer> payers) {
+		List<ServerPlayer> ordered = new ArrayList<>(payers);
+		ServerPlayer owner = ordered.removeFirst();
+		ordered.sort(Comparator.comparing(player -> player.getUUID().toString()));
+		ordered.addFirst(owner);
+		return ordered;
+	}
+
+	private static void assertFinalShares(GameTestHelper helper, List<ServerPlayer> ordered, List<Integer> shares) {
+		int total = 0;
+		for (int i = 0; i < ordered.size(); i++) {
+			total += shares.get(i);
+			helper.assertValueEqual(ManaService.centi(ordered.get(i)), 1800 - shares.get(i) * 100,
+				Component.literal("final payer share " + i));
+		}
+		helper.assertValueEqual(total, 11, Component.literal("final shares sum to eleven"));
 	}
 
 	@GameTest

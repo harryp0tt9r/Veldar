@@ -27,6 +27,27 @@ record CrucibleRitePayment(List<ServerPlayer> players, List<Integer> shares) {
 		return new CrucibleRitePayment(players, shares(price, players.size()));
 	}
 
+	CrucibleRitePayment retain(List<ServerPlayer> activePlayers) {
+		List<ServerPlayer> retainedPlayers = new ArrayList<>(players.size());
+		List<Integer> retainedShares = new ArrayList<>(players.size());
+		retainedPlayers.add(players.getFirst());
+		int ownerShare = shares.getFirst();
+		for (int i = 1; i < players.size(); i++) {
+			ServerPlayer initialPlayer = players.get(i);
+			ServerPlayer activePlayer = activePlayers.stream()
+				.filter(candidate -> candidate.getUUID().equals(initialPlayer.getUUID()))
+				.findFirst().orElse(null);
+			if (activePlayer == null) {
+				ownerShare += shares.get(i);
+			} else {
+				retainedPlayers.add(activePlayer);
+				retainedShares.add(shares.get(i));
+			}
+		}
+		retainedShares.addFirst(ownerShare);
+		return new CrucibleRitePayment(retainedPlayers, retainedShares);
+	}
+
 	boolean canPay() {
 		for (int i = 0; i < players.size(); i++) {
 			if (ManaService.centi(players.get(i)) < shares.get(i) * 100) return false;
