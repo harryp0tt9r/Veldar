@@ -74,14 +74,20 @@ public class LangGameTest {
 		"veldar.crucible.started", "veldar.crucible.stopped", "veldar.crucible.aborted", "veldar.crucible.penalty",
 		"veldar.crucible.penalty_unpaid", "veldar.crucible.title", "veldar.crucible.notch",
 		"veldar.crucible.second_power", "veldar.crucible.recall_future", "veldar.crucible.calm_contract",
-		"veldar.crucible.north", "veldar.crucible.east", "veldar.crucible.south", "veldar.crucible.west",
-		"key.veldar.recall");
+		"veldar.crucible.owner", "veldar.crucible.data", "veldar.crucible.reserve", "veldar.crucible.shards",
+		"veldar.crucible.ether", "veldar.crucible.pedestals", "veldar.crucible.reward", "veldar.crucible.busy",
+		"veldar.crucible.claim", "veldar.crucible.failed", "veldar.crucible.recall", "veldar.crucible.contract",
+		"veldar.notch.learned_hand", "veldar.crucible.north", "veldar.crucible.east", "veldar.crucible.south",
+		"veldar.crucible.west", "key.veldar.recall");
 
 	private static final List<String> CRUCIBLE_REFUSAL_KEYS = List.of(
 		"veldar.crucible.owner_only", "veldar.crucible.not_genuine", "veldar.crucible.wrong_stage",
 		"veldar.crucible.reserve_low", "veldar.crucible.shards_low", "veldar.crucible.ether_low",
 		"veldar.crucible.table_unavailable", "veldar.crucible.pedestal_missing", "veldar.crucible.offering_wrong",
-		"veldar.crucible.pedestal_busy", "veldar.crucible.pedestal_busy_other", "veldar.crucible.crucible_busy");
+		"veldar.crucible.pedestal_busy", "veldar.crucible.pedestal_busy_other", "veldar.crucible.crucible_busy",
+		"veldar.crucible.owner", "veldar.crucible.data", "veldar.crucible.reserve", "veldar.crucible.shards",
+		"veldar.crucible.ether", "veldar.crucible.pedestals", "veldar.crucible.reward", "veldar.crucible.busy",
+		"veldar.crucible.claim");
 
 	// In-game names of the masters, in table order
 	private static final List<String> MASTER_NAMES = List.of("Железное Сердце", "Ночница", "Буревестник", "Звездопад", "Суховей",
