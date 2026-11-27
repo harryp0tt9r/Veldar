@@ -248,7 +248,6 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 							owner.getGameProfile().name(), 0, List.of(), true));
 				}
 				check(pedestal.placeItem(stack), "restart fixture offering is stored");
-				pedestal.getItem().grow(requirement.count() + 1);
 				offerings.add(pedestal.getItem().copy());
 			}
 			List<dev.veldar.mana.reserve.CampId> camps = new java.util.ArrayList<>(4);
