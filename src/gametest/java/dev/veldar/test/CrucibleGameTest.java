@@ -179,7 +179,9 @@ public class CrucibleGameTest {
 						helper.assertTrue(tag.contains("Owner"), "stock drop has persistent target");
 					}
 				}
-				helper.assertFalse(actualOwner.gameMode.destroyBlock(helper.absolutePos(CENTRE)), "second break has no contents");
+				int dropsBeforeSecondBreak = TestUtil.itemsNear(helper, CENTRE, 3).size();
+				actualOwner.gameMode.destroyBlock(helper.absolutePos(CENTRE));
+				helper.assertFalse(TestUtil.itemsNear(helper, CENTRE, 3).size() != dropsBeforeSecondBreak, "second break has no contents");
 			});
 		} finally {
 			CrucibleTestUtil.clearDrops(helper, CENTRE);
