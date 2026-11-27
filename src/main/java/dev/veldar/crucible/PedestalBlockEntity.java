@@ -34,8 +34,19 @@ public final class PedestalBlockEntity extends BlockEntity {
 	}
 
 	public boolean placeItem(ItemStack held) {
-		if (CrucibleRiteService.isClaimed(this) || !item.isEmpty() || held.isEmpty()) return false;
-		setItem(held.split(1));
+		if (CrucibleRiteService.isClaimed(this) || held.isEmpty()) return false;
+		if (item.isEmpty()) {
+			setItem(held);
+			held.setCount(0);
+			return true;
+		}
+		if (!ItemStack.isSameItemSameComponents(item, held)) return false;
+		int moved = Math.min(held.getCount(), item.getMaxStackSize() - item.getCount());
+		if (moved == 0) return false;
+		ItemStack next = item.copy();
+		next.grow(moved);
+		setItem(next);
+		held.shrink(moved);
 		return true;
 	}
 
