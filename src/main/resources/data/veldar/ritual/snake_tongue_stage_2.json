@@ -1,0 +1,11 @@
+{
+  "master": "veldar:snake_tongue",
+  "step": 2,
+  "reserve_gate": 30,
+  "mana_percent": 35,
+  "shards_enabled": false,
+  "gift": { "item": "minecraft:tipped_arrow", "count": 8, "poison": true },
+  "alloy": { "item": "minecraft:iron_ingot", "count": 2 },
+  "memory": { "item": "minecraft:rotten_flesh", "count": 6 },
+  "hand": { "item": "minecraft:written_book", "count": 1, "signed_by_owner": true }
+}
