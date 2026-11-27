@@ -90,11 +90,16 @@ public class CrucibleGameTest {
 		helper.setBlock(CENTRE, VeldarBlocks.PEDESTAL);
 		PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, CENTRE);
 		FakePlayer player = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 4));
-		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "place by hand");
-		helper.assertValueEqual(player.getMainHandItem().getCount(), 3, net.minecraft.network.chat.Component.literal("one consumed"));
-		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "take by hand");
-		helper.assertValueEqual(player.getMainHandItem().getCount(), 4, net.minecraft.network.chat.Component.literal("one returned"));
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 2));
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "place stack by hand");
+		helper.assertTrue(player.getMainHandItem().isEmpty(), "placement moves the complete stack without a copy");
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 5));
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "refill by hand");
+		helper.assertTrue(player.getMainHandItem().isEmpty(), "refill moves every held item");
+		helper.assertValueEqual(pedestal.getItem().getCount(), 7, net.minecraft.network.chat.Component.literal("two plus five"));
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "take stack by hand");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 7, net.minecraft.network.chat.Component.literal("whole stack returned"));
+		helper.assertTrue(pedestal.getItem().isEmpty(), "taking the stack empties the pedestal");
 		pedestal.placeItem(new ItemStack(Items.EMERALD));
 		PedestalBlockEntity loaded = CrucibleTestUtil.freshPedestal(helper, pedestal);
 		helper.assertTrue(ItemStack.matches(new ItemStack(Items.EMERALD), loaded.getItem()), "new object has stack");
@@ -228,7 +233,6 @@ public class CrucibleGameTest {
 		helper.setBlock(CENTRE, VeldarBlocks.PEDESTAL);
 		PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, CENTRE);
 		pedestal.placeItem(new ItemStack(Items.DIAMOND, 2));
-		pedestal.getItem().grow(1);
 		FakePlayer creative = TestUtil.fakePlayer(helper, GameType.CREATIVE);
 		helper.assertTrue(creative.gameMode.destroyBlock(helper.absolutePos(CENTRE)), "pedestal break");
 		helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, new ItemStack(Items.DIAMOND)), 2,

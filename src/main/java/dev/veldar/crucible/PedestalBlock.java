@@ -37,7 +37,8 @@ public final class PedestalBlock extends BaseEntityBlock {
 			player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
 			return InteractionResult.FAIL;
 		}
-		if (!pedestal.getItem().isEmpty()) {
+		if (!pedestal.getItem().isEmpty() && (held.isEmpty() || !ItemStack.isSameItemSameComponents(pedestal.getItem(), held)
+			|| pedestal.getItem().getCount() == pedestal.getItem().getMaxStackSize())) {
 			if (!player.getInventory().add(pedestal.getItem().copy())) return InteractionResult.FAIL;
 			pedestal.takeItem();
 			return InteractionResult.SUCCESS;
