@@ -4,35 +4,58 @@ import java.util.UUID;
 
 import net.minecraft.server.level.ServerPlayer;
 
-/** Adapter for the shared typed reserve-source API supplied by mana.reserve. */
+import dev.veldar.Veldar;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.mana.reserve.ReserveChange;
+import dev.veldar.mana.reserve.ReserveCredit;
+import dev.veldar.mana.reserve.ReserveSource;
+import dev.veldar.mana.reserve.ReserveSources;
+
 public final class CrucibleRiteReserve {
+	public static final ReserveSource STAGE_2 = new ReserveSource(Veldar.id("crucible_stage_2"), 8);
+
 	public interface Source {
 		boolean canAward(ServerPlayer owner, UUID instance);
 
 		void award(ServerPlayer owner, UUID instance);
 	}
 
-	private static volatile Source source;
+	private static final Source PRODUCTION = new Source() {
+		@Override
+		public boolean canAward(ServerPlayer owner, UUID instance) {
+			return !VeldarAttachments.growth(owner).credits().contains(new ReserveCredit(STAGE_2.id(), instance));
+		}
+
+		@Override
+		public void award(ServerPlayer owner, UUID instance) {
+			if (ReserveSources.award(owner, STAGE_2, instance) != ReserveChange.CHANGED) {
+				throw new IllegalStateException("preflighted crucible reserve award was unchanged");
+			}
+		}
+	};
+
+	private static volatile Source source = PRODUCTION;
 
 	private CrucibleRiteReserve() {
 	}
 
-	public static void bind(Source reserveSource) {
+	public static void init() {
+		ReserveSources.register(STAGE_2);
+	}
+
+	public static void bindForTest(Source reserveSource) {
 		source = reserveSource;
 	}
 
-	public static void unbind() {
-		source = null;
+	public static void resetForTest() {
+		source = PRODUCTION;
 	}
 
 	static boolean available(ServerPlayer owner, UUID instance) {
-		Source current = source;
-		return current != null && current.canAward(owner, instance);
+		return source.canAward(owner, instance);
 	}
 
 	static void award(ServerPlayer owner, UUID instance) {
-		Source current = source;
-		if (current == null) throw new IllegalStateException("crucible reserve source is not bound");
-		current.award(owner, instance);
+		source.award(owner, instance);
 	}
 }

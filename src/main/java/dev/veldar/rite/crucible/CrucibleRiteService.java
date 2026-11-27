@@ -58,6 +58,7 @@ public final class CrucibleRiteService {
 	}
 
 	public static void init() {
+		CrucibleRiteReserve.init();
 		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damageTaken, blocked) -> {
 			if (entity instanceof ServerPlayer player && damageTaken > 0.0F) {
 				boolean pvp = source.getEntity() instanceof Player attacker && !attacker.getUUID().equals(player.getUUID());
@@ -96,7 +97,7 @@ public final class CrucibleRiteService {
 		CrucibleRitePayment payment = payers(level, crucible.getBlockPos(), owner, entry, price, false);
 		if (!payment.canPay()) return refuse(owner, "ether");
 		List<CrucibleBlockEntity.PedestalAt> layout = crucible.pedestals(level);
-		if (!offeringsMatch(layout, definition, owner.getPlainTextName(), null)) return refuse(owner, "pedestals");
+		if (!offeringsMatch(layout, definition, owner, null)) return refuse(owner, "pedestals");
 		if (!CrucibleRiteReserve.available(owner, entry.instance())) return refuse(owner, "reward");
 		if (!MasterService.ritePreflight(level.getServer(), masterId, entry.instance(), owner.getUUID(), entry.revision())) {
 			return refuse(owner, "owner");
@@ -131,6 +132,7 @@ public final class CrucibleRiteService {
 			return;
 		}
 		ServerPlayer online = owner(level, rite.owner.getUUID());
+		if (online == null && rite.owner.level() == level && !rite.owner.isRemoved()) online = rite.owner;
 		if (online == null || !online.isAlive()) {
 			finishAbort(rite, "failed");
 			return;
@@ -237,15 +239,15 @@ public final class CrucibleRiteService {
 		List<CrucibleBlockEntity.PedestalAt> layout = crucible.pedestals(level);
 		if (layout.size() != 4) return false;
 		for (int i = 0; i < 4; i++) if (!layout.get(i).pos().equals(rite.pedestals.get(i))) return false;
-		return offeringsMatch(layout, rite.definition, online.getPlainTextName(), rite.snapshots);
+		return offeringsMatch(layout, rite.definition, online, rite.snapshots);
 	}
 
 	private static boolean offeringsMatch(List<CrucibleBlockEntity.PedestalAt> layout,
-			CrucibleRiteCatalog.Definition definition, String ownerName, @Nullable List<ItemStack> snapshots) {
+			CrucibleRiteCatalog.Definition definition, ServerPlayer owner, @Nullable List<ItemStack> snapshots) {
 		if (layout.size() != 4) return false;
 		for (int i = 0; i < 4; i++) {
 			ItemStack stack = layout.get(i).pedestal().getItem();
-			if (!definition.offerings().get(i).matches(stack, ownerName)) return false;
+			if (!definition.offerings().get(i).matches(stack, owner)) return false;
 			if (snapshots != null && !ItemStack.matches(snapshots.get(i), stack)) return false;
 		}
 		return true;
