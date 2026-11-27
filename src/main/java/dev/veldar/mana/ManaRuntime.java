@@ -18,6 +18,7 @@ final class ManaRuntime {
 	int sentCenti = -1;
 	int sentMax = -1;
 	int sentRate = -1;
+	int sentZone = -1;
 	int sentFlags = -1;
 	long sentTick = NEVER;
 	// A drop was paid since the last payload and waits for its coalesced message

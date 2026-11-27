@@ -12,6 +12,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
@@ -63,6 +64,9 @@ public final class ManaService {
 		// Fabric copies the copyOnDeath attachments in the default phase of AFTER_RESPAWN; the death rule runs after it
 		ServerPlayerEvents.AFTER_RESPAWN.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_COPY);
 		ServerPlayerEvents.AFTER_RESPAWN.register(AFTER_COPY, ManaService::onRespawn);
+		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+			if (entity instanceof ServerPlayer player) ChillService.clear(player);
+		});
 		// A portal or /tp to another level, next to CooldownService.resync
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> ManaSync.send(player, false));
 		// A worn piece or a held item changed (also an in-place memory change): the reserve may differ now
@@ -70,6 +74,7 @@ public final class ManaService {
 			if (entity instanceof ServerPlayer player) refresh(player);
 		});
 		VeldarScheduler.every(PASS_PERIOD, "mana", ManaService::tickSecond);
+		ServerLifecycleEvents.SERVER_STOPPING.register(ManaService::onServerStopping);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> onServerStopped());
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> onServerStopped());
 		ManaSleep.init();
@@ -132,7 +137,9 @@ public final class ManaService {
 	public static int set(ServerPlayer player, int centi) {
 		int value = Math.max(0, Math.min(centi, maxCenti(player)));
 		store(player, value);
-		if (value >= maxCenti(player)) runtime(player).carryTenths = 0;
+		ManaRuntime runtime = runtime(player);
+		if (value >= maxCenti(player)) runtime.carryTenths = 0;
+		ChillService.reconcile(player, runtime, now(player));
 		ManaSync.send(player, false);
 		return value;
 	}
@@ -156,6 +163,7 @@ public final class ManaService {
 		if (now < centi) return false;
 		store(player, now - centi);
 		if (power != null) ManaStats.spent(player.getUUID(), power, centi);
+		ChillService.reconcile(player, runtime(player), now(player));
 		ManaSync.send(player, true);
 		return true;
 	}
@@ -181,6 +189,7 @@ public final class ManaService {
 		int taken = Math.min(centi, now);
 		store(player, now - taken);
 		ManaStats.spent(player.getUUID(), power, taken);
+		ChillService.reconcile(player, runtime(player), now(player));
 		ManaSync.drop(player);
 	}
 
@@ -196,6 +205,7 @@ public final class ManaService {
 		if (given <= 0) return;
 		store(player, now + given);
 		ManaStats.refunded(player.getUUID(), power, given);
+		ChillService.reconcile(player, runtime(player), now(player));
 		ManaSync.drop(player);
 	}
 
@@ -297,7 +307,8 @@ public final class ManaService {
 	}
 
 	public static boolean paidPowerSilent(ServerPlayer player) {
-		return !player.isCreative() && !player.isSpectator()
+		ManaRuntime runtime = runtime(player);
+		return !ChillService.penaltiesSuppressed(player, runtime, now(player))
 			&& ManaRules.coldZone(centi(player), maxCenti(player)) == ManaRules.ZONE_VOID;
 	}
 
@@ -314,6 +325,7 @@ public final class ManaService {
 		if (taken <= 0) return 0;
 		store(player, now - taken);
 		ManaStats.drained(player.getUUID(), taken);
+		ChillService.reconcile(player, runtime(player), now(player));
 		ManaSync.drop(player);
 		return taken;
 	}
@@ -327,6 +339,7 @@ public final class ManaService {
 		centi(player);
 		trim(player);
 		ChillService.checkSecondWind(player, runtime, false);
+		ChillService.reconcile(player, runtime, now(player));
 		DripService.markRecompute(runtime);
 		ManaSync.send(player, false);
 	}
@@ -352,14 +365,16 @@ public final class ManaService {
 	public static void warm(ServerPlayer player) {
 		ManaRuntime runtime = runtime(player);
 		runtime.warmUntil = now(player) + WARM_TICKS;
-		ChillService.clear(player);
+		ChillService.reconcile(player, runtime, now(player));
 		ManaSync.send(player, false);
 	}
 
 	// A change of equipment or memory: the value is cut to a smaller reserve, never raised to a bigger one
 	public static void refresh(ServerPlayer player) {
 		trim(player);
-		ChillService.checkSecondWind(player, runtime(player), true);
+		ManaRuntime runtime = runtime(player);
+		ChillService.checkSecondWind(player, runtime, true);
+		ChillService.reconcile(player, runtime, now(player));
 		ManaSync.ifChanged(player);
 	}
 
@@ -416,6 +431,10 @@ public final class ManaService {
 		ChillService.clear(player);
 		RUNTIME.remove(player.getUUID());
 		ManaStats.forget(player.getUUID());
+	}
+
+	public static void onServerStopping(MinecraftServer server) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) ChillService.clear(player);
 	}
 
 	private static void onServerStopped() {
