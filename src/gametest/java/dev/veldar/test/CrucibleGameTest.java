@@ -131,7 +131,9 @@ public class CrucibleGameTest {
 			master.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
 			master.getInventory().setItem(1, genuine.copy());
 			ItemStack twin = genuine.copy();
-			twin.set(VeldarComponents.ARTIFACT, twin.get(VeldarComponents.ARTIFACT).withSchema(2));
+			dev.veldar.artifact.ArtifactData original = twin.get(VeldarComponents.ARTIFACT);
+			twin.set(VeldarComponents.ARTIFACT, new dev.veldar.artifact.ArtifactData(original.schema(), UUID.randomUUID(), original.master(),
+				original.stage(), original.sockets(), original.owner(), original.allowed(), original.accessRevision(), original.season()));
 			stranger.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
 			allowed.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
 			helper.assertFalse(CrucibleTestUtil.click(helper, stranger, CENTRE).consumesAction(), "foreign owner refused");
@@ -141,6 +143,10 @@ public class CrucibleGameTest {
 			// A real owner identity and the genuine registry instance, not the test player's random UUID.
 			FakePlayer actualOwner = FakePlayer.get(helper.getLevel(), new com.mojang.authlib.GameProfile(owner.id(), owner.name()));
 			actualOwner.setGameMode(GameType.SURVIVAL);
+			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, twin.copy());
+			helper.assertFalse(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner cannot place a twin");
+			helper.assertTrue(crucible.getItem().isEmpty(), "twin refusal leaves the slot empty");
+			TestUtil.assertSame(helper, twin, actualOwner.getMainHandItem(), "twin refusal leaves the hand unchanged");
 			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
 			helper.assertTrue(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner places");
 			helper.assertTrue(actualOwner.getMainHandItem().isEmpty(), "single item consumed");
