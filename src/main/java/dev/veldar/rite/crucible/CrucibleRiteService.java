@@ -187,9 +187,13 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
+		Notch learnedHand = new Notch("learned_hand", List.of(Integer.toString(Notch.day(level.getServer()) + 1)),
+			Notch.day(level.getServer()), Optional.of(online.getUUID()), true);
+		ItemStack notchProbe = crucible.getItem().copy();
 		if (!validPedestals(rite, crucible, online)
 			|| !CrucibleRiteReserve.available(online, rite.instance)
-			|| !MasterService.ritePreflight(level.getServer(), rite.master, rite.instance, online.getUUID(), rite.revision)) {
+			|| !MasterService.ritePreflight(level.getServer(), rite.master, rite.instance, online.getUUID(), rite.revision)
+			|| !Artifacts.addNotch(notchProbe, learnedHand)) {
 			finishAbort(rite, null);
 			return;
 		}
@@ -208,9 +212,9 @@ public final class CrucibleRiteService {
 		}
 		CrucibleRiteReserve.award(online, rite.instance);
 		ItemStack centre = crucible.getItem();
-		int day = Notch.day(level.getServer());
-		Artifacts.addNotch(centre, new Notch("learned_hand", List.of(Integer.toString(day + 1)), day,
-			Optional.of(online.getUUID()), true));
+		if (!Artifacts.addNotch(centre, learnedHand)) {
+			throw new IllegalStateException("preflighted crucible notch did not fit");
+		}
 		Reconciler.reconcile(centre, online, MasterRegistry.get(level.getServer()));
 		crucible.syncAfterRite(rite.nonce);
 		notifySuccess(online);
