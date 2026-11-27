@@ -146,6 +146,31 @@ public class RitualDataGameTest {
 		helper.succeed();
 	}
 
+	@GameTest
+	public void requiredGiftsAreStrictAndAtomic(GameTestHelper helper) {
+		MinecraftServer server = server(helper);
+		RitualTable before = Rituals.table();
+		try {
+			RitualTable good = RitualLoader.reloadFrom(server.getResourceManager(), server.registryAccess()).table();
+			for (MasterDef def : Masters.all()) {
+				Gift gift = GIFTS.get(def.path());
+				assertRejected(helper, reloadWithPack(helper, "gift-count-" + def.path(),
+					changedGiftCount(def.path(), gift.count() + 1), true), good, def.path() + " valid-range wrong count");
+				assertRejected(helper, reloadWithPack(helper, "gift-item-" + def.path(),
+					changedGift(def.path(), "minecraft:stone", gift.count()), true), good, def.path() + " existing wrong item");
+			}
+			assertRejected(helper, reloadWithPack(helper, "gift-poison-missing",
+				changedGiftPoison("snake_tongue", false), true), good, "Змееуст without poison matcher");
+			assertRejected(helper, reloadWithPack(helper, "gift-poison-unexpected",
+				changedGiftPoison("iron_heart", true), true), good, "unexpected poison matcher");
+			RitualReloadResult repeated = RitualLoader.reloadFrom(server.getResourceManager(), server.registryAccess());
+			helper.assertTrue(repeated.published() && repeated.errors().isEmpty(), "valid gifts still publish after strict validation");
+		} finally {
+			Rituals.restore(before);
+		}
+		helper.succeed();
+	}
+
 	private static void assertRejected(GameTestHelper helper, RitualReloadResult result, RitualTable expected, String what) {
 		helper.assertFalse(result.published(), what + " rejected");
 		helper.assertFalse(result.errors().isEmpty(), what + " reports an error");
@@ -179,11 +204,28 @@ public class RitualDataGameTest {
 	}
 
 	private static Map<String, String> changedGift(String item, int count) {
-		JsonObject json = JsonParser.parseString(shipped("iron_heart")).getAsJsonObject();
+		return changedGift("iron_heart", "veldar-test:" + item, count);
+	}
+
+	private static Map<String, String> changedGift(String master, String item, int count) {
+		JsonObject json = JsonParser.parseString(shipped(master)).getAsJsonObject();
 		JsonObject gift = json.getAsJsonObject("gift");
-		gift.addProperty("item", "veldar-test:" + item);
+		gift.addProperty("item", item);
 		gift.addProperty("count", count);
-		return Map.of("veldar/ritual/iron_heart_stage_2.json", json.toString());
+		gift.addProperty("poison", false);
+		return Map.of("veldar/ritual/" + master + "_stage_2.json", json.toString());
+	}
+
+	private static Map<String, String> changedGiftCount(String master, int count) {
+		JsonObject json = JsonParser.parseString(shipped(master)).getAsJsonObject();
+		json.getAsJsonObject("gift").addProperty("count", count);
+		return Map.of("veldar/ritual/" + master + "_stage_2.json", json.toString());
+	}
+
+	private static Map<String, String> changedGiftPoison(String master, boolean poison) {
+		JsonObject json = JsonParser.parseString(shipped(master)).getAsJsonObject();
+		json.getAsJsonObject("gift").addProperty("poison", poison);
+		return Map.of("veldar/ritual/" + master + "_stage_2.json", json.toString());
 	}
 
 	private static Map<String, String> duplicate() {
