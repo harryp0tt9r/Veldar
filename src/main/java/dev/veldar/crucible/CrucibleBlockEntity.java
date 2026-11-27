@@ -123,24 +123,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	}
 
 	public int sendOfferingBeams(ServerLevel serverLevel) {
-		int beams = 0;
-		for (PedestalAt at : pedestals(serverLevel)) {
-			if (at.pedestal().getItem().isEmpty()) continue;
-			double startX = at.pos().getX() + 0.5;
-			double startY = at.pos().getY() + 1.0;
-			double startZ = at.pos().getZ() + 0.5;
-			double endX = worldPosition.getX() + 0.5;
-			double endY = worldPosition.getY() + 1.0;
-			double endZ = worldPosition.getZ() + 0.5;
-			for (int step = 0; step <= 12; step++) {
-				double t = step / 12.0;
-				serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
-					startX + (endX - startX) * t, startY + (endY - startY) * t, startZ + (endZ - startZ) * t,
-					1, 0, 0, 0, 0);
-			}
-			beams++;
-		}
-		return beams;
+		return CrucibleVisuals.sendOfferingBeams(this, serverLevel);
 	}
 
 	public List<Content> drainContents() {
