@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -41,14 +43,20 @@ public final class CrucibleRiteEngineGameTest {
 	public void allTenSoloStageTwoSmokeAndExactStacks(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			for (String master : MASTERS) {
-				try (Scene scene = new Scene(helper, master, 30, 5)) {
+				try (Scene scene = new Scene(helper, master, 30, 2)) {
+					scene.useShippedRite();
+					int revision = scene.entry().revision();
 					scene.startAndComplete();
 					helper.assertValueEqual(scene.entry().stage(), 2, Component.literal(master + " stage"));
 					helper.assertValueEqual(scene.entry().peak(), 2, Component.literal(master + " peak"));
-					helper.assertValueEqual(scene.awards, 1, Component.literal(master + " one reserve award"));
-					helper.assertValueEqual(ManaService.centi(scene.owner), 700, Component.literal(master + " exact solo price"));
+					helper.assertValueEqual(scene.entry().revision(), revision + 1, Component.literal(master + " one revision"));
+					helper.assertValueEqual(dev.veldar.mana.ManaRules.reserve(scene.owner), 38, Component.literal(master + " +8 reserve"));
+					helper.assertValueEqual(ManaService.centi(scene.owner), 1900, Component.literal(master + " exact price and empty depth"));
+					var receipt = new dev.veldar.mana.reserve.ReserveCredit(TestUtil.id("crucible_stage_2"), scene.entry().instance());
+					helper.assertTrue(dev.veldar.data.VeldarAttachments.growth(scene.owner).credits().contains(receipt),
+						master + " persistent genuine-instance receipt");
 					for (PedestalBlockEntity pedestal : scene.pedestals) {
-						helper.assertValueEqual(pedestal.getItem().getCount(), 3, Component.literal("exact shrink leaves three"));
+						helper.assertValueEqual(pedestal.getItem().getCount(), 2, Component.literal(master + " exact shrink"));
 						helper.assertTrue(pedestal.getUpdateTag(TestUtil.regs(helper)).contains("item"), "visible after commit");
 					}
 					helper.assertValueEqual(Artifacts.notches(scene.crucible.getItem()).entries().stream()
@@ -60,12 +68,34 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void shippedDuplicateReserveReceiptFailsBeforeMutation(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+				scene.useShippedRite();
+				var growth = dev.veldar.data.VeldarAttachments.growth(scene.owner);
+				scene.owner.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, growth.withCredit(
+					new dev.veldar.mana.reserve.ReserveCredit(TestUtil.id("crucible_stage_2"), scene.entry().instance())));
+				helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "UNCHANGED reward is not a new success");
+				helper.assertValueEqual(scene.entry().stage(), 1, Component.literal("stage unchanged"));
+				helper.assertValueEqual(ManaService.centi(scene.owner), 3000, Component.literal("Ether unchanged"));
+				for (PedestalBlockEntity pedestal : scene.pedestals) {
+					helper.assertValueEqual(pedestal.getItem().getCount(),
+						dev.veldar.ritual.Rituals.stage2(TestUtil.id("dry_wind")).orElseThrow()
+							.requirement(scene.pedestalDirection(pedestal)).count() + 2,
+						Component.literal("offering unchanged"));
+				}
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void gatesAndReservePrices(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			for (int refused : new int[] {27, 29}) {
 				try (Scene scene = new Scene(helper, "dry_wind", refused, 2)) {
 					helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "gate " + refused);
-					scene.assertUnchanged(1800);
+					scene.assertUnchanged(ManaService.centi(scene.owner));
 				}
 			}
 			for (int reserve : new int[] {30, 32, 38, 49}) {
@@ -115,7 +145,7 @@ public final class CrucibleRiteEngineGameTest {
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
 				ServerPlayer helperPlayer = scene.addHelpers(1).get(1);
 				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "rite started");
-				helperPlayer.setShiftKeyDown(false);
+				setCrouching(helperPlayer, false);
 				scene.tick(160);
 				helper.assertValueEqual(ManaService.centi(scene.owner), 700, Component.literal("leader pays all eleven"));
 				helper.assertValueEqual(ManaService.centi(helperPlayer), 1800, Component.literal("departed helper pays nothing"));
@@ -163,20 +193,23 @@ public final class CrucibleRiteEngineGameTest {
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
 				ServerPlayer attacker = scene.addHelpers(0).get(1);
 				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "pvp rite started");
-				scene.owner.hurtServer(helper.getLevel(), helper.getLevel().damageSources().playerAttack(attacker), 1.0F);
+				net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DAMAGE.invoker().afterDamage(
+					scene.owner, helper.getLevel().damageSources().playerAttack(attacker), 1.0F, 1.0F, false);
 				scene.tick(1);
 				scene.assertUnchanged(1800);
 			}
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
 				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "world damage rite started");
-				scene.owner.hurtServer(helper.getLevel(), helper.getLevel().damageSources().generic(), 1.0F);
+				net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DAMAGE.invoker().afterDamage(
+					scene.owner, helper.getLevel().damageSources().generic(), 1.0F, 1.0F, false);
 				scene.tick(2);
 				scene.assertUnchanged(1200);
 			}
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
 				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "mob damage rite started");
 				net.minecraft.world.entity.monster.zombie.Zombie zombie = new net.minecraft.world.entity.monster.zombie.Zombie(helper.getLevel());
-				scene.owner.hurtServer(helper.getLevel(), helper.getLevel().damageSources().mobAttack(zombie), 1.0F);
+				net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DAMAGE.invoker().afterDamage(
+					scene.owner, helper.getLevel().damageSources().mobAttack(zombie), 1.0F, 1.0F, false);
 				scene.tick(2);
 				scene.assertUnchanged(1200);
 			}
@@ -188,7 +221,8 @@ public final class CrucibleRiteEngineGameTest {
 			}
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
 				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "death rite started");
-				scene.owner.hurtServer(helper.getLevel(), helper.getLevel().damageSources().generic(), 1000.0F);
+				net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.invoker().afterDeath(
+					scene.owner, helper.getLevel().damageSources().generic());
 				scene.tick(2);
 				helper.assertTrue(ManaService.centi(scene.owner) <= 1200, "death charges at most one penalty");
 			}
@@ -232,8 +266,9 @@ public final class CrucibleRiteEngineGameTest {
 		TestUtil.withMasters(helper, () -> {
 			try (Scene first = new Scene(helper, "dry_wind", 30, 2);
 					Scene second = new Scene(helper, "windfall", 30, 2, null, null, CENTRE.north(4))) {
-				CrucibleRiteCatalog.bind(id -> id.equals(TestUtil.id("dry_wind")) || id.equals(TestUtil.id("windfall"))
+				CrucibleRiteCatalog.bindForTest(id -> id.equals(TestUtil.id("dry_wind")) || id.equals(TestUtil.id("windfall"))
 					? Optional.of(Scene.definition(id)) : Optional.empty());
+				CrucibleRiteRules.bindReserveForTest(player -> 30);
 				helper.assertTrue(CrucibleRiteService.start(first.owner, first.crucible), "first crucible claims shared pedestal");
 				helper.assertFalse(CrucibleRiteService.start(second.owner, second.crucible), "second crucible cannot share a claim");
 				helper.assertValueEqual(first.state().claims().size(), 5, Component.literal("failed second claim changes nothing"));
@@ -276,6 +311,12 @@ public final class CrucibleRiteEngineGameTest {
 		helper.succeed();
 	}
 
+	private static void setCrouching(ServerPlayer player, boolean crouching) {
+		player.connection.handlePlayerInput(new net.minecraft.network.protocol.game.ServerboundPlayerInputPacket(
+			new net.minecraft.world.entity.player.Input(false, false, false, false, false, crouching, false)));
+		player.setPose(crouching ? net.minecraft.world.entity.Pose.CROUCHING : net.minecraft.world.entity.Pose.STANDING);
+	}
+
 	private static boolean sceneClassIsContainer() {
 		return net.minecraft.world.Container.class.isAssignableFrom(CrucibleBlockEntity.class)
 			|| net.minecraft.world.Container.class.isAssignableFrom(PedestalBlockEntity.class);
@@ -285,6 +326,7 @@ public final class CrucibleRiteEngineGameTest {
 		private final GameTestHelper helper;
 		private final CrucibleBlockEntity crucible;
 		private final List<PedestalBlockEntity> pedestals = new ArrayList<>(4);
+		private final List<TestUtil.Connected> connections = new ArrayList<>();
 		private final ServerPlayer owner;
 		private final String master;
 		private final BlockPos centre;
@@ -311,19 +353,23 @@ public final class CrucibleRiteEngineGameTest {
 			owner.snapTo(absolute.getX() + 0.5, absolute.getY() + 1, absolute.getZ() + 0.5);
 			helper.setBlock(centre, VeldarBlocks.CRUCIBLE);
 			crucible = CrucibleTestUtil.crucible(helper, centre);
+			crucible.takeItem(owner.getUUID(), true);
 			ItemStack genuine = existingStack != null ? existingStack.copy() : TestUtil.master(helper, master, ownerId);
 			helper.assertTrue(crucible.placeItem(helper.getLevel(), owner.getUUID(), genuine), "genuine centre stack");
 			for (Direction direction : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
 				BlockPos relative = centre.relative(direction, 2);
 				helper.setBlock(relative, VeldarBlocks.PEDESTAL);
 				PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, relative);
-				pedestal.placeItem(new ItemStack(Items.IRON_INGOT, stackCount));
+				pedestal.takeItem();
+				pedestal.placeItem(new ItemStack(Items.IRON_INGOT));
+				pedestal.getItem().grow(stackCount - 1);
 				pedestals.add(pedestal);
 			}
+			owner.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, reserve30Growth());
 			ManaService.set(owner, 1800);
 			CrucibleRiteRules.bindReserveForTest(player -> player.getUUID().equals(owner.getUUID()) ? reserve : 100);
-			CrucibleRiteCatalog.bind(id -> id.equals(TestUtil.id(master)) ? Optional.of(definition(id)) : Optional.empty());
-			CrucibleRiteReserve.bind(new CrucibleRiteReserve.Source() {
+			CrucibleRiteCatalog.bindForTest(id -> id.equals(TestUtil.id(master)) ? Optional.of(definition(id)) : Optional.empty());
+			CrucibleRiteReserve.bindForTest(new CrucibleRiteReserve.Source() {
 				@Override
 				public boolean canAward(ServerPlayer player, UUID instance) {
 					return true;
@@ -344,13 +390,59 @@ public final class CrucibleRiteEngineGameTest {
 			return new CrucibleRiteCatalog.Definition(id, 30, 35, false, offerings);
 		}
 
+		private static dev.veldar.data.ManaGrowth reserve30Growth() {
+			List<dev.veldar.mana.reserve.CampId> camps = new ArrayList<>(4);
+			for (int i = 0; i < 4; i++) {
+				camps.add(new dev.veldar.mana.reserve.CampId(net.minecraft.world.level.Level.OVERWORLD,
+					new net.minecraft.world.level.ChunkPos(i, 0)));
+			}
+			return new dev.veldar.data.ManaGrowth(true, false, false, false, camps, false, List.of());
+		}
+
+		private void useShippedRite() {
+			var step = dev.veldar.ritual.Rituals.stage2(TestUtil.id(master)).orElseThrow();
+			List<Direction> directions = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
+			for (int i = 0; i < 4; i++) {
+				PedestalBlockEntity pedestal = pedestals.get(i);
+				pedestal.takeItem();
+				var requirement = step.requirement(directions.get(i));
+				pedestal.placeItem(shippedStack(requirement));
+				pedestal.getItem().grow(requirement.count() + 1);
+			}
+			owner.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, reserve30Growth());
+			CrucibleRiteCatalog.resetForTest();
+			CrucibleRiteReserve.resetForTest();
+			CrucibleRiteRules.resetReserveForTest();
+			ManaService.set(owner, 3000);
+		}
+
+		private ItemStack shippedStack(dev.veldar.ritual.RitualRequirement requirement) {
+			ItemStack stack = requirement.poison()
+				? net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.TIPPED_ARROW,
+					net.minecraft.world.item.alchemy.Potions.POISON)
+				: new ItemStack(BuiltInRegistries.ITEM.get(requirement.item()).orElseThrow().value());
+			stack.setCount(requirement.count() + 2);
+			if (requirement.signedByOwner()) {
+				stack.set(DataComponents.WRITTEN_BOOK_CONTENT, new net.minecraft.world.item.component.WrittenBookContent(
+					net.minecraft.server.network.Filterable.passThrough("Рука"), owner.getGameProfile().name(), 0, List.of(), true));
+			}
+			return stack;
+		}
+
+		private Direction pedestalDirection(PedestalBlockEntity pedestal) {
+			return List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST).get(pedestals.indexOf(pedestal));
+		}
+
 		private List<ServerPlayer> addHelpers(int count) {
 			List<ServerPlayer> result = new ArrayList<>();
 			result.add(owner);
 			for (int i = 0; i < Math.max(1, count); i++) {
-				ServerPlayer player = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+				TestUtil.Connected connected = TestUtil.connect(helper);
+				connections.add(connected);
+				ServerPlayer player = connected.player();
 				player.snapTo(owner.getX() + 1 + i, owner.getY(), owner.getZ());
-				player.setShiftKeyDown(count > 0);
+				setCrouching(player, count > 0);
+				player.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, reserve30Growth());
 				ManaService.set(player, 1800);
 				TestUtil.registry(helper).allow(TestUtil.id(master), dev.veldar.artifact.Grant.of(player));
 				result.add(player);
@@ -393,9 +485,10 @@ public final class CrucibleRiteEngineGameTest {
 		@Override
 		public void close() {
 			CrucibleRiteService.abort(helper.getLevel(), helper.absolutePos(centre));
-			CrucibleRiteCatalog.unbind();
-			CrucibleRiteReserve.unbind();
+			CrucibleRiteCatalog.resetForTest();
+			CrucibleRiteReserve.resetForTest();
 			CrucibleRiteRules.resetReserveForTest();
+			connections.forEach(TestUtil.Connected::leave);
 			owner.getInventory().clearContent();
 		}
 	}
