@@ -151,7 +151,80 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			context.takeScreenshot("crucible_034_reopened");
 			check(context.computeOnClient(mc -> mc.getConnection() != null && mc.player != null), "the second client connection is live");
 		}
+		legacy033World(context);
 		check(VersionCheck.accepted() >= 2, "both client joins completed the existing version handshake");
+	}
+
+	private static void legacy033World(ClientGameTestContext context) {
+		TestWorldSave save;
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+			save = singleplayer.getWorldSave();
+		}
+		try {
+			java.nio.file.Path target = save.getSaveDirectory();
+			try (var paths = java.nio.file.Files.walk(target)) {
+				for (java.nio.file.Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+					java.nio.file.Files.delete(path);
+				}
+			}
+			var resource = CrucibleClientGameTest.class.getResource(
+				"/assets/veldar-test/crucible/legacy-033-world/level.dat");
+			check(resource != null, "the genuine 0.3.3 world fixture is on the test classpath");
+			java.nio.file.Path source = java.nio.file.Path.of(resource.toURI()).getParent();
+			try (var paths = java.nio.file.Files.walk(source)) {
+				for (java.nio.file.Path path : paths.toList()) {
+					java.nio.file.Path destination = target.resolve(source.relativize(path).toString());
+					if (java.nio.file.Files.isDirectory(path)) java.nio.file.Files.createDirectories(destination);
+					else java.nio.file.Files.copy(path, destination);
+				}
+			}
+		} catch (java.io.IOException | java.net.URISyntaxException error) {
+			throw new IllegalStateException("cannot install the genuine 0.3.3 world fixture", error);
+		}
+		try (TestSingleplayerContext singleplayer = save.open()) {
+			singleplayer.getConnection().waitForChunksRender();
+			BlockPos centre = new BlockPos(0, -60, -4);
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+				&& !crucible.getItemForRender().isEmpty(), 40);
+			check(!renderState(context, centre).item.isEmpty(), "0.3.3 centre artifact is visible in 0.3.4");
+			check(renderStates(context, centre).stream().noneMatch(state -> state.item.isEmpty()),
+				"all 0.3.3 pedestal items are visible in 0.3.4");
+			singleplayer.getServer().computeOnServer(server -> {
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				CrucibleBlockEntity crucible = (CrucibleBlockEntity) server.overworld().getBlockEntity(centre);
+				var artifact = dev.veldar.artifact.Artifacts.data(crucible.getItem());
+				check(artifact != null && artifact.master().equals(java.util.Optional.of(Veldar.id("dry_wind")))
+					&& artifact.stage() == 1 && artifact.owner().map(dev.veldar.artifact.Grant::id).equals(
+						java.util.Optional.of(player.getUUID())), "0.3.3 master artifact identity and owner survive");
+				var entry = dev.veldar.data.MasterRegistry.get(server).entry(Veldar.id("dry_wind"));
+				check(entry.stage() == 1 && entry.instance().equals(artifact.instance())
+					&& entry.owner().map(dev.veldar.artifact.Grant::id).equals(java.util.Optional.of(player.getUUID())),
+					"0.3.3 persistent master registry matches its artifact");
+				for (Direction direction : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
+					PedestalBlockEntity pedestal = (PedestalBlockEntity) server.overworld().getBlockEntity(centre.relative(direction, 2));
+					check(pedestal.getItem().is(Items.IRON_INGOT) && pedestal.getItem().getCount() == 1,
+						"0.3.3 pedestal stack survives in every direction");
+				}
+				ItemStack stock = crucible.getStock(player.getUUID()).getFirst();
+				check(stock.is(Items.DIAMOND) && stock.getCount() == 3 && stock.get(
+					net.minecraft.core.component.DataComponents.CUSTOM_NAME).equals(net.minecraft.network.chat.Component.literal(
+						"0.3.3 persistent stock")), "0.3.3 owner stock and components survive");
+				check(ItemStack.matches(new ItemStack(Items.EMERALD, 2), crucible.getStock(
+					java.util.UUID.fromString("12345678-1234-5678-1234-567812345678")).getFirst()),
+					"0.3.3 second owner stock survives separately");
+				ItemStack inventory = player.getInventory().getItem(2);
+				check(inventory.is(Items.GOLDEN_APPLE) && inventory.getCount() == 7 && inventory.get(
+					net.minecraft.core.component.DataComponents.CUSTOM_NAME).equals(net.minecraft.network.chat.Component.literal(
+						"0.3.3 inventory")), "0.3.3 player inventory and components survive");
+				check(dev.veldar.mana.ManaService.centi(player) == 1800, "0.3.3 player mana survives at its stored reserve");
+				var growth = player.getAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH);
+				check(growth != null && growth.awakening() && growth.camps().isEmpty(),
+					"0.3.3 mana attachment reads through the expanded 0.3.4 schema");
+				return null;
+			});
+			aim(context, centre, new Vec3(centre.getX() + 0.5, centre.getY() + 1.0, centre.getZ() + 0.5));
+			context.takeScreenshot("crucible_034_legacy_033_world");
+		}
 	}
 
 	private static RestartSnapshot startActiveRite(TestSingleplayerContext singleplayer, BlockPos centre) {
