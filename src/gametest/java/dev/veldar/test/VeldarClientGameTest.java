@@ -193,6 +193,7 @@ import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Tocsin;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
@@ -235,6 +236,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static final Identifier TRENCH = Veldar.id("trench");
 	private static final Identifier PATROL = Veldar.id("patrol");
 	private static final Identifier WICKET = Veldar.id("wicket");
+	private static final Identifier OTSVET = Veldar.id("otsvet");
 	private static final Identifier BULWARK = Veldar.id("bulwark");
 	private static final Identifier WAYMARKS = Veldar.id("waymarks");
 	private static final Identifier LEAP = Veldar.id("leap");
@@ -334,6 +336,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			keys(context, singleplayer);
 			mana(context, singleplayer);
 			manaGauge(context, singleplayer);
+			wicketSigns(context, singleplayer);
 			commands(context, singleplayer);
 			shulkerAccepts(context, singleplayer);
 			commandReplies(context, singleplayer);
@@ -364,6 +367,40 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(Patrol.sessions() == 0, "a session of the Обход kept past the server stop: " + Patrol.sessions());
 		// 0.2.7: the obelisks of a world are in its saved data; the registry of the module is dropped with the server
 		check(GraveManager.INSTANCE == null, "the obelisk registry kept past the server stop");
+	}
+
+	// 0.3.7: the two signs use the ordinary payload, sprite and lang lookup; advancing the client clock expires both rings
+	private static void wicketSigns(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			SignService.set(player, WICKET, 160, 160, Sign.NO_NUMBER);
+			SignService.set(player, OTSVET, 400, 400, Sign.NO_NUMBER);
+		});
+		context.waitFor(mc -> ClientSigns.get().size() == 2, 20);
+		check(context.computeOnClient(mc -> {
+			for (ClientSigns.Shown shown : ClientSigns.get()) {
+				Sign sign = shown.sign();
+				int duration = sign.id().equals(WICKET) ? 160 : sign.id().equals(OTSVET) ? 400 : 0;
+				if (duration == 0 || sign.total() != duration || sign.hasNumber()) return false;
+				Identifier texture = Identifier.fromNamespaceAndPath(sign.id().getNamespace(), "textures/gui/sprites/" + sign.sprite().getPath() + ".png");
+				if (mc.getResourceManager().getResource(texture).isEmpty()) return false;
+				String name = sign.id().equals(WICKET) ? "В потёмках" : "Отсвет";
+				if (!Component.translatable(sign.nameKey()).getString().equals(name)) return false;
+			}
+			return true;
+		}), "wicket and otsvet have their durations, sprites, names and no number");
+		context.takeScreenshot("wicket_signs");
+		context.runOnClient(mc -> {
+			for (int i = 0; i < 160; i++) ClientSigns.advance(false);
+		});
+		check(context.computeOnClient(mc -> ClientSigns.get().stream().allMatch(shown -> shown.sign().id().equals(WICKET)
+			? ClientSigns.remaining(shown, 0F) == 0 : ClientSigns.remaining(shown, 0F) <= 240)), "wicket expires before otsvet");
+		context.runOnClient(mc -> {
+			for (int i = 0; i < 240; i++) ClientSigns.advance(false);
+		});
+		check(context.computeOnClient(mc -> ClientSigns.get().stream().allMatch(shown -> ClientSigns.remaining(shown, 0F) == 0)), "both rings expire");
+		singleplayer.getServer().runOnServer(server -> SignService.clear(singleplayer.getConnection().getServerPlayer()));
+		context.waitFor(mc -> ClientSigns.get().isEmpty(), 20);
 	}
 
 	/**

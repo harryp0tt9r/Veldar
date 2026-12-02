@@ -119,6 +119,8 @@
 	"sign.veldar.chill": "Озноб",
 	"sign.veldar.frost": "Стынь",
 	"sign.veldar.void": "Пустота",
+	"sign.veldar.wicket": "In the Dark",
+	"sign.veldar.otsvet": "Afterglow",
 	"death.attack.veldar.debt": "%1$s не расплатился с Ложем",
 	"death.attack.veldar.debt.player": "%1$s не расплатился с Ложем после схватки с %2$s",
 	"death.attack.veldar.oath": "%1$s отдал последние сердца за друзей",
