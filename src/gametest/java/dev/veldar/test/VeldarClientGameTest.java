@@ -173,6 +173,7 @@ import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.patrol.Patrol;
+import dev.veldar.patrol.Wicket;
 import dev.veldar.net.PowerTablePayload;
 import dev.veldar.net.VersionCheck;
 import dev.veldar.petrel.BeatenPath;
@@ -365,6 +366,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		// 0.2.12: the След left on a living mob and the sessions of the Обход are gone with the server
 		check(Chase.size() == 0, "a След kept past the server stop: " + Chase.size());
 		check(Patrol.sessions() == 0, "a session of the Обход kept past the server stop: " + Patrol.sessions());
+		check(Wicket.states() == 0, "a Wicket state kept past the server stop: " + Wicket.states());
 		// 0.2.7: the obelisks of a world are in its saved data; the registry of the module is dropped with the server
 		check(GraveManager.INSTANCE == null, "the obelisk registry kept past the server stop");
 	}
