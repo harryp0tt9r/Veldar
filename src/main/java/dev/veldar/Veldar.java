@@ -40,6 +40,7 @@ import dev.veldar.net.VersionCheck;
 import dev.veldar.petrel.BeatenPath;
 import dev.veldar.patrol.NightWatch;
 import dev.veldar.patrol.Patrol;
+import dev.veldar.patrol.Wicket;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.protect.Protection;
@@ -117,6 +118,7 @@ public class Veldar implements ModInitializer {
 		Chase.init();
 		Patrol.init();
 		NightWatch.init();
+		Wicket.init();
 		// The block node, the ring of placed blocks behind its mixin (BlockItemMixin), and the powers that break blocks through
 		// the node: the Сердце жилы of the Полоз pickaxe, the 3x3 digging and the Ров of the Гул Земли shovel
 		BlockBreaker.init();
