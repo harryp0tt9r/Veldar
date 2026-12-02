@@ -47,6 +47,7 @@
 			"dev.veldar.test.ChannelGameTest",
 			"dev.veldar.test.ChaseGameTest",
 			"dev.veldar.test.PatrolGameTest",
+			"dev.veldar.test.WicketGameTest",
 			"dev.veldar.test.CuesGameTest",
 			"dev.veldar.test.BerserkGameTest",
 			"dev.veldar.test.NightWatchGameTest",
