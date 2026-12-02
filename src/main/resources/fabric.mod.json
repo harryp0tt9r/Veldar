@@ -2,12 +2,12 @@
 	"schemaVersion": 1,
 	"id": "veldar",
 	"version": "${version}",
-	"name": "Наследие Велдаров",
-	"description": "Артефакты, книги и обряды сервера «Наследие Велдаров».",
+	"name": "Veldar",
+	"description": "Мод Veldar для Minecraft 26.3 на Fabric.",
 	"authors": [
 		"Harry_P0tt9r"
 	],
-	"license": "All-Rights-Reserved",
+	"license": "MIT",
 	"icon": "assets/veldar/icon.png",
 	"environment": "*",
 	"entrypoints": {
