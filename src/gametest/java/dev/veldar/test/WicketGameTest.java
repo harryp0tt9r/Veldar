@@ -288,7 +288,7 @@ public class WicketGameTest {
 			double original = s.player().getVisibilityPercent(s.level, zombie);
 			helper.assertTrue(conditions.test(s.level, zombie, s.player()), "visible at 8 before the press");
 			s.press();
-			helper.assertValueEqual(s.player().getVisibilityPercent(s.level, zombie), 0.0, Component.literal("wicket returns zero: max(16 * 0, 2) = 2"));
+			helper.assertValueEqual(s.player().getVisibilityPercent(s.level, zombie), 2.0 / 16.0, Component.literal("wicket caps visibility at visibility_range / 16"));
 			helper.assertFalse(conditions.test(s.level, zombie, s.player()), "not noticed at 8");
 			zombie.snapTo(s.x + 2.1, SKY, s.z);
 			helper.assertFalse(conditions.test(s.level, zombie, s.player()), "not noticed beyond 2");
@@ -494,11 +494,23 @@ public class WicketGameTest {
 		PowerTable saved = PowerTables.server();
 		try {
 			String valid = "{\"kind\":\"active\",\"params\":{\"kalitka.self_ticks\":20,\"otsvet.ticks\":60,\"otsvet.mult\":1.25,"
-				+ "\"target_range\":8,\"lose_target_radius\":12,\"visibility_range\":2,\"particle_period\":4}}";
+				+ "\"target_range\":8,\"lose_target_radius\":12,\"visibility_range\":6,\"particle_period\":4}}";
 			PowerTableValidator.Result changed = reloadWithPack(helper, "wicket_valid",
 				Map.of("veldar/veldar/power/wicket.json", valid));
 			helper.assertValueEqual(changed.errors(), 0, Component.literal("valid reload: " + changed.problems()));
 			helper.assertValueEqual(changed.table().def(WICKET).orElseThrow().param("otsvet.mult", 0.0F), 1.25F, Component.literal("new params published"));
+			scene(helper, s -> {
+				Zombie zombie = s.spawn(EntityTypes.ZOMBIE, 8, 0);
+				TargetingConditions conditions = TargetingConditions.forCombat().range(16);
+				double original = s.player().getVisibilityPercent(s.level, zombie);
+				s.press();
+				helper.assertValueEqual(s.player().getVisibilityPercent(s.level, zombie), Math.min(original, 6.0 / 16.0),
+					Component.literal("reloaded visibility_range 6 limits the targeting formula"));
+				zombie.snapTo(s.x + 5.9, SKY, s.z);
+				helper.assertTrue(conditions.test(s.level, zombie, s.player()), "noticed within reloaded visibility_range 6");
+				zombie.snapTo(s.x + 6.1, SKY, s.z);
+				helper.assertFalse(conditions.test(s.level, zombie, s.player()), "not noticed beyond reloaded visibility_range 6");
+			});
 			for (Map.Entry<Identifier, PowerDef> entry : saved.defs().entrySet()) {
 				if (!entry.getKey().equals(WICKET)) helper.assertValueEqual(changed.table().def(entry.getKey()).orElseThrow(), entry.getValue(),
 					Component.literal("unchanged " + entry.getKey()));

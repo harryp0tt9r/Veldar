@@ -122,7 +122,7 @@ public final class Wicket {
 		MinecraftServer server = player.level().getServer();
 		long now = now(server);
 		State wicket = WICKETS.get(player.getUUID());
-		if (wicket != null && wicket.end() > now) return rules().visibilityRange() <= 2.0 ? 0.0 : original;
+		if (wicket != null && wicket.end() > now) return Math.min(original, rules().visibilityRange() / 16.0);
 		State otsvet = OTSVETS.get(player.getUUID());
 		return otsvet != null && otsvet.end() > now ? original * rules().otsvetMult() : original;
 	}
