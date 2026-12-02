@@ -64,7 +64,7 @@
 
 Если раздавать сборку через packwiz, нужен ещё маленький **публичный** репо `veldar-pack`, только с файлами модпака. Лаунчер скачивает `pack.toml` по прямой ссылке, а приватный репо так не отдаёт.
 
-Локально: папка `~/claude code rus/Veldar` рядом с `Veldar-plugin` и `most-test`, на GitHub `harrypotterrust-del/Veldar` (приватный). База знаний `_claude-kb` остаётся, в неё добавится раздел про мод.
+Локально: папка `~/claude code rus/Veldar` рядом с `Veldar-plugin` и `most-test`, на GitHub `harryp0tt9r/Veldar` (публичный). База знаний `_claude-kb` остаётся, в неё добавится раздел про мод.
 
 Структура нового репо:
 ```
