@@ -466,7 +466,7 @@ public class DispatchGameTest {
 				DispatchReport ready = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(ready), List.of("wicket FIRED", "bulwark FIRED"), Component.literal("all ready"));
 				helper.assertTrue(CooldownService.ready(p, WAYMARKS), "waymarks untouched");
-				assertCues(helper, ready, "two stubs, one cue", Cue.REFUSE);
+				assertCues(helper, ready, "the real Калитка acknowledges, the Заслон stub refuses", Cue.ACK, Cue.REFUSE);
 
 				CooldownService.resetAll(p);
 				ItemStack helmet = p.getItemBySlot(EquipmentSlot.HEAD);
@@ -556,7 +556,9 @@ public class DispatchGameTest {
 			PowerEffects.register(WICKET, previousWicket);
 			PowerEffects.register(WAYMARKS, previousWaymarks);
 		}
-		helper.assertTrue(PowerEffects.isStub(BULWARK) && PowerEffects.isStub(WICKET) && PowerEffects.isStub(WAYMARKS), "the stubs are back");
+		helper.assertTrue(PowerEffects.isStub(BULWARK) && PowerEffects.isStub(WAYMARKS), "the stubs are back");
+		helper.assertTrue(PowerEffects.get(WICKET).orElseThrow() == previousWicket && !PowerEffects.isStub(WICKET),
+			"the previous real Калитка effect is restored");
 		helper.succeed();
 	}
 
