@@ -17,7 +17,17 @@
 - Изменённые файлы: `PLAN.md`; `DispatchGameTest.java`, `ManaCostGameTest.java`, `PowerTableGameTest.java`, `VeldarClientGameTest.java`, новый `WicketGameTest.java`; `src/gametest/resources/fabric.mod.json`; `Veldar.java`, существующий `LivingEntityMixin.java`, новые `patrol/Wicket.java` и `patrol/WicketRules.java`, `power/Ambience.java`; `en_us.json`, `ru_ru.json`; новые `sign/wicket.png` и `sign/otsvet.png`; `data/veldar/veldar/power/wicket.json`.
 - Заявленные и подтверждённые изолированные проверки исходного набора: `runGameTest` — 1040 tests, 0 failures/errors/skipped, включая 14 wicket tests; JAR собран; `runClientGameTest` завершился, `0050_wicket_signs.png` создан; `git diff --check` чистый. После исправления `17b3e7d`: `compileJava compileGametestJava` и полный `runGameTest` зелёные, 1040/1040; server worktree чистый.
 - Ревью: отдельное свежее ревью нашло один major в формуле `visibility_range`; разработчик server-компонента исправил его в `17b3e7d` и добавил reload-тест с дальностью 6. Итоговое свежее ревью integration diff обязательно после полных проверок.
-- Состояние интеграции: плановый коммит `bbc743c` перенесён через cherry-pick; код и исправление переносятся одной волной, поскольку других готовых задач нет.
+- Состояние интеграции: одна волна завершена через cherry-pick; исходные кодовые деревья совпадают, отличия только в сводном PLAN и исправлении `17b3e7d`. Конфликтов не было. Итоговое свежее ревью integration diff ожидается.
+
+### Результаты полных проверок integration
+
+- `git diff --check` — чисто; tracked worktree чистое, generated/build/Graphify-файлы в diff отсутствуют. В добавленном игровом коде TODO/FIXME нет.
+- Компиляция main/client/gametest и обработка ресурсов — **BUILD SUCCESSFUL**.
+- `./gradlew clean build` — **BUILD SUCCESSFUL**; `runGameTest` — **1040 tests, 0 failures/errors/skipped**, включая 14 wicket tests.
+- `./gradlew runClientGameTest` — **BUILD SUCCESSFUL**.
+- Создан и проверен `build/libs/veldar-0.3.5.jar`: классы Калитки, mixin config, lang, power JSON, оба sign PNG и nested graves JAR присутствуют, дубликатов ZIP-записей нет. Версия до документарного шага остаётся 0.3.5.
+- Оба новых sign PNG имеют размер 16×16, корректные CRC и IEND. Client game-test создал 90 PNG, включая `0050_wicket_signs.png` (854×480, корректные CRC/IEND). PNG в модель не загружались, визуальная читаемость не проверялась.
+- Кросс-проверки кода и тестов: одна регистрация `Wicket.init`, одного code effect и scheduler `wicket`; существующие damage/heal hooks в `LivingEntityMixin` сохранены. Тесты подтверждают одну оплату и cooldown, отказ без списаний, независимое окончание Калитки/Отсвета, повторную активацию без дублей, смерть/logout/смену мира/server stop, valid/invalid reload и отсутствие MobEffect. Persistent-поля и сетевая модель не добавлялись. Полный набор старых server/client тестов, включая холод, Ману, Горнило, старые силы и legacy world, зелёный. Физический restart и живая игра с друзьями не проводились.
 
 ### Матрица пересечений
 
