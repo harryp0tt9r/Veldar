@@ -64,6 +64,7 @@ import dev.veldar.power.table.PowerTable;
 import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.power.table.PowerTableValidator;
 import dev.veldar.power.table.PowerTables;
+import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignService;
 
@@ -525,6 +526,7 @@ public class WicketGameTest {
 		helper.assertValueEqual(def.params(), Map.of("kalitka.self_ticks", 160F, "otsvet.ticks", 400F, "otsvet.mult", 1.5F,
 			"target_range", 16F, "lose_target_radius", 24F, "visibility_range", 2F, "particle_period", 10F), Component.literal("wicket.json params"));
 		helper.assertTrue(PowerEffects.hasCodeEffect(WICKET), "not a stub");
+		helper.assertTrue(VeldarScheduler.names().contains("wicket"), "the wicket scheduler is registered");
 		helper.succeed();
 	}
 
