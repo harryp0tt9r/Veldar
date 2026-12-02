@@ -6,10 +6,13 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
 import dev.veldar.combat.DamageHooks;
+import dev.veldar.patrol.Wicket;
 import dev.veldar.rescue.Tocsin;
 
 /**
@@ -31,6 +34,11 @@ public abstract class LivingEntityMixin {
 	@ModifyReturnValue(method = "getDamageAfterMagicAbsorb", at = @At("RETURN"))
 	private float veldar$afterArmor(float original, DamageSource source, float amount) {
 		return DamageHooks.apply(DamageHooks.Stage.AFTER_ARMOR, (LivingEntity) (Object) this, source, original);
+	}
+
+	@ModifyReturnValue(method = "getVisibilityPercent", at = @At("RETURN"))
+	private double veldar$wicketVisibility(double original, ServerLevel level, Entity observer) {
+		return Wicket.visibility((LivingEntity) (Object) this, observer, original);
 	}
 
 	// Набат: on the edge every point healed pays the debt (heal is the one door of natural regeneration, Regeneration, potions and powers)
