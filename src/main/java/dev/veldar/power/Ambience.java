@@ -51,6 +51,7 @@ public enum Ambience {
 	CHASE_STEER(sound("block.fire.extinguish", 0.5F, 1.7F)),
 	// The Обход (0.2.12): a low small bell at the press (volume 1.5: about 24 blocks, the card's reach)
 	PATROL_CHIME(sound("block.note_block.bell", 1.5F, 0.6F)),
+	WICKET_CREAK(sound("block.creaking_heart.idle", 1.0F, 0.8F)),
 	// The Подхват (0.2.8): the ground smash of a landing (the heavy one from ten blocks), louder with height through the
 	// volume scale of playAt; the amethyst chime of a bounce, higher with height through the pitch scale
 	CATCH_FALL_LAND(sound("item.mace.smash_ground", 1.0F, 1.0F)),

@@ -1,3 +1,12 @@
 {
-	"kind": "active"
+	"kind": "active",
+	"params": {
+		"kalitka.self_ticks": 160,
+		"otsvet.ticks": 400,
+		"otsvet.mult": 1.5,
+		"target_range": 16,
+		"lose_target_radius": 24,
+		"visibility_range": 2,
+		"particle_period": 10
+	}
 }
