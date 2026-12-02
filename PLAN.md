@@ -1,59 +1,56 @@
-# PLAN: шаг 0.3.5 «Холод и Второе дыхание»
+# 0.3.7 «Калитка»: план параллельной реализации
 
-Статус: единственный источник правды для агентов цикла.
-Ветка интеграции: `feature/0.3.5-cold-second-wind`.
-База: `d491af4cf83f563afc387182b92e48a35a6f65e9` (`origin/feature/0.3.4-crucible-stage-2`), GitHub CI зелёный: run `46058925741`.
+База: `6ec839392d26ee3d66153306ce7c886faebde1a8` (`origin/feature/0.3.5-cold-second-wind`). Интеграция: `/Users/aleksandr/claude code rus/Veldar-agent-worktrees/0.3.7-wicket`, ветка `feature/0.3.7-wicket`.
 
-## 1. Общие правила
+Graphify построен code-only из базы (6423 узла, 34094 связи). Запросы нашли `PowerDispatcher`, `PowerEffects`, `PowerTableLoader`, `PowerRules`, `ManaService`, `CooldownService`, `CanAffect`, `SignService`, `Patrol`, `LivingEntityMixin`, `veldar.mixins.json`, `PatrolGameTest`, `PowerTableGameTest` и `VeldarClientGameTest`. Документы подтверждают hook на возвращаемом значении `LivingEntity.getVisibilityPercent(ServerLevel, Entity)` и очистку `MemoryModuleType.ATTACK_TARGET` у пиглинов и хоглинов после `Mob.setTarget(null)`.
 
-Только 0.3.5. Запрещены Мара и новые мобы, Призыв, вторые ACTIVE-эффекты, общий ребаланс сил, содержимое 0.3.6+, собственная текстура инея без доказанной невозможности vanilla. Пользовательские незакоммиченные документы лора и прочие посторонние изменения не редактировать, не коммитить, не удалять. Все агенты работают молча; разработчики — medium reasoning в отдельных worktree/ветках; ревьюер — high reasoning и свежий контекст. Не использовать ReadMediaFile и не загружать PNG в модель. Не ослаблять тесты. Не делать reset/clean/checkout с потерей изменений, force-push, merge main, tag/release.
+## Общий контракт
 
-Существующая черновая реализация в интеграционном worktree не считается принятой: разработчики получают её в свои ветки и проверяют против PLAN/MIGRATION/SPIKE, исправляют и дополняют, не повторяя сделанное. Коммиты `0.3.5: ...`, без соавторства. Каждый запускает проверки задачи.
+- Существующий id силы: `veldar:wicket`; Z, stage 2, 12 эфира, 2400 тиков уже описаны в `night_hag.json`.
+- Параметры в `wicket.json`: `kalitka.self_ticks=160`, `otsvet.ticks=400`, `otsvet.mult=1.5`, а также `target_range=16`, `lose_target_radius=24`, `visibility_range=2`, `particle_period=10`.
+- Знаки: `veldar:wicket` («В потёмках») у цели и `veldar:otsvet` («Отсвет») у активировавшего. `Sign.NO_NUMBER`.
+- Звук через новый `Ambience.WICKET_CREAK`, vanilla `block.creaking_heart.idle` при наличии в 26.3; частицы — `DustParticleOptions(0xB9C6F2)` и `ParticleTypes.SOUL_FIRE_FLAME` или безопасный близкий vanilla вариант.
+- Hook: `@ModifyReturnValue` в существующем `LivingEntityMixin`. Для активной Калитки вернуть значение, ограничивающее дальность замечания двумя блоками с учётом формулы `TargetingConditions.test`; для Отсвета умножить исходное значение на `otsvet.mult`. Боссы/Хранитель фильтруются через `CanAffect.enemy(mob)`.
+- Состояние transient, одно на игрока на тип; повторная активация заменяет срок без дублей. Полная очистка по сроку, смерти, выходе, смене мира и остановке сервера. Знаки удаляются вместе с состоянием.
 
-Источник холода — только Ether/ManaRules/ManaService. Зоны: тепло `centi*100 >= max*30`; озноб ниже 30%; стынь ниже 10%; пустота `centi < 100`. `k=clamp((reserve-15)/35,0,1)`; при reserve<=15 штрафов нет, визуальное обучение остаётся. Creative/spectator без штрафов. Пустота действует сразу.
+## A — серверная механика и server-тесты
 
-Штрафы при k=1: озноб movement -5%, exhaustion +0.02/s; стынь movement/attack_speed/block_break_speed -10%, exhaustion +0.05/s; пустота те же атрибуты -18%/-15%/-15%, exhaustion +0.09/s, платные силы отказ без списаний. Только transient attribute modifiers с replace/update, без накопления и изменения base; очистка при выходе зоны, смерти, leave и server stop. «Ложе греет» 60 s после respawn и успешного stage rite отключает только штрафы, визуальная зона сохраняется. Наш холод никогда не задаёт ticksFrozen и не наносит урон; powder snow, leather armor и vanilla freezing остаются независимыми.
+Worktree: `/Users/aleksandr/claude code rus/Veldar-agent-worktrees/0.3.7-wicket-server`; ветка `feature/0.3.7-wicket-server`.
 
-Второе дыхание: reserve>=60, rate x1.2 только при Ether<90%, исчезает при reserve<60, одно сообщение при открытии, `max(Hearth,1.2)`, числа JSON. `/veldar mana stats` содержит долю времени холода.
+Владеет только:
 
-HUD: предпочтителен vanilla powder-snow/frost renderer и текстура с нашим уровнем, без server ticksFrozen. Если SPIKE докажет невозможность — тонкий renderer только поверх vanilla texture. Не копировать HUD. Нет MobEffect icons. Холод в существующем SignRow, общий предел 6, вытесняет последний master sign. Сохранить ManaHud. Выдох/звук/пульсация только по MANA_CORE и лёгким переиспользованием. Расширять существующий ManaPayload, не создавать параллельную сеть. Transient overlay/warm timers не сохранять; Ether сохраняется.
+- `src/main/java/dev/veldar/patrol/Wicket.java` (новый);
+- `src/main/java/dev/veldar/patrol/WicketRules.java` (новый, если нужен);
+- `src/main/java/dev/veldar/mixin/LivingEntityMixin.java`;
+- `src/main/java/dev/veldar/Veldar.java`;
+- `src/main/java/dev/veldar/power/Ambience.java`;
+- `src/main/resources/data/veldar/veldar/power/wicket.json`;
+- `src/gametest/java/dev/veldar/test/WicketGameTest.java` (новый);
+- при крайней необходимости новый отдельный server-test helper в `src/gametest/java/dev/veldar/test/WicketTestUtil.java`.
 
-## 2. MIGRATE-0.3.5 — до игрового кода
+Не меняет lang, PNG, client-test, `PowerRules.java`, `power_rules.json`, общие test utilities, `fabric.mod.json`, `ROADMAP`, `NEXT`, `gradle.properties`. Добавляет и использует `Ambience.WICKET_CREAK` по контракту.
 
-Отдельный агент. Только `docs/MIGRATION_0.3.5.md`: совместимость мира/API 0.3.4; сеть и VersionCheck; отсутствие сохранения transient visual state; обратно совместимое расширение ManaPayload; vanilla freezing/powder snow/leather/damage; JSON/datapack/reload; обязательные проверки. Проверки: `git diff --check -- docs/MIGRATION_0.3.5.md`, ссылки и diff. Новый код только после принятия.
+Обязан реализовать всю механику и обязательные server game-tests: выбор цели/fallback, оплата, отказы, cooldown, точные сроки, visibility hook, немедленное снятие цели в 24 блоках, piglin/hoglin brain, досрочный урон, Отсвет, боссы/Хранитель, неизменность MobEffect, знаки и их сроки, повторная активация, очистка и valid/invalid reload. Коммит `0.3.7: серверная механика Калитки`.
 
-## 3. SPIKE — Minecraft 26.3 vanilla cold visuals
+## B — клиентские эффекты, знаки, lang и client-тесты
 
-Отдельный агент, можно параллельно MIGRATE. Найти фактический powder-snow frost renderer, доказать возможность вызова с нашим percent/alpha без ticksFrozen, проверить sounds/safe effects. Записать доказанные API и выбранный путь в `NEXT.md`, не игровой код. Только `NEXT.md`. Проверки: ссылки на реальные mapped classes/methods и `git diff --check -- NEXT.md`.
+Worktree: `/Users/aleksandr/claude code rus/Veldar-agent-worktrees/0.3.7-wicket-client`; ветка `feature/0.3.7-wicket-client`.
 
-## 4. CORE — серверные правила и данные
+Владеет только:
 
-Зависимости: принятые MIGRATE/SPIKE. Начать с черновых core-файлов интеграционного дерева.
+- `src/main/resources/assets/veldar/lang/en_us.json`;
+- `src/main/resources/assets/veldar/lang/ru_ru.json`;
+- `src/main/resources/assets/veldar/textures/gui/sprites/sign/wicket.png` (новый);
+- `src/main/resources/assets/veldar/textures/gui/sprites/sign/otsvet.png` (новый);
+- `src/gametest/java/dev/veldar/test/VeldarClientGameTest.java`;
+- при необходимости новые client-only файлы под `src/client/java/dev/veldar/client/`, но без новой сетевой модели и HUD.
 
-Разрешено: `src/main/java/dev/veldar/mana/**`, `src/main/java/dev/veldar/master/MasterService.java`, `src/main/java/dev/veldar/net/ManaPayload.java`, `src/main/java/dev/veldar/power/table/PowerRules.java`, `src/main/resources/data/veldar/veldar/power_rules.json`, `src/gametest/java/dev/veldar/test/ChillGameTest.java`, `ManaStatsGameTest.java`, `PowerTableGameTest.java`; новые test-only helpers в `src/gametest/java/dev/veldar/test/Chill*`. Запрещены client, commands/lang, регистрации и docs.
+Не меняет server mechanic, mixins, `Veldar.java`, power JSON, server-tests, общие test utilities, `fabric.mod.json`, `ROADMAP`, `NEXT`, `gradle.properties`. Не просматривает PNG через модель; проверяет только наличие и размер/декодирование инструментами. Коммит `0.3.7: знаки и эффекты Калитки`.
 
-Готовность и обязательные тесты: точные 30/10/1; k и reserve<=15; все модификаторы, снятие и 1000 тиков без суммирования; переходы туда/обратно; warm после смерти/обряда; void блокирует paid powers без скрытого debit; second wind 59/60, точная 90%, снятие вещи, max(Hearth,1.2); Ether relog/restart, transient не persistent; creative/spectator; отсутствие нашего freezing damage и неизменный powder snow; два клиента одинаковое состояние; reload только валидные параметры, bad JSON отклонены; старый мир 0.3.4; старые Mana/Powers/Crucible не ослаблены. Проверки: compileJava/compileGametestJava/processResources/processGametestResources, изолированные server tests, `git diff --check`.
+## Интеграция и проверка
 
-## 5. CLIENT — vanilla overlay и существующий HUD
-
-Зависимости: принятые MIGRATE/SPIKE, согласованный ManaPayload. Начать с черновых client-файлов интеграционного дерева.
-
-Разрешено: `src/client/java/dev/veldar/client/ChillOverlay.java`, `ManaHud.java`, `SignRow.java`, `VeldarClient.java`, `ClientMana.java` только при необходимости; новые `src/gametest/java/dev/veldar/test/ChillClient*GameTest.java`; новые test resources только для этих сценариев; три существующих sign PNG. Запрещены server rules, commands/lang/docs/Gradle и собственная frost texture.
-
-Готовность: vanilla frost/powder-snow overlay по зонам, до 6 знаков с вытеснением последнего master, флакон читаем по коду/геометрии, creative/spectator без штрафного overlay, vanilla powder snow визуально независим. Обязательные PNG: warm, chill, frost, void, day/night, bed-warm, cold + 6 signs + flask, vanilla powder snow separately. PNG создаются тестами и их наличие проверяется автоматически; не открывать моделью, визуальная проверка ручная. Проверки: compileClientJava/compileGametestJava/processGametestResources, client test задачи, наличие PNG, `git diff --check`.
-
-## 6. TEXTS — команды, lang, регистрация
-
-Зависимости: CORE API; параллельно CLIENT без пересечений. Начать с черновых command/lang изменений.
-
-Разрешено: `src/main/java/dev/veldar/command/CommandTexts.java`, `ManaCommands.java`, `src/main/java/dev/veldar/text/Texts.java`, lang ru_ru/en_us, `src/gametest/resources/fabric.mod.json`, при необходимости только новый stats test helper. Запрещены game rules/client/docs/Gradle. Готовность: stats и сообщения, тестовые классы зарегистрированы. Проверки: compileJava/compileGametestJava/processResources/processGametestResources, JSON parse, `git diff --check`.
-
-## 7. Интеграция и ревью
-
-Discovery выполнен один раз: `check`, `test`, `validateAccessWidener`; отдельного линтера нет. После интеграции и после каждого полного круга исправлений: `git diff --check`; `./gradlew clean build`; `./gradlew runClientGameTest`; итоговый JAR, все JUnit reports, наличие обязательных новых PNG и git status. PNG не просматривать моделью. Красное вернуть разработчику до ревью.
-
-Свежий high-reasoning ревьюер получает только PLAN, полный diff `d491af4..HEAD` и результаты проверок. Формат `blocker|major|minor`, файл/строка, исправление. Отдельно ticksFrozen independence, отсутствие damage/powder side effects, очистка modifiers, пороги/second wind, sync, PNG presence. PNG readability не считать проверенной. Blocker/major исправить разработчиками; полные проверки и свежее ревью после каждого круга, максимум 3. После третьего blocker/major — не push.
-
-## 8. Публикация
-
-Только после зелёного итогового дерева и чистого ревью: version 0.3.5, фактические ROADMAP/MANA_CORE/dev MANA_CORE/CHECKLIST/NEXT, push только `origin/feature/0.3.5-cold-second-wind`, дождаться зелёного CI итогового HEAD. Не merge main, не tag/release. В итоге явно: проверки автоматические, игра с друзьями не проводилась; PNG созданы, ручной просмотр не выполнен из-за HTTP 400.
+1. Merge A, затем B в `feature/0.3.7-wicket`; пересечений по tracked files быть не должно.
+2. Оркестратор запускает `compileJava`, `compileClientJava`, `compileGametestJava`, `processResources`, `processGametestResources`, полный server `runGameTest` и полный client `runClientGameTest`; PNG не загружать в модель.
+3. `git diff --check`, поиск незарегистрированных handlers/TODO, `git diff --stat`, `git status`.
+4. Свежий high-reasoning ревьюер проверяет интегрированный diff, игровые правила и тесты. Исправления поручаются только A или B в их границах; оркестратор игровой код не пишет.
+5. После зелёных проверок — итоговый коммит при необходимости, без push/tag/release. Интегратору версии и roadmap не менять.
