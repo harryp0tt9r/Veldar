@@ -17,7 +17,7 @@
 - Изменённые файлы: `PLAN.md`; `DispatchGameTest.java`, `ManaCostGameTest.java`, `PowerTableGameTest.java`, `VeldarClientGameTest.java`, новый `WicketGameTest.java`; `src/gametest/resources/fabric.mod.json`; `Veldar.java`, существующий `LivingEntityMixin.java`, новые `patrol/Wicket.java` и `patrol/WicketRules.java`, `power/Ambience.java`; `en_us.json`, `ru_ru.json`; новые `sign/wicket.png` и `sign/otsvet.png`; `data/veldar/veldar/power/wicket.json`.
 - Заявленные и подтверждённые изолированные проверки исходного набора: `runGameTest` — 1040 tests, 0 failures/errors/skipped, включая 14 wicket tests; JAR собран; `runClientGameTest` завершился, `0050_wicket_signs.png` создан; `git diff --check` чистый. После исправления `17b3e7d`: `compileJava compileGametestJava` и полный `runGameTest` зелёные, 1040/1040; server worktree чистый.
 - Ревью: отдельное свежее ревью нашло один major в формуле `visibility_range`; разработчик server-компонента исправил его в `17b3e7d` и добавил reload-тест с дальностью 6. Итоговое свежее ревью integration diff обязательно после полных проверок.
-- Состояние интеграции: одна волна завершена через cherry-pick; исходные кодовые деревья совпадают, отличия только в сводном PLAN и исправлении `17b3e7d`. Конфликтов не было. Итоговое свежее ревью integration diff ожидается.
+- Состояние интеграции: одна волна завершена через cherry-pick; исходные кодовые деревья совпадают, отличия только в сводном PLAN и исправлении `17b3e7d`. Конфликтов не было. Свежее high-reasoning ревью полного integration diff: blocker/major/minor нет. После ревью установлена фактическая версия 0.3.7 и обновлены профильные документы.
 
 ### Результаты полных проверок integration
 
