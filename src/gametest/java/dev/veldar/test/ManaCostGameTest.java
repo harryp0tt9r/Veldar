@@ -233,8 +233,8 @@ public class ManaCostGameTest {
 	}
 
 	/**
-	 * Z with two events and Ether for one: the second is refused without being counted, and the press sounds the first's
-	 * stub (REFUSE) and then the NOT_ENOUGH of the second; alone the same refusal is the NOT_ENOUGH alone.
+	 * Z with two events and Ether for one: the second is refused without being counted, and the press sounds the real
+	 * Калитка's ACK and then the NOT_ENOUGH of the second; alone the same refusal is the NOT_ENOUGH alone.
 	 */
 	@GameTest
 	public void mergedZLine(GameTestHelper helper) {
@@ -245,7 +245,7 @@ public class ManaCostGameTest {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
 				DispatchReport merged = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(merged), List.of("wicket FIRED", "bulwark NO_MANA"), Component.literal("steps"));
-				assertCues(helper, merged, "the stub, then the lack", Cue.REFUSE, Cue.NOT_ENOUGH);
+				assertCues(helper, merged, "the acknowledgement, then the lack", Cue.ACK, Cue.NOT_ENOUGH);
 				helper.assertValueEqual(merged.fired(), List.of(WICKET), Component.literal("a refusal is not a firing"));
 				helper.assertTrue(CooldownService.ready(p, BULWARK), "the refused power starts no cooldown");
 
