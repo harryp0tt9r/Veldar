@@ -406,7 +406,7 @@ public class MasterItemsGameTest {
 				Component.literal(what + "rarity component"));
 			helper.assertFalse(s.isEnchantable(), what + "enchanting table refuses it");
 			helper.assertFalse(s.has(DataComponents.COOKING_FUEL), what + "not furnace fuel");
-			helper.assertFalse(s.getItem().canFitInsideContainerItems(), what + "never inside a shulker box or bundle");
+			helper.assertTrue(s.getItem().canFitInsideContainerItems(), what + "may lie in a shulker box (a bundle refuses by the mixin)");
 			// Суховей (#swords, for the sweep) and Бурелом (#axes) reach enchantable tags through those two vanilla tags;
 			// for them only ALLOW_ENCHANTING closes enchanting (enchantingClosed)
 			boolean typeTagged = TYPE_TAGGED.contains(e.path());
@@ -659,7 +659,7 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(item.getHoverName().getString(), "Последний Очаг", Component.literal("name"));
 		helper.assertFalse(item.canBeHurtBy(level.damageSources().lava()), "the item survives lava");
 		helper.assertFalse(item.canBeHurtBy(level.damageSources().explosion(null, null)), "the item survives explosions");
-		helper.assertFalse(item.getItem().canFitInsideContainerItems(), "never inside a shulker box or bundle");
+		helper.assertFalse(item.getItem().canFitInsideContainerItems(), "never inside a shulker box or bundle (the one Hearth per world)");
 		ItemLore lore = item.get(DataComponents.LORE);
 		helper.assertValueEqual(lore.lines().stream().map(Component::getString).toList(),
 			List.of("Устанавливается как точка", "возврата для Путеводной Звезды."), Component.literal("description"));

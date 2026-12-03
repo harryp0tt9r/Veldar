@@ -2,15 +2,13 @@ package dev.veldar.power;
 
 import java.util.Map;
 
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 import dev.veldar.Veldar;
 import dev.veldar.data.PowerToggles;
 import dev.veldar.data.VeldarAttachments;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * On and off of the TOGGLE powers per player, in the attachment veldar:toggles (saved, copied on death, D10). A toggle
@@ -44,8 +42,8 @@ public final class Toggles {
 
 	/**
 	 * Flips the power for the player: the new state is stored and the log gets a line. Free: nothing is spent and no
-	 * cooldown starts. Returns the action bar notice «Подруб: включён» or «Подруб: выключен» (the sign's name, see
-	 * PowerDef.toggleName) for the dispatcher to send or merge.
+	 * cooldown starts. Returns the cue for the dispatcher to play: ACK when it flips on, INTERRUPT when it flips off
+	 * (no text: the sign and the sound tell the state).
 	 */
 	public static Notice flip(ServerPlayer player, PowerDef power) {
 		boolean on = !state(player, power.id());
@@ -53,7 +51,6 @@ public final class Toggles {
 		Ambience sound = FLIP_SOUNDS.get(power.id());
 		if (sound != null) sound.play(player);
 		Veldar.LOGGER.info("[Veldar] {} переключил {}: {}", player.getPlainTextName(), power.id(), on ? "вкл" : "выкл");
-		return Notice.actionBar(Component.translatable(on ? Texts.TOGGLE_ON : Texts.TOGGLE_OFF, PowerDef.toggleName(power.id()))
-			.withStyle(on ? ChatFormatting.AQUA : ChatFormatting.GRAY));
+		return Notice.cue(on ? Cue.ACK : Cue.INTERRUPT);
 	}
 }

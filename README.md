@@ -14,6 +14,10 @@
 | Loom | 1.18 |
 | Java | 25 |
 
+## Сервер для друзей
+
+Перед первым вечером: копия мира с остановленного сервера, `spawn-protection=0` в `server.properties`, правила `spawn_phantoms false`, `players_sleeping_percentage 50`, `keep_inventory false`, Последний Очаг на ровном месте у базы с двумя свободными блоками над ним (`/veldar hearth give`). Подробно, с установкой мода и списком проверок: [docs/CHECKLIST.md](docs/CHECKLIST.md).
+
 ## Сборка и тесты
 
 ```sh

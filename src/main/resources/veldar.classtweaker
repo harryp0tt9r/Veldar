@@ -3,3 +3,7 @@ classTweaker	v1	official
 # Where a command's output goes: VeldarCommands.report leaves that player out of the admin copy, as vanilla's own admin
 # broadcast does (under `execute as` the output stays the sender's, while getPlayer() is the other player)
 accessible	field	net/minecraft/commands/CommandSourceStack	source	Lnet/minecraft/commands/CommandSource;
+
+# A dig in progress (MemoryHooks): a counter is not written into the held tool while the client is digging with it, since a
+# changed stack resets the client's dig progress
+accessible	field	net/minecraft/server/level/ServerPlayerGameMode	isDestroyingBlock	Z

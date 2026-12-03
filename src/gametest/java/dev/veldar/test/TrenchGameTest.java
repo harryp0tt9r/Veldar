@@ -191,7 +191,10 @@ public class TrenchGameTest {
 				helper.assertTrue(scene.air(scene.abs(4, 2, 3)) && scene.is(scene.abs(5, 2, 3), Blocks.DIRT), "and one more in the second");
 				d.run(10);
 				helper.assertValueEqual(fieldAfter(f, 7), "", Component.literal("the 32 blocks and no other"));
-				helper.assertValueEqual(scene.items(scene.abs(7, 2, 3), 5.0), 32, Component.literal("a dirt for each, on the ground"));
+				// The digger stands two blocks before the trench, and a drop of the first column can drift to him and be picked up (the flaky 28 of 32,
+				// one column of 2 by 2): the dirt on the ground and the dirt in his pockets together are the 32
+				helper.assertValueEqual(scene.items(scene.abs(7, 2, 3), 5.0) + d.player.getInventory().countItem(Items.DIRT), 32,
+					Component.literal("a dirt for each, on the ground or picked up by the digger"));
 				helper.assertValueEqual(d.cues(), List.of(), Component.literal("a whole trench says nothing"));
 				helper.assertValueEqual(BlockBreaker.jobsOf(d.player).size(), 0, Component.literal("the job is over"));
 				helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("the price was taken once"));

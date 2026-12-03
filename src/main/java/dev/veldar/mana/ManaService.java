@@ -18,6 +18,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 import dev.veldar.Veldar;
+import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.ManaState;
 import dev.veldar.data.VeldarAttachments;
@@ -339,6 +340,15 @@ public final class ManaService {
 		ManaSync.ifChanged(player);
 	}
 
+	/**
+	 * A memory tier rose (MemoryService.bump): the reserve is bigger (+3 per tier), so the client is told the new size at once
+	 * and the drip flags are worked out again against the new line. The value itself is not raised.
+	 */
+	public static void reserveChanged(ServerPlayer player) {
+		DripService.markRecompute(runtime(player));
+		refresh(player);
+	}
+
 	private static void trim(ServerPlayer player) {
 		ManaState state = player.getAttached(VeldarAttachments.MANA);
 		int max = maxCenti(player);
@@ -361,11 +371,14 @@ public final class ManaService {
 		trim(player);
 		int centi = centi(player);
 		int max = maxCenti(player);
+		ManaStats.second(player.getUUID(), CombatClock.inCombat(player), centi >= max);
 		if (centi < max && player.isAlive() && !ManaHooks.regenPaused(player)) {
 			runtime.carryTenths += ManaRules.rateTenths(player);
 			int whole = runtime.carryTenths / 10;
 			runtime.carryTenths %= 10;
-			centi = Math.min(max, centi + whole);
+			int next = Math.min(max, centi + whole);
+			ManaStats.income(player.getUUID(), ManaStats.Income.REGEN, next - centi);
+			centi = next;
 			store(player, centi);
 		}
 		if (centi >= max) runtime.carryTenths = 0;

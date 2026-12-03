@@ -104,11 +104,13 @@ public class KeyHGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", p.nameAndId(), 1));
 				DispatchReport on = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(on), List.of("undercut FIRED"), Component.literal("H walked the axe's toggle"));
-				helper.assertValueEqual(on.line(), "[Наследие] Подруб: включён", Component.literal("the card's text"));
+				helper.assertValueEqual(on.cues(), List.of(Cue.ACK), Component.literal("on is a tick"));
+				helper.assertValueEqual(on.line(), "", Component.literal("and no text"));
 				helper.assertTrue(Toggles.state(p, UNDERCUT), "Подруб is on");
 				helper.assertValueEqual(VeldarAttachments.toggles(p).states(), Map.of(UNDERCUT, true), Component.literal("stored as a deviation from the default"));
 				DispatchReport off = press(helper, p, PowerKey.H);
-				helper.assertValueEqual(off.line(), "[Наследие] Подруб: выключен", Component.literal("the second press"));
+				helper.assertValueEqual(off.cues(), List.of(Cue.INTERRUPT), Component.literal("off is a puff"));
+				helper.assertValueEqual(off.line(), "", Component.literal("and no text"));
 				helper.assertFalse(Toggles.state(p, UNDERCUT), "Подруб is off again");
 				helper.assertTrue(VeldarAttachments.toggles(p).states().isEmpty(), "and a toggle back at its default is stored as nothing");
 				helper.assertTrue(Toggles.state(p, ATONEMENT), "Отвод was never touched");
@@ -134,10 +136,11 @@ public class KeyHGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3));
 				DispatchReport off = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(off), List.of("atonement FIRED"), Component.literal("stage 3 flips"));
-				helper.assertValueEqual(off.line(), "[Наследие] Отвод: выключен", Component.literal("the sign's name, not the power's"));
+				helper.assertValueEqual(off.cues(), List.of(Cue.INTERRUPT), Component.literal("off is a puff"));
+				helper.assertValueEqual(off.line(), "", Component.literal("and no text"));
 				helper.assertFalse(Toggles.state(p, ATONEMENT), "Отвод is off");
 				helper.assertValueEqual(VeldarAttachments.toggles(p).states(), Map.of(ATONEMENT, false), Component.literal("stored as a deviation"));
-				helper.assertValueEqual(press(helper, p, PowerKey.H).line(), "[Наследие] Отвод: включён", Component.literal("and on again"));
+				helper.assertValueEqual(press(helper, p, PowerKey.H).cues(), List.of(Cue.ACK), Component.literal("and on again"));
 				helper.assertTrue(VeldarAttachments.toggles(p).states().isEmpty(), "back at the default, stored as nothing");
 				helper.assertTrue(Toggles.state(p, UNDERCUT) == false, "Подруб was not touched by Отвод");
 			} finally {
@@ -172,7 +175,8 @@ public class KeyHGameTest {
 				ManaService.set(p, 0);
 				DispatchReport empty = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(empty), List.of("undercut FIRED"), Component.literal("an empty flask still flips"));
-				helper.assertValueEqual(empty.line(), "[Наследие] Подруб: включён", Component.literal("with no word of Ether"));
+				helper.assertValueEqual(empty.cues(), List.of(Cue.ACK), Component.literal("with no word of Ether"));
+				helper.assertValueEqual(empty.line(), "", Component.literal("not even a line"));
 				helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("and takes nothing more"));
 				helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "still no cooldown");
 			} finally {

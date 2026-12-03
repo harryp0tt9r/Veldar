@@ -49,10 +49,12 @@ import dev.veldar.data.PowerToggles;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterDef;
+import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.power.GrantSource;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.power.ManaClass;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerGrant;
@@ -218,6 +220,51 @@ public class CooldownGameTest {
 		sword.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.KILLS, 500));
 		PowerGrant fusion = new PowerGrant(BINDWEED, GrantSource.FUSION, PowerKey.X, 10, List.of(), 0, 400, Map.of());
 		helper.assertValueEqual(CooldownService.duration(PowerContext.of(p, sword, fusion)), 300, Component.literal("group default tier 2"));
+		helper.succeed();
+	}
+
+	// A stack with a MEMORY component and no ArtifactData does not crash the duration: it answers with stage 0, the cut stands
+	@GameTest
+	public void memoryStackWithoutArtifactDataDoesNotCrash(GameTestHelper helper) {
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		ItemStack bare = new ItemStack(Items.NETHERITE_SWORD);
+		bare.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.KILLS, 500));
+		helper.assertTrue(Artifacts.data(bare) == null, "no artifact data on the stack");
+		PowerGrant grant = new PowerGrant(BINDWEED, GrantSource.FUSION, PowerKey.X, 10, List.of(), 0, 400, Map.of(), 14, Optional.of(ManaClass.EVENT));
+		helper.assertValueEqual(CooldownService.duration(PowerContext.of(p, bare, grant)), 300, Component.literal("cut kept at stage 0"));
+		helper.succeed();
+	}
+
+	/**
+	 * 0.2.14: the memory cut belongs to stage 1. A chest an admin issued at stage 2 with the tier-2 memory gets the full 3000 at
+	 * once; the stage is the registry's (a re-stage with no new stack changes the next start); a cooldown already running keeps
+	 * the length it started with when the stage is raised.
+	 */
+	@GameTest
+	public void memoryCutIsForStageOneOnly(GameTestHelper helper) {
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		Identifier bulwark = TestUtil.id("bulwark");
+		TestUtil.withMasters(helper, () -> {
+			int t2 = TestUtil.def("iron_heart").memory().t2();
+			ItemStack chest = TestUtil.master(helper, "iron_heart", p.nameAndId(), 2);
+			chest.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.HITS_TAKEN, t2));
+			helper.assertValueEqual(CooldownService.duration(ctx(p, chest, bulwark)), 3000, Component.literal("issued at stage 2: no cut at tier 2"));
+			// Stage 1 in the registry: the cut, on the very same stack (the registry wins over the stack's snapshot)
+			MasterService.setStage(helper.getLevel().getServer(), TestUtil.id("iron_heart"), 1);
+			helper.assertValueEqual(CooldownService.duration(ctx(p, chest, bulwark)), 2250, Component.literal("re-staged to 1: the cut"));
+			helper.assertValueEqual(CooldownService.start(ctx(p, chest, bulwark)), 2250, Component.literal("started at stage 1 with the cut"));
+			// Raised to 2 while it runs: the running one is not touched, the next start is long
+			MasterService.setStage(helper.getLevel().getServer(), TestUtil.id("iron_heart"), 2);
+			helper.assertTrue(CooldownService.remainingTicks(p, bulwark) <= 2250 && CooldownService.remainingTicks(p, bulwark) > 2200,
+				"the running cooldown keeps its length: " + CooldownService.remainingTicks(p, bulwark));
+			helper.assertValueEqual(CooldownService.duration(ctx(p, chest, bulwark)), 3000, Component.literal("the next start is the full one"));
+			CooldownService.resetAll(p);
+			// A work lock and a player's own artifact (stage 0, no registry entry) are as before
+			ItemStack sword = TestUtil.framed(helper, Items.NETHERITE_SWORD, p.nameAndId());
+			sword.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.KILLS, 500));
+			PowerGrant fusion = new PowerGrant(BINDWEED, GrantSource.FUSION, PowerKey.X, 10, List.of(), 0, 400, Map.of());
+			helper.assertValueEqual(CooldownService.duration(PowerContext.of(p, sword, fusion)), 300, Component.literal("a framed sword (stage 0) keeps the group default cut"));
+		}, "iron_heart");
 		helper.succeed();
 	}
 

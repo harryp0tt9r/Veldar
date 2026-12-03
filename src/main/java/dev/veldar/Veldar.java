@@ -32,6 +32,7 @@ import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
+import dev.veldar.memory.MemoryHooks;
 import dev.veldar.net.VeldarNetworking;
 import dev.veldar.net.VersionCheck;
 import dev.veldar.petrel.BeatenPath;
@@ -117,6 +118,8 @@ public class Veldar implements ModInitializer {
 		VeinHeart.init();
 		WideDig.init();
 		Trench.init();
+		// The memory of the ten masters: the game events that count (buffered, written every 30 s, on a slot change and on leaving)
+		MemoryHooks.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
 		// The power files: one reload listener, the sync to clients on join and after /reload

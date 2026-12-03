@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityCombatEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 
 import dev.veldar.channel.ChannelService;
+import dev.veldar.memory.MemoryHooks;
 
 /**
  * The router of the damage and kill events (KB 93 §4.7): one listener per Fabric event, a fixed order inside, so the
@@ -46,10 +47,14 @@ public final class CombatEvents {
 		// shield stopped, or of 0, interrupts nothing; one taken on the Набат edge does). The attacker's and the victim's hooks
 		// come after it
 		if (damage > 0.0F && victim instanceof ServerPlayer player) ChannelService.end(player, ChannelService.Reason.DAMAGE);
+		// 3. Memory (0.2.14): the hit the chest took, the arrow that landed
+		if (victim instanceof ServerPlayer player) MemoryHooks.damageTaken(player, source, damage);
+		MemoryHooks.damageDealt(victim, source, damage);
 	}
 
 	private static void afterKilled(ServerLevel level, Entity killer, LivingEntity killed, DamageSource source) {
 		if (killed instanceof ServerPlayer target) startClock(killer, target, source);
+		MemoryHooks.killed(killer, killed, source);
 	}
 
 	// The clock of the attacker when it is another player and the damage is not a thorns reflection

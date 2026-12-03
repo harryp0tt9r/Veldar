@@ -27,9 +27,6 @@ public final class Texts {
 	// A reload of the power files that had errors (0.2.1): their count, details in the log
 	public static final String ADMIN_POWER_TABLE_ERRORS = "veldar.admin.power_table_errors";
 
-	// A memory tier reached (0.1.9), action bar: kept as a text, it carries the line of the tier
-	public static final String MEMORY_TIER = "veldar.msg.memory_tier";
-
 	// The line of a master item's tooltip: the Ether the player holds (the flask is drawn since 0.2.5)
 	public static final String MANA_LINE = "veldar.mana.line";
 
@@ -45,23 +42,16 @@ public final class Texts {
 	// him and never asks for a .player form); how many ordinary Падучие the owner has is a sign since 0.2.5
 	public static final String DEATH_STAR_RING = "death.attack.veldar.star_ring";
 
-	// Key presses (0.1.10), action bar: a toggle flipped (its state is no sound's to tell); chat: the admin's hint after a refusal
-	// (master, player artifact). The toggle lines carry the sign's name (PowerDef.toggleName): «Подруб: включён», «Отвод: выключен»
-	public static final String TOGGLE_ON = "veldar.msg.toggle_on";
-	public static final String TOGGLE_OFF = "veldar.msg.toggle_off";
+	// Key presses (0.1.10), chat: the admin's hint after a refusal (master, player artifact)
 	public static final String DENY_HINT = "veldar.msg.deny_hint";
 	public static final String DENY_HINT_HAND = "veldar.msg.deny_hint_hand";
 
-	// Protections (0.1.12): the one refusal that stays a text, to the player who clicked (ProtectionNotice: it says where to put
-	// the artifact), and the admin report of a protected stack brought back from the void (VoidRescue)
-	public static final String PROTECT_MERGE = "veldar.protect.merge";
+	// Protections (0.1.12): the admin report of a protected stack brought back from the void (VoidRescue)
 	public static final String ADMIN_VOID_RESCUE = "veldar.admin.void_rescue";
 	public static final String ADMIN_VOID_RESCUE_HEARTH = "veldar.admin.void_rescue_hearth";
 
-	// Последний Очаг (0.1.13), chat: the one line that stays a text, to the player refused a second one (it says where the
-	// first burns). Admin reports of lighting and putting out. Dimension names: the three vanilla ones (any other dimension
-	// shows its id)
-	public static final String HEARTH_BURNING = "veldar.hearth.burning";
+	// Последний Очаг (0.1.13): admin reports of lighting and putting out. Dimension names: the three vanilla ones (any other
+	// dimension shows its id)
 	public static final String ADMIN_HEARTH_LIT = "veldar.admin.hearth_lit";
 	public static final String ADMIN_HEARTH_OUT = "veldar.admin.hearth_out";
 	public static final String DIMENSION = "veldar.dimension";
@@ -81,8 +71,6 @@ public final class Texts {
 	// key so bindings saved before survive) and the reserve keys O and P (A1)
 	public static final String KEY_CATEGORY = "key.category.veldar.main";
 	public static final String KEY_THIRD = "key.veldar.reserve_1";
-	public static final String KEY_RESERVE_2 = "key.veldar.reserve_2";
-	public static final String KEY_RESERVE_3 = "key.veldar.reserve_3";
 
 	// Command words (A61: one root, subcommands): the tree (command/VeldarCommands) and every text that shows a command
 	// use these same strings, so a hint or a help line cannot drift from the tree
@@ -111,16 +99,19 @@ public final class Texts {
 	public static final String CMD_ADD = "add";
 	public static final String CMD_FULL = "full";
 	public static final String CMD_RESERVE = "reserve";
+	public static final String CMD_STATS = "stats";
+	public static final String CMD_GROWTH = "growth";
+	public static final String CMD_ON = "on";
+	public static final String CMD_OFF = "off";
 	public static final String REISSUE = "reissue";
 	public static final String TARGET_ALL = "all";
 	public static final String TARGET_HAND = "hand";
 
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(PREFIX, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS,
-		MEMORY_TIER, DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE, TOGGLE_ON, TOGGLE_OFF,
-		DENY_HINT, DENY_HINT_HAND, PROTECT_MERGE, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, HEARTH_BURNING, ADMIN_HEARTH_LIT,
-		ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD,
-		KEY_RESERVE_2, KEY_RESERVE_3);
+		DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE,
+		DENY_HINT, DENY_HINT_HAND, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, ADMIN_HEARTH_LIT,
+		ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD);
 
 	private Texts() {
 	}

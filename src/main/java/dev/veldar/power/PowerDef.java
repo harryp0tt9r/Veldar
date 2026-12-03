@@ -126,16 +126,4 @@ public record PowerDef(Identifier id, PowerKind kind, Map<String, Float> params,
 	public MutableComponent name() {
 		return name(id);
 	}
-
-	public static String toggleKey(Identifier power) {
-		return power.getNamespace() + ".toggle." + power.getPath();
-	}
-
-	/**
-	 * What a toggle goes by in its notice, veldar.toggle.<path>: the sign the player flips, which need not be the power's
-	 * name (Отвод is the sign of Искупление). An id without a lang entry shows as itself, like name().
-	 */
-	public static MutableComponent toggleName(Identifier power) {
-		return Component.translatableWithFallback(toggleKey(power), power.toString());
-	}
 }

@@ -196,7 +196,8 @@ Nothing is fetched: the item is **reissued in place**. The registry switches to 
 | Ground, item frame, armor stand, mob, chest vehicle, copper golem | now if loaded, else `ServerEntityEvents.ENTITY_LOAD` |
 | Chest, barrel, dropper, dispenser, decorated pot | now if loaded, else on open or `BLOCK_ENTITY_LOAD` |
 | Offline player | his JOIN sweep (inventory, armor, offhand, ender chest); **his player file is never read or written** |
-| Hopper, shulker box, bundle | impossible (Protection 0.1.12) |
+| Hopper, shulker box (block or item) | a master may lie there since 0.2.14 (Protection.containerRefused keeps out only the Hearth item); a shulker box item with a master is kept from despawn and the void (Protection.holdsProtected) |
+| Bundle | impossible (BundleContentsMixin) |
 | Unloaded chunk, `/kill`-ed or lost stack | nothing to remove; the recall still works |
 
 ### Implementation

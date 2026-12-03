@@ -54,6 +54,13 @@ public record ManaGrowth(boolean awakening, boolean saturation, boolean abyss, b
 		return new ManaGrowth(awakening || order == 1, saturation || order == 2, abyss || order == 3, ascension || order == 4);
 	}
 
+	// The flag of the rite set or cleared by hand (the admin command), whatever the order; unchanged for a number outside 1 to 4
+	public ManaGrowth flag(int order, boolean value) {
+		if (order < 1 || order > RITES) return this;
+		return new ManaGrowth(order == 1 ? value : awakening, order == 2 ? value : saturation, order == 3 ? value : abyss,
+			order == 4 ? value : ascension);
+	}
+
 	// How many rites count
 	public int done() {
 		int done = 0;

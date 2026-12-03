@@ -45,7 +45,7 @@ public final class VoidRescue {
 
 	// True when the item was protected and moved
 	public static boolean rescue(ItemEntity item) {
-		if (!(item.level() instanceof ServerLevel from) || !Protection.isProtected(item.getItem())) return false;
+		if (!(item.level() instanceof ServerLevel from) || !Protection.needsKeeping(item.getItem())) return false;
 		MinecraftServer server = from.getServer();
 		ServerLevel to = server.findRespawnDimension();
 		Vec3 at = target(server);
@@ -56,7 +56,10 @@ public final class VoidRescue {
 		} else if (!item.teleportTo(to, at.x, at.y, at.z, Set.of(), item.getYRot(), item.getXRot(), false)) {
 			return false;
 		}
-		ItemStack stack = item.getItem();
+		ItemStack carrier = item.getItem();
+		// A shulker box item: the admins are told of the master inside, not of the box
+		ItemStack inside = Protection.isProtected(carrier) ? null : Protection.carried(carrier);
+		ItemStack stack = inside != null ? inside : carrier;
 		Component message = stack.is(VeldarItems.LAST_HEARTH)
 			? Component.translatable(Texts.ADMIN_VOID_RESCUE_HEARTH)
 			: Component.translatable(Texts.ADMIN_VOID_RESCUE, Artifacts.masterId(stack).map(Texts::master).orElseGet(stack::getHoverName));

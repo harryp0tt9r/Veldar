@@ -111,9 +111,18 @@ final class HudPureChecks {
 		check(HudNumbers.percent(1000, 1000) == 100 && HudNumbers.percent(1200, 1000) == 100, "full is 100%");
 		check(HudNumbers.percent(5, 0) == 0 && HudNumbers.percent(-5, 1000) == 0, "no reserve and a negative value are 0%");
 		check(HudNumbers.text(HudConfig.Text.PERCENT, 650, 1800).equals("36%"), "the percent text");
-		check(HudNumbers.text(HudConfig.Text.UNITS, 650, 1800).equals("6/18"), "the units text, whole units rounded down");
-		check(HudNumbers.text(HudConfig.Text.UNITS, 3600, 4900).equals("36/49"), "the units text of the design: 36/49");
-		check(HudNumbers.text(HudConfig.Text.UNITS, 1, 1000).equals("0/10"), "units are floored like every text of the Ether");
+		// docs/MANA_CORE.md «Шкала»: the Ether is rounded down to a tenth, a whole number has no fraction, the reserve is whole
+		check(HudNumbers.text(HudConfig.Text.UNITS, 650, 1800).equals("6.5/18"), "the units text: 6.5/18");
+		check(HudNumbers.text(HudConfig.Text.UNITS, 1460, 6700).equals("14.6/67"), "the units text of the design: 14.6/67");
+		check(HudNumbers.text(HudConfig.Text.UNITS, 1500, 6700).equals("15/67"), "a whole number has no fraction: 15/67");
+		check(HudNumbers.text(HudConfig.Text.UNITS, 1498, 6700).equals("14.9/67"), "14.98 shows 14.9, never 15");
+		check(HudNumbers.text(HudConfig.Text.UNITS, 1499, 6700).equals("14.9/67") && HudNumbers.text(HudConfig.Text.UNITS, 1491, 6700).equals("14.9/67"), "all of 14.90 to 14.99 are 14.9");
+		check(HudNumbers.text(HudConfig.Text.UNITS, 5, 6700).equals("0/67"), "5 hundredths are 0/67, not rounded up");
+		check(HudNumbers.text(HudConfig.Text.UNITS, 10, 6700).equals("0.1/67") && HudNumbers.text(HudConfig.Text.UNITS, 1, 1000).equals("0/10"), "a tenth is 0.1, a hundredth 0");
+		check(HudNumbers.text(HudConfig.Text.UNITS, 3600, 4900).equals("36/49"), "36/49");
+		check(HudNumbers.text(HudConfig.Text.UNITS, 6700, 6700).equals("67/67") && HudNumbers.text(HudConfig.Text.UNITS, 6699, 6700).equals("66.9/67"), "full is 67/67, one hundredth short is 66.9");
+		check(HudNumbers.text(HudConfig.Text.UNITS, 1000, 1050).equals("10/10") && HudNumbers.text(HudConfig.Text.UNITS, -3, 1000).equals("0/10"), "the reserve floors; a negative is 0");
+		check(HudNumbers.ether(1460).equals("14.6") && HudNumbers.reserve(6799).equals("67"), "the same functions feed the tooltip line");
 		check(HudNumbers.text(HudConfig.Text.OFF, 650, 1800).isEmpty(), "off is no text");
 	}
 
@@ -121,7 +130,7 @@ final class HudPureChecks {
 
 	static void config() {
 		HudConfig d = HudConfig.DEFAULT;
-		check(d.corner() == HudConfig.Corner.BOTTOM_RIGHT && d.offsetX() == 0 && d.offsetY() == 0 && d.text() == HudConfig.Text.PERCENT
+		check(d.corner() == HudConfig.Corner.BOTTOM_RIGHT && d.offsetX() == 0 && d.offsetY() == 0 && d.text() == HudConfig.Text.UNITS
 			&& d.display() == HudConfig.Display.MASTER_ITEM && !d.reduceMotion() && d.scale() == HudConfig.Scale.AUTO, "the defaults of the design");
 
 		Properties good = new Properties();
@@ -152,7 +161,7 @@ final class HudPureChecks {
 		mixed.setProperty("hud.scale", "1");
 		mixed.setProperty("hud.unknown", "x");
 		HudConfig half = HudConfig.parse(mixed);
-		check(half.corner() == HudConfig.Corner.TOP_RIGHT && half.text() == HudConfig.Text.PERCENT && half.scale() == HudConfig.Scale.ONE, "a bad key does not spoil a good one: " + half);
+		check(half.corner() == HudConfig.Corner.TOP_RIGHT && half.text() == HudConfig.Text.UNITS && half.scale() == HudConfig.Scale.ONE, "a bad key does not spoil a good one: " + half);
 		check(HudConfig.parse(new Properties()).equals(d), "no keys: the defaults");
 		check(d.with(HudConfig.Setting.TEXT, "числа").text() == HudConfig.Text.UNITS, "the Russian word is taken");
 		check(d.with(HudConfig.Setting.TEXT, "UNITS").text() == HudConfig.Text.UNITS, "any case");
@@ -179,7 +188,7 @@ final class HudPureChecks {
 			check(fromGarbage.equals(d), "a broken file never crashes: " + fromGarbage);
 			Path half2 = Files.writeString(dir.resolve("half.properties"), "hud.corner=BOTTOM_LEFT\nhud.text=???\nhud.scale=2\n\\u12");
 			HudConfig readHalf = HudConfig.read(half2);
-			check(readHalf.equals(d) || (readHalf.corner() == HudConfig.Corner.BOTTOM_LEFT && readHalf.text() == HudConfig.Text.PERCENT), "a half-broken file: good keys kept or all defaults: " + readHalf);
+			check(readHalf.equals(d) || (readHalf.corner() == HudConfig.Corner.BOTTOM_LEFT && readHalf.text() == HudConfig.Text.UNITS), "a half-broken file: good keys kept or all defaults: " + readHalf);
 			check(HudConfig.read(dir).equals(d), "a directory where the file should be: the defaults");
 			Path file = dir.resolve("round.properties");
 			HudConfig.useFile(file);
@@ -265,13 +274,16 @@ final class HudPureChecks {
 		check(ManaHudLayout.vanilla(320, 240, true).equals(List.of(new HudRect(69, 218, 182, 22), new HudRect(251, 217, 29, 24), new HudRect(47, 220, 18, 18))),
 			"and of a left-hander: " + ManaHudLayout.vanilla(320, 240, true));
 		ManaHudLayout.Layout wide = ManaHudLayout.layout(427, 240, d, 1, false, 0);
-		check(wide.text().right() == 427 - 24 && wide.text().y() == 240 - 28, "the number's right edge is at W-24 and its top at H-28: " + wide.text());
-		check(wide.footprint().w() == 46 && wide.footprint().h() == 26, "the footprint is the drop and the number's zone: " + wide.footprint());
+		check(wide.text().right() == 427 - 24 && wide.text().y() == 240 - 11, "the number's right edge is at W-24 and its bottom at H-2 (top H-11): " + wide.text());
+		check(wide.footprint().w() == 18 + 4 + ManaHudLayout.TEXT_UNITS_W && wide.footprint().h() == 26, "the footprint is the drop and the number's zone (units, the default since 0.2.14): " + wide.footprint());
+		HudConfig pd = d.with(HudConfig.Setting.TEXT, "percent");
+		ManaHudLayout.Layout percent = ManaHudLayout.layout(427, 240, pd, 1, false, 0);
+		check(percent.footprint().w() == 46 && percent.footprint().h() == 26, "and with the percent text it is 46x26: " + percent.footprint());
 
-		// The armor row: two icons to a row at 427, three at 480, lifted to H - 55 at 320
-		check(HudRows.armor(4, 427, 240, ManaHudLayout.blocked(427, 240, d)).stream().filter(i -> i[1] == 240 - 19).count() == 2, "two icons in the first row at 427");
-		check(HudRows.armor(4, 480, 270, ManaHudLayout.blocked(480, 270, d)).stream().filter(i -> i[1] == 270 - 19).count() == 3, "three icons in the first row at 480");
-		check(HudRows.armor(1, 320, 240, ManaHudLayout.blocked(320, 240, d)).getFirst()[1] == 240 - 55, "at 320 the row lifts to H - 55: " + HudRows.armor(1, 320, 240, ManaHudLayout.blocked(320, 240, d)).getFirst()[1]);
+		// The armor row (the numbers of the design are those of the percent text): two icons to a row at 427, three at 480, lifted to H - 55 at 320
+		check(HudRows.armor(4, 427, 240, ManaHudLayout.blocked(427, 240, pd)).stream().filter(i -> i[1] == 240 - 19).count() == 2, "two icons in the first row at 427");
+		check(HudRows.armor(4, 480, 270, ManaHudLayout.blocked(480, 270, pd)).stream().filter(i -> i[1] == 270 - 19).count() == 3, "three icons in the first row at 480");
+		check(HudRows.armor(1, 320, 240, ManaHudLayout.blocked(320, 240, pd)).getFirst()[1] == 240 - 55, "at 320 the row lifts to H - 55: " + HudRows.armor(1, 320, 240, ManaHudLayout.blocked(320, 240, pd)).getFirst()[1]);
 		check(HudRows.armor(4, 427, 240, null).stream().filter(i -> i[1] == 240 - 19).count() == 4, "with no flask the old row stands: four in one row at 427");
 
 		// The sign row: first at cx - 148, H - 19, step -18, wraps up by 18 at the left edge 2
@@ -296,7 +308,10 @@ final class HudPureChecks {
 		// The corners: TOP_RIGHT sits under the effect icons, the others do not move
 		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_right"), 1, false, ManaHudLayout.effectsOffset(false, false)).drop().y() == 3, "top right, no effects");
 		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_right"), 1, false, ManaHudLayout.effectsOffset(true, false)).drop().y() == 28, "top right under the good effects: 3 + 25");
-		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_right"), 1, false, ManaHudLayout.effectsOffset(true, true)).drop().y() == 54, "and under the harmful ones: 3 + 25 + 26");
+		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_right"), 1, false, ManaHudLayout.effectsOffset(true, true)).drop().y() == 54, "and under the harmful ones: 3 + 51");
+		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_right"), 1, false, ManaHudLayout.effectsOffset(false, true)).drop().y() == 54, "harmful alone: vanilla draws them at y 27, so also 3 + 51");
+		check(ManaHudLayout.effectsOffset(false, false) == 0 && ManaHudLayout.effectsOffset(true, false) == 25 && ManaHudLayout.effectsOffset(false, true) == 51
+			&& ManaHudLayout.effectsOffset(true, true) == 51, "effects offset of all four combinations");
 		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "bottom_left"), 1, false, 0).drop().equals(new HudRect(2, 240 - 28, 18, 26)), "bottom left");
 		check(ManaHudLayout.layout(427, 240, d.with(HudConfig.Setting.CORNER, "top_left"), 1, false, 0).drop().equals(new HudRect(2, 3, 18, 26)), "top left");
 		// The offsets move the drop, kept on the screen

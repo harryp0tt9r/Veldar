@@ -52,7 +52,8 @@ import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.net.PatrolMarksPayload;
 import dev.veldar.patrol.Patrol;
-import dev.veldar.patrol.PatrolTexts;
+import dev.veldar.text.Cues;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.master.MasterService;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.LoadoutService;
@@ -242,8 +243,8 @@ public class PatrolGameTest {
 	// ----- The press
 
 	/**
-	 * X with an empty hand and the helmet: 14 zombies within reach, the 12 nearest are marked as enemies for 120 ticks, the
-	 * notice says 12, the Ether takes 2 and the lock is 20 s.
+	 * X with an empty hand and the helmet: 14 zombies within reach, the 12 nearest are marked as enemies for 120 ticks, no
+	 * text is sent, the Ether takes 2 and the lock is 20 s.
 	 */
 	@GameTest
 	public void pressShowsTheTwelveNearestEnemies(GameTestHelper helper) {
@@ -251,7 +252,8 @@ public class PatrolGameTest {
 			List<Zombie> zombies = new ArrayList<>();
 			for (int i = 0; i < 14; i++) zombies.add(s.zombie(2 + i, 0, 0));
 			DispatchReport report = s.press(s.player());
-			helper.assertValueEqual(report.line(), "[Наследие] Обход: врагов рядом - 12.", Component.literal("the notice"));
+			helper.assertValueEqual(report.cues(), List.of(Cue.ACK), Component.literal("a tick answers the press"));
+			helper.assertValueEqual(report.line(), "", Component.literal("and no text"));
 			helper.assertValueEqual(ManaService.centi(s.player()), 800, Component.literal("2 Ether"));
 			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), PATROL), 400, Component.literal("the lock of 20 s"));
 			PatrolMarksPayload told = s.last(s.player());
@@ -264,12 +266,13 @@ public class PatrolGameTest {
 		helper.succeed();
 	}
 
-	/** The press always spends and locks, also when nobody is near; the notice then says it is quiet. A second press is the lock's. */
+	/** The press always spends and locks, also when nobody is near; a tick answers it and no text says it is quiet. A second press is the lock's. */
 	@GameTest
 	public void pressAlwaysSpendsAndLocks(GameTestHelper helper) {
 		scene(helper, s -> {
 			DispatchReport report = s.press(s.player());
-			helper.assertValueEqual(report.line(), "[Наследие] Обход: вокруг тихо.", Component.literal("the notice"));
+			helper.assertValueEqual(report.cues(), List.of(Cue.ACK), Component.literal("the same tick when it is quiet"));
+			helper.assertValueEqual(report.line(), "", Component.literal("and no text"));
 			helper.assertValueEqual(ManaService.centi(s.player()), 800, Component.literal("it took 2"));
 			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), PATROL), 400, Component.literal("and locked"));
 			helper.assertTrue(Patrol.active(s.player().getUUID()), "the session runs with nobody to show");
@@ -338,11 +341,10 @@ public class PatrolGameTest {
 				s.spawn(EntityTypes.ARMOR_STAND, 9, 0, 0), s.spawn(EntityTypes.ELDER_GUARDIAN, 10, 0, 0), s.add(3, 3).player());
 			List<Mob> enemies = List.of(s.zombie(3, 0, 3), s.spawn(EntityTypes.SKELETON, 4, 0, 3), s.spawn(EntityTypes.CREEPER, 5, 0, 3),
 				s.spawn(EntityTypes.SPIDER, 6, 0, 3));
-			DispatchReport report = s.press(s.player());
+			s.press(s.player());
 			Set<Integer> shown = ids(s.last(s.player()));
 			helper.assertValueEqual(shown, idsOf(enemies.toArray(new Mob[0])), Component.literal("exactly the enemies"));
 			for (Entity entity : never) helper.assertFalse(shown.contains(entity.getId()), entity.getType().toShortString() + " is not marked");
-			helper.assertValueEqual(report.line(), "[Наследие] Обход: врагов рядом - 4.", Component.literal("and counted"));
 		});
 		helper.succeed();
 	}
@@ -369,11 +371,12 @@ public class PatrolGameTest {
 			helper.assertFalse(Chase.lay(s.player(), warden), "no След on it");
 			helper.assertValueEqual(warden.getHealth(), health, Component.literal("not hurt"));
 			helper.assertTrue(warden.getTarget() == null && warden.getActiveEffects().isEmpty(), "not aimed at, no effect");
-			// With nothing else about, the Warden alone is counted in the notice
+			// With nothing else about, the Warden alone is shown
 			for (Zombie zombie : zombies) zombie.discard();
 			CooldownService.resetAll(s.player());
 			ManaService.fill(s.player());
-			helper.assertValueEqual(s.press(s.player()).line(), "[Наследие] Обход: врагов рядом - 1.", Component.literal("a lone Warden"));
+			s.press(s.player());
+			helper.assertValueEqual(s.last(s.player()).marks().size(), 1, Component.literal("a lone Warden is shown"));
 		});
 		helper.succeed();
 	}
@@ -767,21 +770,33 @@ public class PatrolGameTest {
 		helper.succeed();
 	}
 
-	/** The two lines are in both lang files, with the card's words. */
+	/** The press is told by a cue played to the presser alone, never by a line: the recorder of Cues sees ACK, the lang files hold no patrol line. */
 	@GameTest
-	public void theTextsAreInBothLangFiles(GameTestHelper helper) {
+	public void pressPlaysTheAckCueAndSendsNoText(GameTestHelper helper) {
+		List<Cue> heard = new ArrayList<>();
+		BiConsumer<ServerPlayer, Cue> before = Cues.setRecorder((player, cue) -> heard.add(cue));
+		try {
+			scene(helper, s -> {
+				s.zombie(4, 0, 0);
+				DispatchReport report = s.press(s.player());
+				helper.assertValueEqual(heard, List.of(Cue.ACK), Component.literal("the cue was played"));
+				helper.assertValueEqual(report.cues(), List.of(Cue.ACK), Component.literal("and reported"));
+				helper.assertValueEqual(report.line(), "", Component.literal("no action bar line"));
+				helper.assertTrue(report.chat().isEmpty(), "no chat");
+			});
+		} finally {
+			Cues.setRecorder(before);
+		}
 		try {
 			for (String language : List.of("ru_ru", "en_us")) {
 				String file = "assets/" + Veldar.MOD_ID + "/lang/" + language + ".json";
 				JsonObject json = JsonParser.parseString(Files.readString(FabricLoader.getInstance().getModContainer(Veldar.MOD_ID).orElseThrow().findPath(file).orElseThrow(),
 					StandardCharsets.UTF_8)).getAsJsonObject();
-				helper.assertValueEqual(json.get(PatrolTexts.NEAR).getAsString(), "Обход: врагов рядом - %s.", Component.literal(language + " near"));
-				helper.assertValueEqual(json.get(PatrolTexts.QUIET).getAsString(), "Обход: вокруг тихо.", Component.literal(language + " quiet"));
+				helper.assertFalse(json.has("veldar.patrol.near") || json.has("veldar.patrol.quiet"), language + ": no patrol line is left");
 			}
 		} catch (java.io.IOException e) {
 			throw new IllegalStateException(e);
 		}
-		helper.assertTrue(Component.translatable(PatrolTexts.NEAR, 12).getString().length() + "[Наследие] ".length() < 40, "the notice is short");
 		helper.succeed();
 	}
 

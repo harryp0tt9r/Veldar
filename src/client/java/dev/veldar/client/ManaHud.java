@@ -70,8 +70,12 @@ public final class ManaHud {
 	public static final int OUTLINE = 0x1A120B;
 	public static final int RIM = 0xA88C6A;
 	public static final int EMPTY = 0x3A2A20;
-	public static final int FILL = 0xE8913A;
-	public static final int GLINT = 0xFFD27A;
+	// The Ether is blue (0.2.14, docs/MANA_CORE.md): a vertical gradient from the top of the glass to the bottom
+	public static final int FILL_TOP = 0x6FD3F7;
+	public static final int FILL_BOTTOM = 0x2F78E8;
+	public static final int GLINT = 0xE3F7FF;
+	// The second wind's spark stays gold
+	public static final int SPARK = 0xFFD27A;
 	public static final int NOTCH_DARK = 0x2B1B10;
 	public static final int CREAM = 0xFFF1D6;
 	public static final int REFUSAL = 0xFF5A44;
@@ -299,6 +303,11 @@ public final class ManaHud {
 		return ManaHudLayout.effectsOffset(beneficial, harmful);
 	}
 
+	/** Where the top right corner is moving to, in px below its place (the row of effect icons the player sees; tests). */
+	public static int effectsTarget() {
+		return effectsTo;
+	}
+
 	// The offset eased over six ticks, between the last tick and this one by the partial tick
 	private static int effectsNow(float partial) {
 		float t = Math.min(EFFECTS_EASE, effectsStep + partial) / EFFECTS_EASE;
@@ -350,6 +359,11 @@ public final class ManaHud {
 
 	private static int argb(int rgb, int alpha, float fade) {
 		return (Mth.clamp(Math.round(alpha * fade), 0, 255) << 24) | (rgb & 0xFFFFFF);
+	}
+
+	/** The colour of the liquid at a row of the glass of h rows: FILL_TOP at the top row, FILL_BOTTOM at the last. */
+	public static int fillAt(int row, int h) {
+		return h <= 1 ? FILL_BOTTOM : mix(FILL_TOP, FILL_BOTTOM, Mth.clamp(row / (float) (h - 1), 0.0F, 1.0F));
 	}
 
 	// The colour with its brightness scaled (amount rides on brightness, not hue)
@@ -406,7 +420,8 @@ public final class ManaHud {
 			if (!still && (flags & ManaPayload.FLAG_HEARTH) != 0) pulse += 0.08F * Mth.sin((float) ((ticks + partial) * Math.PI * 2.0 / HEARTH_PERIOD));
 			int surface = shape.surfaceRow(rows);
 			for (int row = surface; row < h; row++) {
-				int color = row == surface ? mix(FILL, GLINT, 0.4F) : FILL;
+				int color = fillAt(row, h);
+				if (row == surface) color = mix(color, GLINT, 0.4F);
 				if (row == surface) {
 					color = bright(color, pulse);
 					if (glintTicks > 0 && !still) color = GLINT;
@@ -433,7 +448,7 @@ public final class ManaHud {
 		if ((flags & ManaPayload.FLAG_SECOND_WIND) != 0) {
 			int tip = shape.left(0) + inset;
 			boolean on = still || ((ticks / 4) & 1) == 0;
-			g.fill(tip, 0, tip + 2, 2, argb(on ? GLINT : mix(GLINT, FILL, 0.5F), fade));
+			g.fill(tip, 0, tip + 2, 2, argb(on ? SPARK : mix(SPARK, FILL_TOP, 0.5F), fade));
 		}
 
 		// The number: «-14» while the price shows, else the Ether

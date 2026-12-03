@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
 import org.jspecify.annotations.Nullable;
@@ -19,6 +20,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -29,6 +31,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -57,6 +60,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.PlacementInfo;
@@ -96,16 +100,21 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Artifacts;
+import dev.veldar.access.AccessResult;
+import dev.veldar.access.AccessService;
 import dev.veldar.artifact.VeldarSeason;
+import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterItems;
+import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.protect.Protection;
 import dev.veldar.protect.ProtectionNotice;
 import dev.veldar.text.AdminChannel;
+import dev.veldar.text.Cues;
 import dev.veldar.text.Cues.Cue;
 
 /**
@@ -117,7 +126,6 @@ import dev.veldar.text.Cues.Cue;
  */
 public class ProtectionGameTest {
 	private static final int INFINITE_AGE = -32768;
-	private static final String MERGE_TEXT = "[Наследие] Артефакт пропал бы при слиянии: положите его в первую ячейку.";
 
 	// Lava, fire and cactus cells, an explosion and lightning: the masters and a bow with a master id survive (the bow
 	// burns by its item, so only the invulnerability keeps it), a plain diamond sword in the same cell is destroyed
@@ -229,6 +237,85 @@ public class ProtectionGameTest {
 	}
 
 	/**
+	 * 0.2.14: a shulker box ITEM that holds a master (genuine of its owner, a stale twin of a reissued master, a silent
+	 * twin, a master id on a vanilla item, a blank master item, a master two boxes deep) never despawns and takes no damage
+	 * either, and keeps both through a save and a second load event. Boxes with nothing, a plain sword or a player
+	 * artifact age, are hurt and despawn as before.
+	 */
+	@GameTest
+	public void shulkerItemWithMasterNeverDespawns(GameTestHelper helper) throws ReflectiveOperationException {
+		ServerLevel level = helper.getLevel();
+		MinecraftServer server = level.getServer();
+		MasterDef def = TestUtil.def("dry_wind");
+		List<ItemEntity> spawned = new ArrayList<>();
+		Field age = ItemEntity.class.getDeclaredField("age");
+		age.setAccessible(true);
+		try {
+			TestUtil.withMasters(helper, () -> {
+				MasterRegistry registry = TestUtil.registry(helper);
+				registry.restore(def.id(), null);
+				registry.restore(TestUtil.id("great_serpent"), null);
+				NameAndId owner = TestUtil.player();
+				ItemStack genuine = MasterService.issue(server, def, owner).orElseThrow().stack();
+				ItemStack stale = MasterService.issue(server, TestUtil.def("great_serpent"), owner).orElseThrow().stack();
+				MasterService.reissue(server, TestUtil.def("great_serpent"), TestUtil.player());
+				helper.assertValueEqual(AccessService.check(owner.id(), stale, registry), AccessResult.TWIN, Component.literal("the stale stack is a twin"));
+				ItemStack deep = box(box(master(helper, "night_hag")));
+				List<ItemStack> keepers = List.of(box(genuine), box(stale), box(master(helper, "windfall")), box(onVanilla(Items.STICK, "not_in_table")),
+					box(new ItemStack(VeldarItems.WINDFALL)), box(new ItemStack(Items.NETHERITE_SWORD), master(helper, "iron_heart")), deep);
+				for (ItemStack keeper : keepers) {
+					helper.assertTrue(Protection.holdsProtected(keeper) && !Protection.isProtected(keeper), "holds a protected stack: " + keeper);
+					ItemEntity item = drop(helper, keeper, 2.5, 1, 2.5);
+					spawned.add(item);
+					helper.assertTrue(item.getAge() == INFINITE_AGE && item.isPermanentlyInvulnerable(), "protected on spawn: " + keeper);
+					ServerEntityEvents.ENTITY_LOAD.invoker().onLoad(item, level);
+					helper.assertTrue(item.getAge() == INFINITE_AGE && item.isPermanentlyInvulnerable(), "idempotent: " + keeper);
+					helper.assertFalse(item.hurtServer(level, level.damageSources().generic(), 1000F), "generic damage hurt " + keeper);
+					item.tick();
+					helper.assertTrue(item.isAlive() && item.getAge() == INFINITE_AGE, "a tick ages " + keeper);
+					TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, TestUtil.regs(helper));
+					item.saveWithoutId(out);
+					ItemEntity loaded = new ItemEntity(EntityTypes.ITEM, level);
+					loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, TestUtil.regs(helper), out.buildResult()));
+					helper.assertTrue(loaded.getAge() == INFINITE_AGE && loaded.isPermanentlyInvulnerable(), "saved and loaded: " + keeper);
+					helper.assertTrue(Protection.holdsProtected(loaded.getItem()), "the box kept its master through the save: " + keeper);
+				}
+				List<ItemStack> controls = List.of(new ItemStack(Items.SHULKER_BOX), box(new ItemStack(Items.NETHERITE_SWORD)),
+					box(TestUtil.framed(helper, Items.DIAMOND_SWORD, TestUtil.player())));
+				for (ItemStack control : controls) {
+					helper.assertFalse(Protection.holdsProtected(control), "control holds nothing protected: " + control);
+					ItemEntity plain = drop(helper, control, 2.5, 1, 2.5);
+					spawned.add(plain);
+					helper.assertTrue(plain.getAge() == 0 && !plain.isPermanentlyInvulnerable(), "an ordinary box: " + control);
+					setAge(age, plain, 5999);
+					plain.tick();
+					helper.assertTrue(plain.isRemoved(), "control: an ordinary box despawns at 6000 ticks: " + control);
+				}
+				helper.assertFalse(Protection.holdsProtected(box(new ItemStack(Items.NETHERITE_SWORD))), "a box of plain things");
+			}, "dry_wind", "great_serpent");
+		} finally {
+			spawned.forEach(Entity::discard);
+			clearArea(helper);
+		}
+		helper.succeed();
+	}
+
+	private static void setAge(Field age, ItemEntity item, int value) {
+		try {
+			age.setInt(item, value);
+		} catch (IllegalAccessException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	// A shulker box item with the given stacks in its slots (what /give, a pick-up of a filled placed box and loot make)
+	static ItemStack box(ItemStack... inside) {
+		ItemStack box = new ItemStack(Items.SHULKER_BOX);
+		box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(inside)));
+		return box;
+	}
+
+	/**
 	 * D11: 64 blocks under the floor a protected stack goes to the world's respawn point, one block above its surface, from
 	 * any dimension, and the admins are told; a plain stack is discarded as before. 26.3 keeps no spawn chunks loaded, so
 	 * the first part moves the respawn point to a column far from every loaded chunk (and back in the same step). Where a
@@ -260,6 +347,20 @@ public class ProtectionGameTest {
 			helper.assertTrue(serpent.getDeltaMovement().equals(Vec3.ZERO), "the fall stopped");
 			helper.assertTrue(AdminChannel.recent().contains("Вещь мастера Полоз упала в пустоту и возвращена на точку возрождения мира."),
 				"admins told: " + AdminChannel.recent());
+
+			// 0.2.14: a shulker box item with a master inside is rescued too, and the admins hear of the master, not of the box
+			ItemEntity boxed = new ItemEntity(level, column.x, level.getMinY() - 70, column.z, box(master(helper, "storm_petrel")));
+			level.addFreshEntity(boxed);
+			rescued.add(boxed);
+			boxed.checkBelowWorld();
+			helper.assertTrue(!boxed.isRemoved() && boxed.position().equals(expected) && Protection.holdsProtected(boxed.getItem()),
+				"the box with a master rescued: " + boxed.position() + (boxed.isRemoved() ? " (removed)" : ""));
+			helper.assertTrue(AdminChannel.recent().contains("Вещь мастера Буревестник упала в пустоту и возвращена на точку возрождения мира."),
+				"admins told of the master in the box: " + AdminChannel.recent());
+			ItemEntity emptyBox = new ItemEntity(level, column.x, level.getMinY() - 70, column.z, box(new ItemStack(Items.NETHERITE_SWORD)));
+			level.addFreshEntity(emptyBox);
+			emptyBox.checkBelowWorld();
+			helper.assertTrue(emptyBox.isRemoved(), "control: a box of plain things is discarded in the void");
 
 			ItemEntity hearth = new ItemEntity(level, column.x, level.getMinY() - 70, column.z, new ItemStack(VeldarItems.LAST_HEARTH));
 			level.addFreshEntity(hearth);
@@ -408,10 +509,11 @@ public class ProtectionGameTest {
 	}
 
 	/**
-	 * Shulker box slots and bundles take no protected stack (the master and Hearth items by their item, a master id on
-	 * a vanilla item through the mixins), plain netherite gear goes in. A refused click sounds the REFUSE cue to the player,
-	 * at most once per 20 ticks (a refusal half a window later tells nothing): shulker slot, bundle, then the Hearth item
-	 * too. Outside a click nobody is told: the clicker is put back once the click is over.
+	 * 0.2.14: shulker box slots take every master (also a master id on a vanilla item) and refuse only the Hearth item;
+	 * bundles still take no protected stack (the master and Hearth items by the mixin, a master id on a vanilla item
+	 * too), plain netherite gear goes in. A refused click sounds the REFUSE cue to the player, at most once per 20 ticks
+	 * (a refusal half a window later tells nothing): bundle, then the Hearth item in a shulker slot. Outside a click
+	 * nobody is told: the clicker is put back once the click is over.
 	 */
 	@GameTest(maxTicks = 80)
 	public void shulkerSlotAndBundle(GameTestHelper helper) {
@@ -422,7 +524,7 @@ public class ProtectionGameTest {
 			ItemStack plain = new ItemStack(Items.NETHERITE_SWORD);
 			for (ItemStack probe : protectedProbes(helper)) {
 				String what = TestUtil.describe(probe);
-				helper.assertFalse(menu.getSlot(0).mayPlace(probe), "a shulker slot takes " + what);
+				helper.assertTrue(menu.getSlot(0).mayPlace(probe) != probe.is(VeldarItems.LAST_HEARTH), "a shulker slot and " + what);
 				helper.assertValueEqual(new BundleContents.Mutable().tryInsert(probe.copy()), 0, Component.literal("bundle insert of " + what));
 				Slot holding = new Slot(new SimpleContainer(1), 0, 0, 0);
 				holding.set(probe.copy());
@@ -437,22 +539,32 @@ public class ProtectionGameTest {
 			helper.assertValueEqual(VeldarAttachments.runtime(player).noticesSent(), 0, Component.literal("no notice outside a click"));
 			a.sent();
 
-			// The cursor master clicked onto an empty shulker slot: refused, one notice; a second click at once tells nothing
+			// The cursor master clicked onto an empty shulker slot: it goes in, nobody is told
 			ItemStack serpent = master(helper, "great_serpent");
 			menu.setCarried(serpent);
 			menu.clicked(0, 0, ContainerInput.PICKUP, player);
-			menu.clicked(0, 0, ContainerInput.PICKUP, player);
-			helper.assertTrue(!menu.getSlot(0).hasItem() && menu.getCarried() == serpent, "the master stays on the cursor");
-			// Shift-click from the player's inventory (menu slot 27 is inventory slot 9) moves nothing either
+			helper.assertTrue(menu.getSlot(0).getItem().is(VeldarItems.GREAT_SERPENT) && menu.getCarried().isEmpty(), "the master did not go into the slot");
+			// Shift-click from the player's inventory (menu slot 27 is inventory slot 9) moves a master id on a vanilla sword too
 			player.getInventory().setItem(9, onVanilla(Items.NETHERITE_SWORD, "dry_wind"));
 			menu.clicked(27, 0, ContainerInput.QUICK_MOVE, player);
-			helper.assertTrue(player.getInventory().getItem(9).is(Items.NETHERITE_SWORD) && menu.slots.subList(0, 27).stream().noneMatch(Slot::hasItem),
-				"shift-click moved a master id on a vanilla sword");
+			helper.assertTrue(player.getInventory().getItem(9).isEmpty() && menu.slots.subList(0, 27).stream().filter(Slot::hasItem).count() == 2,
+				"shift-click left a master id on a vanilla sword");
+			helper.assertTrue(VeldarAttachments.runtime(player).noticesSent() == 0, "a notice for a master in a shulker box");
+			helper.assertValueEqual(CueLog.heard(player), List.of(), Component.literal("no refusal sound for a master"));
+			helper.assertTrue(ProtectionNotice.CLICKER.get() == null, "the clicker kept after the click: " + ProtectionNotice.CLICKER.get());
+			// And out again: the cursor takes the master from the slot
+			menu.clicked(0, 0, ContainerInput.PICKUP, player);
+			helper.assertTrue(menu.getCarried().is(VeldarItems.GREAT_SERPENT) && !menu.getSlot(0).hasItem(), "the master did not come out");
+			menu.setCarried(ItemStack.EMPTY);
+			// The Hearth item clicked onto a shulker slot: refused, one notice; a second click at once tells nothing
+			menu.setCarried(new ItemStack(VeldarItems.LAST_HEARTH));
+			menu.clicked(0, 0, ContainerInput.PICKUP, player);
+			menu.clicked(0, 0, ContainerInput.PICKUP, player);
+			helper.assertTrue(!menu.getSlot(0).hasItem() && menu.getCarried().is(VeldarItems.LAST_HEARTH), "the Hearth item stays on the cursor");
 			helper.assertTrue(VeldarAttachments.runtime(player).noticesSent() == 1
 				&& VeldarAttachments.runtime(player).lastNotice() == ProtectionNotice.Kind.CONTAINER, "one notice in the window");
 			helper.assertValueEqual(overlays(a.sent()), List.of(), Component.literal("no line on the action bar"));
 			helper.assertValueEqual(CueLog.heard(player), List.of(Cue.REFUSE), Component.literal("the refusal sounds once"));
-			helper.assertTrue(ProtectionNotice.CLICKER.get() == null, "the clicker kept after the click: " + ProtectionNotice.CLICKER.get());
 			menu.setCarried(ItemStack.EMPTY);
 		} catch (Throwable t) {
 			a.leave();
@@ -463,7 +575,7 @@ public class ProtectionGameTest {
 		helper.runAfterDelay(half, () -> {
 			try {
 				// Half a window after the notice: refused again, nothing told
-				menu.setCarried(master(helper, "dry_wind"));
+				menu.setCarried(new ItemStack(VeldarItems.LAST_HEARTH));
 				menu.clicked(0, 0, ContainerInput.PICKUP, player);
 				helper.assertTrue(!menu.getSlot(0).hasItem() && VeldarAttachments.runtime(player).noticesSent() == 1,
 					"a notice within the window: " + VeldarAttachments.runtime(player).noticesSent());
@@ -478,7 +590,7 @@ public class ProtectionGameTest {
 				try {
 					// The window is over: a refusal outside a click still tells nobody
 					helper.assertTrue(ProtectionNotice.CLICKER.get() == null, "a clicker outside a click: " + ProtectionNotice.CLICKER.get());
-					helper.assertFalse(menu.getSlot(0).mayPlace(master(helper, "dry_wind")), "a shulker slot takes a master");
+					helper.assertFalse(menu.getSlot(0).mayPlace(new ItemStack(VeldarItems.LAST_HEARTH)), "a shulker slot takes the Hearth item");
 					helper.assertValueEqual(VeldarAttachments.runtime(player).noticesSent(), 1, Component.literal("notices outside a click"));
 					// The cursor master clicked onto a bundle in the inventory (menu slot 28 is inventory slot 10)
 					player.getInventory().setItem(10, new ItemStack(Items.BUNDLE));
@@ -510,9 +622,9 @@ public class ProtectionGameTest {
 		});
 	}
 
-	// A hopper and a hopper minecart pick up the plain item entity next to the protected one and leave that one lying
+	// 0.2.14: a hopper and a hopper minecart pick up a master like any item; the Hearth item is left lying
 	@GameTest(maxTicks = 60)
-	public void hopperDoesNotPickUp(GameTestHelper helper) {
+	public void hopperPicksUpMasters(GameTestHelper helper) {
 		helper.setBlock(2, 1, 2, Blocks.HOPPER);
 		helper.setBlock(5, 0, 2, Blocks.STONE);
 		helper.setBlock(5, 1, 2, Blocks.RAIL);
@@ -522,14 +634,16 @@ public class ProtectionGameTest {
 		ItemEntity plainOnHopper = floating(helper, new ItemStack(Items.NETHERITE_SWORD), suckCenter(hopper));
 		ItemEntity onCart = floating(helper, onVanilla(Items.NETHERITE_PICKAXE, "great_serpent"), suckCenter(cart));
 		ItemEntity plainOnCart = floating(helper, new ItemStack(Items.NETHERITE_PICKAXE), suckCenter(cart));
+		ItemEntity hearthOnCart = floating(helper, new ItemStack(VeldarItems.LAST_HEARTH), suckCenter(cart));
 		helper.runAfterDelay(40, () -> {
 			try {
 				helper.assertTrue(contains(hopper, Items.NETHERITE_SWORD) && plainOnHopper.isRemoved(), "control: the hopper took the plain sword");
 				helper.assertTrue(contains(cart, Items.NETHERITE_PICKAXE) && plainOnCart.isRemoved(), "control: the minecart took the plain pickaxe");
-				helper.assertTrue(onHopper.isAlive() && !contains(hopper, VeldarItems.DRY_WIND), "the hopper took the master");
-				helper.assertTrue(onCart.isAlive() && count(cart, Items.NETHERITE_PICKAXE) == 1, "the minecart took a master id on a pickaxe");
+				helper.assertTrue(onHopper.isRemoved() && contains(hopper, VeldarItems.DRY_WIND), "the hopper left the master lying");
+				helper.assertTrue(onCart.isRemoved() && count(cart, Items.NETHERITE_PICKAXE) == 2, "the minecart left a master id on a pickaxe lying");
+				helper.assertTrue(hearthOnCart.isAlive() && !contains(cart, VeldarItems.LAST_HEARTH), "the minecart took the Hearth item");
 			} finally {
-				for (Entity e : List.of(onHopper, plainOnHopper, onCart, plainOnCart)) e.discard();
+				for (Entity e : List.of(onHopper, plainOnHopper, onCart, plainOnCart, hearthOnCart)) e.discard();
 				cart.clearContent();
 				cart.discard();
 				clearArea(helper);
@@ -539,7 +653,7 @@ public class ProtectionGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void hopperDoesNotPullFromChest(GameTestHelper helper) {
+	public void hopperPullsFromChest(GameTestHelper helper) {
 		helper.setBlock(2, 1, 2, Blocks.HOPPER);
 		helper.setBlock(2, 2, 2, Blocks.CHEST);
 		Container chest = blockEntity(helper, 2, 2, 2);
@@ -549,7 +663,7 @@ public class ProtectionGameTest {
 		helper.runAfterDelay(40, () -> {
 			try {
 				helper.assertTrue(contains(hopper, Items.NETHERITE_PICKAXE) && chest.getItem(1).isEmpty(), "control: the plain pickaxe was pulled");
-				helper.assertTrue(chest.getItem(0).is(VeldarItems.GREAT_SERPENT) && !contains(hopper, VeldarItems.GREAT_SERPENT), "the master was pulled");
+				helper.assertTrue(chest.getItem(0).isEmpty() && contains(hopper, VeldarItems.GREAT_SERPENT), "the master was not pulled");
 			} finally {
 				clearArea(helper);
 			}
@@ -558,7 +672,7 @@ public class ProtectionGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void hopperDoesNotPushOut(GameTestHelper helper) {
+	public void hopperPushesOut(GameTestHelper helper) {
 		helper.setBlock(2, 1, 2, Blocks.CHEST);
 		helper.setBlock(2, 2, 2, Blocks.HOPPER);
 		Container chest = blockEntity(helper, 2, 1, 2);
@@ -568,7 +682,7 @@ public class ProtectionGameTest {
 		helper.runAfterDelay(40, () -> {
 			try {
 				helper.assertTrue(contains(chest, Items.NETHERITE_SHOVEL), "control: the plain shovel was pushed");
-				helper.assertTrue(hopper.getItem(0).is(VeldarItems.EARTH_RUMBLE) && !contains(chest, VeldarItems.EARTH_RUMBLE), "the master was pushed");
+				helper.assertTrue(hopper.getItem(0).isEmpty() && contains(chest, VeldarItems.EARTH_RUMBLE), "the master was not pushed");
 			} finally {
 				clearArea(helper);
 			}
@@ -576,9 +690,9 @@ public class ProtectionGameTest {
 		});
 	}
 
-	// A placed shulker box refuses only shulker boxes by itself (canPlaceItemThroughFace); the hopper rule refuses masters
+	// A placed shulker box refuses only shulker boxes by itself (canPlaceItemThroughFace); masters go in, the Hearth item does not
 	@GameTest(maxTicks = 60)
-	public void hopperIntoShulkerBlocked(GameTestHelper helper) {
+	public void hopperIntoShulker(GameTestHelper helper) {
 		helper.setBlock(2, 1, 2, Blocks.SHULKER_BOX);
 		helper.setBlock(2, 2, 2, Blocks.HOPPER);
 		Container shulker = blockEntity(helper, 2, 1, 2);
@@ -586,11 +700,13 @@ public class ProtectionGameTest {
 		hopper.setItem(0, master(helper, "iron_heart"));
 		hopper.setItem(1, onVanilla(Items.NETHERITE_SWORD, "dry_wind"));
 		hopper.setItem(2, new ItemStack(Items.NETHERITE_SWORD));
+		hopper.setItem(3, new ItemStack(VeldarItems.LAST_HEARTH));
 		helper.runAfterDelay(40, () -> {
 			try {
-				helper.assertTrue(count(shulker, Items.NETHERITE_SWORD) == 1 && hopper.getItem(2).isEmpty(), "control: the plain sword went in");
-				helper.assertTrue(!contains(shulker, VeldarItems.IRON_HEART) && hopper.getItem(0).is(VeldarItems.IRON_HEART), "a master went in");
-				helper.assertTrue(hopper.getItem(1).is(Items.NETHERITE_SWORD) && Protection.isProtected(hopper.getItem(1)), "a master id on a sword went in");
+				helper.assertTrue(count(shulker, Items.NETHERITE_SWORD) == 2 && hopper.getItem(2).isEmpty(), "control: the plain sword went in");
+				helper.assertTrue(contains(shulker, VeldarItems.IRON_HEART) && hopper.getItem(0).isEmpty(), "a master did not go in");
+				helper.assertTrue(hopper.getItem(1).isEmpty() && count(shulker, Items.NETHERITE_SWORD) == 2, "a master id on a sword did not go in");
+				helper.assertTrue(hopper.getItem(3).is(VeldarItems.LAST_HEARTH) && !contains(shulker, VeldarItems.LAST_HEARTH), "the Hearth item went in");
 			} finally {
 				clearArea(helper);
 			}
@@ -598,10 +714,10 @@ public class ProtectionGameTest {
 		});
 	}
 
-	// A dropper in front of a container moves the plain stack into it and keeps the protected one
+	// A dropper in front of a container moves the master as it moves the plain stack, and keeps the Hearth item
 	@GameTest(maxTicks = 40)
-	public void dropperDoesNotMove(GameTestHelper helper) {
-		for (int z : new int[] {2, 5}) {
+	public void dropperMoves(GameTestHelper helper) {
+		for (int z : new int[] {2, 5, 7}) {
 			helper.setBlock(new BlockPos(1, 1, z), Blocks.DROPPER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.EAST));
 			helper.setBlock(2, 1, z, Blocks.CHEST);
 		}
@@ -609,13 +725,18 @@ public class ProtectionGameTest {
 		Container plainDropper = blockEntity(helper, 1, 1, 5);
 		masterDropper.setItem(4, master(helper, "storm_petrel"));
 		plainDropper.setItem(4, new ItemStack(Items.NETHERITE_LEGGINGS));
+		Container hearthDropper = blockEntity(helper, 1, 1, 7);
+		hearthDropper.setItem(4, new ItemStack(VeldarItems.LAST_HEARTH));
 		helper.setBlock(0, 1, 2, Blocks.REDSTONE_BLOCK);
 		helper.setBlock(0, 1, 5, Blocks.REDSTONE_BLOCK);
+		helper.setBlock(0, 1, 7, Blocks.REDSTONE_BLOCK);
 		helper.runAfterDelay(20, () -> {
 			try {
 				helper.assertTrue(contains(blockEntity(helper, 2, 1, 5), Items.NETHERITE_LEGGINGS) && plainDropper.isEmpty(), "control: the dropper moved");
-				helper.assertTrue(masterDropper.getItem(4).is(VeldarItems.STORM_PETREL) && ((Container) blockEntity(helper, 2, 1, 2)).isEmpty(),
-					"the dropper moved the master");
+				helper.assertTrue(masterDropper.isEmpty() && contains(blockEntity(helper, 2, 1, 2), VeldarItems.STORM_PETREL),
+					"the dropper did not move the master");
+				helper.assertTrue(hearthDropper.getItem(4).is(VeldarItems.LAST_HEARTH) && ((Container) blockEntity(helper, 2, 1, 7)).isEmpty(),
+					"the dropper moved the Hearth item");
 			} finally {
 				clearArea(helper);
 			}
@@ -624,18 +745,20 @@ public class ProtectionGameTest {
 	}
 
 	// The hopper statics one by one: insert and take each stand on their own hook; a pickup (addItem) is refused by its own
-	// hook and again by the insert hook, since vanilla addItem places the stack through canPlaceItemInContainer as well
+	// hook and again by the insert hook, since vanilla addItem places the stack through canPlaceItemInContainer as well.
+	// Since 0.2.14 only the Hearth item is refused; every other protected kind moves
 	@GameTest
 	public void hopperRulesEachPath(GameTestHelper helper) throws ReflectiveOperationException {
 		ServerLevel level = helper.getLevel();
 		for (ItemStack probe : protectedProbes(helper)) {
 			String what = TestUtil.describe(probe);
-			helper.assertFalse(canPlace(new SimpleContainer(5), probe), "canPlaceItemInContainer let in " + what);
-			helper.assertFalse(canTake(new SimpleContainer(5), new SimpleContainer(5), probe), "canTakeItemFromContainer let out " + what);
+			boolean moves = !probe.is(VeldarItems.LAST_HEARTH);
+			helper.assertTrue(canPlace(new SimpleContainer(5), probe) == moves, "canPlaceItemInContainer for " + what);
+			helper.assertTrue(canTake(new SimpleContainer(5), new SimpleContainer(5), probe) == moves, "canTakeItemFromContainer for " + what);
 			SimpleContainer into = new SimpleContainer(5);
 			ItemEntity item = new ItemEntity(level, 0, 0, 0, probe.copy());
-			helper.assertFalse(HopperBlockEntity.addItem(into, item), "addItem picked up " + what);
-			helper.assertTrue(into.isEmpty() && !item.getItem().isEmpty(), "the stack stayed on the entity: " + what);
+			helper.assertTrue(HopperBlockEntity.addItem(into, item) == moves, "addItem for " + what);
+			helper.assertTrue(into.isEmpty() != moves && item.getItem().isEmpty() == moves, "the stack of " + what + (moves ? " stayed on the entity" : " left the entity"));
 		}
 		ItemStack plain = new ItemStack(Items.NETHERITE_HELMET);
 		helper.assertTrue(canPlace(new SimpleContainer(5), plain) && canTake(new SimpleContainer(5), new SimpleContainer(5), plain), "control: plain");
@@ -729,7 +852,7 @@ public class ProtectionGameTest {
 		helper.assertFalse(repair.matches(CraftingInput.of(2, 1, List.of(blank, blank.copy())), level), "repair of two blank masters");
 		helper.assertTrue(repair.matches(CraftingInput.of(2, 1, List.of(plain, damaged(Items.DIAMOND_SWORD))), level), "control: two plain swords");
 
-		// Grindstone: an artifact in slot 1 next to a sword in slot 0 gives nothing and tells why, in the chat
+		// Grindstone: an artifact in slot 1 next to a sword in slot 0 gives nothing and tells it with the REFUSE cue
 		TestUtil.Connected a = TestUtil.connect(helper);
 		try {
 			ServerPlayer clicker = a.player();
@@ -737,12 +860,19 @@ public class ProtectionGameTest {
 			grind.getSlot(GrindstoneMenu.INPUT_SLOT).set(damaged(Items.DIAMOND_SWORD));
 			a.sent();
 			grind.setCarried(framedA.copy());
-			grind.clicked(GrindstoneMenu.ADDITIONAL_SLOT, 0, ContainerInput.PICKUP, clicker);
+			List<Cue> heardCues = new ArrayList<>();
+			BiConsumer<ServerPlayer, Cue> cuesBefore = Cues.setRecorder((who, cue) -> heardCues.add(cue));
+			try {
+				grind.clicked(GrindstoneMenu.ADDITIONAL_SLOT, 0, ContainerInput.PICKUP, clicker);
+			} finally {
+				Cues.setRecorder(cuesBefore);
+			}
 			helper.assertTrue(grind.getSlot(GrindstoneMenu.ADDITIONAL_SLOT).hasItem() && !grind.getSlot(GrindstoneMenu.RESULT_SLOT).hasItem(),
 				"grindstone with an artifact second gives no result");
 			helper.assertTrue(VeldarAttachments.runtime(clicker).lastNotice() == ProtectionNotice.Kind.MERGE,
 				"MERGE told: " + VeldarAttachments.runtime(clicker).lastNotice());
-			helper.assertValueEqual(chats(a.sent()), List.of(MERGE_TEXT), Component.literal("the chat line"));
+			helper.assertValueEqual(heardCues, List.of(Cue.REFUSE), Component.literal("the refusal is a cue"));
+			helper.assertValueEqual(chats(a.sent()), List.of(), Component.literal("and no chat line"));
 		} finally {
 			a.leave();
 		}

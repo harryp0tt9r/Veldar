@@ -11,10 +11,8 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -39,6 +37,7 @@ import dev.veldar.net.VeldarNetworking;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.Notice;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerEffects;
@@ -141,13 +140,12 @@ public final class Patrol {
 
 	/**
 	 * The effect of X. Always succeeds: the dispatcher spends the Ether and starts the lock whether anyone is near or not (the
-	 * marks may come in during the 6 s). The notice says how many were shown at the press.
+	 * marks may come in during the 6 s). No text: the glowing enemies and the chime tell, and the ACK cue answers the press.
 	 */
 	private static EffectResult press(PowerContext ctx) {
 		ServerPlayer presser = ctx.player();
-		int count = start(presser).size();
-		Component text = count == 0 ? Component.translatable(PatrolTexts.QUIET) : Component.translatable(PatrolTexts.NEAR, count);
-		return EffectResult.success(Notice.actionBar(text.copy().withStyle(ChatFormatting.GRAY)));
+		start(presser);
+		return EffectResult.success(Notice.cue(Cue.ACK));
 	}
 
 	/**

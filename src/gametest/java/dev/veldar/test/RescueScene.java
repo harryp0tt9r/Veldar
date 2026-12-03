@@ -173,6 +173,8 @@ final class RescueScene implements AutoCloseable {
 		for (Mob mob : mobs) mob.discard();
 		for (TestUtil.Connected c : everyone) {
 			ServerPlayer player = c.player();
+			// A paused edge outlives the leave: take it off first, so that no edge or sign is left behind
+			Tocsin.release(player);
 			CooldownService.resetAll(player);
 			LodgeDebt.clear(player);
 			ManaTestUtil.done(player);

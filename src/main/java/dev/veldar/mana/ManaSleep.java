@@ -86,7 +86,8 @@ public final class ManaSleep {
 		// A clock that went back (an integrated server reopened) counts as long ago
 		if (last != null && now >= last && now - last < COOLDOWN_TICKS) return false;
 		LAST_FILL.put(player.getUUID(), now);
-		ManaService.fill(player);
+		int before = ManaService.centi(player);
+		ManaStats.income(player.getUUID(), ManaStats.Income.SLEEP, ManaService.fill(player) - before);
 		return true;
 	}
 

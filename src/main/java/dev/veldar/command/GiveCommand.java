@@ -1,7 +1,5 @@
 package dev.veldar.command;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
@@ -16,7 +14,6 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -32,7 +29,7 @@ import dev.veldar.text.Texts;
  * /veldar give <вещь> [ступень] [ник] [reissue] (§8.3): issues the master to an online player at the given stage (1 to 3,
  * default MasterRegistry.ISSUED_STAGE = 1 since 0.2.1) and hands it over (Delivery). An issued master is refused unless
  * reissue is written: then a new instance replaces it and the old one falls silent wherever it is. A target who already
- * owns another master is issued anyway, the sender is warned (A46). A dead target (on the death screen) is refused: its
+ * owns another master is issued anyway and silently (0.2.14: the warning is gone). A dead target (on the death screen) is refused: its
  * inventory is gone on respawn, the new instance with it. The stage word is a number node ahead of the nickname node, so
  * a nickname made only of digits needs the stage written too; any number is read as a stage and refused with the range
  * when it is outside it.
@@ -96,11 +93,6 @@ public final class GiveCommand {
 		MasterRegistry registry = MasterRegistry.get(server);
 		MasterEntry before = registry.entry(def.id());
 		if (before != null && !reissue) throw issuedAlready(def, before.owner().orElse(null), target);
-		// Other masters the target owns already: one per player is the shrines' rule (0.4); here only a warning
-		List<Component> owned = new ArrayList<>();
-		for (Identifier id : registry.ownedBy(target.getUUID())) {
-			if (!id.equals(def.id()) && Masters.byId(id).isPresent()) owned.add(Texts.master(id));
-		}
 		Optional<MasterService.Issued> issued = before == null
 			? MasterService.issue(server, def, target.nameAndId(), stage)
 			: Optional.of(MasterService.reissue(server, def, target.nameAndId(), stage));
@@ -109,8 +101,6 @@ public final class GiveCommand {
 		// «Полоз: владелец - Аня, ступень 2.»
 		VeldarCommands.report(source, Component.translatable(before == null ? CommandTexts.GIVE_DONE : CommandTexts.GIVE_REISSUED,
 			Texts.master(def.id()), target.getPlainTextName(), issued.get().entry().stage()));
-		if (!owned.isEmpty()) VeldarCommands.reply(source, Component.translatable(CommandTexts.GIVE_OWNS, target.getPlainTextName(),
-			VeldarCommands.joined(owned)));
 		return 1;
 	}
 

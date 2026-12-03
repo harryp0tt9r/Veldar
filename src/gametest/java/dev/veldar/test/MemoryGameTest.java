@@ -2,13 +2,9 @@ package dev.veldar.test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
-import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -65,8 +61,6 @@ public class MemoryGameTest {
 			pick.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY);
 			helper.assertValueEqual(MemoryService.bump(p, EquipmentSlot.MAINHAND, MemoryCounter.ORES_MINED, 1000), Result.TIER_UP,
 				Component.literal("0 to tier 2"));
-			helper.assertValueEqual(MemoryService.announcement(pick, def, 2).getString(), "[Наследие] Полоз: Глубина открывается легче.",
-				Component.literal("announcement line"));
 
 			// Saturation, and no negative memory (D22)
 			pick.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.ORES_MINED, Integer.MAX_VALUE - 5));
@@ -83,8 +77,8 @@ public class MemoryGameTest {
 	}
 
 	/**
-	 * What a rise looks like to the players: the holder gets one light purple action bar line and the resonance, a player
-	 * next to them hears nothing, and a bump within a tier shows and sounds nothing.
+	 * What a rise looks like to the players: the holder hears the resonance and reads nothing (no text notices since 0.2.14), a
+	 * player next to them hears nothing, and a bump within a tier shows and sounds nothing.
 	 */
 	@GameTest
 	public void announcedToHolderOnly(GameTestHelper helper) {
@@ -108,15 +102,8 @@ public class MemoryGameTest {
 				helper.assertValueEqual(MemoryService.bump(p, EquipmentSlot.MAINHAND, MemoryCounter.ORES_MINED, 1), Result.TIER_UP,
 					Component.literal("tier 1"));
 				List<Object> sent = holder.sent();
-				helper.assertValueEqual(actionBar(sent), List.of("[Наследие] Полоз: Камень узнаёт эту кирку."), Component.literal("one action bar line"));
-				Component line = TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).stream().filter(ClientboundSystemChatPacket::overlay)
-					.findFirst().orElseThrow().content();
-				List<TextColor> colors = new ArrayList<>();
-				line.visit((style, text) -> {
-					if (text.contains("Камень")) colors.add(style.getColor());
-					return Optional.empty();
-				}, Style.EMPTY);
-				helper.assertValueEqual(colors, List.of(TextColor.fromLegacyFormat(ChatFormatting.LIGHT_PURPLE)), Component.literal("light purple"));
+				helper.assertValueEqual(actionBar(sent), List.of(), Component.literal("no text line on a rise"));
+				helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).isEmpty(), "no chat line at all");
 				helper.assertValueEqual(sounds(sent), List.of("minecraft:block.amethyst_block.resonate 0.8 0.9"), Component.literal("the resonance"));
 				helper.assertValueEqual(sounds(near.sent()), List.of(), Component.literal("heard by the holder only"));
 			}, "great_serpent");
@@ -186,8 +173,7 @@ public class MemoryGameTest {
 		helper.assertValueEqual(MemoryService.bump(p, EquipmentSlot.MAINHAND, MemoryCounter.KILLS, 49), Result.BUMPED, Component.literal("49 kills"));
 		helper.assertValueEqual(MemoryService.bump(p, EquipmentSlot.MAINHAND, MemoryCounter.KILLS, 1), Result.TIER_UP, Component.literal("50 kills"));
 		helper.assertValueEqual(MemoryRules.tier(sword), 1, Component.literal("sword tier"));
-		helper.assertValueEqual(MemoryService.announcement(sword, def, 1).getString(), "[Наследие] " + sword.getHoverName().getString()
-			+ ": Помнит первую победу.", Component.literal("group tier line"));
+		helper.assertValueEqual(Component.translatable(def.tierKey(1)).getString(), "Помнит первую победу.", Component.literal("group tier line"));
 
 		ItemStack helmet = TestUtil.framed(helper, Items.NETHERITE_HELMET, p.nameAndId());
 		p.setItemSlot(EquipmentSlot.HEAD, helmet);

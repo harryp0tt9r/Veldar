@@ -20,6 +20,8 @@
 			"dev.veldar.test.LoadoutGameTest",
 			"dev.veldar.test.CooldownGameTest",
 			"dev.veldar.test.MemoryGameTest",
+			"dev.veldar.test.MemoryHooksGameTest",
+			"dev.veldar.test.ManaStatsGameTest",
 			"dev.veldar.test.DispatchGameTest",
 			"dev.veldar.test.VersionGameTest",
 			"dev.veldar.test.CommandsGameTest",

@@ -20,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import dev.veldar.Veldar;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.hearth.HearthStatus;
+import dev.veldar.memory.MemoryHooks;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.KeyPressHandler;
@@ -211,6 +212,8 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		Vec3 at = player.position();
 		flash(level, at);
 		Ambience.HEARTH_PATH.playAt(level, at);
+		// A journey made: the Путеводная Звезда remembers it
+		MemoryHooks.journey(player);
 	}
 
 	// An amethyst flash and a burst of dust and sparks, seen by everyone near the point

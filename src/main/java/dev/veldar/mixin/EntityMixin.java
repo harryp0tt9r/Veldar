@@ -21,7 +21,7 @@ import dev.veldar.protect.VoidRescue;
 public abstract class EntityMixin {
 	@Inject(method = "onBelowWorld", at = @At("HEAD"), cancellable = true)
 	private void veldar$rescueProtected(CallbackInfo ci) {
-		if (!((Object) this instanceof ItemEntity item) || !Protection.isProtected(item.getItem())) return;
+		if (!((Object) this instanceof ItemEntity item) || !Protection.needsKeeping(item.getItem())) return;
 		if (!item.level().isClientSide()) VoidRescue.rescue(item);
 		ci.cancel();
 	}

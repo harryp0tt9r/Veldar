@@ -1023,7 +1023,7 @@ public class UndercutFallGameTest {
 
 	// ----- The toggle's sound
 
-	/** H on the axe strikes the axe for the player who pressed (item.axe.strip, 0.7); the toggle of the Змееуст, Отвод, stays silent. */
+	/** H on the axe strikes the axe for the player who pressed (item.axe.strip, 0.7), then the cue of the flip (INTERRUPT); the toggle of the Змееуст, Отвод, has the cue only. */
 	@GameTest(skyAccess = true, padding = 4)
 	public void onlyThePodrubStrikes(GameTestHelper helper) {
 		scene(helper, s -> {
@@ -1031,9 +1031,10 @@ public class UndercutFallGameTest {
 			s.owner.sent();
 			helper.assertTrue(KeyPressHandler.handle(p, PowerKey.H) != null, "pressed");
 			List<ClientboundSoundPacket> sounds = TestUtil.Connected.only(s.owner.sent(), ClientboundSoundPacket.class);
-			helper.assertValueEqual(sounds.size(), 1, Component.literal("one sound"));
+			helper.assertValueEqual(sounds.size(), 2, Component.literal("the axe, then the cue of the flip"));
 			helper.assertValueEqual(sounds.getFirst().getSound().value().location(), SoundEvents.AXE_STRIP.value().location(), Component.literal("the axe"));
 			helper.assertValueEqual(sounds.getFirst().getVolume(), 0.7F, Component.literal("quiet"));
+			helper.assertValueEqual(sounds.get(1).getSound().value().location(), SoundEvents.CANDLE_EXTINGUISH.location(), Component.literal("the puff of INTERRUPT"));
 			helper.assertFalse(dev.veldar.power.Toggles.state(p, UNDERCUT), "and the toggle is off now (it was on)");
 		});
 		TestUtil.withMasters(helper, () -> {
@@ -1042,7 +1043,9 @@ public class UndercutFallGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3));
 				s.owner.sent();
 				helper.assertTrue(KeyPressHandler.handle(p, PowerKey.H) != null, "pressed");
-				helper.assertTrue(TestUtil.Connected.only(s.owner.sent(), ClientboundSoundPacket.class).isEmpty(), "the toggle of the Змееуст is silent");
+				List<ClientboundSoundPacket> cueOnly = TestUtil.Connected.only(s.owner.sent(), ClientboundSoundPacket.class);
+				helper.assertValueEqual(cueOnly.size(), 1, Component.literal("the toggle of the Змееуст has the cue and no axe"));
+				helper.assertValueEqual(cueOnly.getFirst().getSound().value().location(), SoundEvents.CANDLE_EXTINGUISH.location(), Component.literal("INTERRUPT"));
 			}
 		}, "windfall", "snake_tongue");
 		helper.succeed();

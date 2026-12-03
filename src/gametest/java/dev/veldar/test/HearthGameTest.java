@@ -174,8 +174,8 @@ public class HearthGameTest {
 				helper.assertTrue(player.getMainHandItem().is(VeldarItems.LAST_HEARTH) && player.getMainHandItem().getCount() == 1,
 					"the item stays: " + player.getMainHandItem());
 				List<Object> sent = b.sent();
-				helper.assertValueEqual(chats(sent), List.of("[Наследие] Последний Очаг уже горит: " + where(helper, A) + "."),
-					Component.literal("where it burns"));
+				helper.assertValueEqual(chats(sent), List.of(), Component.literal("no line: the refusal is a sound"));
+				helper.assertTrue(sounds(sent).contains("minecraft:block.note_block.bass 0.8 0.6"), "the REFUSE cue: " + sounds(sent));
 				helper.assertFalse(TestUtil.Connected.only(sent, ClientboundContainerSetContentPacket.class).isEmpty(), "slots sent again");
 
 				admin.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.LAST_HEARTH));
@@ -266,8 +266,9 @@ public class HearthGameTest {
 				helper.assertFalse(refused.consumesAction(), "a second one in another dimension is refused: " + refused);
 				helper.assertBlockPresent(Blocks.AIR, B);
 				helper.assertTrue(player.getMainHandItem().is(VeldarItems.LAST_HEARTH), "the item stays: " + player.getMainHandItem());
-				helper.assertValueEqual(chats(b.sent()), List.of("[Наследие] Последний Очаг уже горит: " + at.getX() + " " + at.getY() + " "
-					+ at.getZ() + " Нижний мир."), Component.literal("where it burns"));
+				List<Object> refusedSent = b.sent();
+				helper.assertValueEqual(chats(refusedSent), List.of(), Component.literal("no line: the refusal is a sound"));
+				helper.assertTrue(sounds(refusedSent).contains("minecraft:block.note_block.bass 0.8 0.6"), "the REFUSE cue: " + sounds(refusedSent));
 				helper.assertValueEqual(HearthService.status(server), new HearthStatus.Valid(point), Component.literal("the nether one burns on"));
 			});
 		} finally {

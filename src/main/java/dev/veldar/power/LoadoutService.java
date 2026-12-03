@@ -94,7 +94,7 @@ public final class LoadoutService {
 	}
 
 	// A genuine master's stage is the registry's, whatever the snapshot says; anything else answers with its own
-	static int stage(ArtifactData data, MasterRegistry registry) {
+	public static int stage(ArtifactData data, MasterRegistry registry) {
 		if (data.master().isPresent()) {
 			MasterEntry entry = registry.entry(data.master().get());
 			if (entry != null && entry.instance().equals(data.instance())) return entry.stage();

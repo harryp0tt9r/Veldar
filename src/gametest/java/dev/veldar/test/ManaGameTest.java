@@ -48,6 +48,7 @@ import dev.veldar.mana.ManaHooks;
 import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaSleep;
+import dev.veldar.mana.ManaStats;
 import dev.veldar.net.ManaPayload;
 
 /**
@@ -730,6 +731,7 @@ public class ManaGameTest {
 			ManaSleep.resolve(server);
 			helper.assertValueEqual(ManaService.centi(p), 1000, Component.literal("a full flask in the morning"));
 			helper.assertValueEqual(rig.payloads().getLast(), new ManaPayload(1000, 1000, 8, (byte) 0, (byte) 0), Component.literal("the client is told"));
+			helper.assertValueEqual(ManaStats.incomeCenti(p.getUUID(), ManaStats.Income.SLEEP), 700L, Component.literal("the night's flask is income of the sleep"));
 
 			// Again at once: not within 20 minutes
 			ManaService.set(p, 200);
@@ -744,6 +746,8 @@ public class ManaGameTest {
 			wake(helper, p, bed, 100, true);
 			ManaSleep.resolve(server);
 			helper.assertValueEqual(ManaService.centi(p), 1000, Component.literal("after 20 minutes"));
+			helper.assertValueEqual(ManaStats.incomeCenti(p.getUUID(), ManaStats.Income.SLEEP), 700L + 800L, Component.literal("and only the sleeps that filled are counted"));
+			helper.assertValueEqual(ManaStats.incomeCenti(p.getUUID(), ManaStats.Income.REGEN), 0L, Component.literal("no regeneration here"));
 		} finally {
 			clocks.setTotalTicks(clock, saved);
 			level.updateSkyBrightness();

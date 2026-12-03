@@ -34,6 +34,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.mana.DripService;
+import dev.veldar.memory.MemoryHooks;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.LoadoutEntry;
@@ -88,8 +89,7 @@ import dev.veldar.trail.TrailMemory;
  * ground once, if the pause allows.</li>
  * </ul>
  * Скок (0.3.11) lands softly and places a small Падучая with place(owner, at, false), which asks for no drop: its star is
- * inside the 6 Ether of the jump. The memory counter of the boots (FALLS_ABSORBED) is not bumped here: no 0.2 step bumps
- * counters yet. The clock is the server tick counter (a seam for tests). Server thread only.
+ * inside the 6 Ether of the jump. A fall the boots cancel counts toward the memory of the boots (FALLS_ABSORBED, MemoryHooks). The clock is the server tick counter (a seam for tests). Server thread only.
  */
 public final class CatchFall {
 	public static final Identifier POWER = Veldar.id("catch_fall");
@@ -261,7 +261,11 @@ public final class CatchFall {
 	 */
 	private static boolean allowDamage(LivingEntity entity, DamageSource source, float amount) {
 		if (!(entity instanceof ServerPlayer player) || !(source.is(DamageTypes.FALL) || source.is(DamageTypes.STALAGMITE))) return true;
-		if (LoadoutService.sounding(player, POWER) != null) return false;
+		if (LoadoutService.sounding(player, POWER) != null) {
+			// The boots cut a fall that would have hurt: the Звездопад remembers it
+			if (amount > 0.0F) MemoryHooks.fallAbsorbed(player);
+			return false;
+		}
 		Fall fall = FALLS.get(player.getUUID());
 		if (fall != null && fall.tossed(now(player.level().getServer()))) return false;
 		return padUnder(player) == null;

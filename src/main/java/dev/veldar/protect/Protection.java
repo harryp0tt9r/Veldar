@@ -2,9 +2,11 @@ package dev.veldar.protect;
 
 import org.jspecify.annotations.Nullable;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.item.v1.EnchantmentEvents;
@@ -32,6 +34,37 @@ public final class Protection {
 	 */
 	public static boolean isProtected(ItemStack stack) {
 		return Artifacts.isMaster(stack) || isMasterItem(stack.getItem()) || stack.is(VeldarItems.LAST_HEARTH);
+	}
+
+	/**
+	 * What a shulker box slot and the hopper hooks refuse: only the Hearth item (one per world).
+	 * The masters may lie in a shulker box and pass hoppers since 0.2.14; bundles stay on isProtected.
+	 */
+	public static boolean containerRefused(ItemStack stack) {
+		return stack.is(VeldarItems.LAST_HEARTH);
+	}
+
+	/**
+	 * A stack (a shulker box item) whose container contents hold a protected stack, at any depth. Such a box keeps what
+	 * it carries only if it never despawns and is rescued from the void like the master itself.
+	 */
+	public static boolean holdsProtected(ItemStack stack) {
+		return carried(stack) != null;
+	}
+
+	// The first protected stack inside a container item (any depth), or null
+	public static @Nullable ItemStack carried(ItemStack stack) {
+		ItemContainerContents contents = stack.get(DataComponents.CONTAINER);
+		if (contents == null) return null;
+		return contents.nonEmptyItemCopyStream()
+			.map(inner -> isProtected(inner) ? inner : carried(inner))
+			.filter(found -> found != null)
+			.findFirst().orElse(null);
+	}
+
+	/** A stack the loss protections (no despawn, no damage, void rescue) cover: protected itself or carrying one. */
+	public static boolean needsKeeping(ItemStack stack) {
+		return isProtected(stack) || holdsProtected(stack);
 	}
 
 	// The three classes of the registered masters
@@ -62,7 +95,7 @@ public final class Protection {
 	 * shows at the receiver's feet (makeFakeItem: never picked up, one tick to live), which must go as usual.
 	 */
 	public static boolean protect(ItemEntity item) {
-		if (!isProtected(item.getItem()) || isFake(item)) return false;
+		if (!needsKeeping(item.getItem()) || isFake(item)) return false;
 		item.setUnlimitedLifetime();
 		item.setPermanentlyInvulnerable(true);
 		return true;

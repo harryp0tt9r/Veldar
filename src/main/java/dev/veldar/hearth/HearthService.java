@@ -114,8 +114,7 @@ public final class HearthService {
 	}
 
 	/**
-	 * The placement gate (HearthBlockItem.place, server side): while a Hearth is Valid, a second one is refused, and the
-	 * player is told where the first burns. The client predicted the placement and took the item from its slot, so the
+	 * The placement gate (HearthBlockItem.place, server side): while a Hearth is Valid, a second one is refused with the REFUSE cue. The client predicted the placement and took the item from its slot, so the
 	 * player's slots are sent again.
 	 */
 	public static boolean refusesPlacement(ServerLevel level, @Nullable Player player) {
@@ -129,7 +128,7 @@ public final class HearthService {
 		}
 		if (!(status(level.getServer()) instanceof HearthStatus.Valid(GlobalPos burning))) return false;
 		if (player instanceof ServerPlayer serverPlayer) {
-			serverPlayer.sendSystemMessage(Texts.notice(Texts.HEARTH_BURNING, where(burning)));
+			Cues.play(serverPlayer, Cue.REFUSE);
 			serverPlayer.containerMenu.sendAllDataToRemote();
 		}
 		return true;
