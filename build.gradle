@@ -60,6 +60,7 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 processResources {
 	def version = project.version
 	inputs.property "version", version
+	from(rootProject.file('LICENSE'))
 
 	filesMatching("fabric.mod.json") {
 		expand "version": version
