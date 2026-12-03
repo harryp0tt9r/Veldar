@@ -1,6 +1,7 @@
 package dev.veldar.dev;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,11 +22,17 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.item.ItemStack;
 
+import eu.pb4.graves.GravesApi;
+import eu.pb4.graves.grave.Grave;
+
 import dev.veldar.Veldar;
 import dev.veldar.VeldarPermissions;
 import dev.veldar.command.Delivery;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.grave.ObeliskDrain;
+import dev.veldar.grave.ObeliskTexts;
+import dev.veldar.mana.ManaRules;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
@@ -34,12 +41,15 @@ import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerSlot;
 import dev.veldar.power.Powers;
+import dev.veldar.power.table.PowerRules;
+import dev.veldar.power.table.PowerTables;
 import dev.veldar.text.Texts;
 
 /**
  * Development-only helpers under /veldar dev, for looking at the mod in `runClient`: what the real commands (0.1.11)
  * do not cover. all gives every master, stranger makes the caller a stranger to a master, cooldown starts a power's
- * cooldown (the lodestar's pointer comes from the lit Hearth since 0.1.13, so the old point helper is gone). Attached
+ * cooldown (the lodestar's pointer comes from the lit Hearth since 0.1.13, so the old point helper is gone), obelisk list
+ * prints the death obelisks of the server and obelisk drain what the one who asks loses a second now (0.2.7). Attached
  * only when FabricLoader reports a development environment, so a release jar never has them, and open only to admins
  * and the host of a singleplayer world: `runServer` and LAN worlds count as development too, and a guest must not
  * reissue masters.
@@ -59,6 +69,9 @@ public final class DevCommands {
 			.then(Commands.literal("stranger").then(Commands.argument("master", StringArgumentType.word())
 				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(Masters.all().stream().map(MasterDef::path), b))
 				.executes(ctx -> stranger(ctx, master(ctx)))))
+			.then(Commands.literal("obelisk")
+				.then(Commands.literal("list").executes(DevCommands::obeliskList))
+				.then(Commands.literal("drain").executes(DevCommands::obeliskDrain)))
 			.then(Commands.literal("cooldown").then(Commands.argument("power", StringArgumentType.word())
 				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(Powers.withCooldown().stream().map(Identifier::getPath), b))
 				.executes(ctx -> cooldown(ctx, Identifier.tryBuild(Veldar.MOD_ID, StringArgumentType.getString(ctx, "power"))))));
@@ -125,6 +138,27 @@ public final class DevCommands {
 		if (carrier == null) return fail(ctx, "У вас нет вещи с этой силой и перезарядкой.");
 		int ticks = CooldownService.start(PowerContext.of(player, carrier, grant));
 		return ok(ctx, Component.literal("Перезарядка «").append(PowerDef.name(power)).append("»: ").append(Texts.duration(ticks)).append("."));
+	}
+
+	// Every death obelisk of the server, one line each: «3: Аня, FRESH, сила 100, 12 64 -3 Верхний мир, стопок 5»
+	private static int obeliskList(CommandContext<CommandSourceStack> ctx) {
+		Collection<Grave> all = GravesApi.getAllGraves();
+		if (all.isEmpty()) return ok(ctx, "Обелисков нет.");
+		for (Grave grave : all) {
+			ok(ctx, Component.literal(grave.getId() + ": " + grave.getOwnerName() + ", " + grave.getState() + ", сила " + grave.getPower() + ", ")
+				.append(ObeliskTexts.spot(grave.getLocation().world(), grave.getLocation().blockPos())).append(", стопок " + grave.stackCount() + (grave.isKillerPlayer() ? ", удар игрока" : "")));
+		}
+		return all.size();
+	}
+
+	// What the caller loses a second to the obelisks now: the share, the Ether in hundredths, how many obelisks are in reach
+	private static int obeliskDrain(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+		ServerPlayer player = ctx.getSource().getPlayerOrException();
+		PowerRules rules = PowerTables.server().rules();
+		double share = ObeliskDrain.share(player, rules);
+		int near = GravesApi.getGravesNear(player.level().dimension().identifier(), player.getX(), player.getY(), player.getZ(), rules.obeliskDrainRadius()).size();
+		return ok(ctx, "Обелисков в радиусе " + rules.obeliskDrainRadius() + ": " + near + ". Доля резерва в секунду: " + share + ", это "
+			+ ObeliskDrain.amountCenti(share, ManaRules.reserve(player), rules.obeliskDrainPeriod()) + " сотых за проход.");
 	}
 
 	private static int ok(CommandContext<CommandSourceStack> ctx, String text) {

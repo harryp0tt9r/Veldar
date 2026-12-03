@@ -8,14 +8,14 @@ import net.minecraft.world.item.ItemStack;
 
 import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
 
 /**
  * Give-or-drop (FT-C6), the one way commands hand an item to a player. The free slot is checked before Inventory.add,
  * because add never fails for a player with infinite materials (creative): with no room it sets the count to 0 and
  * reports success, deleting the item. The drop is vanilla /give's overflow: thrown from the eyes, no pickup delay, only
- * the receiver may pick it up. The target must be alive: a dead player's inventory is dropped already and the one it
- * gets now is gone on respawn (no keepInventory), so callers refuse a dead target first.
+ * the receiver may pick it up. The target must be alive: a dead player's inventory is in his death obelisk already (with
+ * keepInventory off) and the one he gets now is gone on respawn, so callers refuse a dead target first.
  */
 public final class Delivery {
 	public enum Result {
@@ -37,7 +37,7 @@ public final class Delivery {
 			}
 		}
 		drop(target, stack);
-		target.sendSystemMessage(Texts.notice(CommandTexts.GIVE_FULL, name));
+		Cues.play(target, Cues.Cue.REFUSE);
 		Veldar.LOGGER.info("[Veldar] инвентарь {} полон: {} лежит под ногами", target.getPlainTextName(), name.getString());
 		return Result.DROPPED;
 	}

@@ -68,6 +68,7 @@ import dev.veldar.hearth.HearthStatus;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.text.AdminChannel;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
 
 /**
@@ -99,7 +100,7 @@ public class HearthGameTest {
 
 	/**
 	 * A SURVIVAL player lights the Hearth: the point and the keeper are kept, the item is used up, admins and the log are
-	 * told. A connected player hears the bind sound and reads the line in chat.
+	 * told. A connected player hears the bind sound and reads no line.
 	 */
 	@GameTest
 	public void placeBinds(GameTestHelper helper) {
@@ -132,7 +133,7 @@ public class HearthGameTest {
 				b.sent();
 				helper.assertTrue(place(helper, player, B).consumesAction(), "the second player lights it where none burns");
 				List<Object> sent = b.sent();
-				helper.assertValueEqual(chats(sent), List.of("[Наследие] Последний Очаг разожжён. Здесь теперь ваш дом."), Component.literal("chat"));
+				helper.assertValueEqual(chats(sent), List.of(), Component.literal("no line: the bind sound is the confirmation"));
 				helper.assertTrue(sounds(sent).contains("minecraft:block.respawn_anchor.set_spawn 0.7 1.0"), "the bind sound: " + sounds(sent));
 				helper.assertValueEqual(HearthService.point(server), Optional.of(point(helper, B)), Component.literal("new point"));
 				helper.assertValueEqual(HearthService.keeper(server), Optional.of(Grant.of(player)), Component.literal("new keeper"));
@@ -303,12 +304,14 @@ public class HearthGameTest {
 				end.setBlockAndUpdate(at, Blocks.AIR.defaultBlockState());
 				player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.LAST_HEARTH));
 				b.sent();
+				CueLog.heard(player);
 				BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(at.below()).add(0, 0.5, 0), Direction.UP, at.below(), false);
 				InteractionResult result = player.gameMode.useItemOn(player, end, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
 				helper.assertFalse(result.consumesAction(), "refused in the end: " + result);
 				helper.assertTrue(end.getBlockState(at).isAir(), "no block in the end");
 				helper.assertTrue(player.getMainHandItem().is(VeldarItems.LAST_HEARTH), "the item stays: " + player.getMainHandItem());
-				helper.assertValueEqual(chats(b.sent()), List.of("[Наследие] В Крае Последний Очаг не разжечь."), Component.literal("the end line"));
+				helper.assertValueEqual(chats(b.sent()), List.of(), Component.literal("no line"));
+				helper.assertValueEqual(CueLog.heard(player), List.of(Cue.REFUSE), Component.literal("the refusal sounds in the End"));
 				helper.assertValueEqual(HearthService.status(server), HearthStatus.NONE, Component.literal("nothing lit"));
 
 				// Heightmap: a Hearth block set on top of the end stone is the motion-blocking surface
@@ -464,21 +467,25 @@ public class HearthGameTest {
 				light(helper, keeper, A);
 
 				s.sent();
+				CueLog.heard(stranger);
 				helper.assertFalse(stranger.gameMode.destroyBlock(at), "a stranger cannot put it out");
 				helper.assertBlockPresent(VeldarBlocks.LAST_HEARTH, A);
 				helper.assertValueEqual(HearthService.point(server), Optional.of(point(helper, A)), Component.literal("the point stays"));
-				helper.assertValueEqual(chats(s.sent()), List.of("[Наследие] Нельзя погасить чужой Последний Очаг."), Component.literal("told"));
+				helper.assertValueEqual(chats(s.sent()), List.of(), Component.literal("no line"));
+				helper.assertValueEqual(CueLog.heard(stranger), List.of(Cue.REFUSE), Component.literal("the refusal sounds"));
 				helper.assertTrue(CANCELLED.contains(at), "the break was cancelled");
 				helper.assertFalse(SEEN_BY_DEFAULT.contains(at), "no default-phase listener saw the refused break");
 				// Holding a master that is not theirs: StrangerGuard (default phase, registered before the gate) would refuse the
-				// break with its own notice; the gate's phase runs first, so the stranger reads the Hearth's line only
+				// break with its own cue; the gate's phase runs first, so the stranger hears the Hearth's refusal once
 				TestUtil.withMasters(helper, () -> {
 					stranger.setItemInHand(InteractionHand.MAIN_HAND, TestUtil.master(helper, "great_serpent", TestUtil.player()));
 					s.sent();
+					CueLog.heard(stranger);
 					helper.assertFalse(stranger.gameMode.destroyBlock(at), "a stranger with a foreign master cannot put it out");
 					List<Object> sent = s.sent();
-					helper.assertValueEqual(chats(sent), List.of("[Наследие] Нельзя погасить чужой Последний Очаг."), Component.literal("the gate's line"));
-					helper.assertTrue(overlays(sent).isEmpty(), "the stranger guard never ran: " + overlays(sent));
+					helper.assertValueEqual(chats(sent), List.of(), Component.literal("no line"));
+					helper.assertValueEqual(CueLog.heard(stranger), List.of(Cue.REFUSE), Component.literal("the gate's refusal, once: the stranger guard never ran"));
+					helper.assertTrue(overlays(sent).isEmpty(), "and no line from the guard: " + overlays(sent));
 					stranger.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 				}, "great_serpent");
 				stranger.setGameMode(GameType.CREATIVE);
@@ -487,8 +494,10 @@ public class HearthGameTest {
 				helper.assertTrue(hearthItems(helper, A).isEmpty(), "no item from refused breaks");
 
 				k.sent();
+				CueLog.heard(keeper);
 				helper.assertTrue(keeper.gameMode.destroyBlock(at), "the keeper puts it out");
-				helper.assertValueEqual(chats(k.sent()), List.of("[Наследие] Последний Очаг погашен."), Component.literal("the keeper's own break: one line"));
+				helper.assertValueEqual(chats(k.sent()), List.of(), Component.literal("no line"));
+				helper.assertValueEqual(CueLog.heard(keeper), List.of(Cue.ACK), Component.literal("the keeper's own break: one soft cue"));
 				helper.assertBlockPresent(Blocks.AIR, A);
 				helper.assertTrue(HearthService.point(server).isEmpty() && HearthService.keeper(server).isEmpty(), "point and keeper forgotten");
 				helper.assertValueEqual(HearthService.status(server), HearthStatus.NONE, Component.literal("none burns"));
@@ -501,10 +510,12 @@ public class HearthGameTest {
 				// A creative admin: vanilla drops nothing, the handler puts exactly one item; the keeper is told
 				light(helper, keeper, A);
 				k.sent();
+				CueLog.heard(keeper);
 				helper.assertTrue(admin.gameMode.destroyBlock(at), "an admin puts it out");
 				helper.assertTrue(HearthService.point(server).isEmpty(), "point forgotten");
 				helper.assertValueEqual(count(hearthItems(helper, A)), 1, Component.literal("one item from the handler"));
-				helper.assertValueEqual(chats(k.sent()), List.of("[Наследие] Ваш Последний Очаг погашен."), Component.literal("the keeper told"));
+				helper.assertValueEqual(chats(k.sent()), List.of(), Component.literal("no line"));
+				helper.assertValueEqual(CueLog.heard(keeper), List.of(Cue.INTERRUPT), Component.literal("the keeper hears it go out"));
 				discardHearthItems(helper, A);
 
 				// Clear leaves the block unlit, and no one's to put out but an admin's: a stranger is refused, so is the former
@@ -513,8 +524,10 @@ public class HearthGameTest {
 				helper.assertTrue(TestUtil.command(server, server.createCommandSourceStack(), "veldar hearth clear").succeeded(), "clear");
 				stranger.setGameMode(GameType.SURVIVAL);
 				s.sent();
+				CueLog.heard(stranger);
 				helper.assertFalse(stranger.gameMode.destroyBlock(at), "a stranger cannot break the unlit block");
-				helper.assertValueEqual(chats(s.sent()), List.of("[Наследие] Этот Очаг не горит: убрать его может только админ."), Component.literal("unlit: told"));
+				helper.assertValueEqual(chats(s.sent()), List.of(), Component.literal("no line"));
+				helper.assertValueEqual(CueLog.heard(stranger), List.of(Cue.REFUSE), Component.literal("unlit: the refusal sounds"));
 				light(helper, keeper, B);
 				helper.assertFalse(keeper.gameMode.destroyBlock(at), "the keeper of another Hearth cannot break the unlit block");
 				helper.assertBlockPresent(VeldarBlocks.LAST_HEARTH, A);
@@ -716,10 +729,12 @@ public class HearthGameTest {
 				expect(helper, server, console, "veldar hearth", "[Наследие] Последний Очаг: " + where(helper, A) + ", блока нет, хранитель - " + name + ".");
 
 				t.sent();
+				CueLog.heard(target);
 				expect(helper, server, console, "veldar hearth clear", "[Наследие] Точка Последнего Очага сброшена.");
 				helper.assertTrue(HearthService.point(server).isEmpty() && HearthService.keeper(server).isEmpty(), "forgotten");
 				helper.assertValueEqual(AdminChannel.recent().getLast(), "Точка Последнего Очага сброшена.", Component.literal("reported to admins and the log"));
-				helper.assertValueEqual(chats(t.sent()), List.of("[Наследие] Ваш Последний Очаг погашен."), Component.literal("the keeper told"));
+				helper.assertValueEqual(chats(t.sent()), List.of(), Component.literal("no line"));
+				helper.assertValueEqual(CueLog.heard(target), List.of(Cue.INTERRUPT), Component.literal("the keeper hears it go out"));
 				expect(helper, server, console, "veldar hearth", "[Наследие] Последний Очаг не разожжён.");
 
 				target.getInventory().clearContent();

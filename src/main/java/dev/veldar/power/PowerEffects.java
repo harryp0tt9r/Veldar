@@ -6,17 +6,15 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 import dev.veldar.Veldar;
 import dev.veldar.power.table.PowerTable;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
 
 /**
  * Effects of the ACTIVE powers by power id. Every ACTIVE power of the published table without a real effect has the
- * stub: it logs, says the power does not work yet and succeeds, so the cooldown starts and its overlay can be seen
+ * stub: it logs, sounds the REFUSE cue (the power does not work yet) and succeeds, so the cooldown starts and its overlay can be seen
  * (Q6). The 0.2 steps register the real effects over the stubs. The stubs follow the table: reconcile puts one for each
  * ACTIVE definition and drops those of ids that are gone, so a /reload that adds a power gives it the stub too. TOGGLE
  * powers need no effect (the dispatcher flips them), PASSIVE ones do nothing yet. A real effect with a silent part (the
@@ -27,7 +25,7 @@ import dev.veldar.text.Texts;
 public final class PowerEffects {
 	public static final PowerEffect STUB = ctx -> {
 		Veldar.LOGGER.info("[Veldar] заглушка: {} {}", ctx.player().getPlainTextName(), ctx.power().id());
-		return EffectResult.success(Notice.actionBar(Component.translatable(Texts.STUB, ctx.power().name()).withStyle(ChatFormatting.GRAY)));
+		return EffectResult.success(Notice.cue(Cues.Cue.REFUSE));
 	};
 
 	private static final Map<Identifier, PowerEffect> EFFECTS = new ConcurrentHashMap<>();

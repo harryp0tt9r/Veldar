@@ -9,12 +9,10 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -49,7 +47,8 @@ import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * Набат, stage 1 of the Железное Сердце chestplate (docs/powers/iron_heart.md, docs/dev/powers/iron_heart.md): a lethal
@@ -270,7 +269,7 @@ public final class Tocsin {
 		release(player);
 		collect(player, edge.debt(), rules.floor());
 		lodge(player, rules);
-		player.sendOverlayMessage(Texts.notice(Texts.TOCSIN_RECOVERED).withStyle(ChatFormatting.GREEN));
+		Cues.play(player, Cue.DONE);
 		Veldar.LOGGER.info("[Veldar] Набат: {} выздоровел на краю, долг {} взыскан", player.getPlainTextName(), Mth.ceil(edge.debt()));
 	}
 
@@ -285,8 +284,8 @@ public final class Tocsin {
 		ServerLevel level = player.level();
 		Ambience.RESCUE.playAt(level, player.position());
 		level.sendParticles(ParticleTypes.ELECTRIC_SPARK, player.getX(), player.getY(0.6), player.getZ(), 24, 0.4, 0.5, 0.4, 0.15);
-		player.sendOverlayMessage(Texts.notice(Texts.TOCSIN_RESCUED).withStyle(ChatFormatting.GREEN));
-		rescuer.sendOverlayMessage(Texts.prefixed(Component.translatable(Texts.TOCSIN_RESCUED_BY, player.getName()).withStyle(ChatFormatting.GREEN)));
+		Cues.play(player, Cue.DONE);
+		Cues.play(rescuer, Cue.DONE);
 		Veldar.LOGGER.info("[Veldar] Набат: {} выручил {}, долг {}, прощено {}", rescuer.getPlainTextName(), player.getPlainTextName(),
 			Mth.ceil(edge.debt()), Mth.ceil(forgiven));
 	}
@@ -302,7 +301,7 @@ public final class Tocsin {
 			collected ? "взыскан" : "не взыскан, игра отказала", player.isAlive() ? "жив" : "погиб");
 		if (!player.isAlive()) return;
 		lodge(player, rules);
-		player.sendOverlayMessage(Texts.notice(Texts.TOCSIN_EXPIRED).withStyle(ChatFormatting.GOLD));
+		Cues.play(player, Cue.INTERRUPT);
 	}
 
 	// (4) The player leaves the game, or is found on the edge at login: the debt is forgiven and nobody is left at 1 health

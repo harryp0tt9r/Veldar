@@ -13,7 +13,6 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
-import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -176,11 +175,6 @@ final class ChannelScene implements AutoCloseable {
 		List<Object> sent = connection.sent();
 		log.addAll(sent);
 		return sent;
-	}
-
-	static List<String> overlays(List<Object> sent) {
-		return TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).stream().filter(ClientboundSystemChatPacket::overlay)
-			.map(packet -> packet.content().getString()).toList();
 	}
 
 	static List<ClientboundSoundPacket> sounds(List<Object> sent, String id) {

@@ -1,18 +1,14 @@
 package dev.veldar.power;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
 
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,6 +33,8 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.power.DispatchReport.Outcome;
 import dev.veldar.power.DispatchReport.Step;
+import dev.veldar.text.Cues;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
 
 /**
@@ -52,10 +50,9 @@ import dev.veldar.text.Texts;
  * entries by priority, where refusals (a stranger, a twin, a stage too low, a power silent in combat) are silent and
  * remembered and the first entry let through decides; then the explanation: a held artifact that does not answer says
  * why, one that answers has no power on the key, else the first remembered refusal, else silence. Z: the worn Z entries
- * by priority until two fired (a cooldown or a refusal does not count), every action bar notice and remainder in one
- * line joined by « · » (a notice may carry a shorter form for the merged line, and the refusals for lack of Ether fold
- * into one part when the line has more than two), chat notices apart; with nothing to say, the first remembered refusal
- * (the line of a silenced power is one part) or «no armor with a power on Z». Blank masters answer like twins: a held
+ * by priority until two fired (a cooldown or a refusal does not count), the action bar lines that are left (the toggles)
+ * in one line joined by « · », chat notices apart; with nothing to say, the first remembered refusal or «no armor with a
+ * power on Z». Refusals are sounds (Cues: REFUSE, NOT_ENOUGH), told once each at the end of the press. Blank masters answer like twins: a held
  * one whose grant on X would pass its conditions uses up the press as a held twin does, a worn one is a refusal at that
  * grant's place in the loadout order. H (0.2.4) is the walk of X over the H grants: the main hand first, so a master held
  * in the hand (every master has an H grant, a stage too low is an outcome that decides) keeps the press from the armor,
@@ -66,8 +63,6 @@ import dev.veldar.text.Texts;
 public final class PowerDispatcher {
 	// At most this many Z powers fire per press
 	public static final int MAX_Z = 2;
-	// A merged action bar line of this many parts fits (about 430 px, KB 90_mod.md 0.1.10); with more the Ether refusals fold
-	public static final int FITTING_PARTS = 2;
 	// The admin's deny hint repeats at most every ten seconds
 	public static final int DENY_HINT_WINDOW = 200;
 	// «Глядя на блок»: a block in the crosshair within 8 blocks of the eyes and 6 of the feet (Skript KEY:25-29)
@@ -146,12 +141,10 @@ public final class PowerDispatcher {
 		// The press is the held use key, not a key (0.2.13)
 		private final boolean useKey;
 		private final List<Step> steps = new ArrayList<>();
-		// Action bar texts without the prefix: one for X, the parts of the merged line for Z
+		// Action bar texts without the prefix (the few lines a sound cannot carry): one for X, the parts of the merged line for Z
 		private final List<Component> line = new ArrayList<>();
-		// The shorter forms of the parts of line (by index) that take their place when the line is merged
-		private final Map<Integer, Component> merged = new HashMap<>();
-		// The powers (by part index, in line order) whose part is a refusal for lack of Ether
-		private final Map<Integer, Component> lacking = new TreeMap<>();
+		// The cues the press ends with, each once, in the order the walk told them (refusals are sounds since 27.10)
+		private final List<Cue> cues = new ArrayList<>();
 		// Chat lines as sent, with the prefix
 		private final List<Component> chat = new ArrayList<>();
 		// The first refusal of the walk, which goes in loadout order, and its entry
@@ -207,7 +200,7 @@ public final class PowerDispatcher {
 			if (Artifacts.isArtifact(held) || AccessService.isMasterStack(held)) {
 				AccessResult access = AccessService.canUse(player, held);
 				if (access.granted()) {
-					line.add(Component.translatable(Texts.NO_POWER, Artifacts.label(held)).withStyle(ChatFormatting.GRAY));
+					cue(Cue.REFUSE);
 				} else {
 					refusal(held, access);
 				}
@@ -230,9 +223,8 @@ public final class PowerDispatcher {
 				if (gate.outcome() == Outcome.FIRED) fired++;
 				say(gate);
 			}
-			if (fired > 0 || !line.isEmpty() || !chat.isEmpty() || sayRemembered()) return;
-			// The key's own name: the client resolves the keybind to the key the player bound
-			line.add(Component.translatable(Texts.NO_ARMOR, Component.keybind(MasterDef.KEY_Z)).withStyle(ChatFormatting.GRAY));
+			if (fired > 0 || !line.isEmpty() || !chat.isEmpty() || !cues.isEmpty() || sayRemembered()) return;
+			cue(Cue.REFUSE);
 		}
 
 		private Gate gate(LoadoutEntry entry) {
@@ -278,8 +270,7 @@ public final class PowerDispatcher {
 			if (effect == null) return skipped(ctx.stack());
 			// A power that is silent in combat does not answer while the holder's combat clock runs: nothing is spent or started
 			if (CombatClock.silences(player, ctx.power())) {
-				Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
-				return new Gate(Outcome.SILENCED, ctx.stack(), access, Notice.actionBar(Component.translatable(Texts.SILENT_IN_COMBAT, name).withStyle(ChatFormatting.RED)));
+				return new Gate(Outcome.SILENCED, ctx.stack(), access, Notice.cue(Cue.REFUSE));
 			}
 			// A refusal of the precheck comes before the cooldown (Skript: «Последний Очаг ещё не разожжён»)
 			EffectResult precheck = effect.precheck(ctx);
@@ -287,7 +278,7 @@ public final class PowerDispatcher {
 			if (!CooldownService.ready(player, power)) {
 				// The flask shows what the power would cost (the price quote of 0.2.5); a press that works says nothing
 				PriceQuotes.cooldown(player, ManaService.cost(ctx));
-				return new Gate(Outcome.ON_COOLDOWN, ctx.stack(), access, Notice.actionBar(CooldownService.remainingNotice(player, power)));
+				return new Gate(Outcome.ON_COOLDOWN, ctx.stack(), access, Notice.cue(Cue.REFUSE));
 			}
 			int cost = ManaService.cost(ctx);
 			if (cost > 0) {
@@ -310,23 +301,10 @@ public final class PowerDispatcher {
 		 * the press may go on. Nothing is taken here.
 		 */
 		private @Nullable Gate manaRefusal(PowerContext ctx, AccessResult access, int cost) {
-			Identifier power = ctx.power().id();
 			ManaService.Shortfall shortfall = ManaService.shortfall(player, ctx.grant(), cost);
 			if (shortfall == null) return null;
-			Component name = PowerDef.name(power).withStyle(ChatFormatting.AQUA);
-			if (shortfall.lacking()) {
-				PriceQuotes.refused(player, cost);
-				int have = ManaService.centi(player);
-				Component whole = Component.translatable(Texts.NO_MANA, name, ManaService.units(have), cost).withStyle(ChatFormatting.RED);
-				Component merged = Component.translatable(Texts.NO_MANA_SHORT, name, ManaService.units(have), cost).withStyle(ChatFormatting.RED);
-				return new Gate(Outcome.NO_MANA, ctx.stack(), access, Notice.lacking(whole, merged, name));
-			}
 			PriceQuotes.refused(player, cost);
-			Component kept = PowerDef.name(shortfall.remainder().power()).withStyle(ChatFormatting.AQUA);
-			Component text = Component.translatable(Texts.REMAINDER, name, kept, (shortfall.floorCenti() + 99) / 100).withStyle(ChatFormatting.RED);
-			// In a merged line the amount goes: «Скок: оставь эфир на Калитка»
-			Component merged = Component.translatable(Texts.REMAINDER_SHORT, name, kept).withStyle(ChatFormatting.RED);
-			return new Gate(Outcome.REMAINDER, ctx.stack(), access, Notice.actionBar(text, merged));
+			return new Gate(shortfall.lacking() ? Outcome.NO_MANA : Outcome.REMAINDER, ctx.stack(), access, Notice.cue(Cue.NOT_ENOUGH));
 		}
 
 		private static Gate skipped(ItemStack stack) {
@@ -380,29 +358,33 @@ public final class PowerDispatcher {
 			return first;
 		}
 
-		// The gate's notice: a refusal says why, anything else says what its notice says
+		private void cue(Cue cue) {
+			if (!cues.contains(cue)) cues.add(cue);
+		}
+
+		// The gate's notice: a refusal is a cue, anything else says what its notice says
 		private void say(Gate gate) {
 			switch (gate.outcome()) {
 				case DENIED, TWIN -> refusal(gate.stack(), gate.access());
-				case STAGE -> line.add(Component.translatable(Texts.STAGE, Artifacts.label(gate.stack())).withStyle(ChatFormatting.GRAY));
+				case STAGE -> cue(Cue.REFUSE);
 				default -> {
 					Notice notice = gate.notice();
 					if (notice == null) return;
+					if (notice.cue() != null) cue(notice.cue());
+					Component text = notice.text();
+					if (text == null) return;
 					if (notice.channel() == Notice.Channel.ACTION_BAR) {
-						line.add(notice.text());
-						if (notice.merged() != null) merged.put(line.size() - 1, notice.merged());
-						if (notice.lacking() != null) lacking.put(line.size() - 1, notice.lacking());
+						line.add(text);
 					} else {
-						chat.add(Texts.prefixed(notice.text()));
+						chat.add(Texts.prefixed(text));
 					}
 				}
 			}
 		}
 
 		private void refusal(ItemStack stack, AccessResult access) {
-			MutableComponent text = AccessService.refusalText(stack, access);
-			if (text == null) return;
-			line.add(text);
+			if (!AccessService.refuses(access)) return;
+			cue(Cue.REFUSE);
 			if (access == AccessResult.DENIED) denied(stack);
 		}
 
@@ -424,33 +406,22 @@ public final class PowerDispatcher {
 			chat.add(Texts.prefixed(hint.copy().withStyle(ChatFormatting.GRAY)));
 		}
 
-		// Sends what the walk collected: one action bar line, then the chat lines
+		// Sends what the walk collected: one action bar line, then the chat lines, then the cues
 		DispatchReport finish() {
 			Optional<Component> sent = Optional.empty();
 			if (!line.isEmpty()) {
 				MutableComponent body = Component.empty();
-				boolean joined = line.size() > 1;
-				// Two parts fit the action bar; with more, the refusals for lack of Ether fold into one part
-				boolean folding = line.size() > FITTING_PARTS && !lacking.isEmpty();
-				boolean first = true;
 				for (int i = 0; i < line.size(); i++) {
-					Component part = joined ? merged.getOrDefault(i, line.get(i)) : line.get(i);
-					if (folding && lacking.containsKey(i)) {
-						// The folded part stands where the first of them stood
-						if (i != lacking.keySet().iterator().next()) continue;
-						part = Component.translatable(Texts.NO_MANA_FOLDED, ComponentUtils.formatList(lacking.values(), Component.literal(", ")))
-							.withStyle(ChatFormatting.RED);
-					}
-					if (!first) body.append(Component.literal(" · ").withStyle(ChatFormatting.GRAY));
-					first = false;
-					body.append(part);
+					if (i > 0) body.append(Component.literal(" · ").withStyle(ChatFormatting.GRAY));
+					body.append(line.get(i));
 				}
 				MutableComponent prefixed = Texts.prefixed(body);
 				player.sendOverlayMessage(prefixed);
 				sent = Optional.of(prefixed);
 			}
 			for (Component message : chat) player.sendSystemMessage(message);
-			return new DispatchReport(key, steps, sent, chat);
+			for (Cue played : cues) Cues.play(player, played);
+			return new DispatchReport(key, steps, sent, chat, cues);
 		}
 	}
 }

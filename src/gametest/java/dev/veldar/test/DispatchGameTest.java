@@ -5,19 +5,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import org.jspecify.annotations.Nullable;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TextColor;
-import net.minecraft.network.chat.contents.KeybindContents;
-import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
@@ -41,7 +36,6 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.RuntimeState;
 import dev.veldar.data.VeldarAttachments;
-import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
 import dev.veldar.net.KeyPressPayload;
 import dev.veldar.power.DispatchReport;
@@ -57,7 +51,7 @@ import dev.veldar.power.PowerEffects;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
 import dev.veldar.power.Toggles;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * Keys X and Z (§6): the down-edge of the client, the press handler (rejected keys, spectators, the dead, the throttle)
@@ -79,7 +73,6 @@ public class DispatchGameTest {
 	private static final Identifier LEAP = TestUtil.id("leap");
 	private static final Identifier ATONEMENT = TestUtil.id("atonement");
 	private static final Identifier UNDERCUT = TestUtil.id("undercut");
-	private static final String STUB = ": пока не действует.";
 
 	private static DispatchReport press(GameTestHelper helper, ServerPlayer player, PowerKey key) {
 		DispatchReport report = KeyPressHandler.handle(player, key);
@@ -111,6 +104,13 @@ public class DispatchGameTest {
 		player.yHeadRotO = yaw;
 	}
 
+	// A press told by sound alone: exactly these cues were asked for, no action bar line, no chat
+	private static void assertCues(GameTestHelper helper, DispatchReport report, String what, Cue... cues) {
+		helper.assertValueEqual(report.cues(), List.of(cues), Component.literal(what + ": cues"));
+		helper.assertValueEqual(report.line(), "", Component.literal(what + ": no line"));
+		helper.assertTrue(report.chat().isEmpty(), what + ": no chat");
+	}
+
 	private static List<String> overlays(List<Object> sent) {
 		return TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).stream().filter(ClientboundSystemChatPacket::overlay)
 			.map(packet -> packet.content().getString()).toList();
@@ -119,22 +119,6 @@ public class DispatchGameTest {
 	private static List<String> chats(List<Object> sent) {
 		return TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).stream().filter(packet -> !packet.overlay())
 			.map(packet -> packet.content().getString()).toList();
-	}
-
-	// The first translatable part with this key anywhere in the component, arguments included
-	private static @Nullable Component part(Component component, String key) {
-		if (component.getContents() instanceof TranslatableContents translatable) {
-			if (translatable.getKey().equals(key)) return component;
-			for (Object arg : translatable.getArgs()) {
-				Component found = arg instanceof Component inner ? part(inner, key) : null;
-				if (found != null) return found;
-			}
-		}
-		for (Component sibling : component.getSiblings()) {
-			Component found = part(sibling, key);
-			if (found != null) return found;
-		}
-		return null;
 	}
 
 	private static List<String> sounds(List<Object> sent) {
@@ -187,7 +171,7 @@ public class DispatchGameTest {
 				helper.assertValueEqual(steps(report), List.of("bindweed FIRED"), Component.literal("steps"));
 				helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 160, Component.literal("bindweed cooldown"));
 				helper.assertTrue(CooldownService.ready(p, PATROL), "the helmet's patrol untouched");
-				helper.assertValueEqual(report.line(), "[Наследие] Вьюн" + STUB, Component.literal("line"));
+				assertCues(helper, report, "the stub sounds the refusal", Cue.REFUSE);
 				helper.assertValueEqual(VeldarAttachments.runtime(p).pressesAccepted(), 1, Component.literal("accepted"));
 				helper.assertTrue(VeldarAttachments.runtime(p).lastReport() == report, "the report is kept");
 			} finally {
@@ -256,24 +240,23 @@ public class DispatchGameTest {
 				DispatchReport denied = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(denied), List.of(), Component.literal("no X entries"));
 				List<Object> sent = connected.sent();
-				helper.assertValueEqual(overlays(sent), List.of("[Наследие] Суховей не признаёт вас: нужен допуск."), Component.literal("deny notice"));
-				Component line = TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).getFirst().content();
-				Component deny = part(line, Texts.DENY);
-				helper.assertTrue(deny != null && TextColor.fromLegacyFormat(ChatFormatting.RED).equals(deny.getStyle().getColor()), "red: " + line);
-				Component prefix = part(line, Texts.PREFIX);
-				helper.assertTrue(prefix != null, "prefixed: " + line);
+				assertCues(helper, denied, "deny cue", Cue.REFUSE);
+				helper.assertValueEqual(overlays(sent), List.of(), Component.literal("no line on the action bar"));
+				helper.assertValueEqual(chats(sent), List.of(), Component.literal("no line in the chat"));
+				helper.assertValueEqual(sounds(sent), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("the refusal sounds for him"));
+				helper.assertValueEqual(CueLog.heard(p), List.of(Cue.REFUSE), Component.literal("heard"));
 				// The held master's own explanation comes before a worn stranger's piece refused in the walk
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", TestUtil.player()));
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", p.nameAndId()));
 				DispatchReport noPower = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(noPower), List.of("undercut DENIED"), Component.literal("the worn piece refused silently"));
-				helper.assertValueEqual(overlays(connected.sent()), List.of("[Наследие] Суховей: у вещи нет силы на эту клавишу."),
-					Component.literal("no power notice"));
+				assertCues(helper, noPower, "no power cue", Cue.REFUSE);
+				helper.assertValueEqual(overlays(connected.sent()), List.of(), Component.literal("no line for the missing power"));
 				// A plain item and nothing worn: silence
 				p.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
 				p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
-				press(helper, p, PowerKey.X);
-				helper.assertValueEqual(overlays(connected.sent()), List.of(), Component.literal("silence"));
+				assertCues(helper, press(helper, p, PowerKey.X), "silence");
+				helper.assertValueEqual(overlays(connected.sent()), List.of(), Component.literal("silence on the wire"));
 			}, "dry_wind", "storm_petrel"));
 		} finally {
 			connected.leave();
@@ -346,7 +329,7 @@ public class DispatchGameTest {
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("bindweed DENIED"), Component.literal("steps"));
-			helper.assertValueEqual(report.line(), "[Наследие] Полоз не признаёт вас: нужен допуск.", Component.literal("line"));
+			assertCues(helper, report, "line", Cue.REFUSE);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			helper.assertValueEqual(report.chat(), List.of(), Component.literal("no hint for a player"));
 			helper.assertTrue(Toggles.state(p, UNDERCUT), "the armor was not reached");
@@ -365,7 +348,7 @@ public class DispatchGameTest {
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("bindweed TWIN"), Component.literal("steps"));
-			helper.assertValueEqual(report.line(), "[Наследие] Полоз молчит: это двойник.", Component.literal("line"));
+			assertCues(helper, report, "line", Cue.REFUSE);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			helper.assertTrue(Toggles.state(p, UNDERCUT), "the armor was not reached");
 		}, "great_serpent", "storm_petrel"));
@@ -385,7 +368,7 @@ public class DispatchGameTest {
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 				DispatchReport report = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(report), List.of(), Component.literal("steps"));
-				helper.assertValueEqual(report.line(), "[Наследие] Полоз молчит: эту вещь ещё не вручили.", Component.literal("line"));
+				assertCues(helper, report, "line", Cue.REFUSE);
 				helper.assertValueEqual(report.chat(), List.of(), Component.literal("no chat"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 				helper.assertTrue(Toggles.state(p, UNDERCUT), "the armor was not reached");
@@ -410,7 +393,7 @@ public class DispatchGameTest {
 			MasterService.setStage(server, TestUtil.id("great_serpent"), 1);
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("bindweed STAGE"), Component.literal("steps"));
-			helper.assertValueEqual(report.line(), "[Наследие] Полоз: вещь ещё не пробудилась для этой силы.", Component.literal("line"));
+			assertCues(helper, report, "line", Cue.REFUSE);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			// The issued stage is 1: the same refusal without any setStage
 			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId()));
@@ -430,7 +413,7 @@ public class DispatchGameTest {
 				long end = CooldownService.state(p.getUUID()).endGameTime().get(BINDWEED);
 				DispatchReport second = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(second), List.of("bindweed ON_COOLDOWN"), Component.literal("second"));
-				helper.assertValueEqual(second.line(), "[Наследие] Вьюн: 8 с", Component.literal("time left"));
+				assertCues(helper, second, "time left", Cue.REFUSE);
 				helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime().get(BINDWEED), end, Component.literal("end unchanged"));
 			} finally {
 				forget(p);
@@ -450,14 +433,14 @@ public class DispatchGameTest {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId()));
 				DispatchReport report = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(report), List.of("patrol FIRED"), Component.literal("steps"));
-				helper.assertValueEqual(report.line(), "[Наследие] Обход" + STUB, Component.literal("line"));
+				assertCues(helper, report, "the stub sounds the refusal", Cue.REFUSE);
 				helper.assertValueEqual(CooldownService.remainingTicks(p, PATROL), 400, Component.literal("the lock"));
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("patrol ON_COOLDOWN"), Component.literal("a second press"));
 				CooldownService.resetAll(p);
 				p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
 				DispatchReport stick = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(stick), List.of("patrol SKIPPED"), Component.literal("a stick in the hand"));
-				helper.assertTrue(stick.actionBar().isEmpty() && stick.chat().isEmpty(), "silent");
+				assertCues(helper, stick, "silent");
 				helper.assertTrue(CooldownService.ready(p, PATROL), "nothing started");
 			} finally {
 				forget(p);
@@ -482,7 +465,7 @@ public class DispatchGameTest {
 				DispatchReport ready = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(ready), List.of("wicket FIRED", "bulwark FIRED"), Component.literal("all ready"));
 				helper.assertTrue(CooldownService.ready(p, WAYMARKS), "waymarks untouched");
-				helper.assertValueEqual(ready.line(), "[Наследие] Калитка" + STUB + " · Заслон" + STUB, Component.literal("two in one line"));
+				assertCues(helper, ready, "two stubs, one cue", Cue.REFUSE);
 
 				CooldownService.resetAll(p);
 				ItemStack helmet = p.getItemBySlot(EquipmentSlot.HEAD);
@@ -490,8 +473,7 @@ public class DispatchGameTest {
 				DispatchReport cooling = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(cooling), List.of("wicket ON_COOLDOWN", "bulwark FIRED", "waymarks FIRED"), Component.literal("one cooling"));
 				helper.assertValueEqual(cooling.fired(), List.of(BULWARK, WAYMARKS), Component.literal("fired"));
-				helper.assertValueEqual(cooling.line(), "[Наследие] Калитка: 2 мин · Заслон" + STUB + " · Вешки" + STUB,
-					Component.literal("time left in the line"));
+				assertCues(helper, cooling, "the cooldown and the stubs, one cue", Cue.REFUSE);
 			} finally {
 				forget(p);
 			}
@@ -514,15 +496,13 @@ public class DispatchGameTest {
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", TestUtil.player(), 2));
 				DispatchReport fired = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(fired), List.of("bulwark FIRED", "waymarks DENIED"), Component.literal("steps"));
-				helper.assertValueEqual(fired.line(), "[Наследие] Заслон" + STUB, Component.literal("the stranger's piece is silent"));
-				helper.assertValueEqual(fired.chat(), List.of(), Component.literal("no chat"));
-
+				assertCues(helper, fired, "the stranger's piece adds nothing", Cue.REFUSE);
+				
 				CooldownService.resetAll(p);
 				MasterService.setStage(server, TestUtil.id("iron_heart"), 1);
 				DispatchReport refused = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(refused), List.of("bulwark STAGE", "waymarks DENIED"), Component.literal("both refused"));
-				helper.assertValueEqual(refused.line(), "[Наследие] Железное Сердце: вещь ещё не пробудилась для этой силы.",
-					Component.literal("the first refusal by priority"));
+				assertCues(helper, refused, "the first refusal by priority", Cue.REFUSE);
 			} finally {
 				forget(p);
 			}
@@ -532,11 +512,12 @@ public class DispatchGameTest {
 
 	/**
 	 * A precheck refusal does not count toward the two Z powers (FT-D13): Заслон refuses, Калитка and Вешки fire (the
-	 * helmet is walked first, then the refusal), and the refusal's notice joins the line. The effect is put back in the
+	 * helmet is walked first, then the refusal), and the refusal's notice joins the line (a text of the test; the real refusals are cues). The effect is put back in the
 	 * same step.
 	 */
 	@GameTest
 	public void zRefusedDoesNotCount(GameTestHelper helper) {
+		PowerEffect says = ctx -> EffectResult.success(Notice.actionBar(Component.literal(ctx.power().id().getPath() + " сказал.")));
 		PowerEffect picky = new PowerEffect() {
 			@Override
 			public EffectResult precheck(PowerContext ctx) {
@@ -549,6 +530,8 @@ public class DispatchGameTest {
 			}
 		};
 		PowerEffect previous = PowerEffects.register(BULWARK, picky);
+		PowerEffect previousWicket = PowerEffects.register(WICKET, says);
+		PowerEffect previousWaymarks = PowerEffects.register(WAYMARKS, says);
 		try {
 			TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
 				FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
@@ -560,28 +543,34 @@ public class DispatchGameTest {
 					helper.assertValueEqual(steps(report), List.of("wicket FIRED", "bulwark REFUSED", "waymarks FIRED"), Component.literal("steps"));
 					helper.assertValueEqual(report.fired(), List.of(WICKET, WAYMARKS), Component.literal("fired"));
 					helper.assertTrue(CooldownService.ready(p, BULWARK), "no cooldown for the refusal");
-					helper.assertValueEqual(report.line(), "[Наследие] Калитка" + STUB + " · Камень не отзывается. · Вешки" + STUB,
-						Component.literal("line"));
+					helper.assertValueEqual(report.line(), "[Наследие] wicket сказал. · Камень не отзывается. · waymarks сказал.",
+						Component.literal("the notices of the walk in one line, in walk order"));
+					helper.assertValueEqual(report.cues(), List.of(), Component.literal("no cue: the refusal here is a text of the test"));
 				} finally {
 					forget(p);
 				}
 			}, "iron_heart", "night_hag", "storm_petrel"));
 		} finally {
 			PowerEffects.register(BULWARK, previous);
+			PowerEffects.register(WICKET, previousWicket);
+			PowerEffects.register(WAYMARKS, previousWaymarks);
 		}
-		helper.assertTrue(PowerEffects.isStub(BULWARK), "the stub is back");
+		helper.assertTrue(PowerEffects.isStub(BULWARK) && PowerEffects.isStub(WICKET) && PowerEffects.isStub(WAYMARKS), "the stubs are back");
 		helper.succeed();
 	}
 
 	/**
-	 * What the player receives for Z: one action bar packet with every action bar notice and remainder joined by « · »,
-	 * and a chat notice as a chat line of its own (Вешки given an effect that answers in chat, put back in the same step).
+	 * What the player receives for Z: one action bar packet with every action bar notice joined by « · », a chat notice as
+	 * a chat line of its own (Вешки given an effect that answers in chat, put back in the same step), and the cue of a refusal
+	 * as a sound (Калитка cooling down).
 	 */
 	@GameTest
 	public void zMergedLine(GameTestHelper helper) {
 		TestUtil.Connected connected = TestUtil.connect(helper);
 		PowerEffect chatty = ctx -> EffectResult.success(Notice.chat(Component.literal("Вешки встали вдоль дороги.")));
+		PowerEffect barred = ctx -> EffectResult.success(Notice.actionBar(Component.literal("Заслон встал.")));
 		PowerEffect previous = PowerEffects.register(WAYMARKS, chatty);
+		PowerEffect previousBulwark = PowerEffects.register(BULWARK, barred);
 		try {
 			TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
 				ServerPlayer p = connected.player();
@@ -593,24 +582,25 @@ public class DispatchGameTest {
 				connected.sent();
 				DispatchReport report = press(helper, p, PowerKey.Z);
 				List<Object> sent = connected.sent();
-				helper.assertValueEqual(overlays(sent), List.of("[Наследие] Калитка: 2 мин · Заслон" + STUB),
-					Component.literal("one action bar line"));
+				helper.assertValueEqual(overlays(sent), List.of("[Наследие] Заслон встал."), Component.literal("one action bar line"));
+				helper.assertValueEqual(report.cues(), List.of(Cue.REFUSE), Component.literal("the cooling Калитка is a cue, not a part of the line"));
+				helper.assertValueEqual(sounds(sent), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("and it reaches the player"));
 				helper.assertValueEqual(chats(sent), List.of("[Наследие] Вешки встали вдоль дороги."), Component.literal("the chat notice apart"));
 				helper.assertValueEqual(report.fired(), List.of(BULWARK, WAYMARKS), Component.literal("fired"));
 				CooldownService.resetAll(p);
 			}, "iron_heart", "night_hag", "storm_petrel"));
 		} finally {
 			PowerEffects.register(WAYMARKS, previous);
+			PowerEffects.register(BULWARK, previousBulwark);
 			connected.leave();
 		}
-		helper.assertTrue(PowerEffects.isStub(WAYMARKS), "the stub is back");
+		helper.assertTrue(PowerEffects.isStub(WAYMARKS) && PowerEffects.isStub(BULWARK), "the stubs are back");
 		helper.succeed();
 	}
 
 	/**
-	 * Z with nothing to report: no armor with a power -> «%s: на вас нет брони...» with the Z keybind as the argument (the
-	 * client shows the bound key; the server never flattens it); a remembered refusal comes first: a piece below its
-	 * stage, a stranger's piece.
+	 * Z with nothing to report: no armor with a power -> the REFUSE cue; a remembered refusal comes first: a piece below its
+	 * stage, a stranger's piece (the same cue, once).
 	 */
 	@GameTest
 	public void zHint(GameTestHelper helper) {
@@ -622,30 +612,22 @@ public class DispatchGameTest {
 				connected.sent();
 				DispatchReport bare = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(bare), List.of(), Component.literal("no entries"));
-				List<ClientboundSystemChatPacket> lines = TestUtil.Connected.only(connected.sent(), ClientboundSystemChatPacket.class);
-				helper.assertValueEqual(lines.size(), 1, Component.literal("one packet"));
-				helper.assertTrue(lines.getFirst().overlay(), "action bar");
-				Component hintPart = part(lines.getFirst().content(), Texts.NO_ARMOR);
-				helper.assertTrue(hintPart != null, "the hint: " + lines.getFirst().content());
-				TranslatableContents hint = (TranslatableContents) hintPart.getContents();
-				helper.assertTrue(hint.getArgs()[0] instanceof Component key && key.getContents() instanceof KeybindContents keybind
-					&& keybind.getName().equals(MasterDef.KEY_Z), "the Z keybind argument: " + hint);
+				assertCues(helper, bare, "no armor with a power on Z", Cue.REFUSE);
+				helper.assertValueEqual(overlays(connected.sent()), List.of(), Component.literal("a sound, not a line"));
 
 				// Железное Сердце at stage 1: Заслон needs 2, which is said instead of the hint
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId()));
 				MasterService.setStage(server, TestUtil.id("iron_heart"), 1);
 				DispatchReport stage = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(stage), List.of("bulwark STAGE"), Component.literal("stage steps"));
-				helper.assertValueEqual(overlays(connected.sent()), List.of("[Наследие] Железное Сердце: вещь ещё не пробудилась для этой силы."),
-					Component.literal("stage notice"));
+				assertCues(helper, stage, "stage cue", Cue.REFUSE);
 
 				// A stranger's Ночница: silent in the walk, said at the end
 				p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", TestUtil.player()));
 				DispatchReport denied = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(denied), List.of("wicket DENIED"), Component.literal("deny steps"));
-				helper.assertValueEqual(overlays(connected.sent()), List.of("[Наследие] Ночница не признаёт вас: нужен допуск."),
-					Component.literal("deny notice"));
+				assertCues(helper, denied, "deny cue", Cue.REFUSE);
 			}, "iron_heart", "night_hag");
 		} finally {
 			connected.leave();
@@ -681,7 +663,7 @@ public class DispatchGameTest {
 					CooldownService.start(PowerContext.of(p, pick, Powers.grant(pick, BINDWEED).orElseThrow()));
 					DispatchReport refused = press(helper, p, PowerKey.X);
 					helper.assertValueEqual(steps(refused), List.of("bindweed REFUSED"), Component.literal("refused first"));
-					helper.assertValueEqual(refused.line(), "[Наследие] Здесь нечего добывать.", Component.literal("precheck notice"));
+					helper.assertValueEqual(refused.line(), "[Наследие] Здесь нечего добывать.", Component.literal("precheck notice, a text of the test"));
 					helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 160, Component.literal("cooldown untouched"));
 					refuse[0] = false;
 					helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("bindweed ON_COOLDOWN"), Component.literal("then the cooldown"));
@@ -765,7 +747,8 @@ public class DispatchGameTest {
 				press(helper, a, PowerKey.X);
 				List<Object> first = admin.sent();
 				String name = a.getPlainTextName();
-				helper.assertValueEqual(overlays(first), List.of("[Наследие] Полоз не признаёт вас: нужен допуск."), Component.literal("deny"));
+				helper.assertValueEqual(overlays(first), List.of(), Component.literal("no line for the deny"));
+				helper.assertValueEqual(sounds(first), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("the deny sounds"));
 				helper.assertValueEqual(chats(first), List.of("[Наследие] Допустить себя: /veldar allow great_serpent " + name
 					+ ", ко всем сразу: /veldar allow all " + name), Component.literal("hint"));
 				// A click puts each command into the chat box, and both are commands of the tree (A61)
@@ -777,7 +760,7 @@ public class DispatchGameTest {
 				for (String click : clicks) helper.assertTrue(TestUtil.parses(server, server.createCommandSourceStack(), click), click + " parses");
 				press(helper, a, PowerKey.X);
 				List<Object> second = admin.sent();
-				helper.assertValueEqual(overlays(second), List.of("[Наследие] Полоз не признаёт вас: нужен допуск."), Component.literal("deny again"));
+				helper.assertValueEqual(sounds(second), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("deny again"));
 				helper.assertValueEqual(chats(second), List.of(), Component.literal("no second hint within ten seconds"));
 
 				ServerPlayer b = other.player();
@@ -785,8 +768,8 @@ public class DispatchGameTest {
 				other.sent();
 				press(helper, b, PowerKey.X);
 				List<Object> plain = other.sent();
-				helper.assertTrue(overlays(plain).size() == 1 && overlays(plain).getFirst().endsWith("не признаёт вас: нужен допуск."),
-					"deny for a player artifact: " + overlays(plain));
+				helper.assertValueEqual(sounds(plain), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("deny for a player artifact"));
+				helper.assertValueEqual(overlays(plain), List.of(), Component.literal("and no line"));
 				helper.assertValueEqual(chats(plain), List.of(), Component.literal("no hint for a player"));
 				TestUtil.op(server, b.nameAndId(), LevelBasedPermissionSet.GAMEMASTER);
 				press(helper, b, PowerKey.X);
@@ -910,22 +893,21 @@ public class DispatchGameTest {
 		p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TestUtil.def("great_serpent").item()));
 		DispatchReport held = press(helper, p, PowerKey.X);
 		helper.assertValueEqual(steps(held), List.of(), Component.literal("no entries"));
-		helper.assertValueEqual(held.line(), "[Наследие] Полоз молчит: эту вещь ещё не вручили.", Component.literal("held blank"));
+		assertCues(helper, held, "held blank", Cue.REFUSE);
 		helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 
 		p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
 		p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(TestUtil.def("iron_heart").item()));
 		DispatchReport worn = press(helper, p, PowerKey.Z);
-		helper.assertValueEqual(worn.line(), "[Наследие] Железное Сердце молчит: эту вещь ещё не вручили.", Component.literal("worn blank on Z"));
+		assertCues(helper, worn, "worn blank on Z", Cue.REFUSE);
 		// Железное Сердце has nothing on X: X stays silent; Ночница has
-		helper.assertValueEqual(press(helper, p, PowerKey.X).line(), "", Component.literal("no X power on the blank chest"));
+		assertCues(helper, press(helper, p, PowerKey.X), "no X power on the blank chest");
 		p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(TestUtil.def("night_hag").item()));
-		helper.assertValueEqual(press(helper, p, PowerKey.X).line(), "[Наследие] Ночница молчит: эту вещь ещё не вручили.",
-			Component.literal("worn blank on X"));
+		assertCues(helper, press(helper, p, PowerKey.X), "worn blank on X", Cue.REFUSE);
 		// Its Обход needs an empty hand: with a stick a twin would be skipped, so the blank is silent too
 		p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
 		DispatchReport stick = press(helper, p, PowerKey.X);
-		helper.assertTrue(stick.actionBar().isEmpty() && stick.chat().isEmpty(), "a blank whose condition fails is silent: " + stick);
+		assertCues(helper, stick, "a blank whose condition fails is silent");
 		helper.succeed();
 	}
 
@@ -942,15 +924,15 @@ public class DispatchGameTest {
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", TestUtil.player(), 2));
 			DispatchReport report = press(helper, p, PowerKey.Z);
 			helper.assertValueEqual(steps(report), List.of("waymarks DENIED"), Component.literal("only the stranger's piece is walked"));
-			helper.assertValueEqual(report.line(), "[Наследие] Железное Сердце молчит: эту вещь ещё не вручили.", Component.literal("the blank first"));
+			assertCues(helper, report, "the blank first", Cue.REFUSE);
 			// With the blank off, the remembered deny is said
 			p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
-			helper.assertValueEqual(press(helper, p, PowerKey.Z).line(), "[Наследие] Буревестник не признаёт вас: нужен допуск.", Component.literal("then the deny"));
+			assertCues(helper, press(helper, p, PowerKey.Z), "then the deny", Cue.REFUSE);
 			// A stranger's helmet comes before the chest in the loadout: its deny is first, the blank after it
 			p.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
 			p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(TestUtil.def("iron_heart").item()));
 			p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", TestUtil.player(), 2));
-			helper.assertValueEqual(press(helper, p, PowerKey.Z).line(), "[Наследие] Ночница не признаёт вас: нужен допуск.", Component.literal("the deny first"));
+			assertCues(helper, press(helper, p, PowerKey.Z), "the deny first", Cue.REFUSE);
 		}, "storm_petrel", "night_hag");
 		helper.succeed();
 	}

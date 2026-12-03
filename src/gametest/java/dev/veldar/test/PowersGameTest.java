@@ -38,6 +38,7 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerKind;
 import dev.veldar.power.PowerSlot;
 import dev.veldar.power.Powers;
+import dev.veldar.text.Cues.Cue;
 
 // The power model (§5.1): the codecs, the grants of stacks, the slot rule, the stubs, the sounds and the toggles attachment.
 // The shipped table itself is pinned in PowerTableGameTest
@@ -153,8 +154,9 @@ public class PowersGameTest {
 		helper.assertValueEqual(result.status(), EffectResult.Status.SUCCESS, Component.literal("stub succeeds"));
 		Notice notice = result.notice().orElseThrow();
 		helper.assertValueEqual(notice.channel(), Notice.Channel.ACTION_BAR, Component.literal("stub notice channel"));
-		// The text without the prefix: whoever sends it adds the prefix once (the dispatcher merges Z notices)
-		helper.assertValueEqual(notice.text().getString(), "Вьюн: пока не действует.", Component.literal("stub notice"));
+		// A sound, no line: the REFUSE cue (the stub does not work yet)
+		helper.assertValueEqual(notice.cue(), Cue.REFUSE, Component.literal("stub notice"));
+		helper.assertTrue(notice.text() == null, "and no text");
 		helper.assertValueEqual(ctx.slot(), PowerSlot.MAINHAND, Component.literal("context slot"));
 		helper.assertValueEqual(ctx.key(), PowerKey.X, Component.literal("context key"));
 

@@ -33,7 +33,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import net.minecraft.client.input.KeyEvent;
@@ -57,8 +59,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.ComponentUtils;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -111,6 +111,12 @@ import net.fabricmc.fabric.api.permission.v1.PermissionContext;
 import net.fabricmc.fabric.api.permission.v1.PermissionEvents;
 import net.fabricmc.fabric.api.permission.v1.PermissionNode;
 
+import eu.pb4.graves.GravesApi;
+import eu.pb4.graves.grave.Grave;
+import eu.pb4.graves.grave.GraveManager;
+import eu.pb4.graves.registry.GraveBlockEntity;
+import eu.pb4.graves.registry.GravesRegistry;
+
 import dev.veldar.Veldar;
 import dev.veldar.VeldarPermissions;
 import dev.veldar.access.AccessResult;
@@ -151,6 +157,7 @@ import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.drought.Drought;
+import dev.veldar.grave.ObeliskDeath;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.hearth.HearthStatus;
 import dev.veldar.item.VeldarBlocks;
@@ -175,7 +182,6 @@ import dev.veldar.power.DispatchReport;
 import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerContext;
-import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerEffects;
@@ -188,6 +194,7 @@ import dev.veldar.rescue.Tocsin;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 import dev.veldar.starfall.CatchFall;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
 import dev.veldar.trail.Mark;
 import dev.veldar.trail.TrailMemory;
@@ -204,7 +211,6 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	// 0.1.12: the shulker box screen has the box's 27 slots, then the main inventory, then the hotbar
 	private static final int SHULKER_HOTBAR_START = 54;
 	private static final int SHULKER_TEST_SLOT = 7;
-	private static final String SHULKER_NOTICE = "[Наследие] Вещь мастера нельзя спрятать в шалкер или мешочек.";
 	private static final List<String> KEEPERS = List.of("Аня", "Миша", "Олег", "Катя");
 
 	// 0.1.7 inventory layout: held masters in the hotbar, armor masters in the first row, then arrows for the bow
@@ -271,6 +277,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
+		// The recorder of the cues, before the first of them can sound
+		CueLog.global();
 		TestWorldSave save;
 		Components before;
 		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
@@ -326,7 +334,6 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			keys(context, singleplayer);
 			mana(context, singleplayer);
 			manaGauge(context, singleplayer);
-			zLineWidths(context);
 			commands(context, singleplayer);
 			shulkerRefused(context, singleplayer);
 			commandReplies(context, singleplayer);
@@ -341,6 +348,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			drought(context, singleplayer);
 			patrol(context, singleplayer);
 			chase(context, singleplayer);
+			obelisk(context, singleplayer);
 			// 0.2.2: the accounting of the Ether is there while the server runs
 			check(ManaStats.spentCenti(reopenedPlayer, BINDWEED) > 0, "the press of Вьюн was counted: " + ManaStats.spentBy(reopenedPlayer));
 		}
@@ -354,6 +362,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		// 0.2.12: the След left on a living mob and the sessions of the Обход are gone with the server
 		check(Chase.size() == 0, "a След kept past the server stop: " + Chase.size());
 		check(Patrol.sessions() == 0, "a session of the Обход kept past the server stop: " + Patrol.sessions());
+		// 0.2.7: the obelisks of a world are in its saved data; the registry of the module is dropped with the server
+		check(GraveManager.INSTANCE == null, "the obelisk registry kept past the server stop");
 	}
 
 	/**
@@ -364,7 +374,6 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	 * screenshot. Put back after: the edge, the debt of the Lodge and the cooldown are taken off.
 	 */
 	private static void tocsinEdge(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
-		tocsinLineWidths(context);
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			check(player.getItemBySlot(EquipmentSlot.CHEST).is(VeldarItems.IRON_HEART), "Железное Сердце on the chest: " + player.getItemBySlot(EquipmentSlot.CHEST));
@@ -752,7 +761,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		OVERLAY.clear();
 		int accepted = pressesAccepted(singleplayer);
 		context.getInput().pressKey(VeldarKeys.ABILITY);
-		context.waitFor(mc -> OVERLAY.stream().anyMatch(l -> l.equals("[Наследие] Берсерк: ярость на 10 с.")), 20);
+		for (int i = 0; i < 20 && pressesAccepted(singleplayer) != accepted + 1; i++) context.waitTicks(1);
+		check(OVERLAY.isEmpty(), "the rage writes no line, the roar and the sign tell it: " + OVERLAY);
 		check(pressesAccepted(singleplayer) == accepted + 1, "the press reached the server");
 		check(lastReport(singleplayer).fired().equals(List.of(Berserk.POWER)), "X fired the Берсерк: " + lastReport(singleplayer));
 		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.BERSERK) && shown.sign().total() == 200), 20);
@@ -1441,8 +1451,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		OVERLAY.clear();
 		int flask = singleplayer.getServer().computeOnServer(server -> ManaService.centi(singleplayer.getConnection().getServerPlayer()));
 		int accepted = pressesAccepted(singleplayer);
+		forgetCues(singleplayer);
 		context.getInput().pressKey(VeldarKeys.ABILITY);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Ров: камень, 5 из 8"), 60);
+		waitForCue(context, singleplayer, Cue.INTERRUPT, 60);
+		check(OVERLAY.isEmpty(), "the short trench writes no line: " + OVERLAY);
 		context.waitTicks(2);
 		DispatchReport report = lastReport(singleplayer);
 		check(report.key() == PowerKey.X && report.fired().equals(List.of(TRENCH)), "X fired the Ров: " + report);
@@ -1759,7 +1771,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			return left > 0 && left <= 3600 ? "" : "cooldown " + left;
 		});
 		check(arrived.isEmpty(), "carried to the Hearth, paid once, cooling down: " + arrived);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Путеводная Звезда привела вас к Очагу."), 20);
+		check(OVERLAY.isEmpty(), "the arrival writes no line, the click of the lodestone is its sound: " + OVERLAY);
 		context.waitFor(mc -> mc.player.distanceToSqr(hearth.getX() + 0.5, hearth.getY() + 1.0, hearth.getZ() + 0.5) < 1.0, 20);
 		check(context.computeOnClient(mc -> mc.player.isUsingItem()), "the key is still down, the star stays raised");
 		context.runOnClient(mc -> mc.player.setXRot(18F));
@@ -1803,7 +1815,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			"aimed at the ground under the Hearth: " + (aimed == null ? null : aimed.getBlockPos() + " " + aimed.getDirection()));
 		context.getInput().pressKey(options -> options.keyUse);
 		context.waitFor(mc -> mc.level.getBlockState(at).is(VeldarBlocks.LAST_HEARTH), 40);
-		context.waitFor(mc -> CHAT.contains("[Наследие] Последний Очаг разожжён. Здесь теперь ваш дом."), 20);
+		// The server binds the point on its own tick; the old line was waited for, the bind itself is waited for now
+		for (int i = 0; i < 20 && !(singleplayer.getServer().computeOnServer(HearthService::status) instanceof HearthStatus.Valid); i++) context.waitTicks(1);
+		check(CHAT.stream().noneMatch(line -> line.contains("Здесь теперь ваш дом")), "lighting it writes no line, the lodestone's click is its sound: " + CHAT);
 		String bound = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			GlobalPos expected = GlobalPos.of(player.level().dimension(), at);
@@ -1946,6 +1960,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 		// The owner changes by id while Суховей sits in the hotbar: within 30 ticks the sweep rewrites the stack's own
 		// snapshot and the slot sync brings it to the client
+		forgetCues(singleplayer);
 		singleplayer.getServer().runOnServer(server ->
 			check(MasterService.setOwner(server, dryWind, MISHA) == MasterRegistry.Change.CHANGED, "owner changed"));
 		context.waitFor(mc -> {
@@ -1954,8 +1969,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		}, 30);
 		ArtifactData synced = context.computeOnClient(mc -> mc.player.getInventory().getItem(swordSlot).get(VeldarComponents.ARTIFACT));
 		check(synced.allowed().equals(List.of(Grant.of(ANYA))), "allowed kept in the snapshot: " + synced);
-		// The old owner is told in chat
-		context.waitFor(mc -> CHAT.contains("[Наследие] Вещь мастера Суховей больше не ваша."), 20);
+		// The old owner hears it: the interrupt, no line in the chat
+		waitForCue(context, singleplayer, Cue.INTERRUPT, 20);
+		check(CHAT.stream().noneMatch(line -> line.contains("больше не ваша")), "and no line in the chat: " + CHAT);
 		expectLines(tooltip(context, swordSlot), "Вещь мастера · очнулась", "Владелец: Миша", "Допуск: Аня");
 		context.getInput().pressKey(options -> options.keyInventory);
 		context.waitForScreen(InventoryScreen.class);
@@ -1964,6 +1980,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.setScreen(() -> null);
 
 		// Змееуст now belongs to Миша: in this player's hands the bow does not draw, and the server says why
+		forgetCues(singleplayer);
 		singleplayer.getServer().runOnServer(server -> MasterService.setOwner(server, Veldar.id("snake_tongue"), MISHA));
 		selectHotbar(context, MASTER_SLOTS.get("snake_tongue"));
 		context.waitFor(mc -> ClientMasterView.refuses(mc.player.getUUID(), mc.player.getMainHandItem()));
@@ -1972,21 +1989,18 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(!context.computeOnClient(mc -> mc.player.isUsingItem()), "the stranger's bow does not draw on the client");
 		check(!singleplayer.getServer().computeOnServer(server -> singleplayer.getConnection().getServerPlayer().isUsingItem()),
 			"nor on the server");
-		AccessService.Notice notice = singleplayer.getServer().computeOnServer(server ->
-			AccessService.lastNotice(singleplayer.getConnection().getServerPlayer().getUUID()));
-		check(notice != null && notice.key().equals(Texts.DENY), "deny notice sent: " + notice);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Змееуст не признаёт вас: нужен допуск."), 20);
+		waitForCue(context, singleplayer, Cue.REFUSE, 20);
+		check(OVERLAY.isEmpty(), "the refusal is a sound, no line: " + OVERLAY);
 		context.takeScreenshot("stranger_bow_refused");
 		context.getInput().releaseKey(options -> options.keyUse);
 
 		// Ночница now belongs to Миша: the worn helmet slips off into the first free slot at the start of the next tick
+		forgetCues(singleplayer);
 		singleplayer.getServer().runOnServer(server -> MasterService.setOwner(server, Veldar.id("night_hag"), MISHA));
 		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()
 			&& mc.player.getInventory().getItem(HELMET_OFF_SLOT).is(VeldarItems.NIGHT_HAG), 40);
-		AccessService.Notice slipped = singleplayer.getServer().computeOnServer(server ->
-			AccessService.lastNotice(singleplayer.getConnection().getServerPlayer().getUUID()));
-		check(slipped != null && slipped.key().equals(Texts.ARMOR_OFF_DENY), "slip notice sent: " + slipped);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Ночница не признаёт вас и соскальзывает в сумку."), 20);
+		waitForCue(context, singleplayer, Cue.REFUSE, 20);
+		check(OVERLAY.isEmpty(), "the slip is told by a sound, no line: " + OVERLAY);
 		context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
 		context.waitTicks(5);
 		context.takeScreenshot("armor_slipped_off");
@@ -2245,8 +2259,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		int accepted = pressesAccepted(singleplayer);
 		int sent = context.computeOnClient(mc -> VeldarKeys.sent());
 		OVERLAY.clear();
+		forgetCues(singleplayer);
 		context.getInput().pressKey(VeldarKeys.ABILITY);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Вьюн: пока не действует."), 20);
+		waitForCue(context, singleplayer, Cue.REFUSE, 20);
+		check(OVERLAY.isEmpty(), "the stub is told by a sound, no line: " + OVERLAY);
 		context.waitFor(mc -> drawn(mc, SERPENT_HOTBAR_SLOT) == 16, 20);
 		DispatchReport bindweed = lastReport(singleplayer);
 		check(bindweed.key() == PowerKey.X && bindweed.fired().equals(List.of(BINDWEED)), "X fired Вьюн: " + bindweed);
@@ -2288,9 +2304,11 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		// runs with every price cut to the minimum of 1; the Ether has its own steps (mana)
 		ManaHooks.CostMultiplier realPrices = ManaHooks.setCostMultiplier((player, grant) -> 0.01);
 		singleplayer.getServer().runOnServer(server -> ManaService.fill(singleplayer.getConnection().getServerPlayer()));
+		forgetCues(singleplayer);
 		context.getInput().pressKey(VeldarKeys.ARMOR);
-		String zLine = "[Наследие] Калитка: пока не действует. · Заслон: пока не действует.";
-		context.waitFor(mc -> OVERLAY.contains(zLine), 20);
+		waitForCue(context, singleplayer, Cue.REFUSE, 20);
+		check(OVERLAY.isEmpty(), "two stubs, one sound, no line: " + OVERLAY);
+		check(cuesHeard(singleplayer).stream().filter(c -> c == Cue.REFUSE).count() == 1, "the two stubs sound once: " + cuesHeard(singleplayer));
 		ManaHooks.setCostMultiplier(realPrices);
 		DispatchReport z = lastReport(singleplayer);
 		check(z.key() == PowerKey.Z && z.fired().equals(List.of(WICKET, BULWARK)) && z.outcome(WAYMARKS).isEmpty(),
@@ -2526,26 +2544,27 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.takeScreenshot("tooltip_mana_line");
 		context.setScreen(() -> null);
 
-		// A paid press: Вьюн (the fresh Полоз' X, price 6) tells the client at once, flagged spent, and its notice wins
+		// A paid press: Вьюн (the fresh Полоз' X, price 6) tells the client at once, flagged spent, and the stub's sound goes
 		selectHotbar(context, SERPENT_HOTBAR_SLOT);
 		context.waitTicks(20);
 		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 		OVERLAY.clear();
+		forgetCues(singleplayer);
 		context.getInput().pressKey(VeldarKeys.ABILITY);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Вьюн: пока не действует."), 20);
+		waitForCue(context, singleplayer, Cue.REFUSE, 20);
 		context.waitFor(mc -> ClientMana.get() != null && ClientMana.get().centi() == 400, 20);
 		ClientMana.View paid = context.computeOnClient(mc -> ClientMana.get());
 		check(paid.spent() && paid.maxCenti() == 1000, "the press told the client, flagged spent: " + paid);
 		context.waitTicks(3);
 		String afterPress = context.computeOnClient(VeldarClientGameTest::overlayText);
-		check(afterPress.contains("Вьюн"), "the power notice stays on the action bar: " + afterPress);
-		// A drain within 40 ticks of the notice does not cover it either
+		check(afterPress.isEmpty(), "the paid press writes no line, the flask is the answer: " + afterPress);
+		// A drain right after the press writes no line either
 		singleplayer.getServer().runOnServer(server ->
 			ManaService.drain(singleplayer.getConnection().getServerPlayer(), BINDWEED, 50));
 		// Drains are coalesced to one payload a second: this one goes out with the next pass of the server
 		context.waitFor(mc -> ClientMana.get().centi() == 350, 60);
 		context.waitTicks(3);
-		check(context.computeOnClient(VeldarClientGameTest::overlayText).contains("Вьюн"), "the notice is still there after the drain");
+		check(context.computeOnClient(VeldarClientGameTest::overlayText).isEmpty(), "and no line after the drain");
 
 		// Later, with no server message near: a drain tells the client its new value and writes no line of its own any more
 		context.waitTicks(50);
@@ -2568,76 +2587,6 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		});
 		selectHotbar(context, PLAIN_PICKAXE_SLOT);
 		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
-	}
-
-	/**
-	 * 0.2.2: the merged Z line with Ether refusals fits the action bar. The worst lines of the dispatcher, built from the
-	 * texts it uses (two parts in the short forms with the widest numbers; three or four, where the refusals for lack of
-	 * Ether fold into one part), measured with the real font against the GUI width of this window (427 px, which is also
-	 * the GUI width of the automatic scale at 720p, 1440p and 4K). The two stubs of 0.1.10 are the calibration.
-	 */
-	private static void zLineWidths(ClientGameTestContext context) {
-		List<String> report = context.computeOnClient(mc -> {
-			int room = mc.getWindow().getGuiScaledWidth();
-			Component wicket = PowerDef.name(WICKET);
-			Component bulwark = PowerDef.name(BULWARK);
-			Component waymarks = PowerDef.name(WAYMARKS);
-			Component leap = PowerDef.name(LEAP);
-			Component stubWicket = Component.translatable(Texts.STUB, wicket);
-			Component stubBulwark = Component.translatable(Texts.STUB, bulwark);
-			Component lackWicket = Component.translatable(Texts.NO_MANA_SHORT, wicket, 10, 12);
-			Component lackWaymarks = Component.translatable(Texts.NO_MANA_SHORT, waymarks, 10, 18);
-			Component remainder = Component.translatable(Texts.REMAINDER_SHORT, leap, wicket);
-			Component folded3 = Component.translatable(Texts.NO_MANA_FOLDED, ComponentUtils.formatList(List.of(wicket, bulwark, waymarks), Component.literal(", ")));
-			Component folded3Tail = Component.translatable(Texts.NO_MANA_FOLDED, ComponentUtils.formatList(List.of(bulwark, waymarks, leap), Component.literal(", ")));
-			Component folded4 = Component.translatable(Texts.NO_MANA_FOLDED, ComponentUtils.formatList(List.of(wicket, bulwark, waymarks, leap), Component.literal(", ")));
-			Map<String, List<Component>> lines = new LinkedHashMap<>();
-			lines.put("two stubs", List.of(stubWicket, stubBulwark));
-			lines.put("stub and a short lack", List.of(stubWicket, lackWaymarks));
-			lines.put("two short lacks", List.of(lackWicket, lackWaymarks));
-			lines.put("short lack and a remainder", List.of(lackWicket, remainder));
-			lines.put("short remainder and a stub", List.of(remainder, stubWicket));
-			lines.put("four lacks folded", List.of(folded4));
-			lines.put("three lacks folded and a remainder", List.of(folded3, remainder));
-			lines.put("a stub and three lacks folded", List.of(stubWicket, folded3Tail));
-			List<String> widths = new ArrayList<>();
-			lines.forEach((label, parts) -> {
-				MutableComponent body = Component.empty();
-				for (int i = 0; i < parts.size(); i++) {
-					if (i > 0) body.append(Component.literal(" · "));
-					body.append(parts.get(i));
-				}
-				int width = mc.font.width(Texts.prefixed(body));
-				widths.add(label + " " + width + (width > room ? " > " + room : ""));
-			});
-			return widths;
-		});
-		Veldar.LOGGER.info("[Veldar] ширина строк Z: {}", report);
-		check(report.stream().noneMatch(line -> line.contains(" > ")), "merged Z lines wider than the action bar: " + report);
-	}
-
-	/**
-	 * 0.2.6: the Набат lines on the action bar fit the narrowest GUI there is (427 px, MANA_CORE: 720p, 1440p and 4K), worst
-	 * case first: a player name of sixteen of the widest letters. (The edge and the rescuer's line are signs since 0.2.5.)
-	 */
-	private static void tocsinLineWidths(ClientGameTestContext context) {
-		List<String> report = context.computeOnClient(mc -> {
-			Component name = Component.literal("W".repeat(16));
-			Map<String, Component> lines = new LinkedHashMap<>();
-			lines.put("rescue done, to the rescuer", Component.translatable(Texts.TOCSIN_RESCUED_BY, name));
-			lines.put("rescue done, to the player", Component.translatable(Texts.TOCSIN_RESCUED));
-			lines.put("recovered", Component.translatable(Texts.TOCSIN_RECOVERED));
-			lines.put("term over", Component.translatable(Texts.TOCSIN_EXPIRED));
-			lines.put("debt paid", Component.translatable(Texts.LODGE_PAID));
-			List<String> widths = new ArrayList<>();
-			lines.forEach((label, line) -> {
-				int width = mc.font.width(Texts.prefixed(line));
-				widths.add(label + " " + width + (width > 427 ? " > 427" : ""));
-			});
-			return widths;
-		});
-		Veldar.LOGGER.info("[Veldar] ширина строк Набата: {}", report);
-		check(report.stream().noneMatch(line -> line.contains(" > ")), "Набат lines wider than the narrowest action bar: " + report);
 	}
 
 	/**
@@ -3090,6 +3039,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
 		});
 		OVERLAY.clear();
+		forgetCues(singleplayer);
 		context.getInput().pressKey(options -> options.keyUse);
 		context.waitForScreen(ShulkerBoxScreen.class);
 
@@ -3103,7 +3053,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
 		check(context.computeOnClient(mc -> !mc.player.containerMenu.getSlot(0).hasItem()
 			&& instance.equals(instanceIn(mc.player.containerMenu.getCarried()))), "the client predicted the master into the box");
-		context.waitFor(mc -> OVERLAY.contains(SHULKER_NOTICE), 40);
+		waitForCue(context, singleplayer, Cue.REFUSE, 40);
 		check(context.computeOnClient(mc -> !mc.player.containerMenu.getSlot(0).hasItem()
 			&& instance.equals(instanceIn(mc.player.containerMenu.getCarried()))), "the client shows the master in the box");
 		hover(context, masterSlot);
@@ -3119,7 +3069,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			return held && empty ? "ok" : "held " + held + ", box empty " + empty;
 		});
 		check(server.equals("ok"), "the server: " + server);
-		check(OVERLAY.stream().filter(SHULKER_NOTICE::equals).count() == 1, "one notice for the refused click: " + OVERLAY);
+		check(cuesHeard(singleplayer).stream().filter(c -> c == Cue.REFUSE).count() == 1, "one sound for the refused click: " + cuesHeard(singleplayer));
+		check(OVERLAY.isEmpty(), "and no line: " + OVERLAY);
 		context.setScreen(() -> null);
 		context.waitTicks(3);
 		context.takeScreenshot("shulker_refused");
@@ -3209,9 +3160,11 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
 		});
 		OVERLAY.clear();
+		forgetCues(singleplayer);
 		int accepted = pressesAccepted(singleplayer);
 		context.getInput().pressKey(VeldarKeys.ARMOR);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Скок: молчит в бою."), 20);
+		waitForCue(context, singleplayer, Cue.REFUSE, 20);
+		check(OVERLAY.isEmpty(), "the silence in combat is a sound, no line: " + OVERLAY);
 		check(pressesAccepted(singleplayer) == accepted + 1, "the press reached the server");
 		DispatchReport silenced = lastReport(singleplayer);
 		check(silenced.key() == PowerKey.Z && silenced.fired().isEmpty() && silenced.outcome(LEAP).equals(Optional.of(DispatchReport.Outcome.SILENCED)),
@@ -3226,8 +3179,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		singleplayer.getServer().runOnServer(server -> CombatClock.clear(singleplayer.getConnection().getServerPlayer()));
 		context.waitTicks(25);
 		OVERLAY.clear();
+		forgetCues(singleplayer);
 		context.getInput().pressKey(VeldarKeys.ARMOR);
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Скок: пока не действует."), 20);
+		waitForCue(context, singleplayer, Cue.REFUSE, 20);
 		check(lastReport(singleplayer).fired().equals(List.of(LEAP)), "Z fired Скок out of combat: " + lastReport(singleplayer));
 		check(singleplayer.getServer().computeOnServer(server -> !CooldownService.ready(singleplayer.getConnection().getServerPlayer(), LEAP)),
 			"and its cooldown runs");
@@ -3398,6 +3352,162 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		return context.computeOnClient(mc -> tooltipLines(mc, inventorySlot));
 	}
 
+	/**
+	 * 0.2.7: the death obelisk as the player sees it, through the real client. The Железное Сердце is taken off the chest first (a
+	 * worn one only puts the player on the Набат edge), a lethal hit kills him, the death screen's own request respawns him, and
+	 * the new life has «Компас к обелиску» and no chat line (the old coordinates line is gone). The obelisk stands where he died, carved with
+	 * his name and the cause of death on its faces; the shots are by day (noon) and by night (time 18000, the letters glow), the
+	 * third is its view opened by the plain use key (the owner sneaking restores everything). The restore by the same
+	 * key held with Shift is checked at the end: his things are back in their slots, the compass is gone, the obelisk with it.
+	 */
+	private static void obelisk(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		UUID who = singleplayer.getServer().computeOnServer(server -> singleplayer.getConnection().getServerPlayer().getUUID());
+		BlockPos feet = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			return BlockPos.containing(player.getX() + 34.0, player.getY(), player.getZ() + 6.0);
+		});
+		Map<Integer, ItemStack> carried = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.setGameMode(GameType.SURVIVAL);
+			CooldownService.resetAll(player);
+			CombatClock.clear(player);
+			// The Железное Сердце off the chest into a free slot: it goes into the obelisk with everything else
+			ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+			if (!chest.isEmpty()) {
+				player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+				player.getInventory().setItem(player.getInventory().getFreeSlot(), chest);
+			}
+			ManaService.fill(player);
+			player.setHealth(player.getMaxHealth());
+			player.experienceLevel = 12;
+			player.teleportTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 6000");
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "weather clear");
+			Map<Integer, ItemStack> saved = new LinkedHashMap<>();
+			for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+				if (!player.getInventory().getItem(slot).isEmpty()) saved.put(slot, player.getInventory().getItem(slot).copy());
+			}
+			return saved;
+		});
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitFor(mc -> mc.player.blockPosition().equals(feet), 40);
+		check(carried.size() >= 10, "he carries the masters and the rest: " + carried.size());
+
+		// The lethal hit: nothing saves him now, and the obelisk is made in the same tick
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.hurtServer(player.level(), player.level().damageSources().generic(), 1000.0F);
+		});
+		context.waitFor(mc -> mc.gui.screen() instanceof DeathScreen, 60);
+		record Made(long id, BlockPos lower, String name, String cause, int stacks, int xp, boolean pvp) {
+		}
+		Made made = singleplayer.getServer().computeOnServer(server -> {
+			List<Grave> graves = List.copyOf(GravesApi.getGravesOf(who));
+			if (graves.size() != 1) return null;
+			Grave grave = graves.get(0);
+			return new Made(grave.getId(), grave.getLocation().blockPos(), grave.getOwnerName(), grave.getDeathCause().getString(), grave.stackCount(), grave.getXp(), grave.isKillerPlayer());
+		});
+		check(made != null, "one obelisk of the player after the death");
+		check(made.lower().equals(feet) && made.stacks() == carried.size() && made.xp() == 84 && !made.pvp(),
+			"the obelisk stands where he died with all he carried and 12 levels of XP: " + made);
+		BlockPos lower = made.lower();
+		context.waitFor(mc -> mc.level.getBlockState(lower).is(GravesRegistry.GRAVE_BLOCK) && mc.level.getBlockEntity(lower) instanceof GraveBlockEntity entity
+			&& entity.getOwnerName().equals(made.name()), 40);
+		context.takeScreenshot("obelisk_death_screen");
+
+		// The death screen's own request: the new life
+		OVERLAY.clear();
+		CHAT.clear();
+		context.runOnClient(mc -> mc.player.respawn());
+		context.waitFor(mc -> mc.gui.screen() == null && mc.player.isAlive() && mc.player.getHealth() > 0.0F, 80);
+		context.waitFor(mc -> mc.player.getInventory().getItem(0).is(Items.COMPASS), 40);
+		check(CHAT.stream().noneMatch(line -> line.contains("обелиск")), "the respawn says nothing about the obelisk in chat: " + CHAT);
+		ItemStack compass = context.computeOnClient(mc -> mc.player.getInventory().getItem(0).copy());
+		LodestoneTracker pointer = compass.get(DataComponents.LODESTONE_TRACKER);
+		check(pointer != null && pointer.target().equals(Optional.of(GlobalPos.of(Level.OVERWORLD, lower))) && !pointer.tracked(), "the compass points at the obelisk: " + pointer);
+		check(compass.getHoverName().getString().equals("Компас к обелиску"), "its name: " + compass.getHoverName().getString());
+		check(context.computeOnClient(mc -> mc.player.getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).count()) == 1L, "and he carries nothing else");
+
+		// By day, two and a half blocks from the south face, looking at the letters
+		Vec3 camera = new Vec3(lower.getX() + 0.5, lower.getY(), lower.getZ() + 2.9);
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.teleportTo(camera.x, camera.y, camera.z);
+			ManaService.fill(player);
+		});
+		context.waitFor(mc -> mc.player.position().distanceTo(camera) < 0.5, 40);
+		selectHotbar(context, 8);
+		// A little under the letters, so that the crosshair is not on them and the whole obelisk is in the picture
+		Vec3 letters = new Vec3(lower.getX() + 0.5, lower.getY() + 0.6, lower.getZ() + 0.375);
+		context.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+			// The toasts of the advancements the earlier scenes earned would cover the corner of the shots
+			mc.gui.toastManager().clear();
+			mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, letters);
+		});
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitTicks(10);
+		BlockHitResult aimed = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult block ? block : null);
+		check(aimed != null && aimed.getBlockPos().equals(lower), "the crosshair is on the obelisk's lower half: " + (aimed == null ? null : aimed.getBlockPos()));
+		String carved = context.computeOnClient(mc -> {
+			GraveBlockEntity entity = (GraveBlockEntity) mc.level.getBlockEntity(lower);
+			return entity.getOwnerName() + " | " + entity.getDeathCause().getString() + " | " + entity.getGraveState();
+		});
+		check(carved.startsWith(made.name() + " | ") && carved.endsWith(" | FRESH") && !carved.contains("veldar"), "the client holds the name, the cause and the state: " + carved);
+		context.runOnClient(mc -> mc.particleEngine.clearParticles());
+		context.takeScreenshot("obelisk_day");
+
+		// By night: the same view at time 18000; the letters glow
+		singleplayer.getServer().runOnServer(server -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 18000"));
+		context.waitTicks(15);
+		context.runOnClient(mc -> mc.gui.toastManager().clear());
+		context.takeScreenshot("obelisk_night");
+
+		// Its view, opened by the plain use key (the owner sneaking restores everything instead)
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 40);
+		context.waitTicks(5);
+		String title = context.computeOnClient(mc -> mc.gui.screen().getTitle().getString());
+		check(title.equals("Обелиск: " + made.name()), "the view's title: " + title);
+		long shown = context.computeOnClient(mc -> {
+			ContainerScreen screen = (ContainerScreen) mc.gui.screen();
+			long n = 0;
+			for (int i = 0; i < 54; i++) if (screen.getMenu().getSlot(i).hasItem()) n++;
+			return n;
+		});
+		check(shown == carried.size(), "every stack is in the view: " + shown + " of " + carried.size());
+		context.runOnClient(mc -> mc.gui.toastManager().clear());
+		context.waitTicks(2);
+		context.takeScreenshot("obelisk_view");
+		context.runOnClient(mc -> mc.player.closeContainer());
+		context.waitFor(mc -> mc.gui.screen() == null, 20);
+		check(singleplayer.getServer().computeOnServer(server -> GravesApi.getGraveById(made.id()).isPresent()), "looking takes nothing: the obelisk stands");
+
+		// The owner sneaking: everything back in its own slot (the compass first away), the obelisk gone
+		context.waitTicks(5);
+		context.getInput().holdKey(options -> options.keyShift);
+		context.waitTicks(3);
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitFor(mc -> !mc.level.getBlockState(lower).is(GravesRegistry.GRAVE_BLOCK), 40);
+		String restored = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			if (GravesApi.getGraveById(made.id()).isPresent()) return "the obelisk still stands";
+			for (Map.Entry<Integer, ItemStack> entry : carried.entrySet()) {
+				if (!ItemStack.matches(player.getInventory().getItem(entry.getKey()), entry.getValue())) {
+					return "slot " + entry.getKey() + " holds " + player.getInventory().getItem(entry.getKey()) + " instead of " + entry.getValue();
+				}
+			}
+			for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+				if (ObeliskDeath.isCompass(player.getInventory().getItem(slot))) return "the compass is still there";
+			}
+			return player.totalExperience >= 84 ? "" : "XP " + player.totalExperience;
+		});
+		check(restored.isEmpty(), "the owner's sneaking use put everything back: " + restored);
+		context.getInput().releaseKey(options -> options.keyShift);
+	}
+
 	private static List<String> tooltipLines(Minecraft mc, int inventorySlot) {
 		ItemStack stack = mc.player.getInventory().getItem(inventorySlot);
 		List<String> lines = stack.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL)
@@ -3443,6 +3553,23 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	private static void expectLines(List<String> lines, String... expected) {
 		for (String line : expected) check(lines.contains(line), "tooltip lacks \"" + line + "\": " + lines);
+	}
+
+	// The cues the server told the player (CueLog): a sound is the notice since 27.10, so the test reads the server's record
+	private static void forgetCues(TestSingleplayerContext singleplayer) {
+		singleplayer.getServer().runOnServer(server -> CueLog.heard(singleplayer.getConnection().getServerPlayer()));
+	}
+
+	private static List<Cue> cuesHeard(TestSingleplayerContext singleplayer) {
+		return singleplayer.getServer().computeOnServer(server -> CueLog.global().of(singleplayer.getConnection().getServerPlayer()));
+	}
+
+	private static void waitForCue(ClientGameTestContext context, TestSingleplayerContext singleplayer, Cue cue, int ticks) {
+		for (int i = 0; i < ticks; i++) {
+			if (cuesHeard(singleplayer).contains(cue)) return;
+			context.waitTicks(1);
+		}
+		check(cuesHeard(singleplayer).contains(cue), "the server never told " + cue + ", it told " + cuesHeard(singleplayer));
 	}
 
 	private static void check(boolean condition, String message) {

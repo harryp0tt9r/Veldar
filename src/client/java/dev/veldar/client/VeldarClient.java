@@ -5,7 +5,12 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworkin
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+
+import eu.pb4.graves.registry.GraveBlockEntity;
+
 import dev.veldar.Veldar;
+import dev.veldar.grave.ObeliskRenderer;
 import dev.veldar.hud.HudConfig;
 import dev.veldar.net.MasterViewPayload;
 import dev.veldar.net.PowerTablePayload;
@@ -16,6 +21,8 @@ public class VeldarClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		ArtifactTooltip.register();
+		// The name and the cause carved on the death obelisk (the block entity of the module veldar-graves); the block is its own model
+		BlockEntityRenderers.register(GraveBlockEntity.BLOCK_ENTITY_TYPE, ObeliskRenderer::new);
 		// The registry view: replaced on every payload, dropped with the connection
 		ClientPlayNetworking.registerGlobalReceiver(MasterViewPayload.TYPE, (payload, context) -> ClientMasterView.set(payload));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientMasterView.clear());

@@ -41,6 +41,8 @@ import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.text.Cues;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
 
 /**
@@ -49,16 +51,16 @@ import dev.veldar.text.Texts;
  * <p>
  * <b>Start.</b> A player who sneaks and uses an empty main hand on a block that is the centre of a rite's structure (any
  * game mode but spectator; no master item is needed, the Ether is for everyone). The click is consumed. The checks go in
- * this order, each with its line in the chat: the rite is done already; the structure is wrong (a short plan and the first
- * part missing); the player already holds a rite; the player stands outside the field of the structure («Присесть внутри
- * строения»). A rite whose predecessor is not done is not offered (the click passes).
+ * this order, each with the REFUSE cue but the plan, which is a chat line: the rite is done already; the structure is wrong (a
+ * short plan and the first part missing); the player already holds a rite; the player stands outside the field of the
+ * structure («Присесть внутри строения»). A rite whose predecessor is not done is not offered (the click passes).
  * <b>Hold.</b> The server counts hold_ticks from the start, without a client packet. The player must stay within
  * break_distance blocks of where he began and take no damage; the structure is looked at once a second. A move, damage, a
- * broken structure, a change of world ends it with a line and spends nothing; a logout, a death or a respawn ends it silently.
+ * broken structure, a change of world ends it with the INTERRUPT cue and spends nothing; a logout, a death or a respawn ends it silently.
  * <b>End.</b> The flag is set (ManaGrowth), the reserve grows by the rite's gain and the client is told; the Ether itself is
- * not touched, so the new depth is empty; a chat line, a pinned Зарубка «Пробуждение: день N» on every genuine master the
- * player owns and carries, the light pillar and a sound. A built structure serves every player once each. The refusal lines
- * repeat at most once in LINE_WINDOW ticks per player (a held right click sends a use every four ticks). The clock is the
+ * not touched, so the new depth is empty; a pinned Зарубка «Пробуждение: день N» on every genuine master the
+ * player owns and carries, the light pillar and a sound. A built structure serves every player once each. The refusal cues
+ * and the plan repeat at most once in LINE_WINDOW ticks per player (a held right click sends a use every four ticks). The clock is the
  * server tick counter (a seam for tests). Server thread only.
  */
 public final class RiteService {
@@ -102,7 +104,7 @@ public final class RiteService {
 		LightPillar.init();
 		UseBlockCallback.EVENT.register(RiteService::onUse);
 		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damageTaken, blocked) -> {
-			if (entity instanceof ServerPlayer player && damageTaken > 0.0F) broken(player, RiteTexts.BROKEN_DAMAGE);
+			if (entity instanceof ServerPlayer player && damageTaken > 0.0F) broken(player);
 		});
 		ServerPlayerEvents.LEAVE.register(player -> forget(player.getUUID()));
 		VeldarScheduler.every(1, "rites", RiteService::pass);
@@ -165,7 +167,7 @@ public final class RiteService {
 		}
 		if (rite == null) return InteractionResult.PASS;
 		if (growth.has(rite.order())) {
-			line(player, Component.translatable(RiteTexts.DONE_ALREADY).withStyle(ChatFormatting.GRAY));
+			refuse(player);
 			return InteractionResult.SUCCESS;
 		}
 		if (!growth.canDo(rite.order())) return InteractionResult.PASS;
@@ -175,12 +177,12 @@ public final class RiteService {
 			return InteractionResult.SUCCESS;
 		}
 		if (holding(player)) {
-			line(player, Component.translatable(RiteTexts.BUSY).withStyle(ChatFormatting.GRAY));
+			refuse(player);
 			return InteractionResult.SUCCESS;
 		}
 		// «Присесть внутри строения»: the player's block lies in the field the corners span (a rite from outside it is no rite)
 		if (!inside(player, pos, rite.pattern())) {
-			line(player, Component.translatable(RiteTexts.OUTSIDE).withStyle(ChatFormatting.GRAY));
+			refuse(player);
 			return InteractionResult.SUCCESS;
 		}
 		begin(player, rite, pos);
@@ -208,8 +210,9 @@ public final class RiteService {
 		}
 	}
 
-	private static void line(ServerPlayer player, Component body) {
-		if (lineAllowed(player)) player.sendSystemMessage(Texts.prefixed(body));
+	// A refusal of the click (done already, a hold running, outside the structure): the REFUSE cue, within the same window as the plan
+	private static void refuse(ServerPlayer player) {
+		if (lineAllowed(player)) Cues.play(player, Cue.REFUSE);
 	}
 
 	private static boolean lineAllowed(ServerPlayer player) {
@@ -225,7 +228,6 @@ public final class RiteService {
 	private static void begin(ServerPlayer player, EtherRite rite, BlockPos centre) {
 		long now = now(player.level().getServer());
 		HOLDS.put(player.getUUID(), new Hold(player, rite, centre, now));
-		player.sendSystemMessage(Texts.prefixed(Component.translatable(RiteTexts.START, secondsOf(rite.holdTicks())).withStyle(ChatFormatting.GOLD)));
 		player.level().playSound(null, centre, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.0F, 0.8F);
 	}
 
@@ -245,18 +247,18 @@ public final class RiteService {
 				continue;
 			}
 			if (player.level().dimension() != hold.level || player.isSpectator()) {
-				broken(player, RiteTexts.BROKEN_WORLD);
+				broken(player);
 				continue;
 			}
 			double reach = hold.rite.breakDistance();
 			if (player.position().distanceToSqr(hold.start) > reach * reach) {
-				broken(player, RiteTexts.BROKEN_MOVED);
+				broken(player);
 				continue;
 			}
 			if (now >= hold.nextStructure) {
 				hold.nextStructure = now + STRUCTURE_PERIOD;
 				if (RiteStructure.check(player.level(), hold.centre, hold.rite.pattern()) != null) {
-					broken(player, RiteTexts.BROKEN_STRUCTURE);
+					broken(player);
 					continue;
 				}
 			}
@@ -273,12 +275,12 @@ public final class RiteService {
 		}
 	}
 
-	// The hold ends with the reason told; nothing was spent. False when the player held nothing
-	public static boolean broken(ServerPlayer player, String reasonKey) {
+	// The hold ends with the INTERRUPT cue (the player moved, was hurt, left the world or the structure broke); nothing was spent.
+	// False when the player held nothing
+	public static boolean broken(ServerPlayer player) {
 		Hold hold = HOLDS.remove(player.getUUID());
 		if (hold == null) return false;
-		player.sendSystemMessage(Texts.prefixed(Component.translatable(RiteTexts.BROKEN).withStyle(ChatFormatting.RED)
-			.append(" ").append(Component.translatable(reasonKey))));
+		Cues.play(player, Cue.INTERRUPT);
 		return true;
 	}
 
@@ -296,7 +298,6 @@ public final class RiteService {
 		player.setAttached(VeldarAttachments.MANA_GROWTH, growth.with(rite.order()));
 		ManaService.refresh(player);
 		int reserve = ManaRules.reserve(player);
-		player.sendSystemMessage(Texts.prefixed(Component.translatable(RiteTexts.DONE, reserve).withStyle(ChatFormatting.GOLD)));
 		notch(player, rite);
 		ServerLevel level = player.level();
 		LightPillar.start(level, Vec3.atBottomCenterOf(centre));

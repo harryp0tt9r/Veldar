@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "half=lower,waterlogged=false": { "model": "veldar_graves:block/death_obelisk_lower" },
+    "half=lower,waterlogged=true": { "model": "veldar_graves:block/death_obelisk_lower" },
+    "half=upper,waterlogged=false": { "model": "veldar_graves:block/death_obelisk_upper" },
+    "half=upper,waterlogged=true": { "model": "veldar_graves:block/death_obelisk_upper" }
+  }
+}

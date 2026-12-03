@@ -8,7 +8,8 @@ import net.minecraft.resources.Identifier;
 
 /**
  * The accounting of /veldar mana stats (0.2.14): per player and per power the hundredths of Ether spent (a key press
- * and every drop, less what a cancelled channel gave back) and the ticks the passive spent weak. Server memory only,
+ * and every drop, less what a cancelled channel gave back), the ticks the passive spent weak, and per player the hundredths a
+ * death obelisk drained (its own counter, never part of the spending). Server memory only,
  * cleared when the server stops. Also the wall-clock time of the last «ниже черты» line per power, which throttles that
  * line to once per real hour.
  */
@@ -16,6 +17,8 @@ public final class ManaStats {
 	private static final Map<UUID, Map<Identifier, Long>> SPENT = new HashMap<>();
 	private static final Map<UUID, Map<Identifier, Long>> WEAK_TICKS = new HashMap<>();
 	private static final Map<UUID, Map<Identifier, Long>> WEAK_NOTICE = new HashMap<>();
+	// Hundredths a place took from the flask (the death obelisk's drain): not a spend, so apart from SPENT
+	private static final Map<UUID, Long> DRAINED = new HashMap<>();
 
 	private ManaStats() {
 	}
@@ -28,6 +31,10 @@ public final class ManaStats {
 	static void refunded(UUID player, Identifier power, long centi) {
 		Map<Identifier, Long> mine = SPENT.get(player);
 		if (mine != null) mine.computeIfPresent(power, (id, spent) -> Math.max(0L, spent - centi));
+	}
+
+	static void drained(UUID player, long centi) {
+		DRAINED.merge(player, centi, Long::sum);
 	}
 
 	static void weak(UUID player, Identifier power, long ticks) {
@@ -48,6 +55,11 @@ public final class ManaStats {
 		return SPENT.getOrDefault(player, Map.of()).getOrDefault(power, 0L);
 	}
 
+	// Hundredths the death obelisk's drain took from the player's flask since the server started (0.2.7); never in spentCenti
+	public static long drainedCenti(UUID player) {
+		return DRAINED.getOrDefault(player, 0L);
+	}
+
 	// Ticks the passive spent below its line (weak)
 	public static long weakTicks(UUID player, Identifier power) {
 		return WEAK_TICKS.getOrDefault(player, Map.of()).getOrDefault(power, 0L);
@@ -66,6 +78,7 @@ public final class ManaStats {
 		SPENT.clear();
 		WEAK_TICKS.clear();
 		WEAK_NOTICE.clear();
+		DRAINED.clear();
 	}
 
 	// Tests: one player's accounting forgotten
@@ -73,5 +86,6 @@ public final class ManaStats {
 		SPENT.remove(player);
 		WEAK_TICKS.remove(player);
 		WEAK_NOTICE.remove(player);
+		DRAINED.remove(player);
 	}
 }

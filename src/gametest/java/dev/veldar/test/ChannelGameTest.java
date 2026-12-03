@@ -37,7 +37,6 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
-import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
 import dev.veldar.channel.Channel;
 import dev.veldar.channel.ChannelBehaviour;
@@ -69,6 +68,7 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
 import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.power.table.PowerTables;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * The channel and К огню (0.2.13, docs/powers/lodestar.md, docs/dev/powers/lodestar.md): X and the held use key start the
@@ -81,17 +81,6 @@ import dev.veldar.power.table.PowerTables;
  */
 public class ChannelGameTest {
 	private static final Identifier HEARTH_PATH = ChannelScene.HEARTH_PATH;
-	private static final String PREFIX = "[Наследие] ";
-	private static final String INTERRUPTED = PREFIX + "Перенос прерван.";
-	private static final String CANCELLED = PREFIX + "Перенос отменён.";
-	private static final String ARRIVED = PREFIX + "Путеводная Звезда привела вас к Очагу.";
-	private static final String SILENT = PREFIX + "К огню: молчит в бою.";
-	private static final String NO_HEARTH = PREFIX + "Последний Очаг ещё не разожжён.";
-	private static final String MISSING = PREFIX + "Последнего Очага больше нет.";
-	private static final String OTHER_WORLD = PREFIX + "Очаг горит в другом мире.";
-	private static final String BLOCKED = PREFIX + "Над Последним Очагом нет места: он завален.";
-	private static final String LAVA = PREFIX + "Над Последним Очагом лава. Перенос отменён.";
-	private static final String BORDER = PREFIX + "Очаг за границей мира.";
 	// The colour of the star, as the dust packets carry it
 	private static final float AMETHYST_RED = 0xB5 / 255.0F;
 
@@ -130,13 +119,21 @@ public class ChannelGameTest {
 		helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 0L, Component.literal(what + ": a refund is not a spend"));
 	}
 
-	// A refusal at the start: its line, nothing spent, nothing started
-	private static void refused(GameTestHelper helper, ChannelScene s, DispatchReport report, String outcome, String line) {
-		helper.assertValueEqual(steps(report), List.of("hearth_path " + outcome), Component.literal("the step of " + line));
-		helper.assertValueEqual(report.line(), line, Component.literal("the exact text"));
-		helper.assertTrue(s.channel() == null, line + ": no channel");
-		helper.assertValueEqual(s.cooldown(), 0, Component.literal(line + ": no cooldown"));
-		helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 0L, Component.literal(line + ": nothing was spent"));
+	// What the player heard since the last look
+	private static List<Cue> cues(ChannelScene s) {
+		s.drain();
+		return CueLog.heard(s.player);
+	}
+
+	// A refusal at the start: its cue (and no line), nothing spent, nothing started
+	private static void refused(GameTestHelper helper, ChannelScene s, DispatchReport report, String outcome, Cue cue) {
+		helper.assertValueEqual(steps(report), List.of("hearth_path " + outcome), Component.literal("the step of " + cue));
+		helper.assertValueEqual(report.cues(), List.of(cue), Component.literal("the cue of " + outcome));
+		helper.assertValueEqual(report.line(), "", Component.literal("no line"));
+		helper.assertValueEqual(CueLog.heard(s.player), List.of(cue), Component.literal("heard " + outcome));
+		helper.assertTrue(s.channel() == null, outcome + ": no channel");
+		helper.assertValueEqual(s.cooldown(), 0, Component.literal(outcome + ": no cooldown"));
+		helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 0L, Component.literal(outcome + ": nothing was spent"));
 	}
 
 	// ----- The real schedule
@@ -169,7 +166,7 @@ public class ChannelGameTest {
 			}
 
 			@Override
-			public Component recheck(Channel channel) {
+			public String recheck(Channel channel) {
 				return null;
 			}
 
@@ -259,7 +256,7 @@ public class ChannelGameTest {
 			helper.assertValueEqual(s.cooldown(), 2700, Component.literal("the hour, cut by the tier of the live stack: 135 s"));
 			helper.assertValueEqual(s.ether(), 200, Component.literal("the price was not taken twice"));
 			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 800L, Component.literal("one spend"));
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(ARRIVED), Component.literal("the arrival line, and nothing else"));
+			helper.assertValueEqual(cues(s), List.of(), Component.literal("the arrival says nothing more than its sounds"));
 			helper.assertTrue(s.player.getActiveEffects().isEmpty(), "no vanilla effect");
 			// The star is a power now on cooldown: the next press says so and starts nothing
 			DispatchReport again = s.pressX();
@@ -352,7 +349,7 @@ public class ChannelGameTest {
 			helper.assertTrue(s.player.isUsingItem(), "the key is still down: the star stays raised");
 			s.drain();
 			s.player.releaseUsingItem();
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(), Component.literal("letting go after the arrival says nothing"));
+			helper.assertValueEqual(cues(s), List.of(), Component.literal("letting go after the arrival says nothing"));
 			helper.assertValueEqual(s.ether(), 200, Component.literal("and gives nothing back"));
 			helper.assertValueEqual(s.cooldown(), 2700, Component.literal("or takes the cooldown away"));
 		}
@@ -368,7 +365,7 @@ public class ChannelGameTest {
 			s.drain();
 			s.player.releaseUsingItem();
 			gaveBack(helper, s, "released at 30");
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(CANCELLED), Component.literal("the line"));
+			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
 			atStart(helper, s, "he is still where he stood");
 			// The next ticks find nothing to carry
 			s.ticks(30);
@@ -387,7 +384,7 @@ public class ChannelGameTest {
 			s.player.stopUsingItem();
 			s.ticks(1);
 			gaveBack(helper, s, "the use stopped");
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(CANCELLED), Component.literal("the line"));
+			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
 		}
 		helper.succeed();
 	}
@@ -424,7 +421,7 @@ public class ChannelGameTest {
 			helper.assertTrue(s.channel() == null, "no channel");
 			helper.assertValueEqual(s.ether(), 1000, Component.literal("no Ether taken"));
 			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no cooldown"));
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(), Component.literal("silent"));
+			helper.assertValueEqual(cues(s), List.of(), Component.literal("silent"));
 			helper.assertTrue(VeldarAttachments.runtime(s.player).lastReport() == null, "no press was made");
 			s.player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
 		}
@@ -437,7 +434,7 @@ public class ChannelGameTest {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			HearthData.get(s.server).clear();
 			DispatchReport report = s.hold();
-			refused(helper, s, report, "REFUSED", NO_HEARTH);
+			refused(helper, s, report, "REFUSED", Cue.REFUSE);
 			helper.assertTrue(s.player.isUsingItem(), "the star is raised");
 			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
 		}
@@ -465,7 +462,7 @@ public class ChannelGameTest {
 				helper.assertTrue(s.player.hurtServer(s.level, s.level.damageSources().generic(), 1.0F), "the hit lands");
 				helper.assertTrue(s.player.getHealth() < health, "and takes health: " + s.player.getHealth());
 				gaveBack(helper, s, (held ? "held" : "key") + " hit");
-				helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(INTERRUPTED), Component.literal("the line"));
+				helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
 				atStart(helper, s, "nowhere new");
 				s.ticks(40);
 				atStart(helper, s, "and nothing carries him later");
@@ -500,7 +497,7 @@ public class ChannelGameTest {
 			helper.assertTrue(CombatClock.inCombat(attacker.player()), "the attacker's clock runs");
 			helper.assertFalse(CombatClock.inCombat(s.player), "the victim's does not");
 			gaveBack(helper, s, "a player's blow");
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(INTERRUPTED), Component.literal("the line"));
+			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
 		} finally {
 			server.getGameRules().set(GameRules.PVP, pvp, server);
 		}
@@ -518,7 +515,7 @@ public class ChannelGameTest {
 			helper.assertTrue(s.channel() == null, "no channel for the dead");
 			helper.assertValueEqual(s.ether(), 1000, Component.literal("the price came back"));
 			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no cooldown"));
-			helper.assertTrue(ChannelScene.overlays(s.drain()).stream().noneMatch(line -> line.contains("Перенос")), "no line for the dead");
+			helper.assertTrue(cues(s).isEmpty(), "no cue for the dead");
 		}
 		helper.succeed();
 	}
@@ -568,7 +565,7 @@ public class ChannelGameTest {
 				s.player.teleportTo(nether, 40.5, 100.0, -40.5, Set.of(), s.player.getYRot(), s.player.getXRot(), true);
 				helper.assertTrue(s.player.level() == nether, "in the Nether");
 				gaveBack(helper, s, "the portal");
-				helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(INTERRUPTED), Component.literal("the line"));
+				helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
 			} finally {
 				s.player.teleportTo(s.level, s.start.x, s.start.y, s.start.z, Set.of(), s.player.getYRot(), s.player.getXRot(), true);
 			}
@@ -590,8 +587,8 @@ public class ChannelGameTest {
 			s.drain();
 			DispatchReport second = s.pressX();
 			helper.assertValueEqual(steps(second), List.of("hearth_path REFUSED"), Component.literal("the second press"));
-			helper.assertValueEqual(second.line(), CANCELLED, Component.literal("says cancelled"));
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(CANCELLED), Component.literal("on the action bar once, not twice"));
+			helper.assertValueEqual(second.cues(), List.of(Cue.INTERRUPT), Component.literal("says cancelled"));
+			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("on the action bar once, not twice"));
 			gaveBack(helper, s, "the second X");
 			s.ticks(40);
 			atStart(helper, s, "and nothing carries him");
@@ -601,8 +598,8 @@ public class ChannelGameTest {
 			// The held key is a second start as well
 			s.drain();
 			DispatchReport hold = s.hold();
-			helper.assertValueEqual(hold.line(), CANCELLED, Component.literal("the held key cancels the channel of X"));
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(CANCELLED), Component.literal("once here too"));
+			helper.assertValueEqual(hold.cues(), List.of(Cue.INTERRUPT), Component.literal("the held key cancels the channel of X"));
+			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("once here too"));
 			gaveBack(helper, s, "the held key over X");
 		}
 		helper.succeed();
@@ -618,7 +615,7 @@ public class ChannelGameTest {
 			s.player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
 			s.ticks(1);
 			gaveBack(helper, s, "an empty hand");
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(CANCELLED), Component.literal("the line"));
+			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
 			s.player.setItemSlot(EquipmentSlot.MAINHAND, s.star);
 			s.pressX();
 			s.ticks(10);
@@ -638,7 +635,7 @@ public class ChannelGameTest {
 	public void noHearthRefuses(GameTestHelper helper) {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			HearthData.get(s.server).clear();
-			refused(helper, s, s.pressX(), "REFUSED", NO_HEARTH);
+			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
 			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
 		}
 		helper.succeed();
@@ -648,7 +645,7 @@ public class ChannelGameTest {
 	public void aMissingHearthRefuses(GameTestHelper helper) {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			s.level.setBlockAndUpdate(s.hearth, Blocks.AIR.defaultBlockState());
-			refused(helper, s, s.pressX(), "REFUSED", MISSING);
+			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
 			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
 		}
 		helper.succeed();
@@ -662,7 +659,7 @@ public class ChannelGameTest {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			nether.setBlockAndUpdate(at, VeldarBlocks.LAST_HEARTH.defaultBlockState());
 			HearthData.get(s.server).set(GlobalPos.of(Level.NETHER, at), Grant.of(s.player));
-			refused(helper, s, s.pressX(), "REFUSED", OTHER_WORLD);
+			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
 			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
 		} finally {
 			nether.setBlockAndUpdate(at, before);
@@ -678,11 +675,11 @@ public class ChannelGameTest {
 	public void noRoomOverTheHearthRefuses(GameTestHelper helper) {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			s.level.setBlockAndUpdate(s.hearth.above(), Blocks.STONE.defaultBlockState());
-			refused(helper, s, s.pressX(), "REFUSED", BLOCKED);
+			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
 			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
 			s.level.setBlockAndUpdate(s.hearth.above(), Blocks.AIR.defaultBlockState());
 			s.level.setBlockAndUpdate(s.hearth.above(2), Blocks.OAK_FENCE.defaultBlockState());
-			refused(helper, s, s.pressX(), "REFUSED", BLOCKED);
+			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
 			// What has no collision does not block: a torch, then water
 			s.level.setBlockAndUpdate(s.hearth.above(2), Blocks.AIR.defaultBlockState());
 			s.level.setBlockAndUpdate(s.hearth.above(), Blocks.TORCH.defaultBlockState());
@@ -699,11 +696,11 @@ public class ChannelGameTest {
 	public void lavaOverTheHearthRefuses(GameTestHelper helper) {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			s.level.setBlockAndUpdate(s.hearth.above(), Blocks.LAVA.defaultBlockState());
-			refused(helper, s, s.pressX(), "REFUSED", LAVA);
+			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
 			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
 			s.level.setBlockAndUpdate(s.hearth.above(), Blocks.AIR.defaultBlockState());
 			s.level.setBlockAndUpdate(s.hearth.above(2), Blocks.LAVA.defaultBlockState());
-			refused(helper, s, s.pressX(), "REFUSED", LAVA);
+			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
 			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
 		}
 		helper.succeed();
@@ -720,7 +717,7 @@ public class ChannelGameTest {
 			try {
 				border.setCenter(s.hearth.getX() + 300.5, s.hearth.getZ() + 0.5);
 				border.setSize(20.0);
-				refused(helper, s, s.pressX(), "REFUSED", BORDER);
+				refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
 				helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
 			} finally {
 				border.setCenter(x, z);
@@ -735,9 +732,9 @@ public class ChannelGameTest {
 	public void combatHoursSilenceTheStart(GameTestHelper helper) {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			CombatClock.start(s.player);
-			refused(helper, s, s.pressX(), "SILENCED", SILENT);
+			refused(helper, s, s.pressX(), "SILENCED", Cue.REFUSE);
 			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
-			refused(helper, s, s.hold(), "SILENCED", SILENT);
+			refused(helper, s, s.hold(), "SILENCED", Cue.REFUSE);
 			CombatClock.clear(s.player);
 			helper.assertValueEqual(steps(s.pressX()), List.of("hearth_path FIRED"), Component.literal("out of combat it starts"));
 		}
@@ -749,8 +746,8 @@ public class ChannelGameTest {
 	public void notEnoughEtherRefuses(GameTestHelper helper) {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			ManaService.set(s.player, 700);
-			refused(helper, s, s.pressX(), "NO_MANA", PREFIX + "К огню: не хватает эфира (7 из 8).");
-			refused(helper, s, s.hold(), "NO_MANA", PREFIX + "К огню: не хватает эфира (7 из 8).");
+			refused(helper, s, s.pressX(), "NO_MANA", Cue.NOT_ENOUGH);
+			refused(helper, s, s.hold(), "NO_MANA", Cue.NOT_ENOUGH);
 			helper.assertValueEqual(s.ether(), 700, Component.literal("the Ether is as it was"));
 		}
 		helper.succeed();
@@ -771,7 +768,7 @@ public class ChannelGameTest {
 			s.drain();
 			s.ticks(1);
 			gaveBack(helper, s, "combat at the end");
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(SILENT), Component.literal("the line of the silence"));
+			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the interrupt of the silence"));
 			atStart(helper, s, "he stays");
 		}
 		helper.succeed();
@@ -784,7 +781,7 @@ public class ChannelGameTest {
 		BlockPos far = new BlockPos(60, 100, -60);
 		BlockState farBefore = nether.getBlockState(far);
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
-			record Case(String what, Runnable spoil, Runnable mend, String line) {
+			record Case(String what, Runnable spoil, Runnable mend) {
 			}
 			WorldBorder border = s.level.getWorldBorder();
 			double bx = border.getCenterX();
@@ -793,24 +790,24 @@ public class ChannelGameTest {
 			HearthData data = HearthData.get(s.server);
 			GlobalPos home = data.point().orElseThrow();
 			List<Case> cases = List.of(
-				new Case("none", () -> data.clear(), () -> data.set(home, Grant.of(s.player)), NO_HEARTH),
+				new Case("none", () -> data.clear(), () -> data.set(home, Grant.of(s.player))),
 				new Case("missing", () -> s.level.setBlockAndUpdate(s.hearth, Blocks.AIR.defaultBlockState()),
-					() -> s.level.setBlockAndUpdate(s.hearth, VeldarBlocks.LAST_HEARTH.defaultBlockState()), MISSING),
+					() -> s.level.setBlockAndUpdate(s.hearth, VeldarBlocks.LAST_HEARTH.defaultBlockState())),
 				new Case("another world", () -> {
 					nether.setBlockAndUpdate(far, VeldarBlocks.LAST_HEARTH.defaultBlockState());
 					data.set(GlobalPos.of(Level.NETHER, far), Grant.of(s.player));
-				}, () -> data.set(home, Grant.of(s.player)), OTHER_WORLD),
+				}, () -> data.set(home, Grant.of(s.player))),
 				new Case("stone", () -> s.level.setBlockAndUpdate(s.hearth.above(2), Blocks.STONE.defaultBlockState()),
-					() -> s.level.setBlockAndUpdate(s.hearth.above(2), Blocks.AIR.defaultBlockState()), BLOCKED),
+					() -> s.level.setBlockAndUpdate(s.hearth.above(2), Blocks.AIR.defaultBlockState())),
 				new Case("lava", () -> s.level.setBlockAndUpdate(s.hearth.above(), Blocks.LAVA.defaultBlockState()),
-					() -> s.level.setBlockAndUpdate(s.hearth.above(), Blocks.AIR.defaultBlockState()), LAVA),
+					() -> s.level.setBlockAndUpdate(s.hearth.above(), Blocks.AIR.defaultBlockState())),
 				new Case("border", () -> {
 					border.setCenter(s.hearth.getX() + 300.5, s.hearth.getZ() + 0.5);
 					border.setSize(20.0);
 				}, () -> {
 					border.setCenter(bx, bz);
 					border.setSize(bsize);
-				}, BORDER));
+				}));
 			try {
 				for (Case c : cases) {
 					started(helper, s, s.pressX(), false);
@@ -820,7 +817,7 @@ public class ChannelGameTest {
 					try {
 						s.ticks(1);
 						gaveBack(helper, s, c.what());
-						helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(c.line()), Component.literal("the line of " + c.what()));
+						helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the interrupt of " + c.what()));
 						atStart(helper, s, c.what());
 					} finally {
 						c.mend().run();
@@ -842,11 +839,10 @@ public class ChannelGameTest {
 			started(helper, s, s.pressX(), false);
 			s.ticks(49);
 			helper.assertValueEqual(MasterService.setStage(s.server, ChannelScene.LODESTAR, 0), MasterRegistry.Change.CHANGED, Component.literal("the stage is taken"));
-			s.drain();
+			helper.assertValueEqual(cues(s), List.of(Cue.ACK), Component.literal("the owner hears the stage change"));
 			s.ticks(1);
 			gaveBack(helper, s, "stage 0");
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(PREFIX + Artifacts.label(s.star).getString() + ": вещь ещё не пробудилась для этой силы."),
-				Component.literal("the stage line"));
+			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the interrupt of the stage"));
 		}
 		helper.succeed();
 	}
@@ -861,11 +857,10 @@ public class ChannelGameTest {
 			started(helper, s, s.pressX(), false);
 			s.ticks(30);
 			TestUtil.master(helper, "lodestar", TestUtil.player(), 1);
-			s.drain();
+			cues(s);
 			s.ticks(20);
 			gaveBack(helper, s, "a twin");
-			helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(PREFIX + Artifacts.label(s.star).getString() + " молчит: это двойник."),
-				Component.literal("the twin's line"));
+			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the interrupt of the twin"));
 			atStart(helper, s, "he stays");
 		}
 		helper.succeed();
@@ -943,7 +938,7 @@ public class ChannelGameTest {
 				}
 
 				@Override
-				public Component recheck(Channel channel) {
+				public String recheck(Channel channel) {
 					calls.add("recheck");
 					return null;
 				}
@@ -986,7 +981,7 @@ public class ChannelGameTest {
 				}
 
 				@Override
-				public Component recheck(Channel channel) {
+				public String recheck(Channel channel) {
 					return null;
 				}
 
@@ -1112,7 +1107,7 @@ public class ChannelGameTest {
 				.filter(g -> !g.power().equals(HEARTH_PATH)).toList()), () -> {
 				s.ticks(30);
 				gaveBack(helper, s, "the power taken away");
-				helper.assertValueEqual(ChannelScene.overlays(s.drain()), List.of(), Component.literal("without a word"));
+				helper.assertValueEqual(cues(s), List.of(), Component.literal("without a word"));
 				atStart(helper, s, "nowhere new");
 			});
 		}
@@ -1244,7 +1239,7 @@ public class ChannelGameTest {
 			helper.assertValueEqual(ChannelScene.sounds(watcher.sent(), "minecraft:item.lodestone_compass.lock").size(), 0, Component.literal("drained already"));
 			List<Object> mine = s.drain();
 			helper.assertValueEqual(ChannelScene.sounds(mine, "minecraft:item.lodestone_compass.lock").size(), 1, Component.literal("the traveller hears the click at the Hearth"));
-			helper.assertValueEqual(ChannelScene.overlays(mine), List.of(ARRIVED), Component.literal("and reads the line"));
+			helper.assertValueEqual(CueLog.heard(s.player), List.of(), Component.literal("and no cue"));
 		}
 		helper.succeed();
 	}

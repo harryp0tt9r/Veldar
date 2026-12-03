@@ -74,7 +74,7 @@ public enum Ambience {
 		this.sounds = List.of(sounds);
 	}
 
-	private static Sound sound(String path, float volume, float pitch) {
+	public static Sound sound(String path, float volume, float pitch) {
 		return new Sound(Identifier.withDefaultNamespace(path), volume, pitch);
 	}
 

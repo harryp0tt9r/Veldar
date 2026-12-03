@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,7 +26,8 @@ import dev.veldar.data.MasterRegistry;
 import dev.veldar.net.MasterViewPayload;
 import dev.veldar.net.VeldarNetworking;
 import dev.veldar.power.LoadoutService;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * Issue, owner, stage and access of the masters, by id and wherever the stack is: the registry changes at once, the
@@ -98,7 +98,7 @@ public final class MasterService {
 	}
 
 	/**
-	 * A new owner; the stage drops to «очнулась» (A47), memory stays. The old owner keeps no access. Both are told when
+	 * A new owner; the stage drops to «очнулась» (A47), memory stays. The old owner keeps no access. Both hear a cue when
 	 * online.
 	 */
 	public static MasterRegistry.Change setOwner(MinecraftServer server, Identifier id, NameAndId owner) {
@@ -109,8 +109,8 @@ public final class MasterService {
 		MasterEntry after = registry.entry(id);
 		Veldar.LOGGER.info("[Veldar] владелец {}: {} -> {}, ступень {}", id, before.owner().map(Grant::name).orElse("-"), owner.name(),
 			after.stage());
-		tell(server, owner.id(), Texts.notice(Texts.OWNER_NEW, Texts.master(id), Texts.stage(after.stage())));
-		before.owner().ifPresent(old -> tell(server, old.id(), Texts.notice(Texts.OWNER_LOST, Texts.master(id))));
+		tell(server, owner.id(), Cue.DONE);
+		before.owner().ifPresent(old -> tell(server, old.id(), Cue.INTERRUPT));
 		return change;
 	}
 
@@ -122,7 +122,7 @@ public final class MasterService {
 		MasterRegistry.Change change = registry.setStage(id, stage);
 		if (change != MasterRegistry.Change.CHANGED) return change;
 		Veldar.LOGGER.info("[Veldar] ступень {}: {}", id, stage);
-		registry.entry(id).owner().ifPresent(o -> tell(server, o.id(), Texts.notice(Texts.STAGE_SET, Texts.master(id), Texts.stage(stage))));
+		registry.entry(id).owner().ifPresent(o -> tell(server, o.id(), Cue.ACK));
 		return change;
 	}
 
@@ -130,7 +130,7 @@ public final class MasterService {
 		MasterRegistry.Change change = MasterRegistry.get(server).allow(id, Grant.of(who));
 		if (change == MasterRegistry.Change.CHANGED) {
 			Veldar.LOGGER.info("[Veldar] допуск к {}: {}", id, who.name());
-			tell(server, who.id(), Texts.notice(Texts.ALLOWED, Texts.master(id)));
+			tell(server, who.id(), Cue.DONE);
 		}
 		return change;
 	}
@@ -140,7 +140,7 @@ public final class MasterService {
 		MasterRegistry.Change change = MasterRegistry.get(server).deny(id, who);
 		if (change == MasterRegistry.Change.CHANGED) {
 			Veldar.LOGGER.info("[Veldar] допуск к {} снят: {}", id, who);
-			tell(server, who, Texts.notice(Texts.DENIED, Texts.master(id)));
+			tell(server, who, Cue.INTERRUPT);
 		}
 		return change;
 	}
@@ -183,8 +183,9 @@ public final class MasterService {
 		return AdoptResult.ADOPTED;
 	}
 
-	private static void tell(MinecraftServer server, UUID player, Component message) {
+	// The player concerned hears the cue if he is online
+	private static void tell(MinecraftServer server, UUID player, Cue cue) {
 		ServerPlayer online = server.getPlayerList().getPlayer(player);
-		if (online != null) online.sendSystemMessage(message);
+		if (online != null) Cues.play(online, cue);
 	}
 }

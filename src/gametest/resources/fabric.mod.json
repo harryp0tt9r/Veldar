@@ -43,6 +43,7 @@
 			"dev.veldar.test.ChannelGameTest",
 			"dev.veldar.test.ChaseGameTest",
 			"dev.veldar.test.PatrolGameTest",
+			"dev.veldar.test.CuesGameTest",
 			"dev.veldar.test.BerserkGameTest",
 			"dev.veldar.test.NightWatchGameTest",
 			"dev.veldar.test.BlockNodeGameTest",
@@ -55,13 +56,23 @@
 			"dev.veldar.test.ManaGrowthGameTest",
 			"dev.veldar.test.ManaFlagsGameTest",
 			"dev.veldar.test.HudSettingsGameTest",
-			"dev.veldar.test.HudGameTest"
+			"dev.veldar.test.HudGameTest",
+			"dev.veldar.test.ObeliskDeathGameTest",
+			"dev.veldar.test.ObeliskViewGameTest",
+			"dev.veldar.test.ObeliskModuleGameTest",
+			"dev.veldar.test.ObeliskStateGameTest",
+			"dev.veldar.test.ObeliskGuardGameTest",
+			"dev.veldar.test.ObeliskDrainGameTest",
+			"dev.veldar.test.ObeliskRecordGameTest",
+			"dev.veldar.test.ObeliskVoidGameTest",
+			"dev.veldar.test.ObeliskSeamsGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"
 		]
 	},
 	"depends": {
-		"veldar": "*"
+		"veldar": "*",
+		"veldar-graves": "*"
 	}
 }

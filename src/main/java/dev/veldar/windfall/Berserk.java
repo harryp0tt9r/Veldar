@@ -8,10 +8,8 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -34,7 +32,6 @@ import dev.veldar.combat.HitSources;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.LoadoutService;
-import dev.veldar.power.Notice;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerEffects;
@@ -74,8 +71,6 @@ public final class Berserk {
 	public static final Identifier SPEED = Veldar.id("berserk_speed");
 	// The dust colour of the Бурелом (docs/MASTER_POWERS.md): resin
 	public static final int RESIN = 0x7A5C34;
-	// «Берсерк: ярость на N с.» (action bar, with the mod prefix)
-	public static final String RAGE = "veldar.berserk.rage";
 
 	// The end tick of each player's rage
 	private static final Map<UUID, Long> RAGES = new HashMap<>();
@@ -115,11 +110,10 @@ public final class Berserk {
 
 	// ----- The press
 
-	/** The effect of X: the rage starts (or starts over) and the notice says for how long. Always succeeds. */
+	/** The effect of X: the rage starts (or starts over); the roar and the sign tell it. Always succeeds. */
 	private static EffectResult press(PowerContext ctx) {
-		int ticks = start(ctx.player());
-		Component text = Component.translatable(RAGE, Math.max(1, Math.round(ticks / 20.0F)));
-		return EffectResult.success(Notice.actionBar(text.copy().withStyle(ChatFormatting.GRAY)));
+		start(ctx.player());
+		return EffectResult.success();
 	}
 
 	/** Starts the player's rage for the power's time and returns that time in ticks. */

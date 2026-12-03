@@ -78,6 +78,7 @@ import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.Powers;
 import dev.veldar.text.AdminChannel;
+import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
 
 /**
@@ -307,7 +308,8 @@ public class CommandsGameTest {
 				ItemEntity drop = drops.getFirst();
 				MasterEntry entry = TestUtil.registry(helper).entry(TestUtil.id("great_serpent"));
 				helper.assertTrue(Artifacts.data(drop.getItem()).instance().equals(entry.instance()), "the genuine instance dropped");
-				helper.assertValueEqual(chats(a.sent()), List.of("[Наследие] Инвентарь полон: Полоз лежит под ногами."), Component.literal("told"));
+				helper.assertValueEqual(chats(a.sent()), List.of(), Component.literal("no line"));
+				helper.assertTrue(CueLog.heard(target).contains(Cue.REFUSE), "the full inventory sounds the refusal");
 				helper.assertValueEqual(stacksOf(target, VeldarItems.GREAT_SERPENT).size(), 0, Component.literal("nothing in the full inventory"));
 
 				drop.playerTouch(other);

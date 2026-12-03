@@ -33,6 +33,7 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTable;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * What a key press costs (0.2.2): the price is spent when the power fires and starts its cooldown, and only then; a
@@ -49,12 +50,18 @@ public class ManaCostGameTest {
 	private static final Identifier TRENCH = TestUtil.id("trench");
 	private static final Identifier PITFALL = TestUtil.id("pitfall");
 	private static final Identifier RADUNITSA = TestUtil.id("radunitsa");
-	private static final String STUB = ": пока не действует.";
 
 	private static DispatchReport press(GameTestHelper helper, FakePlayer player, PowerKey key) {
 		DispatchReport report = KeyPressHandler.handle(player, key);
 		if (report == null) helper.fail("press of " + key + " was not dispatched");
 		return report;
+	}
+
+	// A press told by sound alone: exactly these cues were asked for, no action bar line, no chat
+	private static void assertCues(GameTestHelper helper, DispatchReport report, String what, Cue... cues) {
+		helper.assertValueEqual(report.cues(), List.of(cues), Component.literal(what + ": cues"));
+		helper.assertValueEqual(report.line(), "", Component.literal(what + ": no line"));
+		helper.assertTrue(report.chat().isEmpty(), what + ": no chat");
 	}
 
 	private static List<String> steps(DispatchReport report) {
@@ -94,8 +101,8 @@ public class ManaCostGameTest {
 	}
 
 	/**
-	 * A refusal spends nothing and starts nothing: 3.99 of 10 against a price of 6 -> «не хватает эфира (3 из 6)» (the
-	 * Ether is shown in whole units rounded down), the Ether as it was, the cooldown ready, no payload, no accounting.
+	 * A refusal spends nothing and starts nothing: 3.99 of 10 against a price of 6 -> the NOT_ENOUGH cue, the Ether as it
+	 * was, the cooldown ready, no payload, no accounting.
 	 */
 	@GameTest
 	public void refusalSpendsNothing(GameTestHelper helper) {
@@ -107,7 +114,7 @@ public class ManaCostGameTest {
 				rig.clear();
 				DispatchReport report = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(report), List.of("bindweed NO_MANA"), Component.literal("steps"));
-				helper.assertValueEqual(report.line(), "[Наследие] Вьюн: не хватает эфира (3 из 6).", Component.literal("the single refusal"));
+				assertCues(helper, report, "the single refusal", Cue.NOT_ENOUGH);
 				helper.assertValueEqual(ManaService.centi(p), 399, Component.literal("nothing taken"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 				helper.assertValueEqual(rig.payloads(), List.of(), Component.literal("nothing told"));
@@ -177,13 +184,13 @@ public class ManaCostGameTest {
 				ManaService.set(p, 100);
 				DispatchReport poor = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(poor), List.of("patrol NO_MANA"), Component.literal("Ether before the remainder rule"));
-				helper.assertValueEqual(poor.line(), "[Наследие] Обход: не хватает эфира (1 из 2).", Component.literal("its line"));
+				assertCues(helper, poor, "not enough Ether", Cue.NOT_ENOUGH);
 
 				// 13: the price is there, the 12 kept for the Калитка are not
 				ManaService.set(p, 1300);
 				DispatchReport kept = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(kept), List.of("patrol REMAINDER"), Component.literal("the remainder rule"));
-				helper.assertValueEqual(kept.line(), "[Наследие] Обход: оставь эфир на Калитка (нужно 12).", Component.literal("its line"));
+				assertCues(helper, kept, "the remainder rule", Cue.NOT_ENOUGH);
 				helper.assertValueEqual(ManaService.centi(p), 1300, Component.literal("nothing taken"));
 				helper.assertTrue(CooldownService.ready(p, PATROL), "no cooldown");
 
@@ -197,7 +204,7 @@ public class ManaCostGameTest {
 				ManaService.set(p, 100);
 				DispatchReport cooling = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(cooling), List.of("patrol ON_COOLDOWN"), Component.literal("the cooldown first"));
-				helper.assertTrue(cooling.line().startsWith("[Наследие] Обход: "), "its line: " + cooling.line());
+				assertCues(helper, cooling, "the cooldown", Cue.REFUSE);
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -226,8 +233,8 @@ public class ManaCostGameTest {
 	}
 
 	/**
-	 * Z with two events and Ether for one: the second is refused without being counted, and in the merged line its text is
-	 * the short «мало эфира (0 из 10)»; alone the same refusal reads in full.
+	 * Z with two events and Ether for one: the second is refused without being counted, and the press sounds the first's
+	 * stub (REFUSE) and then the NOT_ENOUGH of the second; alone the same refusal is the NOT_ENOUGH alone.
 	 */
 	@GameTest
 	public void mergedZLine(GameTestHelper helper) {
@@ -238,7 +245,7 @@ public class ManaCostGameTest {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
 				DispatchReport merged = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(merged), List.of("wicket FIRED", "bulwark NO_MANA"), Component.literal("steps"));
-				helper.assertValueEqual(merged.line(), "[Наследие] Калитка" + STUB + " · Заслон: мало эфира (0 из 10)", Component.literal("the merged line"));
+				assertCues(helper, merged, "the stub, then the lack", Cue.REFUSE, Cue.NOT_ENOUGH);
 				helper.assertValueEqual(merged.fired(), List.of(WICKET), Component.literal("a refusal is not a firing"));
 				helper.assertTrue(CooldownService.ready(p, BULWARK), "the refused power starts no cooldown");
 
@@ -247,7 +254,7 @@ public class ManaCostGameTest {
 				ManaService.set(p, 300);
 				p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
 				DispatchReport alone = press(helper, p, PowerKey.Z);
-				helper.assertValueEqual(alone.line(), "[Наследие] Заслон: не хватает эфира (3 из 10).", Component.literal("a single refusal in full"));
+				assertCues(helper, alone, "a single refusal", Cue.NOT_ENOUGH);
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -256,13 +263,11 @@ public class ManaCostGameTest {
 	}
 
 	/**
-	 * The action bar holds about 427 px (the GUI width at the automatic scale; KB 90_mod.md 0.1.10): a merged Z line of two
-	 * parts keeps the short refusal with its numbers, one of three or four folds every refusal for lack of Ether into one
-	 * part where the first stood, «Калитка, Заслон: мало эфира», and a remainder refusal loses its amount in any merged line.
-	 * A single refusal stays in full. The widths themselves are measured by the client test.
+	 * However many pieces cannot pay in one Z press (four, three, two, one), the player hears the NOT_ENOUGH cue once, a
+	 * remainder refusal sounds the same cue, and a cooling piece adds its REFUSE after it, in the order of the walk.
 	 */
 	@GameTest
-	public void crowdedZLineFoldsTheLacks(GameTestHelper helper) {
+	public void crowdedZPressSoundsOnce(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
@@ -275,17 +280,15 @@ public class ManaCostGameTest {
 
 				DispatchReport four = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(four), List.of("wicket NO_MANA", "bulwark NO_MANA", "waymarks NO_MANA", "leap NO_MANA"), Component.literal("four refusals"));
-				helper.assertValueEqual(four.line(), "[Наследие] Калитка, Заслон, Вешки, Скок: мало эфира", Component.literal("four refusals, one part"));
+				assertCues(helper, four, "four refusals, one cue", Cue.NOT_ENOUGH);
 				p.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
-				helper.assertValueEqual(press(helper, p, PowerKey.Z).line(), "[Наследие] Калитка, Заслон, Скок: мало эфира", Component.literal("three refusals, one part"));
+				assertCues(helper, press(helper, p, PowerKey.Z), "three refusals, one cue", Cue.NOT_ENOUGH);
 				p.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
-				helper.assertValueEqual(press(helper, p, PowerKey.Z).line(), "[Наследие] Калитка: мало эфира (0 из 12) · Заслон: мало эфира (0 из 14)",
-					Component.literal("two parts keep their numbers"));
+				assertCues(helper, press(helper, p, PowerKey.Z), "two refusals, one cue", Cue.NOT_ENOUGH);
 				p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
-				helper.assertValueEqual(press(helper, p, PowerKey.Z).line(), "[Наследие] Заслон: не хватает эфира (0 из 14).",
-					Component.literal("one refusal in full"));
+				assertCues(helper, press(helper, p, PowerKey.Z), "one refusal", Cue.NOT_ENOUGH);
 
-				// The folded part stands where the first refusal stood, between the other kinds of parts: the Заслон cooling down
+				// A cooling piece among the lacks: the cues come in the order of the walk, the Заслон cooling down
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", p.nameAndId(), 2));
@@ -294,19 +297,18 @@ public class ManaCostGameTest {
 				ManaService.set(p, 500);
 				DispatchReport mixed = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(mixed), List.of("wicket NO_MANA", "bulwark ON_COOLDOWN", "waymarks NO_MANA", "leap NO_MANA"), Component.literal("mixed"));
-				helper.assertValueEqual(mixed.line(), "[Наследие] Калитка, Вешки, Скок: мало эфира · Заслон: 2 мин 30 с", Component.literal("folded where the first stood"));
+				assertCues(helper, mixed, "lacks, then the cooling piece", Cue.NOT_ENOUGH, Cue.REFUSE);
 				CooldownService.resetAll(p);
 
-				// A remainder refusal: the Скок may not take the Ether the Калитка needs; in a merged line without the amount
+				// A remainder refusal: the Скок may not take the Ether the Калитка needs; it sounds the same cue
 				p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
 				p.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
 				ManaService.set(p, 1000);
 				DispatchReport two = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(two), List.of("wicket NO_MANA", "leap REMAINDER"), Component.literal("a lack and a remainder"));
-				helper.assertValueEqual(two.line(), "[Наследие] Калитка: мало эфира (10 из 12) · Скок: оставь эфир на Калитка", Component.literal("two parts"));
+				assertCues(helper, two, "a lack and a remainder, one cue", Cue.NOT_ENOUGH);
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
-				helper.assertValueEqual(press(helper, p, PowerKey.Z).line(),
-					"[Наследие] Калитка, Заслон: мало эфира · Скок: оставь эфир на Калитка", Component.literal("three parts: the lacks fold, the remainder stays"));
+				assertCues(helper, press(helper, p, PowerKey.Z), "two lacks and a remainder, one cue", Cue.NOT_ENOUGH);
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -463,7 +465,7 @@ public class ManaCostGameTest {
 				ManaService.set(p, 1600);
 				DispatchReport held = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(held), List.of("trench REMAINDER"), Component.literal("the Ров keeps the Западня's 14"));
-				helper.assertValueEqual(held.line(), "[Наследие] Ров: оставь эфир на Западня (нужно 14).", Component.literal("its line"));
+				assertCues(helper, held, "the event kept", Cue.NOT_ENOUGH);
 
 				// The Западня cooling down: only the reaction's 4 are kept
 				CooldownService.start(PowerContext.of(p, p.getMainHandItem(), grant(p.getMainHandItem(), "pitfall")));
@@ -471,7 +473,7 @@ public class ManaCostGameTest {
 				ManaService.set(p, 600);
 				DispatchReport reaction = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(reaction), List.of("trench REMAINDER"), Component.literal("6 - 3 = 3 < 4"));
-				helper.assertValueEqual(reaction.line(), "[Наследие] Ров: оставь эфир на Радуница (нужно 4).", Component.literal("its line"));
+				assertCues(helper, reaction, "the reaction kept", Cue.NOT_ENOUGH);
 				ManaService.set(p, 700);
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("trench FIRED"), Component.literal("7 - 3 = 4"));
 				helper.assertValueEqual(ManaService.centi(p), 400, Component.literal("left with the reaction's 4"));

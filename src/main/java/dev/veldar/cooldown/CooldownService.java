@@ -7,9 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -111,16 +109,6 @@ public final class CooldownService {
 
 	public static int remainingTicks(ServerPlayer player, Identifier power) {
 		return state(player.getUUID()).remaining(power, now(player.level().getServer()));
-	}
-
-	// «<name>: <time left>» without the prefix, for a line of its own or the merged Z line (0.1.10)
-	public static Component remainingNotice(ServerPlayer player, Identifier power) {
-		return Component.translatable(Texts.COOLDOWN, PowerDef.name(power).withStyle(ChatFormatting.AQUA),
-			Texts.duration(remainingTicks(player, power)).withStyle(ChatFormatting.WHITE)).withStyle(ChatFormatting.RED);
-	}
-
-	public static void showRemaining(ServerPlayer player, Identifier power) {
-		player.sendOverlayMessage(Texts.prefixed(remainingNotice(player, power)));
 	}
 
 	// Every cooldown of the player ends now: the store entry and every display group

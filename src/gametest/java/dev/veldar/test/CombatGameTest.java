@@ -15,6 +15,7 @@ import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.resources.Identifier;
@@ -68,6 +69,7 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTable;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * The combat clock, PvP and CanAffect (0.2.3). The clock starts only for the player who hits another player (melee, an
@@ -83,8 +85,14 @@ public class CombatGameTest {
 	private static final Identifier HEARTH_PATH = TestUtil.id("hearth_path");
 	private static final Identifier BULWARK = TestUtil.id("bulwark");
 	private static final Identifier PATROL = TestUtil.id("patrol");
-	private static final String STUB = ": пока не действует.";
-	private static final String LEAP_SILENT = "[Наследие] Скок: молчит в бою.";
+	private static final Identifier WICKET = TestUtil.id("wicket");
+
+	// A press told by sound alone: exactly these cues were asked for, no action bar line, no chat
+	private static void assertCues(GameTestHelper helper, DispatchReport report, String what, Cue... cues) {
+		helper.assertValueEqual(report.cues(), List.of(cues), Component.literal(what + ": cues"));
+		helper.assertValueEqual(report.line(), "", Component.literal(what + ": no line"));
+		helper.assertTrue(report.chat().isEmpty(), what + ": no chat");
+	}
 
 	/** The combat clock on a clock the test moves by hand; the store put back after. */
 	private static final class Clock implements AutoCloseable {
@@ -522,7 +530,7 @@ public class CombatGameTest {
 					CombatClock.start(p);
 					DispatchReport report = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(report), List.of("leap SILENCED"), Component.literal("steps"));
-					helper.assertValueEqual(report.line(), LEAP_SILENT, Component.literal("the exact text"));
+					assertCues(helper, report, "the silence", Cue.REFUSE);
 					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("no cooldown"));
 					helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "nothing in the cooldown store");
 					helper.assertValueEqual(ManaService.centi(p), before, Component.literal("no Ether spent"));
@@ -533,7 +541,7 @@ public class CombatGameTest {
 					clock.advance(200);
 					DispatchReport after = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(after), List.of("leap FIRED"), Component.literal("fires after the clock"));
-					helper.assertValueEqual(after.line(), "[Наследие] Скок" + STUB, Component.literal("the stub line"));
+					assertCues(helper, after, "the stub", Cue.REFUSE);
 					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 120, Component.literal("the cooldown starts"));
 					helper.assertValueEqual(ManaService.centi(p), before - 600, Component.literal("the price is paid"));
 				} finally {
@@ -558,7 +566,7 @@ public class CombatGameTest {
 					CombatClock.start(p);
 					DispatchReport report = press(helper, p, PowerKey.X);
 					helper.assertValueEqual(steps(report), List.of("hearth_path SILENCED"), Component.literal("steps"));
-					helper.assertValueEqual(report.line(), "[Наследие] К огню: молчит в бою.", Component.literal("the exact text"));
+					assertCues(helper, report, "the silence", Cue.REFUSE);
 					helper.assertValueEqual(CooldownService.remainingTicks(p, HEARTH_PATH), 0, Component.literal("no cooldown"));
 					helper.assertValueEqual(ManaService.centi(p), before, Component.literal("no Ether spent"));
 					CombatClock.clear(p);
@@ -585,7 +593,7 @@ public class CombatGameTest {
 					CombatClock.start(p);
 					DispatchReport report = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(report), List.of("bulwark FIRED"), Component.literal("steps"));
-					helper.assertValueEqual(report.line(), "[Наследие] Заслон" + STUB, Component.literal("line"));
+					assertCues(helper, report, "the stub", Cue.REFUSE);
 					helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 3000, Component.literal("cooldown"));
 					helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("the price (cut to the reserve) is paid"));
 				} finally {
@@ -599,7 +607,7 @@ public class CombatGameTest {
 	/**
 	 * The X walk over the worn pieces: Скок silenced on the boots is remembered and the walk goes on, so a later entry
 	 * that fires decides (the helmet's toggle) and the silence is not said; a later entry refused by its own precheck
-	 * decides too (Обход); with nothing else the silence line is said, still with no cooldown and no Ether.
+	 * decides too (Обход); with nothing else the silence is sounded, still with no cooldown and no Ether.
 	 */
 	@GameTest(skyAccess = true)
 	public void xWalkGoesOnPastASilencedEntry(GameTestHelper helper) {
@@ -615,16 +623,17 @@ public class CombatGameTest {
 					p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", p.nameAndId(), 2));
 					int before = ManaService.centi(p);
 					CombatClock.start(p);
-					// Alone on the boots: the silence is said
+					// Alone on the boots: the silence is sounded
 					DispatchReport alone = press(helper, p, PowerKey.X);
 					helper.assertTrue(PowerDispatcher.lookingAtBlock(p), "the floor is near");
 					helper.assertValueEqual(steps(alone), List.of("leap SILENCED"), Component.literal("alone"));
-					helper.assertValueEqual(alone.line(), LEAP_SILENT, Component.literal("the silence line"));
+					assertCues(helper, alone, "the silence", Cue.REFUSE);
 					// With the helmet's toggle behind it: the toggle fires, the silence is not said
 					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId()));
 					DispatchReport onward = press(helper, p, PowerKey.X);
 					helper.assertValueEqual(steps(onward), List.of("leap SILENCED", "atonement FIRED"), Component.literal("the walk went on"));
 					helper.assertValueEqual(onward.line(), "[Наследие] Отвод: выключен", Component.literal("the toggle's line"));
+					helper.assertValueEqual(onward.cues(), List.of(), Component.literal("and the silence is not sounded"));
 					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("no cooldown for the silenced one"));
 					helper.assertValueEqual(ManaService.centi(p), before, Component.literal("no Ether"));
 				} finally {
@@ -700,7 +709,7 @@ public class CombatGameTest {
 
 	private static void assertSilenced(GameTestHelper helper, DispatchReport report, String what) {
 		helper.assertValueEqual(steps(report), List.of("leap SILENCED"), Component.literal(what + ": steps"));
-		helper.assertValueEqual(report.line(), LEAP_SILENT, Component.literal(what + ": the silence is said"));
+		assertCues(helper, report, what + ": the silence is sounded", Cue.REFUSE);
 	}
 
 	// The same walk with an ACTIVE entry behind the silenced one: it fires (and pays), or it is refused by its own precheck and that decides
@@ -722,7 +731,7 @@ public class CombatGameTest {
 							CombatClock.start(p);
 							DispatchReport fires = press(helper, p, PowerKey.X);
 							helper.assertValueEqual(steps(fires), List.of("leap SILENCED", "patrol FIRED"), Component.literal("the later active fired"));
-							helper.assertValueEqual(fires.line(), "[Наследие] Обход" + STUB, Component.literal("its line"));
+							assertCues(helper, fires, "its stub", Cue.REFUSE);
 							helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("the silenced one started nothing"));
 							CooldownService.resetAll(p);
 							previous = PowerEffects.register(PATROL, refusing);
@@ -744,7 +753,7 @@ public class CombatGameTest {
 
 	/**
 	 * The Z walk: a silenced entry does not count as fired and is remembered; when another piece fires, only that is said;
-	 * when nothing else answers, the silence line stands alone as one part.
+	 * when nothing else answers, the silence is sounded alone.
 	 */
 	@GameTest
 	public void zWalkWithASilencedEntry(GameTestHelper helper) {
@@ -756,11 +765,20 @@ public class CombatGameTest {
 					CombatClock.start(p);
 					DispatchReport alone = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(alone), List.of("leap SILENCED"), Component.literal("alone"));
-					helper.assertValueEqual(alone.line(), LEAP_SILENT, Component.literal("one part, said at the end"));
+					assertCues(helper, alone, "one cue, at the end", Cue.REFUSE);
 					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
-					DispatchReport both = press(helper, p, PowerKey.Z);
+					// The helmet answers with a line of its own, so that its notice and the silence cannot be taken for one another
+					PowerEffect says = ctx -> EffectResult.success(Notice.actionBar(Component.literal("Калитка встала.")));
+					PowerEffect stub = PowerEffects.register(WICKET, says);
+					DispatchReport both;
+					try {
+						both = press(helper, p, PowerKey.Z);
+					} finally {
+						PowerEffects.register(WICKET, stub);
+					}
 					helper.assertValueEqual(steps(both), List.of("wicket FIRED", "leap SILENCED"), Component.literal("the helmet fired, the boots were silent"));
-					helper.assertValueEqual(both.line(), "[Наследие] Калитка" + STUB, Component.literal("only what fired is said"));
+					helper.assertValueEqual(both.line(), "[Наследие] Калитка встала.", Component.literal("only what fired is said"));
+					helper.assertValueEqual(both.cues(), List.of(), Component.literal("and the silence is not sounded"));
 					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("no cooldown for the silenced one"));
 				} finally {
 					ManaTestUtil.done(p);
@@ -770,9 +788,9 @@ public class CombatGameTest {
 		helper.succeed();
 	}
 
-	// The wire: the silence is one action bar line for the pressing player and nothing else (no chat, no sound)
+	// The wire: the silence is one REFUSE sound for the pressing player and nothing else (no action bar line, no chat)
 	@GameTest
-	public void silenceReachesThePlayerAsOneLine(GameTestHelper helper) {
+	public void silenceReachesThePlayerAsOneSound(GameTestHelper helper) {
 		try (Clock clock = new Clock()) {
 			TestUtil.Connected connected = TestUtil.connect(helper);
 			try {
@@ -783,10 +801,10 @@ public class CombatGameTest {
 					connected.sent();
 					press(helper, p, PowerKey.Z);
 					List<Object> sent = connected.sent();
-					List<ClientboundSystemChatPacket> lines = TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class);
-					helper.assertValueEqual(lines.size(), 1, Component.literal("one packet"));
-					helper.assertTrue(lines.getFirst().overlay(), "on the action bar");
-					helper.assertValueEqual(lines.getFirst().content().getString(), LEAP_SILENT, Component.literal("the text"));
+					helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).isEmpty(), "no line, no chat");
+					List<String> sounds = TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
+						.map(packet -> packet.getSound().value().location() + " " + packet.getVolume() + " " + packet.getPitch()).toList();
+					helper.assertValueEqual(sounds, List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("one low note"));
 					p.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
 				}, "starfall");
 			} finally {

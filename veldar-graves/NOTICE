@@ -1,0 +1,23 @@
+veldar-graves
+=============
+
+This module is a modified copy (a fork) of Universal Graves.
+
+  Universal Graves by Patbox (pb4.eu)
+  https://github.com/Patbox/UniversalGraves
+  tag 3.13.0+26.3, commit 7f7508e019b1dd845b54ff56e0cd140e150ddd93
+  licence: LGPL-3.0-only (see LICENSE, and COPYING-GPL-3.0.txt which LGPL section 4 requires alongside it)
+  modified for Veldar ("Наследие Велдаров") on 2026-10-26; the changes are listed in CHANGES.md
+
+Every upstream file that was modified carries a "Modified by Veldar" header. Files added by Veldar carry a
+"Veldar addition" header. Nothing of the module is taken from any other project.
+
+The module depends on Minecraft, Fabric Loader and Fabric API only. Universal Graves' own dependencies (Polymer, sgui,
+placeholder-api, predicate-api, server-translations-api, common-protection-api, trinkets, permissions, goml) are not used.
+
+The rest of Veldar is a separate work that reaches this module only through its public API (eu.pb4.graves.GravesApi) and
+its events. The module can be replaced by a modified version under the same mod id (veldar-graves) and the same API.
+The complete corresponding source of this module is the directory it was built from (see the sources jar).
+
+Do not install the original Universal Graves next to this module: both would be fine for the game's registry (the ids
+here are in the namespace veldar_graves), but they would both take the same deaths.

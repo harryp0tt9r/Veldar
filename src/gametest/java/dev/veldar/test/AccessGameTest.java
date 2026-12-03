@@ -57,7 +57,8 @@ import dev.veldar.data.MasterRegistry;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterService;
 import dev.veldar.text.AdminChannel;
-import dev.veldar.text.Texts;
+import dev.veldar.text.Cues;
+import dev.veldar.text.Cues.Cue;
 
 // Who a stack answers to (§2.8), the stranger rules of A45 (no hit, no mining, no use, worn pieces slip off; twins and
 // blanks for everyone; admins too, D15), refusal notices and their windows, and who counts as an admin (A56)
@@ -137,7 +138,7 @@ public class AccessGameTest {
 
 			stranger.setItemSlot(EquipmentSlot.MAINHAND, sword.copy());
 			assertNoHit(helper, stranger, "stranger");
-			helper.assertValueEqual(noticeKey(stranger), Texts.DENY, Component.literal("stranger notice"));
+			assertRefused(helper, stranger, "stranger notice");
 			creative.setItemSlot(EquipmentSlot.MAINHAND, sword.copy());
 			assertNoHit(helper, creative, "creative stranger");
 
@@ -149,10 +150,10 @@ public class AccessGameTest {
 			// A twin and a blank are silent for everyone, the snapshot's own owner included
 			owner.setItemSlot(EquipmentSlot.MAINHAND, twinOf(sword));
 			assertNoHit(helper, owner, "twin");
-			helper.assertValueEqual(noticeKey(owner), Texts.TWIN, Component.literal("twin notice"));
+			assertRefused(helper, owner, "twin notice");
 			owner.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TestUtil.def("dry_wind").item()));
 			assertNoHit(helper, owner, "blank");
-			helper.assertValueEqual(noticeKey(owner), Texts.BLANK, Component.literal("blank notice"));
+			assertRefused(helper, owner, "blank notice");
 			// Control: a plain sword hits
 			stranger.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
 			assertHit(helper, stranger, "plain sword");
@@ -177,7 +178,7 @@ public class AccessGameTest {
 				InteractionResult.FAIL, Component.literal("mining does not start"));
 			helper.assertFalse(stranger.gameMode.destroyBlock(pos), "the stranger's break is refused");
 			helper.assertBlockPresent(Blocks.STONE, rel);
-			helper.assertValueEqual(noticeKey(stranger), Texts.DENY, Component.literal("stranger notice"));
+			assertRefused(helper, stranger, "stranger notice");
 			// Creative breaks at once on START_DESTROY_BLOCK: refused there too (no creative exception)
 			creative.setItemSlot(EquipmentSlot.MAINHAND, pickaxe.copy());
 			startDestroy(creative, pos, level);
@@ -225,7 +226,7 @@ public class AccessGameTest {
 			stranger.setItemSlot(EquipmentSlot.MAINHAND, bow.copy());
 			helper.assertValueEqual(use(stranger, InteractionHand.MAIN_HAND), InteractionResult.FAIL, Component.literal("stranger bow"));
 			helper.assertFalse(stranger.isUsingItem(), "the stranger's bow does not draw");
-			helper.assertValueEqual(noticeKey(stranger), Texts.DENY, Component.literal("bow notice"));
+			assertRefused(helper, stranger, "bow notice");
 			stranger.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
 			stranger.setItemSlot(EquipmentSlot.OFFHAND, bow.copy());
 			use(stranger, InteractionHand.OFF_HAND);
@@ -246,7 +247,7 @@ public class AccessGameTest {
 			MasterService.setOwner(level.getServer(), TestUtil.id("snake_tongue"), stranger.nameAndId());
 			owner.releaseUsingItem();
 			helper.assertTrue(arrowsNear(helper).isEmpty(), "a bow that stopped answering mid-draw shoots nothing");
-			helper.assertValueEqual(noticeKey(owner), Texts.DENY, Component.literal("release notice"));
+			assertRefused(helper, owner, "release notice");
 			// A draw that is not released is ended by the sweep
 			MasterService.setOwner(level.getServer(), TestUtil.id("snake_tongue"), owner.nameAndId());
 			use(owner, InteractionHand.MAIN_HAND);
@@ -301,7 +302,7 @@ public class AccessGameTest {
 			helper.assertTrue(StrangerGuard.enforceWorn(stranger), "moved off");
 			helper.assertTrue(stranger.getItemBySlot(EquipmentSlot.HEAD).isEmpty(), "head is empty");
 			helper.assertTrue(slotOf(stranger, hag) >= 0, "the helmet is in the inventory");
-			helper.assertValueEqual(noticeKey(stranger), Texts.ARMOR_OFF_DENY, Component.literal("slip notice"));
+			assertRefused(helper, stranger, "slip notice");
 			helper.assertFalse(StrangerGuard.enforceWorn(stranger), "nothing more to move");
 
 			// Owner and allowed keep theirs
@@ -318,7 +319,7 @@ public class AccessGameTest {
 			helper.assertTrue(StrangerGuard.enforceWorn(owner), "twin and blank moved");
 			helper.assertTrue(owner.getItemBySlot(EquipmentSlot.LEGS).isEmpty() && owner.getItemBySlot(EquipmentSlot.FEET).isEmpty(), "legs and feet empty");
 			helper.assertFalse(owner.getItemBySlot(EquipmentSlot.HEAD).isEmpty(), "the genuine helmet stays");
-			helper.assertValueEqual(noticeKey(owner), Texts.ARMOR_OFF_SILENT, Component.literal("silent slip notice"));
+			assertRefused(helper, owner, "silent slip notice");
 
 			// The sweep does it as well
 			FakePlayer swept = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
@@ -336,7 +337,7 @@ public class AccessGameTest {
 			List<ItemEntity> dropped = TestUtil.itemsNear(helper, new BlockPos(2, 1, 2), 3).stream().filter(e -> sameUuid(e.getItem(), heart)).toList();
 			helper.assertValueEqual(dropped.size(), 1, Component.literal("survival: one dropped chestplate"));
 			helper.assertValueEqual(dropped.getFirst().getAge(), -32768, Component.literal("survival: the drop never despawns"));
-			helper.assertValueEqual(noticeKey(full), Texts.ARMOR_DROP_DENY, Component.literal("survival: drop notice"));
+			assertRefused(helper, full, "survival: drop notice");
 			dropped.forEach(ItemEntity::discard);
 
 			// Creative with a full inventory: the creative pickup of a stack that does not fit deletes it, so no plain item
@@ -351,7 +352,7 @@ public class AccessGameTest {
 				"creative: no plain item dropped");
 			List<ItemEntity> creativeDrop = TestUtil.itemsNear(helper, new BlockPos(2, 1, 2), 3).stream().filter(e -> sameUuid(e.getItem(), heart)).toList();
 			helper.assertValueEqual(creativeDrop.size(), 1, Component.literal("creative: one dropped chestplate"));
-			helper.assertValueEqual(noticeKey(creative), Texts.ARMOR_DROP_DENY, Component.literal("creative: drop notice"));
+			assertRefused(helper, creative, "creative: drop notice");
 			// Once the pickup delay is over (fake players are not ticked, so their touch is called here): the wearer's
 			// touch leaves the drop alone, the owner's takes it
 			ItemEntity drop = creativeDrop.getFirst();
@@ -372,7 +373,7 @@ public class AccessGameTest {
 			blankDrop.getFirst().playerTouch(owner);
 			helper.assertTrue(blankDrop.getFirst().isAlive(), "creative blank: no one picks it up");
 			helper.assertValueEqual(blankDrop.getFirst().getAge(), -32768, Component.literal("creative blank: the drop never despawns"));
-			helper.assertValueEqual(noticeKey(creative), Texts.ARMOR_DROP_SILENT, Component.literal("creative blank: drop notice"));
+			assertRefused(helper, creative, "creative blank: drop notice");
 			blankDrop.forEach(ItemEntity::discard);
 		}, "night_hag", "storm_petrel", "iron_heart");
 		helper.succeed();
@@ -394,7 +395,7 @@ public class AccessGameTest {
 			helper.assertTrue(wearer.getItemBySlot(EquipmentSlot.HEAD).isEmpty(), "head empty after the tick");
 			helper.assertTrue(wearer.getInventory().getItem(0).is(blank), "the blank is in the first slot");
 			helper.assertFalse(StrangerGuard.isPending(wearer), "the queue is empty");
-			helper.assertValueEqual(noticeKey(wearer), Texts.ARMOR_OFF_SILENT, Component.literal("slip notice"));
+			assertRefused(helper, wearer, "slip notice");
 			helper.succeed();
 		});
 	}
@@ -415,7 +416,7 @@ public class AccessGameTest {
 			try {
 				helper.assertTrue(online.getItemBySlot(EquipmentSlot.FEET).isEmpty(), "feet empty at the next tick");
 				helper.assertTrue(online.getInventory().getItem(0).is(blank), "the blank is in the first slot");
-				helper.assertValueEqual(noticeKey(online), Texts.ARMOR_OFF_SILENT, Component.literal("slip notice"));
+				assertRefused(helper, online, "slip notice");
 			} finally {
 				// The mock player joined the real player list: leave nobody behind
 				online.getInventory().clearContent();
@@ -432,50 +433,60 @@ public class AccessGameTest {
 		}
 	}
 
+	// Cues.WINDOW: a refusal sounds once per window per player, whatever the item that refused
 	@GameTest
 	public void noticesThrottled(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			FakePlayer stranger = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			ItemStack sword = TestUtil.master(helper, "dry_wind", TestUtil.player());
-			stranger.setItemSlot(EquipmentSlot.MAINHAND, sword.copy());
-			helper.assertTrue(AccessService.lastNotice(stranger.getUUID()) == null, "no notice yet");
-			helper.assertValueEqual(StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem()), InteractionResult.FAIL, Component.literal("first"));
-			helper.assertValueEqual(AccessService.lastNotice(stranger.getUUID()).count(), 1, Component.literal("one notice"));
-			for (int i = 0; i < 5; i++) StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem());
-			helper.assertValueEqual(AccessService.lastNotice(stranger.getUUID()).count(), 1, Component.literal("repeats within the window are dropped"));
-			stranger.setItemSlot(EquipmentSlot.MAINHAND, twinOf(sword));
-			StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem());
-			AccessService.Notice notice = AccessService.lastNotice(stranger.getUUID());
-			helper.assertValueEqual(notice.count(), 2, Component.literal("another notice goes out"));
-			helper.assertValueEqual(notice.key(), Texts.TWIN, Component.literal("twin notice"));
-			// A plain item is never refused
-			stranger.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
-			helper.assertValueEqual(StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem()), InteractionResult.PASS, Component.literal("plain"));
+			try (CueLog log = CueLog.open()) {
+				FakePlayer stranger = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+				ItemStack sword = TestUtil.master(helper, "dry_wind", TestUtil.player());
+				stranger.setItemSlot(EquipmentSlot.MAINHAND, sword.copy());
+				helper.assertTrue(log.of(stranger).isEmpty(), "no cue yet");
+				helper.assertValueEqual(StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem()), InteractionResult.FAIL, Component.literal("first"));
+				helper.assertValueEqual(log.of(stranger), List.of(Cue.REFUSE), Component.literal("one cue"));
+				for (int i = 0; i < 5; i++) {
+					helper.assertValueEqual(StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem()), InteractionResult.FAIL, Component.literal("still refused"));
+				}
+				helper.assertValueEqual(log.of(stranger).size(), 1, Component.literal("repeats within the window are dropped"));
+				stranger.setItemSlot(EquipmentSlot.MAINHAND, twinOf(sword));
+				helper.assertValueEqual(StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem()), InteractionResult.FAIL, Component.literal("a twin is refused"));
+				helper.assertValueEqual(log.of(stranger).size(), 1, Component.literal("another item does not open a new window"));
+				// A plain item is never refused
+				stranger.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
+				helper.assertValueEqual(StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem()), InteractionResult.PASS, Component.literal("plain"));
+				helper.assertValueEqual(log.of(stranger).size(), 1, Component.literal("a plain item says nothing"));
+			}
 		}, "dry_wind");
 		helper.succeed();
 	}
 
-	// The same refusal goes out again once its window has passed, and so does an admin report
-	@GameTest(maxTicks = AccessService.NOTICE_WINDOW + 20)
+	// The same refusal sounds again once its window has passed (a clock the test moves), and so does an admin report
+	@GameTest(maxTicks = 30)
 	public void throttleWindowsExpire(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		// A blank master: no registry state has to live across ticks
 		FakePlayer holder = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		holder.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TestUtil.def("windfall").item()));
-		StrangerGuard.refuseHeld(holder, holder.getMainHandItem());
-		StrangerGuard.refuseHeld(holder, holder.getMainHandItem());
-		helper.assertValueEqual(AccessService.lastNotice(holder.getUUID()).count(), 1, Component.literal("one notice within the window"));
+		long[] now = {1_000};
+		try (CueLog log = CueLog.open()) {
+			Cues.setClock(s -> now[0]);
+			StrangerGuard.refuseHeld(holder, holder.getMainHandItem());
+			StrangerGuard.refuseHeld(holder, holder.getMainHandItem());
+			helper.assertValueEqual(log.of(holder), List.of(Cue.REFUSE), Component.literal("one cue within the window"));
+			now[0] += Cues.WINDOW - 1;
+			StrangerGuard.refuseHeld(holder, holder.getMainHandItem());
+			helper.assertValueEqual(log.of(holder).size(), 1, Component.literal("still one at the end of the window"));
+			now[0] += 1;
+			StrangerGuard.refuseHeld(holder, holder.getMainHandItem());
+			helper.assertValueEqual(log.of(holder), List.of(Cue.REFUSE, Cue.REFUSE), Component.literal("a cue after the window"));
+		}
 		String key = "window:" + UUID.randomUUID();
 		int window = 5;
 		Component report = Component.literal("Проверка окна отчёта");
 		helper.assertTrue(AdminChannel.sendThrottled(server, key, window, report), "first report");
 		helper.assertFalse(AdminChannel.sendThrottled(server, key, window, report), "repeat within the window dropped");
-		helper.runAfterDelay(window + 1, () -> helper.assertTrue(AdminChannel.sendThrottled(server, key, window, report), "report again after the window"));
-		helper.runAfterDelay(AccessService.NOTICE_WINDOW + 1, () -> {
-			StrangerGuard.refuseHeld(holder, holder.getMainHandItem());
-			AccessService.Notice notice = AccessService.lastNotice(holder.getUUID());
-			helper.assertValueEqual(notice.count(), 2, Component.literal("notices after the window"));
-			helper.assertValueEqual(notice.key(), Texts.BLANK, Component.literal("blank notice"));
+		helper.runAfterDelay(window + 1, () -> {
+			helper.assertTrue(AdminChannel.sendThrottled(server, key, window, report), "report again after the window");
 			helper.succeed();
 		});
 	}
@@ -508,7 +519,7 @@ public class AccessGameTest {
 					helper.assertTrue(VeldarPermissions.isAdmin(admin), who + " is an admin");
 					admin.setItemSlot(EquipmentSlot.MAINHAND, sword.copy());
 					assertNoHit(helper, admin, who);
-					helper.assertValueEqual(noticeKey(admin), Texts.DENY, Component.literal(who + ": deny notice"));
+					assertRefused(helper, admin, who + ": deny notice");
 					admin.setItemSlot(EquipmentSlot.MAINHAND, pickaxe.copy());
 					helper.assertValueEqual(AttackBlockCallback.EVENT.invoker().interact(admin, level, InteractionHand.MAIN_HAND, pos, Direction.UP),
 						InteractionResult.FAIL, Component.literal(who + ": mining does not start"));
@@ -581,9 +592,11 @@ public class AccessGameTest {
 		return stack;
 	}
 
-	private static String noticeKey(ServerPlayer player) {
-		AccessService.Notice notice = AccessService.lastNotice(player.getUUID());
-		return notice == null ? "(none)" : notice.key();
+	// The player heard the REFUSE cue (once for each refusal that was made) and nothing else since the last look: what a refusal is
+	// told by since 27.10
+	private static void assertRefused(GameTestHelper helper, ServerPlayer player, String what) {
+		List<Cue> heard = CueLog.heard(player);
+		helper.assertTrue(!heard.isEmpty() && heard.stream().allMatch(cue -> cue == Cue.REFUSE), what + ": REFUSE expected, heard " + heard);
 	}
 
 	private static void assertNoHit(GameTestHelper helper, FakePlayer attacker, String what) {

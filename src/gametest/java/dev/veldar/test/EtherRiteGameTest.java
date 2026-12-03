@@ -54,12 +54,13 @@ import dev.veldar.rite.EtherRites;
 import dev.veldar.rite.LightPillar;
 import dev.veldar.rite.RiteService;
 import dev.veldar.rite.RiteStructure;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * The first Ether rite, «Обряд пробуждения» in the «кострище» (0.2.5, docs/MANA_CORE.md «Обряды Эфира», docs/dev/MANA_ECONOMY.md
  * «Ether rites»): the structure checked part by part against the pattern of the data, the click that starts it (sneaking, an empty
  * main hand, a block that is a rite's centre), the 200 ticks of the hold on a clock the test moves, what breaks it and what does
- * not, what the end gives (the flag, +8 reserve, the Ether untouched, the line, the pinned Зарубка on the own masters, the pillar)
+ * not, what the end gives (the flag, +8 reserve, the Ether untouched, the beacon, the pinned Зарубка on the own masters, the pillar)
  * and what a second time and a second player do. Players are real survival players of the player list on a rig that records the
  * payloads of the Ether; the structure stands in the test area and is taken down after each test.
  */
@@ -307,10 +308,14 @@ public class EtherRiteGameTest {
 			helper.assertTrue(s.click(p) == InteractionResult.PASS && !RiteService.holding(p), "a spectator: nothing");
 			p.setGameMode(GameType.SURVIVAL);
 			helper.assertTrue(chats(c.sent()).isEmpty(), "and no line for any of them");
+			helper.assertTrue(CueLog.heard(p).isEmpty(), "and no cue for any of them");
 
 			helper.assertTrue(s.click(p) == InteractionResult.SUCCESS, "sneaking, empty hand, the campfire: the click is eaten");
 			helper.assertTrue(RiteService.holding(p), "the hold has begun");
-			helper.assertValueEqual(chats(c.sent()), List.of("[Наследие] Обряд пробуждения начался: стойте на месте 10 с."), Component.literal("the start line"));
+			List<Object> started = c.sent();
+			helper.assertTrue(chats(started).isEmpty(), "no start line");
+			helper.assertTrue(TestUtil.Connected.only(started, ClientboundSoundPacket.class).stream()
+				.anyMatch(packet -> packet.getSound().value().location().equals(SoundEvents.AMETHYST_BLOCK_CHIME.location())), "the chime is the start");
 			helper.assertFalse(done(p), "nothing is given yet");
 			helper.assertValueEqual(ManaRules.reserve(p), 10, Component.literal("the reserve is the birth reserve"));
 		}
@@ -403,7 +408,8 @@ public class EtherRiteGameTest {
 			ManaPayload told = rig.payloads().getLast();
 			helper.assertTrue(told.centi() == 500 && told.maxCenti() == 1800 && !told.spent(), "the client is told the new reserve and the same Ether: " + told);
 			List<Object> sent = c.sent();
-			helper.assertTrue(chats(sent).contains("[Наследие] Обряд пробуждения: резерв 18"), "the chat line: " + chats(sent));
+			helper.assertTrue(chats(sent).isEmpty(), "no chat line: the beacon is the end");
+			helper.assertTrue(CueLog.heard(p).isEmpty(), "and no cue");
 			helper.assertValueEqual(LightPillar.active(), 1, Component.literal("a light pillar is lit"));
 			helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
 				.anyMatch(packet -> packet.getSound().value().location().equals(SoundEvents.BEACON_ACTIVATE.location())), "and a sound");
@@ -463,7 +469,7 @@ public class EtherRiteGameTest {
 		helper.succeed();
 	}
 
-	/** The second time is refused with its line, and adds nothing; the line is not spammed. */
+	/** The second time is refused with the REFUSE cue, and adds nothing; the cue is not spammed. */
 	@GameTest
 	public void aSecondTimeIsRefused(GameTestHelper helper) {
 		try (Scene s = new Scene(helper, true); ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
@@ -473,11 +479,13 @@ public class EtherRiteGameTest {
 			s.tick(200);
 			c.sent();
 			s.now += 100;
+			CueLog.heard(p);
 			helper.assertTrue(s.click(p) == InteractionResult.SUCCESS, "the click is eaten");
-			helper.assertValueEqual(chats(c.sent()), List.of("[Наследие] Обряд пробуждения уже пройден."), Component.literal("the line"));
+			helper.assertValueEqual(chats(c.sent()), List.of(), Component.literal("no line"));
+			helper.assertValueEqual(CueLog.heard(p), List.of(Cue.REFUSE), Component.literal("the refusal sounds"));
 			helper.assertFalse(RiteService.holding(p), "no hold");
 			s.click(p);
-			helper.assertTrue(chats(c.sent()).isEmpty(), "not twice in a row");
+			helper.assertTrue(CueLog.heard(p).isEmpty(), "not twice in a row");
 			s.now += 40;
 			s.click(p);
 			s.tick(300);
@@ -496,8 +504,10 @@ public class EtherRiteGameTest {
 			s.click(p);
 			s.tick(100);
 			c.sent();
+			CueLog.heard(p);
 			s.click(p);
-			helper.assertValueEqual(chats(c.sent()), List.of("[Наследие] Вы уже проходите обряд."), Component.literal("the line"));
+			helper.assertValueEqual(chats(c.sent()), List.of(), Component.literal("no line"));
+			helper.assertValueEqual(CueLog.heard(p), List.of(Cue.REFUSE), Component.literal("the refusal sounds"));
 			helper.assertValueEqual(RiteService.held(p), 100L, Component.literal("the hold is not restarted"));
 			s.tick(100);
 			helper.assertTrue(done(p), "it ends at 200 from the first click");
@@ -520,6 +530,7 @@ public class EtherRiteGameTest {
 			ManaService.set(p, 700);
 			s.click(p);
 			c.sent();
+			CueLog.heard(p);
 			p.snapTo(p.getX() + 2.0, p.getY(), p.getZ());
 			p.setShiftKeyDown(false);
 			s.tick(20);
@@ -527,7 +538,8 @@ public class EtherRiteGameTest {
 			p.snapTo(p.getX() + 1.5, p.getY(), p.getZ());
 			s.tick(1);
 			helper.assertFalse(RiteService.holding(p), "3.5 blocks from the start: broken");
-			helper.assertValueEqual(chats(c.sent()), List.of("[Наследие] Обряд пробуждения сорван. Вы сдвинулись с места."), Component.literal("the line with its reason"));
+			helper.assertValueEqual(chats(c.sent()), List.of(), Component.literal("no line"));
+			helper.assertValueEqual(CueLog.heard(p), List.of(Cue.INTERRUPT), Component.literal("the break sounds"));
 			s.tick(300);
 			helper.assertTrue(!done(p) && ManaService.centi(p) == 700 && ManaRules.reserve(p) == 10, "nothing given, nothing spent");
 			helper.assertValueEqual(LightPillar.active(), 0, Component.literal("no pillar"));
@@ -545,10 +557,11 @@ public class EtherRiteGameTest {
 			p.snapTo(s.centre.getX() + 0.5, s.centre.getY(), s.centre.getZ() + 1.5);
 			s.click(p);
 			c.sent();
+			CueLog.heard(p);
 			p.damageCooldownTime = 0;
 			p.hurtServer(s.level, s.level.damageSources().generic(), 2.0F);
 			helper.assertFalse(RiteService.holding(p), "damage ends the hold");
-			helper.assertValueEqual(chats(c.sent()), List.of("[Наследие] Обряд пробуждения сорван. Вы получили урон."), Component.literal("its reason"));
+			helper.assertValueEqual(CueLog.heard(p), List.of(Cue.INTERRUPT), Component.literal("a hurt hold breaks with the cue"));
 			s.tick(300);
 			helper.assertFalse(done(p), "and nothing is given");
 
@@ -561,19 +574,20 @@ public class EtherRiteGameTest {
 			c.sent();
 			ServerLivingEntityEvents.AFTER_DAMAGE.invoker().afterDamage(p, s.level.damageSources().generic(), 4.0F, 0.0F, true);
 			helper.assertTrue(RiteService.holding(p), "a hit that the shield took whole does not break it");
-			helper.assertTrue(chats(c.sent()).isEmpty(), "and says nothing");
+			helper.assertTrue(chats(c.sent()).isEmpty() && CueLog.heard(p).isEmpty(), "and says nothing");
 			ServerLivingEntityEvents.AFTER_DAMAGE.invoker().afterDamage(p, s.level.damageSources().generic(), 4.0F, 3.0F, false);
 			helper.assertFalse(RiteService.holding(p), "a hit that got through does");
 
 			// The structure, looked at once a second: a candle taken at 10 ticks is noticed by the look at 20
 			s.click(p);
 			c.sent();
+			CueLog.heard(p);
 			s.put(s.corner(2, 2), Blocks.AIR.defaultBlockState());
 			s.tick(19);
 			helper.assertTrue(RiteService.holding(p), "the look is once a second: not yet at 19");
 			s.tick(1);
 			helper.assertFalse(RiteService.holding(p), "at 20 the missing candle is seen");
-			helper.assertValueEqual(chats(c.sent()), List.of("[Наследие] Обряд пробуждения сорван. Строение нарушено."), Component.literal("its reason"));
+			helper.assertValueEqual(CueLog.heard(p), List.of(Cue.INTERRUPT), Component.literal("a broken structure ends it with the cue"));
 			s.put(s.corner(2, 2), Blocks.CANDLE.defaultBlockState());
 			s.tick(300);
 			helper.assertFalse(done(p), "and nothing is given");
@@ -606,19 +620,20 @@ public class EtherRiteGameTest {
 			ServerPlayer dead = dying.player();
 			s.click(dead);
 			dying.sent();
+			CueLog.heard(dead);
 			dead.setHealth(0.0F);
 			dead.kill(s.level);
 			s.tick(1);
 			helper.assertFalse(RiteService.holding(dead), "death ended it");
 			s.tick(300);
 			helper.assertFalse(done(dead), "nothing given to the dead");
-			helper.assertTrue(chats(dying.sent()).stream().noneMatch(line -> line.contains("сорван")), "no line for one who is gone: " + chats(dying.sent()));
+			helper.assertTrue(CueLog.heard(dead).isEmpty(), "no cue for one who is gone");
 		}
 		helper.succeed();
 	}
 
 	/**
-	 * A change of world and a switch to spectator end the hold with «Вы покинули место обряда.». In the Nether at the same x and z the
+	 * A change of world and a switch to spectator end the hold with the INTERRUPT cue. In the Nether at the same x and z the
 	 * player is within the reach of where he began and the campfire's place holds a block of the other world's, so it is this check
 	 * that ends it, before the move and before the look at the structure.
 	 */
@@ -629,17 +644,18 @@ public class EtherRiteGameTest {
 			ServerPlayer p = c.player();
 			ServerLevel nether = s.server.getLevel(Level.NETHER);
 			helper.assertTrue(nether != null, "the test world has a Nether");
-			String line = "[Наследие] Обряд пробуждения сорван. Вы покинули место обряда.";
 
 			helper.assertTrue(s.click(p) == InteractionResult.SUCCESS && RiteService.holding(p), "holding");
 			c.sent();
+			CueLog.heard(p);
 			Vec3 at = p.position();
 			p.teleportTo(nether, at.x, at.y, at.z, Set.of(), p.getYRot(), p.getXRot(), true);
 			try {
 				helper.assertTrue(p.level() == nether, "now in the Nether");
 				s.tick(1);
 				helper.assertFalse(RiteService.holding(p), "the hold is over");
-				helper.assertValueEqual(ours(c.sent()), List.of(line), Component.literal("with its line"));
+				helper.assertValueEqual(ours(c.sent()), List.of(), Component.literal("with no line"));
+			helper.assertValueEqual(CueLog.heard(p), List.of(Cue.INTERRUPT), Component.literal("with the cue"));
 			} finally {
 				p.teleportTo(s.level, at.x, at.y, at.z, Set.of(), p.getYRot(), p.getXRot(), true);
 			}
@@ -651,10 +667,11 @@ public class EtherRiteGameTest {
 			p.setShiftKeyDown(true);
 			helper.assertTrue(s.click(p) == InteractionResult.SUCCESS && RiteService.holding(p), "holding again");
 			c.sent();
+			CueLog.heard(p);
 			p.setGameMode(GameType.SPECTATOR);
 			s.tick(1);
 			helper.assertFalse(RiteService.holding(p), "a spectator's hold is over");
-			helper.assertValueEqual(ours(c.sent()), List.of(line), Component.literal("with the same line"));
+			helper.assertValueEqual(CueLog.heard(p), List.of(Cue.INTERRUPT), Component.literal("with the same cue"));
 			p.setGameMode(GameType.SURVIVAL);
 			s.tick(300);
 			helper.assertFalse(done(p), "and nothing was given");
@@ -677,13 +694,15 @@ public class EtherRiteGameTest {
 				String where = "at " + away[0] + ", " + away[1];
 				helper.assertTrue(s.click(p) == InteractionResult.SUCCESS, where + ": the click is eaten");
 				helper.assertFalse(RiteService.holding(p), where + ": no hold");
-				helper.assertValueEqual(chats(c.sent()), List.of("[Наследие] Встаньте внутрь строения, между столбами."), Component.literal(where + ": the line"));
+				helper.assertValueEqual(chats(c.sent()), List.of(), Component.literal(where + ": no line"));
+				helper.assertValueEqual(CueLog.heard(p), List.of(Cue.REFUSE), Component.literal(where + ": the refusal sounds"));
 			}
 			// A wrong structure shows its plan, from outside as from inside
 			s.put(s.corner(1, 2), Blocks.AIR.defaultBlockState());
 			s.now += RiteService.LINE_WINDOW;
 			s.click(p);
-			helper.assertValueEqual(chats(c.sent()).size(), 5, Component.literal("the plan, not the line about the place"));
+			helper.assertValueEqual(chats(c.sent()).size(), 5, Component.literal("the plan, not the cue about the place"));
+			helper.assertTrue(CueLog.heard(p).isEmpty(), "no cue with the plan");
 			s.put(s.corner(1, 2), Blocks.CANDLE.defaultBlockState());
 			// The edge of the field is inside: two blocks from the campfire along an axis, and the far corner column
 			for (int[] edge : new int[][] {{2, 0}, {-2, 1}, {0, 2}, {1, -2}, {2, 2}}) {
@@ -699,7 +718,7 @@ public class EtherRiteGameTest {
 	/**
 	 * The hold on the real clock and the real scheduler, as in the game: no test clock, nothing driven by hand. The click comes after ten
 	 * ticks (the other tests of this class move a clock of their own, each inside one step). The scheduler ends the rite on the tick the
-	 * count reaches 200 (it runs the pass every tick), the flag is set and the line said; the light pillar burns for about three seconds
+	 * count reaches 200 (it runs the pass every tick), the flag is set and the beacon sounds; the light pillar burns for about three seconds
 	 * and goes out (its own task): the particles the player is sent start with the end of the rite and stop 60 ticks later.
 	 * <p>
 	 * It runs in a batch of its own (the environment veldar-test:real_clock is the default one under another name, and a batch is a
@@ -717,13 +736,14 @@ public class EtherRiteGameTest {
 		long[] lastParticle = {-1};
 		int[] particles = {0};
 		double[] top = {-1000.0};
-		List<String> lines = new ArrayList<>();
+		int[] beacons = {0};
 		helper.onEachTick(() -> {
 			long count = RiteService.held(p);
 			if (count >= 0 && !gone[0]) lastHeld[0] = count;
 			else if (lastHeld[0] >= 0) gone[0] = true;
 			List<Object> sent = c.sent();
-			lines.addAll(chats(sent));
+			if (TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
+				.anyMatch(packet -> packet.getSound().value().location().equals(SoundEvents.BEACON_ACTIVATE.location()))) beacons[0]++;
 			for (ClientboundLevelParticlesPacket packet : TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class)) {
 				// The pillar's own: dust of the crystals' colours and white sparks over the campfire (other tests' particles may reach the player)
 				boolean ours = packet.particle() instanceof DustParticleOptions || packet.particle().getType() == ParticleTypes.END_ROD;
@@ -746,7 +766,7 @@ public class EtherRiteGameTest {
 			try {
 				helper.assertTrue(done(p), "the flag is set by the scheduler alone");
 				helper.assertValueEqual(ManaRules.reserve(p), 18, Component.literal("10 + 8"));
-				helper.assertTrue(lines.contains("[Наследие] Обряд пробуждения: резерв 18"), "the chat line: " + lines);
+				helper.assertTrue(beacons[0] >= 1, "the beacon sounded at the end of the rite");
 				helper.assertTrue(lastHeld[0] >= 199 && lastHeld[0] <= 200, "it ended on the tick the count reached 200, not on a slower round: " + lastHeld[0]);
 				helper.assertTrue(particles[0] >= 100 && top[0] > s.centre.getY() + 20.0, "the pillar burned and climbed: " + particles[0] + " particles up to " + top[0]);
 				long burned = lastParticle[0] - firstParticle[0];
@@ -776,8 +796,10 @@ public class EtherRiteGameTest {
 			helper.assertTrue(done(b.player()), "and finishes");
 			helper.assertTrue(ManaRules.reserve(a.player()) == 18 && ManaRules.reserve(b.player()) == 18, "18 each, not 26");
 			b.sent();
+			CueLog.heard(b.player());
 			s.click(b.player());
-			helper.assertValueEqual(chats(b.sent()), List.of("[Наследие] Обряд пробуждения уже пройден."), Component.literal("and refused the second time"));
+			helper.assertValueEqual(chats(b.sent()), List.of(), Component.literal("no line"));
+			helper.assertValueEqual(CueLog.heard(b.player()), List.of(Cue.REFUSE), Component.literal("and refused the second time"));
 		}
 		helper.succeed();
 	}
