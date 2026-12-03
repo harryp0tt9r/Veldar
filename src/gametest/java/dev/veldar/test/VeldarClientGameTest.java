@@ -1,0 +1,1318 @@
+package dev.veldar.test;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.jspecify.annotations.Nullable;
+import org.lwjgl.sdl.SDLKeyboard;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.ParseResults;
+import com.mojang.brigadier.context.ParsedArgument;
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.mojang.brigadier.tree.CommandNode;
+import com.mojang.serialization.DynamicOps;
+
+import net.minecraft.client.CameraType;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.multiplayer.ClientSuggestionProvider;
+import net.minecraft.client.player.FirstPersonHandsAndItems;
+import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState.HandRenderSelection;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemCooldowns;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUseAnimation;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.LodestoneTracker;
+import net.minecraft.world.item.equipment.EquipmentAssets;
+import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.permission.v1.PermissionContext;
+import net.fabricmc.fabric.api.permission.v1.PermissionEvents;
+import net.fabricmc.fabric.api.permission.v1.PermissionNode;
+
+import dev.veldar.Veldar;
+import dev.veldar.VeldarPermissions;
+import dev.veldar.access.AccessResult;
+import dev.veldar.access.AccessService;
+import dev.veldar.access.Reconciler;
+import dev.veldar.artifact.ArtifactData;
+import dev.veldar.artifact.ArtifactFactory;
+import dev.veldar.artifact.ArtifactMemory;
+import dev.veldar.artifact.Artifacts;
+import dev.veldar.artifact.Grant;
+import dev.veldar.artifact.Notch;
+import dev.veldar.artifact.Notches;
+import dev.veldar.client.ArmorCooldownHud;
+import dev.veldar.client.ClientMasterView;
+import dev.veldar.client.CooldownProbes;
+import dev.veldar.client.VeldarKeys;
+import dev.veldar.command.ArtifactTarget;
+import dev.veldar.command.ParsedTarget;
+import dev.veldar.command.VeldarCommands;
+import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.MasterEntry;
+import dev.veldar.data.MasterRegistry;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.hearth.HearthService;
+import dev.veldar.hearth.HearthStatus;
+import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.VeldarItems;
+import dev.veldar.master.MasterDef;
+import dev.veldar.master.MasterService;
+import dev.veldar.master.Masters;
+import dev.veldar.memory.MemoryCounter;
+import dev.veldar.net.VersionCheck;
+import dev.veldar.power.DispatchReport;
+import dev.veldar.power.LoadoutService;
+import dev.veldar.power.PowerContext;
+import dev.veldar.power.PowerKey;
+import dev.veldar.power.Powers;
+import dev.veldar.power.Toggles;
+import dev.veldar.text.Texts;
+
+// Client game tests: `./gradlew runClientGameTest` (locally, and in CI under xvfb-run, see
+// .github/workflows/build.yml). Screenshots: build/run/clientGameTest/screenshots/
+@SuppressWarnings("UnstableApiUsage")
+public class VeldarClientGameTest implements FabricClientGameTest {
+	private static final int SWORD_SLOT = 0;
+	private static final int PLAIN_SLOT = 1;
+	private static final int HOTBAR_MENU_START = 36;
+	// 0.1.12: the shulker box screen has the box's 27 slots, then the main inventory, then the hotbar
+	private static final int SHULKER_HOTBAR_START = 54;
+	private static final int SHULKER_TEST_SLOT = 7;
+	private static final String SHULKER_NOTICE = "[Наследие] Вещь мастера нельзя спрятать в шалкер или мешочек.";
+	private static final List<String> KEEPERS = List.of("Аня", "Миша", "Олег", "Катя");
+
+	// 0.1.7 inventory layout: held masters in the hotbar, armor masters in the first row, then arrows for the bow
+	private static final Map<String, Integer> MASTER_SLOTS = Map.of("dry_wind", 2, "snake_tongue", 3, "great_serpent", 4,
+		"windfall", 5, "earth_rumble", 6, "lodestar", 7, "iron_heart", 9, "night_hag", 10, "storm_petrel", 11, "starfall", 12);
+	private static final int HEARTH_SLOT = 8;
+	private static final int ARROW_SLOT = 13;
+	// 0.1.8: the reissued Полоз next to its twin, and two players known only by name
+	private static final int FRESH_SERPENT_SLOT = 14;
+	// The first free slot once the armor masters are worn: where a helmet that stopped answering lands
+	private static final int HELMET_OFF_SLOT = 9;
+	// 0.1.9: the fresh Полоз takes the Hearth's hotbar slot (the Hearth goes where it was), a plain netherite pickaxe the
+	// plain sword's (the sword goes to a free slot)
+	private static final int SERPENT_HOTBAR_SLOT = HEARTH_SLOT;
+	private static final int PLAIN_PICKAXE_SLOT = PLAIN_SLOT;
+	private static final int PLAIN_SWORD_STASH_SLOT = 15;
+	// The last slot of the main inventory in the inventory menu, empty all along
+	private static final int EMPTY_MENU_SLOT = 35;
+	private static final Identifier FRENZY = Veldar.id("frenzy");
+	private static final Identifier STONE_SKIN = Veldar.id("stone_skin");
+	private static final Identifier GAZE = Veldar.id("gaze");
+	private static final Identifier STORM_STRIDE = Veldar.id("storm_stride");
+	// The color vanilla's itemCooldown fills the swept part of a slot with
+	private static final int COOLDOWN_FILL = 0x7FFFFFFF;
+	// Where the 0.1.9 frenzy cooldown ends in game time, checked against the reopened world
+	private static long frenzyEnd;
+	private static final NameAndId ANYA = new NameAndId(UUID.fromString("6f1d3c52-0b7e-4b8e-9a51-2a4c1e7d9b01"), "Аня");
+	private static final NameAndId MISHA = new NameAndId(UUID.fromString("0c9e4a7b-58d2-4f63-8b1e-7d2f5a6c3e02"), "Миша");
+	private static final Map<String, EquipmentSlot> ARMOR = Map.of("iron_heart", EquipmentSlot.CHEST, "night_hag", EquipmentSlot.HEAD,
+		"storm_petrel", EquipmentSlot.LEGS, "starfall", EquipmentSlot.FEET);
+
+	// What the client received, as plain text: chat lines and action bar lines
+	private static final List<String> CHAT = new CopyOnWriteArrayList<>();
+	private static final List<String> OVERLAY = new CopyOnWriteArrayList<>();
+	// From registry() on, the host holds veldar:admin through the permission API, as LuckPerms would grant it
+	private static volatile @Nullable UUID adminHost;
+
+	static {
+		ClientReceiveMessageEvents.GAME.register((message, overlay) -> (overlay ? OVERLAY : CHAT).add(message.getString()));
+		PermissionEvents.ON_REQUEST.register(new PermissionEvents.OnRequest() {
+			@Override
+			public <T> @Nullable T handlePermissionRequest(PermissionContext context, PermissionNode<T> permission) {
+				if (!permission.key().equals(VeldarPermissions.ADMIN) || !context.uuid().equals(adminHost)) return null;
+				@SuppressWarnings("unchecked")
+				T granted = (T) Boolean.TRUE;
+				return granted;
+			}
+		});
+	}
+
+	@Override
+	public void runTest(ClientGameTestContext context) {
+		TestWorldSave save;
+		Components before;
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+			save = singleplayer.getWorldSave();
+			singleplayer.getConnection().waitForChunksRender();
+			context.takeScreenshot("veldar-world");
+			before = framedSword(context, singleplayer);
+			masters(context, singleplayer);
+			registry(context, singleplayer);
+			cooldowns(context, singleplayer);
+			check(singleplayer.getServer().computeOnServer(server -> CooldownService.snapshot().containsKey(
+				singleplayer.getConnection().getServerPlayer().getUUID())), "frenzy still in the store when the world closes");
+		}
+		// A57: the server stopped with the world and its stop hook emptied the store (the server thread is done by now)
+		check(CooldownService.snapshot().isEmpty(), "cooldowns kept past the server stop: " + CooldownService.snapshot());
+		// The registry view goes with the connection: a stale one would satisfy the wait after the reopen
+		context.waitFor(mc -> !ClientMasterView.received(), 20);
+
+		try (TestSingleplayerContext singleplayer = save.open()) {
+			singleplayer.getConnection().waitForChunksRender();
+			// The framed sword is the same instance after the world is saved and opened again
+			Components after = singleplayer.getServer().computeOnServer(server ->
+				Components.of(singleplayer.getConnection().getServerPlayer().getInventory().getItem(SWORD_SLOT)));
+			check(before.equals(after), "framed sword changed across reopen: " + before + " -> " + after);
+			reopenedRegistry(context, singleplayer);
+			reopenedCooldowns(context, singleplayer);
+			keys(context, singleplayer);
+			commands(context, singleplayer);
+			shulkerRefused(context, singleplayer);
+			commandReplies(context, singleplayer);
+		}
+	}
+
+	// 0.1.6: a held diamond sword framed in place, its tooltip with and without Shift, notches on a plain sword
+	private static Components framedSword(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.getInventory().setItem(SWORD_SLOT, new ItemStack(Items.DIAMOND_SWORD));
+			ItemStack plain = new ItemStack(Items.IRON_SWORD);
+			plain.set(VeldarComponents.NOTCHES, Notches.EMPTY.add(new Notch(Notch.ISSUED, List.of("Олег"), 2, Optional.empty(), false)));
+			player.getInventory().setItem(PLAIN_SLOT, plain);
+			player.getInventory().setSelectedSlot(SWORD_SLOT);
+		});
+		context.waitFor(mc -> mc.player.getMainHandItem().is(Items.DIAMOND_SWORD)
+			&& mc.player.getInventory().getItem(PLAIN_SLOT).has(VeldarComponents.NOTCHES));
+
+		// Framed in place on the server: only the slot sync brings the components to the client
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			ItemStack held = player.getMainHandItem();
+			ArtifactFactory.Result result = ArtifactFactory.frame(held, player.nameAndId(), Notch.day(server));
+			check(result == ArtifactFactory.Result.FRAMED, "frame: " + result);
+			held.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.bump(MemoryCounter.KILLS, 51));
+			for (int i = 0; i < KEEPERS.size(); i++) {
+				Artifacts.addNotch(held, new Notch(Notch.ISSUED, List.of(KEEPERS.get(i)), i + 1, Optional.empty(), false));
+			}
+		});
+		context.waitFor(mc -> Artifacts.notches(mc.player.getMainHandItem()).size() == 1 + KEEPERS.size()
+			&& Artifacts.memory(mc.player.getMainHandItem()).get(MemoryCounter.KILLS) == 51);
+
+		String name = playerName(context);
+		List<String> lines = tooltip(context, SWORD_SLOT);
+		expectLines(lines, "Артефакт", "Владелец: " + name, "Допуск: никто", "Гнёзда: пусто, пусто", "Память: 51 побеждённых",
+			"Помнит первую победу.", "Зарубки:", " Вручена: Миша (день 2)", " Вручена: Катя (день 4)", "ещё 2: держите Shift");
+		check(lines.stream().noneMatch(l -> l.contains("Оправлена")), "the oldest notches stay hidden without Shift: " + lines);
+		List<String> plain = tooltip(context, PLAIN_SLOT);
+		expectLines(plain, "Зарубки:", " Вручена: Олег (день 2)");
+		check(!plain.contains("Артефакт"), "notches alone do not make an artifact: " + plain);
+
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		hover(context, HOTBAR_MENU_START + SWORD_SLOT);
+		context.takeScreenshot("tooltip_framed_sword");
+		context.getInput().holdShift();
+		context.waitTicks(2);
+		List<String> shifted = tooltip(context, SWORD_SLOT);
+		expectLines(shifted, " Оправлена для " + name + " (день 0)", " Вручена: Аня (день 1)");
+		check(!shifted.contains("ещё 2: держите Shift"), "Shift shows every notch: " + shifted);
+		context.takeScreenshot("tooltip_notches_shift");
+		context.getInput().releaseShift();
+		hover(context, HOTBAR_MENU_START + PLAIN_SLOT);
+		context.takeScreenshot("tooltip_notches_plain");
+		context.setScreen(() -> null);
+
+		Components snapshot = singleplayer.getServer().computeOnServer(server ->
+			Components.of(singleplayer.getConnection().getServerPlayer().getInventory().getItem(SWORD_SLOT)));
+		check(snapshot.artifact() != null && snapshot.memory() != null && snapshot.notches() != null, "server stack is framed: " + snapshot);
+		return snapshot;
+	}
+
+	// 0.1.7: the 10 masters built with MasterItems.create, in the inventory, worn, held, drawn and raised; then the Hearth
+	private static void masters(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			Inventory inventory = player.getInventory();
+			// Issued through the registry: genuine masters of this player (a master unknown to the registry is a silent
+			// twin, which would not draw, raise or stay worn)
+			for (MasterDef def : Masters.all()) {
+				inventory.setItem(MASTER_SLOTS.get(def.path()), MasterService.issue(server, def, player.nameAndId()).orElseThrow().stack());
+			}
+			inventory.setItem(HEARTH_SLOT, new ItemStack(VeldarItems.LAST_HEARTH));
+			inventory.setItem(ARROW_SLOT, new ItemStack(Items.ARROW, 16));
+		});
+		context.waitFor(mc -> MASTER_SLOTS.entrySet().stream().allMatch(e ->
+				mc.player.getInventory().getItem(e.getValue()).is(Masters.byId(Veldar.id(e.getKey())).orElseThrow().item()))
+			&& mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH));
+
+		String name = playerName(context);
+		List<String> heart = tooltip(context, MASTER_SLOTS.get("iron_heart"));
+		check("Железное Сердце".equals(heart.getFirst()), "master name first: " + heart);
+		expectLines(heart, "Вещь мастера · узнала руку", "Владелец: " + name, "Допуск: никто", "При здоровье ниже половины",
+			"дарует Регенерацию I.", "Сопротивление II на 5 секунд.", "Память: 0 ударов принято");
+		// The keybind argument shows the key bound to the mapping (VeldarKeys, 0.1.10), named as the keyboard layout names
+		// it (Z on a Latin layout, Я on a Russian one): neither the raw mapping id nor the mapping's name
+		String zKey = context.computeOnClient(mc -> VeldarKeys.ARMOR.getTranslatedKeyMessage().getString());
+		check(zKey.length() == 1 && context.computeOnClient(mc -> KeyMappingHelper.getBoundKeyOf(VeldarKeys.ARMOR).getValue()) == InputConstants.KEY_Z,
+			"Z is the default armor key: " + zKey);
+		expectLines(heart, zKey + ": каменная кожа -");
+		check(heart.stream().noneMatch(l -> l.startsWith("Помнит")), "no tier line at 0: " + heart);
+		List<String> sword = tooltip(context, MASTER_SLOTS.get("dry_wind"));
+		check("Суховей".equals(sword.getFirst()), "master name first: " + sword);
+		expectLines(sword, "Вещь мастера · узнала руку", "Каждый 3-й удар", "давят толпу перед владельцем.", "Память: 0 побеждённых");
+		List<String> hearth = tooltip(context, HEARTH_SLOT);
+		expectLines(hearth, "Последний Очаг", "Устанавливается как точка", "возврата для Путеводной Звезды.");
+		for (String path : MASTER_SLOTS.keySet()) {
+			List<String> lines = tooltip(context, MASTER_SLOTS.get(path));
+			check(lines.contains("Вещь мастера · узнала руку"), path + " header: " + lines);
+		}
+
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		hover(context, MASTER_SLOTS.get("iron_heart"));
+		context.takeScreenshot("inventory_masters");
+		hover(context, HOTBAR_MENU_START + HEARTH_SLOT);
+		context.takeScreenshot("tooltip_hearth_item");
+		context.setScreen(() -> null);
+
+		// Worn: the vanilla equipment path renders the item's equipment asset
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			ARMOR.forEach((path, slot) -> {
+				int from = MASTER_SLOTS.get(path);
+				player.setItemSlot(slot, player.getInventory().getItem(from).copy());
+				player.getInventory().setItem(from, ItemStack.EMPTY);
+			});
+		});
+		context.waitFor(mc -> ARMOR.entrySet().stream().allMatch(e -> hasAsset(mc.player.getItemBySlot(e.getValue()), e.getKey())));
+		selectHotbar(context, MASTER_SLOTS.get("dry_wind"));
+		context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+		context.waitTicks(5);
+		context.takeScreenshot("armor_worn_front");
+		context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+
+		// Held: the item model in first person
+		context.waitTicks(10);
+		check(context.computeOnClient(mc -> mc.player.getMainHandItem().is(VeldarItems.DRY_WIND)
+				&& Veldar.id("dry_wind").equals(mc.player.getMainHandItem().get(DataComponents.ITEM_MODEL))),
+			"Суховей in the main hand");
+		context.takeScreenshot("hand_dry_wind");
+
+		// Змееуст draws as a bow through the two client mixins: the FOV pull (AbstractClientPlayerMixin) and only the
+		// drawing hand shown (FirstPersonHandsAndItemsMixin; the torch in the other hand disappears). Without them the
+		// modifier stays 1 and both hands render.
+		singleplayer.getServer().runOnServer(server ->
+			singleplayer.getConnection().getServerPlayer().setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TORCH)));
+		selectHotbar(context, MASTER_SLOTS.get("snake_tongue"));
+		context.waitFor(mc -> mc.player.getOffhandItem().is(Items.TORCH));
+		check(context.computeOnClient(mc -> FirstPersonHandsAndItems.evaluateWhichHandsToRender(mc.player)) == HandRenderSelection.RENDER_BOTH_HANDS,
+			"both hands before drawing");
+		context.getInput().holdKey(options -> options.keyUse);
+		context.waitFor(mc -> mc.player.isUsingItem());
+		context.waitTicks(25);
+		float fov = context.computeOnClient(mc -> mc.player.getFieldOfViewModifier(false, 1F));
+		check(context.computeOnClient(mc -> mc.player.getUseItem().is(VeldarItems.SNAKE_TONGUE)), "drawing Змееуст");
+		check(fov < 0.95F, "bow pull zooms the view: fov modifier " + fov);
+		HandRenderSelection hands = context.computeOnClient(mc -> FirstPersonHandsAndItems.evaluateWhichHandsToRender(mc.player));
+		check(hands == HandRenderSelection.RENDER_MAIN_HAND_ONLY, "drawing shows only the bow hand: " + hands);
+		check(context.computeOnClient(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)).equals("veldar:item/snake_tongue_pulling_2"),
+			"fully drawn model");
+		context.takeScreenshot("snake_tongue_pull");
+		context.getInput().releaseKey(options -> options.keyUse);
+		context.waitFor(mc -> !mc.player.isUsingItem());
+		singleplayer.getServer().runOnServer(server ->
+			singleplayer.getConnection().getServerPlayer().setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY));
+		// The released bow shoots once the server has the release; the burning arrow (Flame) would stand in the later
+		// shots, so wait for it to exist before removing it
+		context.waitFor(mc -> !mc.level.getEntitiesOfClass(AbstractArrow.class, mc.player.getBoundingBox().inflate(128)).isEmpty());
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.level().getEntitiesOfClass(AbstractArrow.class, player.getBoundingBox().inflate(128)).forEach(Entity::discard);
+		});
+		context.waitFor(mc -> mc.level.getEntitiesOfClass(AbstractArrow.class, mc.player.getBoundingBox().inflate(128)).isEmpty());
+
+		lodestar(context, singleplayer);
+		hearth(context, singleplayer);
+	}
+
+	/**
+	 * 0.1.13: the Hearth lit through the real input, a right click on the ground with the item selected: none burns, so
+	 * the gate lets it through, the point and the keeper are bound, the line comes in chat and the item is used up. Then
+	 * the lodestar points home: bright when facing the lit Hearth.
+	 */
+	private static void hearth(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		check(singleplayer.getServer().computeOnServer(HearthService::status) == HearthStatus.NONE, "no Hearth burns yet");
+		BlockPos at = context.computeOnClient(mc -> mc.player.blockPosition().north(3).east());
+		selectHotbar(context, HEARTH_SLOT);
+		// The middle of the ground's top face under `at`: the click puts the block exactly there
+		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(at)));
+		context.waitTicks(2);
+		BlockHitResult aimed = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult hit ? hit : null);
+		check(aimed != null && aimed.getBlockPos().equals(at.below()) && aimed.getDirection() == Direction.UP,
+			"aimed at the ground under the Hearth: " + (aimed == null ? null : aimed.getBlockPos() + " " + aimed.getDirection()));
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitFor(mc -> mc.level.getBlockState(at).is(VeldarBlocks.LAST_HEARTH), 40);
+		context.waitFor(mc -> CHAT.contains("[Наследие] Последний Очаг разожжён. Здесь теперь ваш дом."), 20);
+		String bound = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			GlobalPos expected = GlobalPos.of(player.level().dimension(), at);
+			if (!(HearthService.status(server) instanceof HearthStatus.Valid(GlobalPos point)) || !point.equals(expected)) {
+				return "status " + HearthService.status(server) + ", expected " + expected;
+			}
+			return HearthService.keeper(server).equals(Optional.of(Grant.of(player))) ? "" : "keeper " + HearthService.keeper(server);
+		});
+		check(bound.isEmpty(), "the Hearth is bound where it was placed: " + bound);
+		check(context.computeOnClient(mc -> mc.player.getInventory().getItem(HEARTH_SLOT).isEmpty()), "the item is used up");
+		context.getInput().lookAt(at);
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitTicks(10);
+		context.takeScreenshot("hearth_placed");
+
+		// Every lodestar of the player was aimed at once; facing the Hearth the held one shows the bright frame
+		selectHotbar(context, MASTER_SLOTS.get("lodestar"));
+		context.waitFor(mc -> new LodestoneTracker(Optional.of(GlobalPos.of(mc.level.dimension(), at)), false)
+			.equals(mc.player.getMainHandItem().get(DataComponents.LODESTONE_TRACKER)), 40);
+		context.getInput().lookAt(at);
+		context.waitFor(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND).equals("veldar:item/lodestar_bright"), 100);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)).equals("veldar:item/lodestar_bright"),
+			"bright when facing the lit Hearth");
+		context.takeScreenshot("lodestar_points_home");
+
+		// A second item while this Hearth burns (it also takes the used slot back, so the later layout stays: the helmet
+		// that slips off lands in slot 9). The client places the block ahead of the server, the server refuses: the block
+		// goes, the item comes back to the slot (the slots are sent again), the chat says where the first one burns
+		singleplayer.getServer().runOnServer(server ->
+			singleplayer.getConnection().getServerPlayer().getInventory().setItem(HEARTH_SLOT, new ItemStack(VeldarItems.LAST_HEARTH)));
+		context.waitFor(mc -> mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH));
+		BlockPos second = at.west(2);
+		selectHotbar(context, HEARTH_SLOT);
+		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(second)));
+		context.waitTicks(2);
+		BlockHitResult aimedSecond = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult hit ? hit : null);
+		check(aimedSecond != null && aimedSecond.getBlockPos().equals(second.below()), "aimed at the ground under the second place");
+		String burning = singleplayer.getServer().computeOnServer(server ->
+			HearthService.where(GlobalPos.of(singleplayer.getConnection().getServerPlayer().level().dimension(), at)).getString());
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitFor(mc -> CHAT.contains("[Наследие] Последний Очаг уже горит: " + burning + "."), 40);
+		context.waitFor(mc -> mc.level.getBlockState(second).isAir()
+			&& mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH), 20);
+		String refused = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			if (!player.level().getBlockState(second).isAir()) return "a second block on the server";
+			if (!player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH)) return "the server took the item";
+			HearthStatus status = HearthService.status(server);
+			return status.equals(new HearthStatus.Valid(GlobalPos.of(player.level().dimension(), at))) ? "" : "the point moved: " + status;
+		});
+		check(refused.isEmpty(), "the second Hearth refused: " + refused);
+		context.getInput().lookAt(at);
+		context.waitTicks(5);
+		context.takeScreenshot("hearth_refused");
+		// The two Hearth lines would cover the action bar of the later shots
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+	}
+
+	/**
+	 * Путеводная Звезда «звезда в оправе»: held up over the head while the use key is down, the flare frames by use
+	 * duration; then the pointer: bright with the tracked point ahead, dim with it behind.
+	 */
+	private static void lodestar(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		selectHotbar(context, MASTER_SLOTS.get("lodestar"));
+		context.getInput().lookAt(0F, 0F);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)).equals("veldar:item/lodestar_dim"),
+			"no pointer yet: dim");
+		context.getInput().holdKey(options -> options.keyUse);
+		context.waitFor(mc -> mc.player.isUsingItem() && mc.player.getUseItem().is(VeldarItems.LODESTAR));
+		check(context.computeOnClient(mc -> mc.player.getUseItem().getUseAnimation()) == ItemUseAnimation.TRIDENT, "raised like a trident");
+		context.waitTicks(20);
+		check(context.computeOnClient(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)).equals("veldar:item/lodestar_flare_1"),
+			"flare frame 1 after a second");
+		context.takeScreenshot("lodestar_raised_hand");
+		context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+		context.waitFor(mc -> mc.player.getTicksUsingItem() >= 40);
+		check(context.computeOnClient(mc -> mc.player.isUsingItem() && mc.player.getTicksUsingItem() >= 30), "held 30 ticks and more");
+		check(context.computeOnClient(mc -> heldSprite(mc, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)).equals("veldar:item/lodestar_flare_2"),
+			"flare frame 2 after two seconds");
+		context.takeScreenshot("lodestar_raised");
+		context.getInput().releaseKey(options -> options.keyUse);
+		context.waitFor(mc -> !mc.player.isUsingItem());
+		context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+
+		// The pointer: a Hearth point 20 blocks to the south (yaw 0), with no block there (Missing): the lodestar points at a
+		// kept point; the sweep would take a tracker written by hand away again, as there is no point
+		BlockPos ahead = context.computeOnClient(mc -> mc.player.blockPosition().south(20));
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			HearthService.bind(server, GlobalPos.of(player.level().dimension(), ahead), Grant.of(player));
+		});
+		context.waitFor(mc -> mc.player.getMainHandItem().has(DataComponents.LODESTONE_TRACKER));
+		context.getInput().lookAt(0F, 10F);
+		// The needle of a held compass swings in; wait for the frame instead of a fixed time
+		context.waitFor(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND).equals("veldar:item/lodestar_bright"), 100);
+		context.waitTicks(5);
+		context.takeScreenshot("lodestar_facing");
+		context.getInput().lookAt(180F, 10F);
+		context.waitFor(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND).equals("veldar:item/lodestar_dim"), 100);
+		context.waitTicks(5);
+		context.takeScreenshot("lodestar_away");
+		context.getInput().lookAt(90F, 10F);
+		context.waitFor(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND).equals("veldar:item/lodestar_mid"), 100);
+		// Forgotten: the pointer goes at once, and no Hearth burns when the real one is lit next
+		singleplayer.getServer().runOnServer(HearthService::clear);
+		context.waitFor(mc -> !mc.player.getMainHandItem().has(DataComponents.LODESTONE_TRACKER), 20);
+		context.waitFor(mc -> heldSprite(mc, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND).equals("veldar:item/lodestar_dim"), 100);
+	}
+
+	/**
+	 * 0.1.8: master tooltips read the registry view; an owner change by id reaches the stack in the hotbar through the
+	 * sweep and the slot sync; a stranger's bow does not draw (A45), also for an admin (D15); a reissue leaves a silent
+	 * twin, reported to the admin. The chat and action bar lines are checked as the client received them.
+	 */
+	private static void registry(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		context.waitFor(mc -> ClientMasterView.received());
+		String name = playerName(context);
+		int swordSlot = MASTER_SLOTS.get("dry_wind");
+		Identifier dryWind = Veldar.id("dry_wind");
+		// 0.1.11: no admin yet (no cheats in this world), so the client's tree has only help under /veldar
+		check(context.computeOnClient(mc -> !hasSubcommand(mc, Texts.CMD_GIVE) && hasSubcommand(mc, Texts.CMD_HELP)),
+			"the tree of a player who is no admin");
+		adminHost = context.computeOnClient(mc -> mc.player.getUUID());
+		check(singleplayer.getServer().computeOnServer(server -> VeldarPermissions.isAdmin(singleplayer.getConnection().getServerPlayer())),
+			"the host is an admin through veldar:admin");
+		// The permission came after the join: the admin watch sends the tree again, with the subcommands
+		context.waitFor(mc -> hasSubcommand(mc, Texts.CMD_GIVE), 60);
+
+		// Only the registry changes; the broadcast view brings it to the tooltip at once
+		singleplayer.getServer().runOnServer(server -> MasterService.allow(server, dryWind, ANYA));
+		context.waitFor(mc -> tooltipLines(mc, swordSlot).contains("Допуск: Аня"));
+		expectLines(tooltip(context, swordSlot), "Вещь мастера · узнала руку", "Владелец: " + name, "Допуск: Аня");
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		hover(context, HOTBAR_MENU_START + swordSlot);
+		context.takeScreenshot("tooltip_master_owner");
+		context.setScreen(() -> null);
+
+		// The owner changes by id while Суховей sits in the hotbar: within 30 ticks the sweep rewrites the stack's own
+		// snapshot and the slot sync brings it to the client
+		singleplayer.getServer().runOnServer(server ->
+			check(MasterService.setOwner(server, dryWind, MISHA) == MasterRegistry.Change.CHANGED, "owner changed"));
+		context.waitFor(mc -> {
+			ArtifactData d = mc.player.getInventory().getItem(swordSlot).get(VeldarComponents.ARTIFACT);
+			return d != null && d.owner().map(Grant::name).equals(Optional.of("Миша")) && d.stage() == 1;
+		}, 30);
+		ArtifactData synced = context.computeOnClient(mc -> mc.player.getInventory().getItem(swordSlot).get(VeldarComponents.ARTIFACT));
+		check(synced.allowed().equals(List.of(Grant.of(ANYA))), "allowed kept in the snapshot: " + synced);
+		// The old owner is told in chat
+		context.waitFor(mc -> CHAT.contains("[Наследие] Вещь мастера Суховей больше не ваша."), 20);
+		expectLines(tooltip(context, swordSlot), "Вещь мастера · очнулась", "Владелец: Миша", "Допуск: Аня");
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		hover(context, HOTBAR_MENU_START + swordSlot);
+		context.takeScreenshot("tooltip_owner_changed");
+		context.setScreen(() -> null);
+
+		// Змееуст now belongs to Миша: in this player's hands the bow does not draw, and the server says why
+		singleplayer.getServer().runOnServer(server -> MasterService.setOwner(server, Veldar.id("snake_tongue"), MISHA));
+		selectHotbar(context, MASTER_SLOTS.get("snake_tongue"));
+		context.waitFor(mc -> ClientMasterView.refuses(mc.player.getUUID(), mc.player.getMainHandItem()));
+		context.getInput().holdKey(options -> options.keyUse);
+		context.waitTicks(10);
+		check(!context.computeOnClient(mc -> mc.player.isUsingItem()), "the stranger's bow does not draw on the client");
+		check(!singleplayer.getServer().computeOnServer(server -> singleplayer.getConnection().getServerPlayer().isUsingItem()),
+			"nor on the server");
+		AccessService.Notice notice = singleplayer.getServer().computeOnServer(server ->
+			AccessService.lastNotice(singleplayer.getConnection().getServerPlayer().getUUID()));
+		check(notice != null && notice.key().equals(Texts.DENY), "deny notice sent: " + notice);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Змееуст не признаёт вас: нужен допуск."), 20);
+		context.takeScreenshot("stranger_bow_refused");
+		context.getInput().releaseKey(options -> options.keyUse);
+
+		// Ночница now belongs to Миша: the worn helmet slips off into the first free slot at the start of the next tick
+		singleplayer.getServer().runOnServer(server -> MasterService.setOwner(server, Veldar.id("night_hag"), MISHA));
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()
+			&& mc.player.getInventory().getItem(HELMET_OFF_SLOT).is(VeldarItems.NIGHT_HAG), 40);
+		AccessService.Notice slipped = singleplayer.getServer().computeOnServer(server ->
+			AccessService.lastNotice(singleplayer.getConnection().getServerPlayer().getUUID()));
+		check(slipped != null && slipped.key().equals(Texts.ARMOR_OFF_DENY), "slip notice sent: " + slipped);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Ночница не признаёт вас и соскальзывает в сумку."), 20);
+		context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+		context.waitTicks(5);
+		context.takeScreenshot("armor_slipped_off");
+		context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+
+		// Полоз reissued to this player: the old stack in the hotbar is a twin, the new one goes to the inventory
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.getInventory().setItem(FRESH_SERPENT_SLOT,
+				MasterService.reissue(server, Masters.byId(Veldar.id("great_serpent")).orElseThrow(), player.nameAndId()).stack());
+		});
+		int twinSlot = MASTER_SLOTS.get("great_serpent");
+		context.waitFor(mc -> mc.player.getInventory().getItem(FRESH_SERPENT_SLOT).is(VeldarItems.GREAT_SERPENT)
+			&& tooltipLines(mc, twinSlot).contains("Двойник: молчит"));
+		List<String> twin = tooltip(context, twinSlot);
+		expectLines(twin, "Вещь мастера · узнала руку", "Двойник: молчит");
+		check(twin.stream().noneMatch(l -> l.startsWith("Владелец") || l.startsWith("Допуск")), "a twin shows no access: " + twin);
+		expectLines(tooltip(context, FRESH_SERPENT_SLOT), "Владелец: " + name, "Допуск: никто");
+		check(context.computeOnClient(mc -> ClientMasterView.refuses(mc.player.getUUID(), mc.player.getInventory().getItem(twinSlot))),
+			"the client counts the twin as silent");
+		// The sweep reports the twin to the admin once: a later sweep within the window stays quiet
+		String twinReport = "[Наследие] У " + name + " двойник вещи мастера Полоз: он молчит.";
+		context.waitFor(mc -> CHAT.contains(twinReport), 2 * Reconciler.SWEEP_PERIOD + 10);
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		hover(context, HOTBAR_MENU_START + twinSlot);
+		context.takeScreenshot("tooltip_twin");
+		context.setScreen(() -> null);
+		context.waitTicks(Reconciler.SWEEP_PERIOD + 1);
+		long reports = CHAT.stream().filter(twinReport::equals).count();
+		check(reports == 1, "one twin report within the window, got " + reports + ": " + CHAT);
+	}
+
+	// After the reopen: the registry entries and which stacks are genuine survived the save
+	private static void reopenedRegistry(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		String problems = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			MasterRegistry registry = MasterRegistry.get(server);
+			StringBuilder out = new StringBuilder();
+			MasterEntry sword = registry.entry(Veldar.id("dry_wind"));
+			ItemStack swordStack = player.getInventory().getItem(MASTER_SLOTS.get("dry_wind"));
+			if (sword == null || !sword.owner().equals(Optional.of(Grant.of(MISHA))) || sword.stage() != 1
+					|| !sword.allowed().equals(List.of(Grant.of(ANYA)))) {
+				out.append("dry_wind entry ").append(sword).append("; ");
+			}
+			if (sword != null && !sword.instance().equals(swordStack.get(VeldarComponents.ARTIFACT).instance())) out.append("dry_wind instance; ");
+			expectAccess(out, registry, player, swordStack, AccessResult.DENIED, "dry_wind");
+			expectAccess(out, registry, player, player.getInventory().getItem(MASTER_SLOTS.get("snake_tongue")), AccessResult.DENIED, "snake_tongue");
+			expectAccess(out, registry, player, player.getInventory().getItem(MASTER_SLOTS.get("great_serpent")), AccessResult.TWIN, "old great_serpent");
+			expectAccess(out, registry, player, player.getInventory().getItem(SERPENT_HOTBAR_SLOT), AccessResult.GRANTED, "new great_serpent");
+			expectAccess(out, registry, player, player.getItemBySlot(EquipmentSlot.CHEST), AccessResult.GRANTED, "worn iron_heart");
+			expectAccess(out, registry, player, player.getInventory().getItem(HELMET_OFF_SLOT), AccessResult.DENIED, "night_hag taken off");
+			if (!player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) out.append("head not empty; ");
+			return out.toString();
+		});
+		check(problems.isEmpty(), "registry after reopen: " + problems);
+		context.waitFor(mc -> ClientMasterView.received());
+		expectLines(tooltip(context, MASTER_SLOTS.get("dry_wind")), "Вещь мастера · очнулась", "Владелец: Миша", "Допуск: Аня");
+		expectLines(tooltip(context, MASTER_SLOTS.get("great_serpent")), "Двойник: молчит");
+	}
+
+	/**
+	 * 0.1.9: «Раж» started through CooldownService (the X key comes in 0.1.10) sweeps the master pickaxe in the hotbar and
+	 * in the inventory screen; a plain netherite pickaxe and the twin of the same master stay clean, and the master itself
+	 * is not on cooldown (drawing, digging, use are never blocked). A trip to the nether starts a new client player with
+	 * empty cooldowns: the level-change resync brings the sweep back.
+	 */
+	private static void cooldowns(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		int twinSlot = MASTER_SLOTS.get("great_serpent");
+		int rumbleSlot = MASTER_SLOTS.get("earth_rumble");
+		singleplayer.getServer().runOnServer(server -> {
+			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
+			ItemStack fresh = inventory.getItem(FRESH_SERPENT_SLOT);
+			inventory.setItem(FRESH_SERPENT_SLOT, inventory.getItem(HEARTH_SLOT));
+			inventory.setItem(SERPENT_HOTBAR_SLOT, fresh);
+			inventory.setItem(PLAIN_SWORD_STASH_SLOT, inventory.getItem(PLAIN_SLOT));
+			inventory.setItem(PLAIN_PICKAXE_SLOT, new ItemStack(Items.NETHERITE_PICKAXE));
+		});
+		context.waitFor(mc -> mc.player.getInventory().getItem(SERPENT_HOTBAR_SLOT).is(VeldarItems.GREAT_SERPENT)
+			&& mc.player.getInventory().getItem(PLAIN_PICKAXE_SLOT).is(Items.NETHERITE_PICKAXE));
+		check(context.computeOnClient(mc -> ClientMasterView.status(mc.player.getInventory().getItem(twinSlot).get(VeldarComponents.ARTIFACT)))
+			instanceof ClientMasterView.Twin, "the old Полоз is a twin in the client's view");
+
+		int ticks = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			ItemStack fresh = player.getInventory().getItem(SERPENT_HOTBAR_SLOT);
+			check(AccessService.check(player, fresh) == AccessResult.GRANTED, "the fresh Полоз answers");
+			int started = CooldownService.start(PowerContext.of(player, fresh, Powers.grant(fresh, FRENZY).orElseThrow()));
+			frenzyEnd = CooldownService.state(player.getUUID()).endGameTime().get(FRENZY);
+			// Гул (5 s) on Гул Земли, so the shot also shows a sweep half way down
+			ItemStack shovel = player.getInventory().getItem(rumbleSlot);
+			check(CooldownService.start(PowerContext.of(player, shovel, Powers.grant(shovel, Veldar.id("rumble")).orElseThrow())) == 100, "rumble");
+			return started;
+		});
+		check(ticks == 2400, "frenzy cooldown of a fresh Полоз: " + ticks);
+		context.waitFor(mc -> overlay(mc, SERPENT_HOTBAR_SLOT) > 0F, 20);
+		context.waitFor(mc -> overlay(mc, rumbleSlot) > 0F && overlay(mc, rumbleSlot) < 0.55F, 100);
+		float rumble = context.computeOnClient(mc -> overlay(mc, rumbleSlot));
+		check(rumble > 0.35F, "Гул Земли half way: " + rumble);
+		float master = context.computeOnClient(mc -> overlay(mc, SERPENT_HOTBAR_SLOT));
+		float twin = context.computeOnClient(mc -> overlay(mc, twinSlot));
+		float plain = context.computeOnClient(mc -> overlay(mc, PLAIN_PICKAXE_SLOT));
+		check(master > 0.95F, "the master is swept: " + master);
+		check(twin == 0F, "the twin is not swept: " + twin);
+		check(plain == 0F, "the plain pickaxe is not swept: " + plain);
+		// What the GUI actually draws over each slot, through vanilla itemDecorations and so through the mixin
+		List<Integer> drawn = context.computeOnClient(mc -> List.of(drawn(mc, SERPENT_HOTBAR_SLOT), drawn(mc, twinSlot),
+			drawn(mc, PLAIN_PICKAXE_SLOT), drawn(mc, rumbleSlot)));
+		check(drawn.subList(0, 3).equals(List.of(16, 0, 0)), "drawn sweep of the master, the twin and the plain pickaxe: " + drawn);
+		check(drawn.get(3) > 0 && drawn.get(3) < 16, "Гул Земли drawn part way: " + drawn);
+		check(context.computeOnClient(mc -> mc.player.getCooldowns().getCooldownPercent(CooldownProbes.of(FRENZY), 0F)) > 0.95F,
+			"the frenzy group cools down on the client");
+		check(!context.computeOnClient(mc -> mc.player.getCooldowns().isOnCooldown(mc.player.getInventory().getItem(SERPENT_HOTBAR_SLOT))),
+			"the master's own group is free: nothing blocks its use");
+		context.takeScreenshot("hotbar_cooldown");
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		// An empty slot of the main inventory: no tooltip over the hotbar row
+		hover(context, EMPTY_MENU_SLOT);
+		context.takeScreenshot("inventory_cooldown");
+		context.setScreen(() -> null);
+
+		// To the nether roof and back: each level change builds a new client player with empty cooldowns
+		BlockPos home = context.computeOnClient(mc -> mc.player.blockPosition());
+		singleplayer.getServer().runCommand("execute in minecraft:the_nether run tp @a 0.5 128 0.5");
+		context.waitFor(mc -> mc.level != null && mc.level.dimension() == Level.NETHER && mc.player != null, 200);
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitFor(mc -> drawn(mc, SERPENT_HOTBAR_SLOT) > 0, 40);
+		check(context.computeOnClient(mc -> drawn(mc, twinSlot) == 0 && drawn(mc, PLAIN_PICKAXE_SLOT) == 0),
+			"still only the master in the nether");
+		int remaining = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(player.level().dimension() == Level.NETHER, "the server player is in the nether");
+			return CooldownService.remainingTicks(player, FRENZY);
+		});
+		check(remaining > 0 && remaining < 2400, "frenzy still runs on the server: " + remaining);
+		context.waitTicks(10);
+		context.takeScreenshot("cooldown_after_nether");
+		singleplayer.getServer().runCommand("execute in minecraft:overworld run tp @a " + home.getX() + " " + home.getY() + " " + home.getZ());
+		context.waitFor(mc -> mc.level != null && mc.level.dimension() == Level.OVERWORLD && mc.player != null, 200);
+		singleplayer.getConnection().waitForChunksRender();
+		context.waitFor(mc -> drawn(mc, SERPENT_HOTBAR_SLOT) > 0, 40);
+	}
+
+	// A57: the integrated server stopped with the world, and the cooldown went with it; the client shows nothing either
+	private static void reopenedCooldowns(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		String problems = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			StringBuilder out = new StringBuilder();
+			// Still within the old cooldown: had it survived, it would be running now
+			long now = server.overworld().getGameTime();
+			if (now >= frenzyEnd) out.append("the reopened world is past the old end ").append(now).append(" >= ").append(frenzyEnd).append("; ");
+			if (!CooldownService.ready(player, FRENZY)) {
+				out.append("frenzy still cooling: ").append(CooldownService.remainingTicks(player, FRENZY)).append("; ");
+			}
+			if (!CooldownService.state(player.getUUID()).isEmpty()) out.append("store not empty: ").append(CooldownService.state(player.getUUID())).append("; ");
+			return out.toString();
+		});
+		check(problems.isEmpty(), "cooldowns after reopen: " + problems);
+		context.waitTicks(10);
+		float probe = context.computeOnClient(mc -> mc.player.getCooldowns().getCooldownPercent(CooldownProbes.of(FRENZY), 0F));
+		check(probe == 0F, "no frenzy on the client after reopen: " + probe);
+		check(context.computeOnClient(mc -> overlay(mc, SERPENT_HOTBAR_SLOT)) == 0F, "the master is not swept after reopen");
+		check(context.computeOnClient(mc -> drawn(mc, SERPENT_HOTBAR_SLOT)) == 0, "no sweep drawn after reopen");
+		context.takeScreenshot("hotbar_after_reopen");
+	}
+
+	/**
+	 * 0.1.10: real key presses through the test input. X with Полоз in the hand fires Раж (the stub) and the hotbar sweeps
+	 * it. Ночница put on by a vanilla command makes the cached loadout stale through the vanilla equipment path, so Z then
+	 * fires Каменная кожа and Взор (two of three) in one action bar line, and the armor HUD shows both pieces right of the
+	 * hotbar, also for a left-handed player whose offhand slot sits on that side. X held 20 ticks with OS repeats is one
+	 * press. Both joins of this test passed the version handshake. Toggles and the main hand option are put back.
+	 */
+	private static void keys(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		check(VersionCheck.accepted() >= 2, "both joins passed the version handshake: " + VersionCheck.accepted());
+		check(context.computeOnClient(VeldarKeys::gateOpen), "the key gate is open in the world");
+		// The admin reports of the join would cover the action bar in the shots
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+
+		// X: Раж of the fresh Полоз (ready after the reopen); the hand is raised again after the slot change (17 ticks)
+		selectHotbar(context, SERPENT_HOTBAR_SLOT);
+		context.waitTicks(20);
+		int accepted = pressesAccepted(singleplayer);
+		int sent = context.computeOnClient(mc -> VeldarKeys.sent());
+		OVERLAY.clear();
+		context.getInput().pressKey(VeldarKeys.ABILITY);
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Раж: пока не действует."), 20);
+		context.waitFor(mc -> drawn(mc, SERPENT_HOTBAR_SLOT) == 16, 20);
+		DispatchReport frenzy = lastReport(singleplayer);
+		check(frenzy.key() == PowerKey.X && frenzy.fired().equals(List.of(FRENZY)), "X fired Раж: " + frenzy);
+		check(pressesAccepted(singleplayer) == accepted + 1, "one press accepted");
+		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sent + 1, "one press sent");
+		int left = singleplayer.getServer().computeOnServer(server ->
+			CooldownService.remainingTicks(singleplayer.getConnection().getServerPlayer(), FRENZY));
+		check(left > 2300 && left <= 2400, "Раж cooling down on the server: " + left);
+		context.takeScreenshot("press_x_frenzy");
+
+		// Ночница answers this player again (stage 2) and goes on by /item replace; the loadout built right before has no Взор
+		String command = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(MasterService.setOwner(server, Veldar.id("night_hag"), player.nameAndId()) == MasterRegistry.Change.CHANGED, "night_hag owner");
+			check(MasterService.setStage(server, Veldar.id("night_hag"), 2) == MasterRegistry.Change.CHANGED, "night_hag stage");
+			ItemStack helmet = player.getInventory().getItem(HELMET_OFF_SLOT);
+			check(helmet.is(VeldarItems.NIGHT_HAG), "Ночница in the inventory: " + helmet);
+			Reconciler.reconcile(helmet, player);
+			String replace = "item replace entity @p armor.head with " + itemArgument(server, helmet);
+			player.getInventory().setItem(HELMET_OFF_SLOT, ItemStack.EMPTY);
+			check(LoadoutService.get(player).find(GAZE).isEmpty(), "no Взор before the helmet is on");
+			return replace;
+		});
+		singleplayer.getServer().runCommand(command);
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).is(VeldarItems.NIGHT_HAG), 20);
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+		context.waitTicks(2);
+		check(singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			return AccessService.check(player, player.getItemBySlot(EquipmentSlot.HEAD)) == AccessResult.GRANTED && LoadoutService.isDirty(player);
+		}), "the worn Ночница answers and the equipment event made the loadout stale");
+		OVERLAY.clear();
+		context.getInput().pressKey(VeldarKeys.ARMOR);
+		String zLine = "[Наследие] Каменная кожа: пока не действует. · Взор: пока не действует.";
+		context.waitFor(mc -> OVERLAY.contains(zLine), 20);
+		DispatchReport z = lastReport(singleplayer);
+		check(z.key() == PowerKey.Z && z.fired().equals(List.of(STONE_SKIN, GAZE)) && z.outcome(Veldar.id("dash")).isEmpty(),
+			"Z fired Каменная кожа and Взор, Рывок untouched: " + z);
+
+		// The armor HUD: Ночница (head) then Железное Сердце (chest), from centre + 124 on the hotbar's item line
+		context.waitFor(mc -> ArmorCooldownHud.cooling(mc.player, 0F).size() == 2, 20);
+		List<String> expected = context.computeOnClient(mc -> List.of(hudAt(mc, 0, 0), hudAt(mc, 1, 0)));
+		List<String> icons = context.computeOnClient(VeldarClientGameTest::hudIcons);
+		check(icons.equals(expected), "armor HUD icons " + icons + ", expected " + expected);
+		// The whole HUD pass draws them (the element is attached after the hotbar), and F1 hides them with the hotbar
+		List<String> pass = context.computeOnClient(VeldarClientGameTest::hudRightOfHotbar);
+		check(pass.equals(expected), "the HUD pass right of the hotbar " + pass + ", expected " + expected);
+		context.runOnClient(mc -> mc.gui.hud.toggle());
+		List<String> hidden = context.computeOnClient(VeldarClientGameTest::hudRightOfHotbar);
+		context.runOnClient(mc -> mc.gui.hud.toggle());
+		check(hidden.isEmpty(), "F1 hides the armor HUD: " + hidden);
+		// The wrap: four pieces on a 320 px GUI go two and two, the second row 18 px up; a 427 px one takes them in a row
+		List<String> wrapped = context.computeOnClient(mc -> spots(ArmorCooldownHud.layout(fourPieces(), 320, 240)));
+		check(wrapped.equals(List.of("284,221", "302,221", "284,203", "302,203")), "wrapped on 320 px: " + wrapped);
+		List<String> row = context.computeOnClient(mc -> spots(ArmorCooldownHud.layout(fourPieces(), 427, 240)));
+		check(row.equals(List.of("337,221", "355,221", "373,221", "391,221")), "one row on 427 px: " + row);
+		check(context.computeOnClient(mc -> ArmorCooldownHud.cooling(mc.player, 0F).stream().map(ItemStack::getItem).toList())
+			.equals(List.of(VeldarItems.NIGHT_HAG, VeldarItems.IRON_HEART)), "head first, then chest");
+		check(context.computeOnClient(VeldarClientGameTest::hudSweeps) == 2, "both icons swept");
+		context.takeScreenshot("armor_hud_z");
+
+		// Left-handed: the offhand slot moves right of the hotbar (centre + 91 to + 120); the icons stay clear of it
+		singleplayer.getServer().runOnServer(server ->
+			singleplayer.getConnection().getServerPlayer().setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TORCH)));
+		// The option tells the server only when broadcast (Options.save does it; the option itself has no listener)
+		context.runOnClient(mc -> {
+			mc.options.mainHand().set(HumanoidArm.LEFT);
+			mc.options.broadcastOptions();
+		});
+		context.waitFor(mc -> mc.player.getMainArm() == HumanoidArm.LEFT && mc.player.getOffhandItem().is(Items.TORCH), 40);
+		List<String> leftIcons = context.computeOnClient(VeldarClientGameTest::hudIcons);
+		check(leftIcons.equals(expected), "left-handed armor HUD icons " + leftIcons);
+		// Where vanilla really draws the offhand torch in this frame: the one item right of the hotbar that is not an icon
+		List<String> leftPass = context.computeOnClient(VeldarClientGameTest::hudRightOfHotbar);
+		List<String> offhand = leftPass.stream().filter(spot -> !leftIcons.contains(spot)).toList();
+		check(offhand.size() == 1 && leftPass.containsAll(leftIcons), "the offhand torch and the icons right of the hotbar: " + leftPass);
+		// Vanilla's offhand slot frame ends 19 px right of its item (Hud.extractItemHotbar: the 29 px sprite starts 10 px left)
+		int offhandEnd = spotX(offhand.getFirst()) + 19;
+		for (String icon : leftIcons) check(spotX(icon) >= offhandEnd, "icon " + icon + " clear of the offhand slot ending at " + offhandEnd);
+		context.takeScreenshot("armor_hud_left_handed");
+		context.runOnClient(mc -> {
+			mc.options.mainHand().set(HumanoidArm.RIGHT);
+			mc.options.broadcastOptions();
+		});
+		singleplayer.getServer().runOnServer(server ->
+			singleplayer.getConnection().getServerPlayer().setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY));
+		context.waitFor(mc -> mc.player.getMainArm() == HumanoidArm.RIGHT && mc.player.getOffhandItem().isEmpty(), 40);
+
+		// X held 20 ticks with the clicks of OS key repeats: one press, Поступь бури flipped once (a plain pickaxe in the hand
+		// passes Прыть and Ночное зрение, which need an empty hand)
+		selectHotbar(context, PLAIN_PICKAXE_SLOT);
+		check(singleplayer.getServer().computeOnServer(server -> Toggles.state(singleplayer.getConnection().getServerPlayer(), STORM_STRIDE)),
+			"Поступь бури on before");
+		int acceptedBefore = pressesAccepted(singleplayer);
+		int sentBefore = context.computeOnClient(mc -> VeldarKeys.sent());
+		InputConstants.Key x = context.computeOnClient(mc -> KeyMappingHelper.getBoundKeyOf(VeldarKeys.ABILITY));
+		// A screen closes the gate: a click drained while the inventory is open sends nothing, and nothing is left for after
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		context.runOnClient(mc -> KeyMapping.click(x));
+		context.waitTicks(2);
+		context.setScreen(() -> null);
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sentBefore, "nothing sent with a screen open");
+		check(pressesAccepted(singleplayer) == acceptedBefore, "nothing accepted with a screen open");
+		OVERLAY.clear();
+		context.getInput().holdKey(VeldarKeys.ABILITY);
+		for (int tick = 0; tick < 20; tick++) {
+			context.runOnClient(mc -> KeyMapping.click(x));
+			context.waitTick();
+		}
+		context.waitFor(mc -> OVERLAY.contains("[Наследие] Поступь бури: выключено."), 20);
+		context.takeScreenshot("hold_x_one_press");
+		// Still held through a screen: opening it releases every mapping, an OS repeat after it closes (and on Windows and
+		// Linux the closing itself) sets X down again; the edge follows the key itself, so that is no new press
+		context.getInput().pressKey(options -> options.keyInventory);
+		context.waitForScreen(InventoryScreen.class);
+		repeat(context, x);
+		context.setScreen(() -> null);
+		context.waitTicks(2);
+		repeat(context, x);
+		context.waitTicks(3);
+		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sentBefore + 1, "X held through a screen is no new press");
+		context.getInput().releaseKey(VeldarKeys.ABILITY);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sentBefore + 1, "one press sent for the held key");
+		check(pressesAccepted(singleplayer) == acceptedBefore + 1, "one press accepted for the held key");
+		DispatchReport stride = lastReport(singleplayer);
+		check(stride.fired().equals(List.of(STORM_STRIDE)), "X went to Поступь бури: " + stride);
+		check(!singleplayer.getServer().computeOnServer(server -> Toggles.state(singleplayer.getConnection().getServerPlayer(), STORM_STRIDE)),
+			"Поступь бури flipped exactly once");
+		check(OVERLAY.stream().filter(l -> l.startsWith("[Наследие] Поступь бури")).count() == 1, "one toggle line: " + OVERLAY);
+		singleplayer.getServer().runOnServer(server -> Toggles.set(singleplayer.getConnection().getServerPlayer(), STORM_STRIDE, true));
+
+		// The reserve keys: bound to H, O and P (the bridge's defaults, A1) and sending nothing until 0.2 (A60)
+		List<Integer> reserves = context.computeOnClient(mc -> List.of(KeyMappingHelper.getBoundKeyOf(VeldarKeys.RESERVE_1).getValue(),
+			KeyMappingHelper.getBoundKeyOf(VeldarKeys.RESERVE_2).getValue(), KeyMappingHelper.getBoundKeyOf(VeldarKeys.RESERVE_3).getValue()));
+		check(reserves.equals(List.of(InputConstants.KEY_H, InputConstants.KEY_O, InputConstants.KEY_P)), "reserve keys H, O, P: " + reserves);
+		int sentReserve = context.computeOnClient(mc -> VeldarKeys.sent());
+		int acceptedReserve = pressesAccepted(singleplayer);
+		context.getInput().pressKey(VeldarKeys.RESERVE_1);
+		context.getInput().pressKey(VeldarKeys.RESERVE_3);
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sentReserve, "the reserve keys send nothing");
+		check(pressesAccepted(singleplayer) == acceptedReserve, "nothing accepted for the reserve keys");
+	}
+
+	/**
+	 * 0.1.11: the commands as the client has them. The host joined as an admin (veldar:admin), so its tree has every
+	 * subcommand; the client parses the target arguments itself (the two custom types reached it, Cyrillic unquoted and
+	 * a quoted name of two words), suggests them under the chat box, and shows the help with the keys it binds.
+	 */
+	private static void commands(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+		check(context.computeOnClient(mc -> hasSubcommand(mc, Texts.CMD_GIVE) && hasSubcommand(mc, Texts.CMD_ALLOW)),
+			"the admin's tree after the reopen");
+		String serpent = context.computeOnClient(mc -> clientTarget(mc, "veldar give Полоз"));
+		check(serpent.equals("great_serpent"), "the client parses /veldar give Полоз: " + serpent);
+		String lodestar = context.computeOnClient(mc -> clientTarget(mc, "veldar give \"Путеводная Звезда\""));
+		check(lodestar.equals("lodestar"), "the client parses a quoted name: " + lodestar);
+		// An unknown word, and the approved «все» half typed, show no parse error under the chat box (one line, too narrow
+		// for the list of ids); the server answers an unknown word in the chat, where the line wraps
+		String unknown = context.computeOnClient(mc -> clientTarget(mc, "veldar give Меч"));
+		check(unknown.equals("unknown Меч"), "the client leaves an unknown word to the server: " + unknown);
+		String partial = context.computeOnClient(mc -> clientTarget(mc, "veldar allow вс"));
+		check(partial.equals("unknown вс"), "no error while «все» is typed: " + partial);
+		List<String> suggested = context.computeOnClient(mc -> clientSuggestions(mc, "veldar give "));
+		check(suggested.containsAll(List.of("great_serpent", "Полоз", "\"Путеводная Звезда\"")) && !suggested.contains("hand")
+			&& !suggested.contains("all"), "the client suggests the masters for give: " + suggested);
+		List<String> owner = context.computeOnClient(mc -> clientSuggestions(mc, "veldar owner "));
+		check(owner.contains("hand") && !owner.contains("all"), "the client suggests hand for owner: " + owner);
+
+		// Typed, not preset: the chat screen shows suggestions only once its text was edited
+		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
+		context.setScreen(() -> new ChatScreen("", false));
+		context.getInput().typeChars("/veldar give ");
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen() instanceof ChatScreen), "the chat is open");
+		context.takeScreenshot("commands_suggest");
+		context.setScreen(() -> null);
+
+		// The server's answer to the unknown word, in the chat (off the screenshots)
+		CHAT.clear();
+		context.runOnClient(mc -> mc.player.connection.sendCommand("veldar give Меч"));
+		context.waitFor(mc -> CHAT.stream().anyMatch(line -> line.startsWith("Неизвестная вещь мастера: Меч. Доступны: iron_heart, ")), 40);
+		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+
+		// The help: the keys as the player bound them (the client resolves the keybinds), then the admin lines
+		String x = context.computeOnClient(mc -> VeldarKeys.ABILITY.getTranslatedKeyMessage().getString());
+		String z = context.computeOnClient(mc -> VeldarKeys.ARMOR.getTranslatedKeyMessage().getString());
+		CHAT.clear();
+		context.runOnClient(mc -> mc.player.connection.sendCommand("veldar help"));
+		context.waitFor(mc -> CHAT.contains("  /veldar hearth [give [ник]|clear] - Последний Очаг."), 40);
+		check(CHAT.contains("[Наследие] Наследие Велдаров: клавиши и команды"), "help header: " + CHAT);
+		check(CHAT.contains("  " + x + " - сила вещи в основной руке, а если у неё нет такой силы - сила брони."), "X line: " + CHAT);
+		check(CHAT.contains("  " + z + " - силы надетой брони, не больше двух за нажатие."), "Z line: " + CHAT);
+		check(CHAT.stream().noneMatch(line -> line.contains("key.veldar")), "no raw key ids: " + CHAT);
+		context.setScreen(() -> new ChatScreen("", false));
+		context.waitTicks(3);
+		// The whole admin help, wrapped as the chat draws it, fits the open chat: the header is on screen, not scrolled off
+		int[] rows = context.computeOnClient(mc -> new int[] {chatRows(mc.gui.hud.getChat()), mc.gui.hud.getChat().getLinesPerPage()});
+		check(rows[0] <= rows[1], "the help takes " + rows[0] + " chat rows, the open chat shows " + rows[1]);
+		context.takeScreenshot("help_admin");
+		context.setScreen(() -> null);
+	}
+
+	/**
+	 * 0.1.12: a master clicked into an open shulker box through the real mouse stays out of it. The client predicts the
+	 * refusal (the slot mixins run on both sides, so no ghost item shows), the server refuses it too and tells the player
+	 * in the action bar; put back, the master is in the same hotbar slot on both sides and the box is empty.
+	 */
+	private static void shulkerRefused(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// A genuine master of this player into the last hotbar slot but one (no new twin: no admin report in the chat)
+		UUID instance = singleplayer.getServer().computeOnServer(server -> {
+			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
+			MasterRegistry registry = MasterRegistry.get(server);
+			for (int i = 0; i < inventory.getContainerSize(); i++) {
+				ArtifactData data = Artifacts.data(inventory.getItem(i));
+				if (data == null || data.master().isEmpty()) continue;
+				MasterEntry entry = registry.entry(data.master().get());
+				if (entry == null || !entry.instance().equals(data.instance())) continue;
+				ItemStack master = inventory.getItem(i);
+				inventory.setItem(i, inventory.getItem(SHULKER_TEST_SLOT));
+				inventory.setItem(SHULKER_TEST_SLOT, master);
+				return data.instance();
+			}
+			return null;
+		});
+		check(instance != null, "a genuine master in the inventory");
+		BlockPos box = context.computeOnClient(mc -> mc.player.blockPosition().east(2));
+		singleplayer.getServer().runOnServer(server ->
+			singleplayer.getConnection().getServerPlayer().level().setBlockAndUpdate(box, Blocks.SHULKER_BOX.defaultBlockState()));
+		context.waitFor(mc -> mc.level.getBlockState(box).is(Blocks.SHULKER_BOX));
+		selectHotbar(context, SHULKER_TEST_SLOT);
+		context.waitFor(mc -> instance.equals(instanceIn(mc.player.getInventory().getItem(SHULKER_TEST_SLOT))));
+		context.getInput().lookAt(box);
+		// The help of the step before would cover the action bar in the shot
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
+		OVERLAY.clear();
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitForScreen(ShulkerBoxScreen.class);
+
+		int masterSlot = SHULKER_HOTBAR_START + SHULKER_TEST_SLOT;
+		hover(context, masterSlot);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitFor(mc -> instance.equals(instanceIn(mc.player.containerMenu.getCarried())));
+		hover(context, 0);
+		// Press and release with no tick between: the server has not seen the click yet, so this is the client's own guess
+		context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		check(context.computeOnClient(mc -> !mc.player.containerMenu.getSlot(0).hasItem()
+			&& instance.equals(instanceIn(mc.player.containerMenu.getCarried()))), "the client predicted the master into the box");
+		context.waitFor(mc -> OVERLAY.contains(SHULKER_NOTICE), 40);
+		check(context.computeOnClient(mc -> !mc.player.containerMenu.getSlot(0).hasItem()
+			&& instance.equals(instanceIn(mc.player.containerMenu.getCarried()))), "the client shows the master in the box");
+		hover(context, masterSlot);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitFor(mc -> mc.player.containerMenu.getCarried().isEmpty());
+		singleplayer.getConnection().waitForServerboundPackets();
+		check(context.computeOnClient(mc -> instance.equals(instanceIn(mc.player.getInventory().getItem(SHULKER_TEST_SLOT)))),
+			"the client's hotbar lost the master");
+		String server = singleplayer.getServer().computeOnServer(s -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			boolean held = instance.equals(instanceIn(player.getInventory().getItem(SHULKER_TEST_SLOT))) && player.containerMenu.getCarried().isEmpty();
+			boolean empty = player.level().getBlockEntity(box) instanceof ShulkerBoxBlockEntity shulker && shulker.isEmpty();
+			return held && empty ? "ok" : "held " + held + ", box empty " + empty;
+		});
+		check(server.equals("ok"), "the server: " + server);
+		check(OVERLAY.stream().filter(SHULKER_NOTICE::equals).count() == 1, "one notice for the refused click: " + OVERLAY);
+		context.setScreen(() -> null);
+		context.waitTicks(3);
+		context.takeScreenshot("shulker_refused");
+		singleplayer.getServer().runOnServer(s ->
+			singleplayer.getConnection().getServerPlayer().level().setBlockAndUpdate(box, Blocks.AIR.defaultBlockState()));
+	}
+
+	// The instance UUID a stack carries, or null
+	private static @Nullable UUID instanceIn(ItemStack stack) {
+		ArtifactData data = Artifacts.data(stack);
+		return data == null ? null : data.instance();
+	}
+
+	/**
+	 * 0.1.12: replies that name a master read «Имя: поле - значение» (user decision of 16.10). Бурелом is issued anew to
+	 * Аня for this (the host's old one taken away first), then edited by the host; nobody else hears the replies (they
+	 * reach the sender, the admins but him, and players offline get no notices).
+	 */
+	private static void commandReplies(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		NameAndId vera = new NameAndId(UUID.fromString("3a7c5e21-9d4b-4f80-8c62-1b5e7f9a0d03"), "Вера");
+		singleplayer.getServer().runOnServer(server -> {
+			server.services().nameToIdCache().add(ANYA);
+			server.services().nameToIdCache().add(MISHA);
+			server.services().nameToIdCache().add(vera);
+			// The host's own Бурелом would be a twin of the new instance, and the sweep would report it to the admins
+			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
+			for (int i = 0; i < inventory.getContainerSize(); i++) {
+				if (inventory.getItem(i).is(VeldarItems.WINDFALL)) inventory.setItem(i, ItemStack.EMPTY);
+			}
+			MasterRegistry.get(server).restore(Veldar.id("windfall"), null);
+			MasterService.issue(server, Masters.byId(Veldar.id("windfall")).orElseThrow(), ANYA);
+		});
+		String name = playerName(context);
+		// The name of the held master, shown when it came back to the hotbar in the step before, fades after 40 ticks
+		context.waitTicks(45);
+		// The shulker notice of the step before still shows in the action bar
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.hud.setOverlayMessage(Component.empty(), false);
+		});
+		CHAT.clear();
+		List<String> expected = List.of(
+			"[Наследие] Бурелом: владелец - Миша, ступень 1.",
+			"[Наследие] Бурелом: допуск - Вера.",
+			"[Наследие] Бурелом: ступень 3 «помнит».",
+			"[Наследие] Вера: допуск - Бурелом.",
+			"[Наследие] " + name + ": перезарядки сброшены.");
+		for (String command : List.of("veldar owner Бурелом Миша", "veldar allow Бурелом Вера", "veldar stage Бурелом 3", "veldar access Вера",
+				"veldar cooldown-reset")) {
+			int before = CHAT.size();
+			context.runOnClient(mc -> mc.player.connection.sendCommand(command));
+			context.waitFor(mc -> CHAT.size() > before, 40);
+		}
+		check(CHAT.equals(expected), "the replies: " + CHAT);
+		context.setScreen(() -> new ChatScreen("", false));
+		context.waitTicks(3);
+		context.takeScreenshot("command_replies");
+		context.setScreen(() -> null);
+	}
+
+	private static boolean hasSubcommand(Minecraft mc, String name) {
+		CommandNode<ClientSuggestionProvider> root = mc.player.connection.getCommands().getRoot().getChild(Texts.CMD_ROOT);
+		return root != null && root.getChild(name) != null;
+	}
+
+	// What the client's own tree makes of the command: the master path, or the error
+	private static String clientTarget(Minecraft mc, String command) {
+		ParseResults<ClientSuggestionProvider> parse = mc.player.connection.getCommands().parse(command, mc.player.connection.getSuggestionsProvider());
+		if (!parse.getExceptions().isEmpty()) return "error " + parse.getExceptions().values().iterator().next().getRawMessage().getString();
+		if (parse.getReader().canRead()) return "stopped at " + parse.getReader().getCursor();
+		ParsedArgument<ClientSuggestionProvider, ?> argument = parse.getContext().getArguments().get(VeldarCommands.ARG_TARGET);
+		if (argument != null && argument.getResult() instanceof ParsedTarget.Unknown unknown) return "unknown " + unknown.raw();
+		return argument != null && argument.getResult() instanceof ArtifactTarget.Master(MasterDef def) ? def.path() : "no master: " + argument;
+	}
+
+	private static List<String> clientSuggestions(Minecraft mc, String command) {
+		CommandDispatcher<ClientSuggestionProvider> dispatcher = mc.player.connection.getCommands();
+		return dispatcher.getCompletionSuggestions(dispatcher.parse(command, mc.player.connection.getSuggestionsProvider())).join().getList()
+			.stream().map(Suggestion::getText).toList();
+	}
+
+	// An OS key repeat of a held key through the real keyboard handler, which sets the mappings down and clicks them
+	private static void repeat(ClientGameTestContext context, InputConstants.Key key) {
+		context.runOnClient(mc -> mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.REPEAT,
+			new KeyEvent(key.getValue(), SDLKeyboard.SDL_GetKeyFromScancode(key.getValue(), (short) 0, false), 0)));
+	}
+
+	private static int pressesAccepted(TestSingleplayerContext singleplayer) {
+		return singleplayer.getServer().computeOnServer(server ->
+			VeldarAttachments.runtime(singleplayer.getConnection().getServerPlayer()).pressesAccepted());
+	}
+
+	private static DispatchReport lastReport(TestSingleplayerContext singleplayer) {
+		DispatchReport report = singleplayer.getServer().computeOnServer(server ->
+			VeldarAttachments.runtime(singleplayer.getConnection().getServerPlayer()).lastReport());
+		check(report != null, "a press was dispatched");
+		return report;
+	}
+
+	// The stack as the item argument of a command, id[component=value,...,!removed], from its component patch
+	private static String itemArgument(MinecraftServer server, ItemStack stack) {
+		DynamicOps<Tag> ops = server.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+		CompoundTag patch = (CompoundTag) DataComponentPatch.CODEC.encodeStart(ops, stack.getComponentsPatch()).getOrThrow();
+		List<String> parts = new ArrayList<>();
+		for (String key : patch.keySet()) parts.add(key.startsWith("!") ? key : key + "=" + patch.get(key));
+		return BuiltInRegistries.ITEM.getKey(stack.getItem()) + "[" + String.join(",", parts) + "]";
+	}
+
+	// Where the HUD puts its n-th icon on the current window, by the design numbers (row 0 is the hotbar's item line)
+	private static String hudAt(Minecraft mc, int index, int row) {
+		return (mc.getWindow().getGuiScaledWidth() / 2 + 124 + 18 * index) + "," + (mc.getWindow().getGuiScaledHeight() - 19 - 18 * row);
+	}
+
+	// Positions of the items the armor HUD draws, extracted off-frame as the HUD pass would
+	private static List<String> hudIcons(Minecraft mc) {
+		GuiRenderState state = new GuiRenderState();
+		ArmorCooldownHud.extract(new GuiGraphicsExtractor(mc, state, 0, 0), DeltaTracker.ONE);
+		List<String> out = new ArrayList<>();
+		state.forEachItem(item -> out.add(item.x() + "," + item.y()));
+		return out;
+	}
+
+	// Positions of every item the whole HUD pass draws right of the hotbar (centre + 91 on), by x, extracted off-frame
+	private static List<String> hudRightOfHotbar(Minecraft mc) {
+		GuiRenderState state = new GuiRenderState();
+		mc.gui.hud.extractRenderState(new GuiGraphicsExtractor(mc, state, 0, 0), DeltaTracker.ONE);
+		int right = mc.getWindow().getGuiScaledWidth() / 2 + 91;
+		List<String> out = new ArrayList<>();
+		state.forEachItem(item -> {
+			if (item.x() >= right) out.add(item.x() + "," + item.y());
+		});
+		return out.stream().sorted(Comparator.comparingInt(VeldarClientGameTest::spotX)).toList();
+	}
+
+	private static int spotX(String spot) {
+		return Integer.parseInt(spot.substring(0, spot.indexOf(',')));
+	}
+
+	private static List<String> spots(List<ArmorCooldownHud.Icon> icons) {
+		return icons.stream().map(icon -> icon.x() + "," + icon.y()).toList();
+	}
+
+	private static List<ItemStack> fourPieces() {
+		return List.of(new ItemStack(Items.IRON_HELMET), new ItemStack(Items.IRON_CHESTPLATE), new ItemStack(Items.IRON_LEGGINGS),
+			new ItemStack(Items.IRON_BOOTS));
+	}
+
+	// Cooldown sweeps among the armor HUD's draws
+	private static int hudSweeps(Minecraft mc) {
+		GuiRenderState state = new GuiRenderState();
+		ArmorCooldownHud.extract(new GuiGraphicsExtractor(mc, state, 0, 0), DeltaTracker.ONE);
+		int[] sweeps = {0};
+		state.forEachElement(element -> {
+			if (element instanceof ColoredRectangleRenderState rect && rect.col1() == COOLDOWN_FILL) sweeps[0]++;
+		}, GuiRenderState.TraverseRange.ALL);
+		return sweeps[0];
+	}
+
+	// The percent CooldownProbes gives an inventory stack, asked directly; drawn checks that the GUI asks it too
+	private static float overlay(Minecraft mc, int inventorySlot) {
+		ItemStack stack = mc.player.getInventory().getItem(inventorySlot);
+		ItemCooldowns cooldowns = mc.player.getCooldowns();
+		return CooldownProbes.percent(cooldowns, stack, 0F, cooldowns.getCooldownPercent(stack, 0F));
+	}
+
+	/**
+	 * Rows of the cooldown sweep the GUI draws over an inventory stack (0 to 16), from vanilla itemDecorations into a
+	 * fresh render state: the private itemCooldown and the GuiGraphicsExtractorMixin hook in it run as in the hotbar.
+	 */
+	private static int drawn(Minecraft mc, int inventorySlot) {
+		GuiRenderState state = new GuiRenderState();
+		new GuiGraphicsExtractor(mc, state, 0, 0).itemDecorations(mc.font, mc.player.getInventory().getItem(inventorySlot), 0, 0);
+		int[] rows = {0};
+		state.forEachElement(element -> {
+			if (element instanceof ColoredRectangleRenderState rect && rect.col1() == COOLDOWN_FILL) rows[0] += Math.abs(rect.y1() - rect.y0());
+		}, GuiRenderState.TraverseRange.ALL);
+		return rows[0];
+	}
+
+	private static void expectAccess(StringBuilder out, MasterRegistry registry, ServerPlayer player, ItemStack stack, AccessResult expected,
+			String what) {
+		AccessResult actual = AccessService.check(player.getUUID(), stack, registry);
+		if (actual != expected) out.append(what).append(" ").append(actual).append(" instead of ").append(expected).append("; ");
+	}
+
+	// The texture of the model the held stack resolves to, as the hand renderer would resolve it now
+	private static String heldSprite(Minecraft mc, ItemDisplayContext displayContext) {
+		TrackingItemStackRenderState state = new TrackingItemStackRenderState();
+		mc.getItemModelResolver().updateForTopItem(state, mc.player.getMainHandItem(), displayContext, mc.level, mc.player, 0);
+		return state.pickParticleMaterial(RandomSource.create(0)).sprite().contents().name().toString();
+	}
+
+	private static boolean hasAsset(ItemStack stack, String path) {
+		Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
+		return equippable != null && equippable.assetId().equals(Optional.of(ResourceKey.create(EquipmentAssets.ROOT_ID, Veldar.id(path))));
+	}
+
+	private static void selectHotbar(ClientGameTestContext context, int hotbarSlot) {
+		context.getInput().pressKey(options -> options.keyHotbarSlots[hotbarSlot]);
+		context.waitFor(mc -> mc.player.getInventory().getSelectedSlot() == hotbarSlot);
+	}
+
+	private static String playerName(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> mc.player.getGameProfile().name());
+	}
+
+	// Tooltip text of an inventory stack, built on the client thread as the inventory screen builds it
+	private static List<String> tooltip(ClientGameTestContext context, int inventorySlot) {
+		return context.computeOnClient(mc -> tooltipLines(mc, inventorySlot));
+	}
+
+	private static List<String> tooltipLines(Minecraft mc, int inventorySlot) {
+		ItemStack stack = mc.player.getInventory().getItem(inventorySlot);
+		List<String> lines = stack.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL)
+			.stream().map(Component::getString).toList();
+		check(lines.stream().noneMatch(l -> l.contains("veldar.")), "untranslated key in " + lines);
+		return lines;
+	}
+
+	// Moves the cursor over a slot of the open inventory menu (0-8 crafting and armor, 9-35 main, 36-44 hotbar)
+	private static void hover(ClientGameTestContext context, int menuSlot) {
+		double[] at = context.computeOnClient(mc -> {
+			AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) mc.gui.screen();
+			Slot slot = screen.getMenu().getSlot(menuSlot);
+			double scale = (double) mc.getWindow().getScreenWidth() / mc.getWindow().getGuiScaledWidth();
+			return new double[] {
+				(intField(screen, "leftPos") + slot.x + 8) * scale,
+				(intField(screen, "topPos") + slot.y + 8) * scale};
+		});
+		context.getInput().setCursorPos(at[0], at[1]);
+		context.waitTicks(2);
+	}
+
+	// The chat's rows as drawn (every message wrapped to the chat's width), read from its private list
+	private static int chatRows(ChatComponent chat) {
+		try {
+			Field field = ChatComponent.class.getDeclaredField("trimmedMessages");
+			field.setAccessible(true);
+			return ((List<?>) field.get(chat)).size();
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError("no field trimmedMessages", e);
+		}
+	}
+
+	private static int intField(AbstractContainerScreen<?> screen, String name) {
+		try {
+			Field field = AbstractContainerScreen.class.getDeclaredField(name);
+			field.setAccessible(true);
+			return field.getInt(screen);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError("no field " + name, e);
+		}
+	}
+
+	private static void expectLines(List<String> lines, String... expected) {
+		for (String line : expected) check(lines.contains(line), "tooltip lacks \"" + line + "\": " + lines);
+	}
+
+	private static void check(boolean condition, String message) {
+		if (!condition) throw new AssertionError(message);
+	}
+
+	private record Components(ArtifactData artifact, ArtifactMemory memory, Notches notches) {
+		static Components of(ItemStack stack) {
+			return new Components(stack.get(VeldarComponents.ARTIFACT), stack.get(VeldarComponents.MEMORY), stack.get(VeldarComponents.NOTCHES));
+		}
+	}
+}

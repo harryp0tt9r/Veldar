@@ -1,0 +1,39 @@
+# Development notes: Lodestar (Путеводная Звезда), pendant
+
+Implementation notes for Claude and developers, split from [powers/lodestar.md](../../powers/lodestar.md). The Russian document holds the rules and numbers; this file holds hooks, state, tests, sizes and JSON keys.
+
+### How to build
+
+**General.**
+- Channels («К огню», Поводырь) go through `ChannelService`: the price is charged at the start and returned on interruption. In `PowerDispatcher` the check order is: instance and conditions, admission, duplicate, dummy, stage, switch, combat silence, pre-check, cooldown, эфир, remainder rule, application. A refusal spends nothing and does not start the cooldown.
+- Icons: Поводырь has one («За проводником»), Сполох has one (the arrow), «К огню» has none.
+- Gifts (amethyst x16, Eye of Ender x3): their existence on 26.3 is to be checked against the jar before the code (not verified). Any gift is changed by a line in JSON.
+
+**К огню** (step 0.2.13 «Канал и К огню», 1.2 steps; size M, addition S; no art).
+- `ChannelService`, transfer to the Очаг, эфир 8 at the start of the channel and refund on interruption, ring and column made of particles.
+- Check: an interruption by damage refunds the эфир and does not start the cooldown; refusal in another world and while the combat clock runs; with tier 2 the cooldown is 135 s. Measure in the 0.2 game: whether эфир is enough for «К огню» (8 out of 10-18) and how often «К огню» is pressed per player-hour (watch list: above one use per 6 minutes, cooldown 180 to 240 s or Поводырь 30 to 45 XP, both in JSON). No nerf before the games.
+
+**Поводырь** (step 0.3.13 «Дымокур и Поводырь», 1.45 steps for both; size M; 1 icon).
+- `ChannelService`; collecting the sneaking players with `getEntitiesOfClass(ServerPlayer, AABB)` with the time of continuous sneaking (a counter in `RuntimeState`); at completion each companion is paid in turn: `mana_per_companion 2` and `giveExperiencePoints(-n)` when `totalExperience >= n` (30 points); a companion the guide cannot pay in either stays behind (the same rule for both); `teleportTo(ServerLevel, x, y, z, Set<Relative>, yaw, pitch, true)` (verified).
+- Cut first if 0.3 grows: Поводырь moves to 0.4 (0.6 steps).
+- Check: not sneaking for 1.5 s or standing farther than 4 blocks - stays; not enough of the 30 points or of the 2 эфир - that companion stays; a hit on any participant breaks the channel without a cooldown; cancelling by releasing refunds the эфир.
+
+**Сполох** (step 0.6.9 «Перекладные и Сполох»; size S-M; 1 icon).
+- H via the dispatcher; `level.playSound` with volume 12 and a horn variant from `GOAT_HORN_SOUND_VARIANTS`; `GameEvent` for the sculk; a column of particles. Arrow: a packet to those who heard «Сбор» with the direction and the duration, the client draws the icon at the crosshair.
+- The horn (256 blocks, once per 7 s) is verified against `data/minecraft/instrument/*_goat_horn.json`.
+- Listeners: only the 3 nearest react to Сполох, not farther than 64; the next reaction of the same mob comes no sooner than after 10 s.
+- Check: «Тревога» gives no arrow; those who heard it have no arrow while the combat clock runs; Сполох itself works for the guide while the combat clock runs.
+
+**Refinements.** In the data each step (stage or refinement) has the `adds` list; the power reads the union of the additions of all received steps (lists are merged, for numbers the last unlocked one is taken). A refinement works only if the item stage is not lower than the required one. Refinement 1 («Насыщение», `refine_1`) is unlocked by a rite in step 0.4.8, refinement 2 («Вознесение», `refine_2`) in 0.6.10; refinements have no names of their own. Refinement numbers are approximate, the exact ones are set by the power itself.
+
+### Settings
+
+Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in JSON". `forge: true` is not set on these three powers; `cost_scale_stage3` (+25%) of the Звезда powers touches only Сполох. Путеводная Звезда keys:
+
+| What | Now |
+|---|---|
+| К огню | hold 2.5 s; column of 12 blocks 2 s before arrival; эфир 8; cooldown 180 s (tier 2: 135 s) |
+| Поводырь | invitation within 6 blocks; sneak 1.5 s; companion not farther than 4 blocks; up to 3 companions (up to 5 with the refinement); +0.5 s per companion, channel not longer than 4 s; `mana_per_companion` 2 and 30 experience points per companion (a companion that cannot be paid stays) |
+| Сполох | volume 12 (about 192 blocks); «Тревога»: a mob targets a player within 24 blocks, or damage within 5 s; column of 16 blocks for 4 s; sculk within 16 blocks; arrow 60 s; эфир 11; cooldown 60 s (tier 2: 45 s) |
+| Малый сполох | volume 3 (about 48 blocks); cooldown 120 s; эфир 11; for a trio, a column of 8 blocks for 2 s; no arrow for the copy |
+| Listeners to Сполох | 3 nearest, up to 64 blocks, 6 s of running, +30% speed, once per 10 s per mob |

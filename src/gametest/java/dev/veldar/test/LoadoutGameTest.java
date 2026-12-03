@@ -1,0 +1,336 @@
+package dev.veldar.test;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+
+import dev.veldar.access.AccessResult;
+import dev.veldar.access.Reconciler;
+import dev.veldar.artifact.ArtifactData;
+import dev.veldar.artifact.ArtifactMemory;
+import dev.veldar.data.MasterRegistry;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.VeldarComponents;
+import dev.veldar.master.MasterService;
+import dev.veldar.memory.MemoryCounter;
+import dev.veldar.memory.MemoryService;
+import dev.veldar.power.Loadout;
+import dev.veldar.power.LoadoutEntry;
+import dev.veldar.power.LoadoutService;
+import dev.veldar.power.PowerKey;
+import dev.veldar.power.PowerSlot;
+
+// The cached loadout (§5.2): order, sounding by access and stage, every way it goes stale, and the instance check
+public class LoadoutGameTest {
+	private static List<String> powers(Loadout loadout) {
+		return loadout.entries().stream().map(e -> e.power().id().getPath()).toList();
+	}
+
+	private static List<Boolean> sounding(Loadout loadout) {
+		return loadout.entries().stream().map(LoadoutEntry::sounding).toList();
+	}
+
+	private static LoadoutEntry entry(GameTestHelper helper, Loadout loadout, String power) {
+		Optional<LoadoutEntry> found = loadout.find(TestUtil.id(power));
+		if (found.isEmpty()) helper.fail("no " + power + " in " + powers(loadout));
+		return found.get();
+	}
+
+	/**
+	 * Полоз in the hand, Ночница, Буревестник and Звездопад worn, Звездопад at stage 1: sorted by key (X, Z, NONE), then
+	 * priority, then slot; Прыть (stage 2) does not sound at stage 1, Мягкое падение (stage 1) does.
+	 */
+	@GameTest
+	public void rebuildOrder(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId()));
+			p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId()));
+			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
+			p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", p.nameAndId()));
+			MasterService.setStage(server, TestUtil.id("starfall"), 1);
+			Loadout loadout = LoadoutService.get(p);
+			helper.assertValueEqual(powers(loadout), List.of("frenzy", "swift_step", "night_sight", "storm_stride", "gaze", "dash", "second_ore",
+				"unseen", "soft_landing"), Component.literal("order"));
+			helper.assertValueEqual(sounding(loadout), List.of(true, false, true, true, true, true, true, true, true), Component.literal("sounding"));
+			LoadoutEntry swift = entry(helper, loadout, "swift_step");
+			helper.assertValueEqual(swift.slot(), PowerSlot.FEET, Component.literal("swift_step slot"));
+			helper.assertValueEqual(swift.stage(), 1, Component.literal("swift_step stage"));
+			helper.assertValueEqual(swift.access(), AccessResult.GRANTED, Component.literal("swift_step access"));
+			helper.assertValueEqual(swift.instance(), p.getItemBySlot(EquipmentSlot.FEET).get(VeldarComponents.ARTIFACT).instance(),
+				Component.literal("swift_step instance"));
+			helper.assertValueEqual(loadout.entries(PowerKey.Z).stream().map(e -> e.power().id().getPath()).toList(), List.of("gaze", "dash"),
+				Component.literal("Z entries"));
+			// Same key and priority: the slot decides, also for entries that come armor first
+			LoadoutEntry frenzy = entry(helper, loadout, "frenzy");
+			helper.assertValueEqual(List.<Object>of(swift.key(), swift.priority()), List.<Object>of(frenzy.key(), frenzy.priority()),
+				Component.literal("frenzy and swift_step tie"));
+			helper.assertValueEqual(new Loadout(List.of(swift, frenzy), 0).entries(), List.of(frenzy, swift), Component.literal("slot breaks the tie"));
+			// The rebuild reconciled the worn snapshot to the registry's stage
+			helper.assertValueEqual(p.getItemBySlot(EquipmentSlot.FEET).get(VeldarComponents.ARTIFACT).stage(), 1, Component.literal("snapshot stage"));
+			// Cached: a second get builds nothing
+			int builds = VeldarAttachments.runtime(p).loadoutBuilds();
+			helper.assertTrue(LoadoutService.get(p) == loadout, "cached loadout");
+			helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds, Component.literal("no rebuild"));
+		}, "great_serpent", "night_hag", "storm_petrel", "starfall");
+		helper.succeed();
+	}
+
+	// A49: core power from stage 1, pair power from stage 2; nothing sounds at stage 0
+	@GameTest
+	public void stageGate(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId()));
+			int[][] expected = {{0, 0, 0}, {1, 1, 0}, {2, 1, 1}, {3, 1, 1}};
+			for (int[] row : expected) {
+				MasterService.setStage(server, TestUtil.id("great_serpent"), row[0]);
+				Loadout loadout = LoadoutService.get(p);
+				helper.assertValueEqual(powers(loadout), List.of("frenzy", "second_ore"), Component.literal("entries at stage " + row[0]));
+				helper.assertValueEqual(entry(helper, loadout, "second_ore").sounding(), row[1] == 1,
+					Component.literal("second_ore (min 1) at stage " + row[0]));
+				helper.assertValueEqual(entry(helper, loadout, "frenzy").sounding(), row[2] == 1, Component.literal("frenzy (min 2) at stage " + row[0]));
+				helper.assertValueEqual(entry(helper, loadout, "frenzy").stage(), row[0], Component.literal("entry stage"));
+			}
+		}, "great_serpent");
+		helper.succeed();
+	}
+
+	// The equipment event (driven through its invoker: a fake player never ticks) makes the loadout stale; join and
+	// respawn too
+	@GameTest
+	public void equipmentEventInvalidates(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			// Issued first: an issue is a registry mutation, which makes every loadout stale by itself
+			ItemStack helmet = TestUtil.master(helper, "night_hag", p.nameAndId());
+			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId()));
+			helper.assertValueEqual(powers(LoadoutService.get(p)), List.of("frenzy", "second_ore"), Component.literal("before"));
+			p.setItemSlot(EquipmentSlot.HEAD, helmet);
+			helper.assertFalse(LoadoutService.isDirty(p), "no event yet");
+			helper.assertValueEqual(powers(LoadoutService.get(p)), List.of("frenzy", "second_ore"), Component.literal("cached until the event"));
+			ServerEntityEvents.EQUIPMENT_CHANGE.invoker().onChange(p, EquipmentSlot.HEAD, ItemStack.EMPTY, helmet);
+			helper.assertTrue(LoadoutService.isDirty(p), "stale after the equipment event");
+			helper.assertValueEqual(powers(LoadoutService.get(p)), List.of("frenzy", "night_sight", "gaze", "second_ore", "unseen"),
+				Component.literal("the new piece"));
+			helper.assertFalse(LoadoutService.isDirty(p), "fresh after get");
+
+			ServerPlayerEvents.JOIN.invoker().onJoin(p);
+			helper.assertTrue(LoadoutService.isDirty(p), "stale after join");
+			LoadoutService.get(p);
+			ServerPlayerEvents.AFTER_RESPAWN.invoker().afterRespawn(p, p, false);
+			helper.assertTrue(LoadoutService.isDirty(p), "stale after respawn");
+		}, "great_serpent", "night_hag");
+		helper.succeed();
+	}
+
+	// Every registry mutation makes every loadout stale; the entry's access follows the registry
+	@GameTest
+	public void registryInvalidates(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			FakePlayer q = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId()));
+			q.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
+			helper.assertTrue(entry(helper, LoadoutService.get(p), "frenzy").sounding(), "frenzy sounds for the owner");
+			LoadoutService.get(q);
+			MasterService.setOwner(server, TestUtil.id("great_serpent"), TestUtil.player());
+			helper.assertTrue(LoadoutService.isDirty(p), "the holder's loadout is stale");
+			helper.assertTrue(LoadoutService.isDirty(q), "every loadout is stale");
+			LoadoutEntry frenzy = entry(helper, LoadoutService.get(p), "frenzy");
+			helper.assertValueEqual(frenzy.access(), AccessResult.DENIED, Component.literal("access after the owner change"));
+			helper.assertFalse(frenzy.sounding(), "a stranger's entry never sounds");
+			MasterService.allow(server, TestUtil.id("great_serpent"), p.nameAndId());
+			helper.assertTrue(LoadoutService.isDirty(p), "stale after allow");
+			// setOwner dropped the stage to 1: the core power sounds, the pair power waits for stage 2
+			Loadout allowed = LoadoutService.get(p);
+			helper.assertValueEqual(entry(helper, allowed, "frenzy").access(), AccessResult.GRANTED, Component.literal("access after allow"));
+			helper.assertTrue(entry(helper, allowed, "second_ore").sounding(), "second_ore at stage 1");
+			helper.assertFalse(entry(helper, allowed, "frenzy").sounding(), "frenzy waits for stage 2");
+		}, "great_serpent");
+		helper.succeed();
+	}
+
+	// Service writes to a held stack: a reconcile that rewrites the snapshot, a memory tier rise, an adopt in place
+	@GameTest
+	public void serviceWriteInvalidates(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		TestUtil.withMasters(helper, () -> {
+			MasterRegistry registry = TestUtil.registry(helper);
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			ItemStack pick = TestUtil.master(helper, "great_serpent", p.nameAndId());
+			p.setItemSlot(EquipmentSlot.MAINHAND, pick);
+			LoadoutService.get(p);
+			// An outdated snapshot written behind the services' back: reconcile rewrites it and the loadout follows
+			ArtifactData data = pick.get(VeldarComponents.ARTIFACT);
+			pick.set(VeldarComponents.ARTIFACT, data.withRegistry(data.owner(), data.allowed(), 0, data.accessRevision() - 1));
+			helper.assertFalse(LoadoutService.isDirty(p), "nothing noticed yet");
+			helper.assertTrue(Reconciler.reconcile(pick, p), "reconcile wrote");
+			helper.assertTrue(LoadoutService.isDirty(p), "stale after a reconcile write");
+			LoadoutService.get(p);
+			helper.assertFalse(Reconciler.reconcile(pick, p), "nothing more to write");
+			helper.assertFalse(LoadoutService.isDirty(p), "a reconcile without a write leaves it");
+
+			// Memory: a bump below the tier leaves it, the tier rise makes it stale
+			int t2 = TestUtil.def("great_serpent").memory().t2();
+			pick.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.ORES_MINED, t2 - 2));
+			LoadoutService.get(p);
+			helper.assertValueEqual(MemoryService.bump(p, EquipmentSlot.MAINHAND, MemoryCounter.ORES_MINED, 1), MemoryService.Result.BUMPED,
+				Component.literal("below the tier"));
+			helper.assertFalse(LoadoutService.isDirty(p), "a bump without a tier rise");
+			helper.assertValueEqual(MemoryService.bump(p, EquipmentSlot.MAINHAND, MemoryCounter.ORES_MINED, 1), MemoryService.Result.TIER_UP,
+				Component.literal("tier 2 reached"));
+			helper.assertTrue(LoadoutService.isDirty(p), "stale after a tier rise");
+
+			// Adopt in place: a blank master in the hand gets powers once adopted (stage 1)
+			registry.restore(TestUtil.id("great_serpent"), null);
+			ItemStack blank = new ItemStack(TestUtil.def("great_serpent").item());
+			p.setItemSlot(EquipmentSlot.MAINHAND, blank);
+			helper.assertTrue(LoadoutService.verified(p).isEmpty(), "a blank master gives no entries");
+			helper.assertValueEqual(MasterService.adopt(server, blank, p.nameAndId()), MasterService.AdoptResult.ADOPTED, Component.literal("adopted"));
+			helper.assertTrue(LoadoutService.isDirty(p), "stale after adopt");
+			Loadout adopted = LoadoutService.get(p);
+			helper.assertValueEqual(powers(adopted), List.of("frenzy", "second_ore"), Component.literal("entries after adopt"));
+			helper.assertTrue(entry(helper, adopted, "second_ore").sounding(), "second_ore sounds at stage 1");
+			helper.assertFalse(entry(helper, adopted, "frenzy").sounding(), "frenzy does not at stage 1");
+		}, "great_serpent");
+		helper.succeed();
+	}
+
+	/**
+	 * The slot changed without an equipment event: get still answers from the cache, the instance check sees the
+	 * mismatch and rebuilds once; a second check builds nothing.
+	 */
+	@GameTest
+	public void staleEntryRebuilds(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			// Issued first: an issue is a registry mutation, which makes every loadout stale by itself
+			ItemStack axe = TestUtil.master(helper, "windfall", p.nameAndId());
+			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId()));
+			Loadout before = LoadoutService.get(p);
+			LoadoutEntry frenzy = entry(helper, before, "frenzy");
+			helper.assertTrue(LoadoutService.carries(p, frenzy), "the slot carries the entry's instance");
+			p.setItemSlot(EquipmentSlot.MAINHAND, axe);
+			helper.assertTrue(LoadoutService.get(p) == before, "no event: the cache answers");
+			helper.assertFalse(LoadoutService.carries(p, frenzy), "instance mismatch seen");
+			int builds = VeldarAttachments.runtime(p).loadoutBuilds();
+			Loadout after = LoadoutService.verified(p);
+			helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("rebuilt once"));
+			helper.assertValueEqual(powers(after), List.of("fell", "trophy"), Component.literal("the axe's powers"));
+			helper.assertTrue(LoadoutService.verified(p) == after, "a second check keeps it");
+			helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("no second rebuild"));
+			// The same item, another instance: the UUID decides, not the item
+			ItemStack other = axe.copy();
+			ArtifactData data = other.get(VeldarComponents.ARTIFACT);
+			other.set(VeldarComponents.ARTIFACT, new ArtifactData(data.schema(), UUID.randomUUID(), data.master(), data.stage(), data.sockets(),
+				data.owner(), data.allowed(), data.accessRevision(), data.season()));
+			p.setItemSlot(EquipmentSlot.MAINHAND, other);
+			helper.assertFalse(LoadoutService.carries(p, entry(helper, after, "fell")), "another instance of the same master");
+			Loadout twin = LoadoutService.verified(p);
+			helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 2, Component.literal("rebuilt for the other instance"));
+			helper.assertValueEqual(entry(helper, twin, "fell").instance(), other.get(VeldarComponents.ARTIFACT).instance(),
+				Component.literal("the entry follows the instance"));
+			helper.assertValueEqual(entry(helper, twin, "fell").access(), AccessResult.TWIN, Component.literal("a foreign instance is a twin"));
+		}, "great_serpent", "windfall");
+		helper.succeed();
+	}
+
+	// A worn piece's grants work only in its armor slot: Ночница in the hand gives nothing
+	@GameTest
+	public void armorInHandGrantsNothing(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			ItemStack helmet = TestUtil.master(helper, "night_hag", p.nameAndId());
+			p.setItemSlot(EquipmentSlot.MAINHAND, helmet);
+			helper.assertTrue(LoadoutService.get(p).isEmpty(), "no entries from a helmet in the hand");
+			p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+			p.setItemSlot(EquipmentSlot.HEAD, helmet);
+			LoadoutService.markDirty(p);
+			helper.assertValueEqual(powers(LoadoutService.get(p)), List.of("night_sight", "gaze", "unseen"), Component.literal("worn"));
+			// The offhand is no power slot
+			p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+			p.setItemSlot(EquipmentSlot.OFFHAND, TestUtil.master(helper, "great_serpent", p.nameAndId()));
+			LoadoutService.markDirty(p);
+			helper.assertTrue(LoadoutService.get(p).isEmpty(), "no entries from the offhand");
+		}, "night_hag", "great_serpent");
+		helper.succeed();
+	}
+
+	// Twins and strangers give entries that never sound; blanks, player artifacts (0.1) and plain items give none
+	@GameTest
+	public void twinAndStrangerNotSounding(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			ItemStack twin = TestUtil.master(helper, "great_serpent", p.nameAndId());
+			TestUtil.master(helper, "great_serpent", p.nameAndId());
+			p.setItemSlot(EquipmentSlot.MAINHAND, twin);
+			Loadout twinLoadout = LoadoutService.get(p);
+			helper.assertValueEqual(powers(twinLoadout), List.of("frenzy", "second_ore"), Component.literal("a twin lists its grants"));
+			helper.assertValueEqual(sounding(twinLoadout), List.of(false, false), Component.literal("a twin never sounds"));
+			helper.assertValueEqual(twinLoadout.entries().getFirst().access(), AccessResult.TWIN, Component.literal("twin access"));
+
+			ItemStack foreign = TestUtil.master(helper, "night_hag", TestUtil.player());
+			p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+			p.setItemSlot(EquipmentSlot.HEAD, foreign);
+			LoadoutService.markDirty(p);
+			Loadout stranger = LoadoutService.get(p);
+			helper.assertValueEqual(powers(stranger), List.of("night_sight", "gaze", "unseen"), Component.literal("a stranger's entries"));
+			helper.assertValueEqual(sounding(stranger), List.of(false, false, false), Component.literal("a stranger's entries never sound"));
+			helper.assertValueEqual(stranger.entries().getFirst().access(), AccessResult.DENIED, Component.literal("stranger access"));
+			helper.assertTrue(stranger.sounding().isEmpty(), "nothing sounds");
+
+			p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+			p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TestUtil.def("great_serpent").item()));
+			LoadoutService.markDirty(p);
+			helper.assertTrue(LoadoutService.get(p).isEmpty(), "a blank master gives nothing");
+			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.framed(helper, Items.NETHERITE_PICKAXE, p.nameAndId()));
+			LoadoutService.markDirty(p);
+			helper.assertTrue(LoadoutService.get(p).isEmpty(), "a player artifact gives nothing in 0.1");
+		}, "great_serpent", "night_hag");
+		helper.succeed();
+	}
+
+	// A respawned player (a new entity with the copied runtime state) gets a loadout of its own stacks
+	@GameTest
+	@SuppressWarnings("removal") // the mock player is the only ServerPlayer that PlayerList.respawn accepts here
+	public void respawnRebuilds(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		TestUtil.withMasters(helper, () -> {
+			ServerPlayer player = helper.makeMockServerPlayerInLevel();
+			ServerPlayer fresh = null;
+			try {
+				player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", player.nameAndId()));
+				helper.assertValueEqual(powers(LoadoutService.get(player)), List.of("frenzy", "second_ore"), Component.literal("before death"));
+				fresh = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+				helper.assertTrue(VeldarAttachments.runtime(fresh) == VeldarAttachments.runtime(player), "runtime state copied on death");
+				helper.assertTrue(LoadoutService.isDirty(fresh), "stale after the respawn");
+				// The inventory was not kept (keepInventory off): nothing in the new hand
+				helper.assertTrue(LoadoutService.get(fresh).isEmpty(), "the new player's own stacks");
+			} finally {
+				ServerPlayer listed = fresh != null ? fresh : player;
+				listed.getInventory().clearContent();
+				server.getPlayerList().remove(listed);
+			}
+		}, "great_serpent");
+		helper.succeed();
+	}
+}
