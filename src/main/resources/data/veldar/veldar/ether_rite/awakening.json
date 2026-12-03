@@ -1,0 +1,14 @@
+{
+	"order": 1,
+	"gain": 8,
+	"hold_ticks": 200,
+	"break_distance": 3,
+	"pattern": {
+		"centre": "#minecraft:campfires",
+		"lit": true,
+		"corners": [[2, -2], [2, 2], [-2, 2], [-2, -2]],
+		"pillar": "#veldar:rite_pillar",
+		"pillar_height": 2,
+		"topper": "#minecraft:candles"
+	}
+}

@@ -1,0 +1,7 @@
+{
+	"parent": "veldar:item/lodestar_held",
+	"textures": {
+		"layer0": "veldar:item/lodestar_dim",
+		"particle": "veldar:item/lodestar_dim"
+	}
+}

@@ -1,0 +1,15 @@
+{
+	"type": "minecraft:block",
+	"pools": [
+		{
+			"rolls": 1,
+			"entries": [
+				{
+					"type": "minecraft:item",
+					"name": "veldar:last_hearth"
+				}
+			]
+		}
+	],
+	"random_sequence": "veldar:blocks/last_hearth"
+}

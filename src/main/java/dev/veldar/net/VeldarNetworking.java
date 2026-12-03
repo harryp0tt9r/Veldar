@@ -1,0 +1,77 @@
+package dev.veldar.net;
+
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+
+import dev.veldar.data.MasterRegistry;
+import dev.veldar.power.KeyPressHandler;
+import dev.veldar.power.table.PowerTables;
+
+/**
+ * Payload types of the mod, registered in common init before any receiver (both sides need the codec): the registry
+ * view (0.1.8), the power table (0.2.1), the Ether (0.2.2), the signs row and the price quote (0.2.5), the key press and the
+ * version handshake (0.1.10). Then the
+ * key press receiver; the handshake's own receiver is VersionCheck's.
+ */
+public final class VeldarNetworking {
+	private VeldarNetworking() {
+	}
+
+	public static void init() {
+		PayloadTypeRegistry.clientboundPlay().register(MasterViewPayload.TYPE, MasterViewPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PowerTablePayload.TYPE, PowerTablePayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(ManaPayload.TYPE, ManaPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PatrolMarksPayload.TYPE, PatrolMarksPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(SignsPayload.TYPE, SignsPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PriceQuotePayload.TYPE, PriceQuotePayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundConfiguration().register(VersionHelloPayload.TYPE, VersionHelloPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundConfiguration().register(VersionReplyPayload.TYPE, VersionReplyPayload.STREAM_CODEC);
+		// Play handlers already run on the server thread
+		ServerPlayNetworking.registerGlobalReceiver(KeyPressPayload.TYPE, (payload, context) -> KeyPressHandler.handle(context.player(), payload.key()));
+	}
+
+	// Players without the channel (test mock players) get nothing
+	public static void sendView(ServerPlayer player, MasterViewPayload view) {
+		if (ServerPlayNetworking.canSend(player, MasterViewPayload.TYPE)) ServerPlayNetworking.send(player, view);
+	}
+
+	// The published power table, to a player who joined or after a reload; players without the channel get nothing
+	public static void sendPowerTable(ServerPlayer player) {
+		if (ServerPlayNetworking.canSend(player, PowerTablePayload.TYPE)) ServerPlayNetworking.send(player, new PowerTablePayload(PowerTables.server()));
+	}
+
+	// The player's own Ether, to that player alone; a player without the channel (a mock) and a fake player get nothing
+	public static void sendMana(ServerPlayer player, ManaPayload payload) {
+		if (player instanceof FakePlayer) return;
+		if (ServerPlayNetworking.canSend(player, ManaPayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
+	// The marks of an Обход session (0.2.12), to one viewer; a fake player and a player without the channel (a mock) get nothing
+	public static void sendPatrol(ServerPlayer player, PatrolMarksPayload payload) {
+		if (player instanceof FakePlayer) return;
+		if (ServerPlayNetworking.canSend(player, PatrolMarksPayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
+	// The player's own signs, to that player alone
+	public static void sendSigns(ServerPlayer player, SignsPayload payload) {
+		if (player instanceof FakePlayer) return;
+		if (ServerPlayNetworking.canSend(player, SignsPayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
+	// The price of a power the player pressed and did not get, to that player alone
+	public static void sendPriceQuote(ServerPlayer player, PriceQuotePayload payload) {
+		if (player instanceof FakePlayer) return;
+		if (ServerPlayNetworking.canSend(player, PriceQuotePayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
+	public static void broadcastView(MinecraftServer server, MasterRegistry registry) {
+		MasterViewPayload view = MasterViewPayload.of(registry);
+		for (ServerPlayer player : PlayerLookup.all(server)) sendView(player, view);
+	}
+}

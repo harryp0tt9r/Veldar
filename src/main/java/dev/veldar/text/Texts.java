@@ -1,0 +1,186 @@
+package dev.veldar.text;
+
+import java.util.List;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
+
+import dev.veldar.artifact.Grant;
+import dev.veldar.master.Masters;
+
+/**
+ * Texts the server sends: every one is a translatable key of the mod's lang file (the client has the mod, so it
+ * resolves them; the server's own copy resolves them for the log). Chat lines carry the prefix «[Наследие]» (D16).
+ */
+public final class Texts {
+	public static final String PREFIX = "veldar.prefix";
+
+	// Admin channel
+	public static final String ADMIN_SPLIT = "veldar.admin.split";
+	public static final String ADMIN_TWIN_SEEN = "veldar.admin.twin_seen";
+	public static final String ADMIN_BLANK_SEEN = "veldar.admin.blank_seen";
+	// A reload of the power files that had errors (0.2.1): their count, details in the log
+	public static final String ADMIN_POWER_TABLE_ERRORS = "veldar.admin.power_table_errors";
+
+	// The line of a master item's tooltip: the Ether the player holds (the flask is drawn since 0.2.5)
+	public static final String MANA_LINE = "veldar.mana.line";
+
+	// Набат and «Долг Ложа» (0.2.6): the death messages of the two damage types (the key is death.attack.<message_id>, and
+	// with .player added when the dead one has a kill credit: the types carry no entity, so vanilla asks for the credited
+	// killer)
+	public static final String DEATH_DEBT = "death.attack.veldar.debt";
+	public static final String DEATH_DEBT_PLAYER = "death.attack.veldar.debt.player";
+	public static final String DEATH_OATH = "death.attack.veldar.oath";
+	public static final String DEATH_OATH_PLAYER = "death.attack.veldar.oath.player";
+
+	// Подхват (0.2.8): the death message of the ring's damage type (it names the owner as its cause, so vanilla fills %2$s with
+	// him and never asks for a .player form); how many ordinary Падучие the owner has is a sign since 0.2.5
+	public static final String DEATH_STAR_RING = "death.attack.veldar.star_ring";
+
+	// Key presses (0.1.10), chat: the admin's hint after a refusal (master, player artifact)
+	public static final String DENY_HINT = "veldar.msg.deny_hint";
+	public static final String DENY_HINT_HAND = "veldar.msg.deny_hint_hand";
+
+	// Protections (0.1.12): the admin report of a protected stack brought back from the void (VoidRescue)
+	public static final String ADMIN_VOID_RESCUE = "veldar.admin.void_rescue";
+	public static final String ADMIN_VOID_RESCUE_HEARTH = "veldar.admin.void_rescue_hearth";
+
+	// Последний Очаг (0.1.13): admin reports of lighting and putting out. Dimension names: the three vanilla ones (any other
+	// dimension shows its id)
+	public static final String ADMIN_HEARTH_LIT = "veldar.admin.hearth_lit";
+	public static final String ADMIN_HEARTH_OUT = "veldar.admin.hearth_out";
+	public static final String DIMENSION = "veldar.dimension";
+	public static final List<String> DIMENSION_KEYS = List.of(dimensionKey(Level.OVERWORLD), dimensionKey(Level.NETHER),
+		dimensionKey(Level.END));
+
+	// Disconnect reasons of the version handshake (VersionCheck)
+	public static final String VERSION_MISSING = "veldar.version.missing";
+	public static final String VERSION_MISMATCH = "veldar.version.mismatch";
+
+	// Durations: «45 с», «2 мин», «1 мин 30 с»
+	public static final String TIME_SECONDS = "veldar.time.seconds";
+	public static final String TIME_MINUTES = "veldar.time.minutes";
+	public static final String TIME_MINUTES_SECONDS = "veldar.time.minutes_seconds";
+
+	// Key mappings of the client (VeldarKeys): their category, H (the third power, 0.2.4: it keeps the id of the first reserve
+	// key so bindings saved before survive) and the reserve keys O and P (A1)
+	public static final String KEY_CATEGORY = "key.category.veldar.main";
+	public static final String KEY_THIRD = "key.veldar.reserve_1";
+
+	// Command words (A61: one root, subcommands): the tree (command/VeldarCommands) and every text that shows a command
+	// use these same strings, so a hint or a help line cannot drift from the tree
+	public static final String CMD_ROOT = "veldar";
+	public static final String CMD_HELP = "help";
+	public static final String CMD_GIVE = "give";
+	public static final String CMD_FRAME = "frame";
+	public static final String CMD_OWNER = "owner";
+	public static final String CMD_ALLOW = "allow";
+	public static final String CMD_DENY = "deny";
+	public static final String CMD_STAGE = "stage";
+	public static final String CMD_ACCESS = "access";
+	public static final String CMD_INFO = "info";
+	public static final String CMD_LIST = "list";
+	public static final String CMD_MEMORY = "memory";
+	public static final String CMD_COOLDOWN_RESET = "cooldown-reset";
+	// The Hearth's subcommand and its clear (0.1.13); give is the give above
+	public static final String CMD_HEARTH = "hearth";
+	public static final String CMD_CLEAR = "clear";
+	public static final String CMD_DEV = "dev";
+	// The flask's settings, a command of the player's own client (0.2.5): /veldar hud <что> <значение>
+	public static final String CMD_HUD = "hud";
+	// The Ether command (0.2.2): /veldar mana <ник> [set <число>|add <число>|full|reserve]
+	public static final String CMD_MANA = "mana";
+	public static final String CMD_SET = "set";
+	public static final String CMD_ADD = "add";
+	public static final String CMD_FULL = "full";
+	public static final String CMD_RESERVE = "reserve";
+	public static final String CMD_STATS = "stats";
+	public static final String CMD_GROWTH = "growth";
+	public static final String CMD_ON = "on";
+	public static final String CMD_OFF = "off";
+	public static final String REISSUE = "reissue";
+	public static final String TARGET_ALL = "all";
+	public static final String TARGET_HAND = "hand";
+
+	// Every key above, for the lang test
+	public static final List<String> KEYS = List.of(PREFIX, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS,
+		DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE,
+		DENY_HINT, DENY_HINT_HAND, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, ADMIN_HEARTH_LIT,
+		ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD);
+
+	private Texts() {
+	}
+
+	// «[Наследие] » in gold, then the body
+	public static MutableComponent prefixed(Component body) {
+		MutableComponent prefix = Component.literal("[").append(Component.translatable(PREFIX)).append("] ").withStyle(ChatFormatting.GOLD);
+		return Component.empty().append(prefix).append(body);
+	}
+
+	public static MutableComponent notice(String key, Object... args) {
+		return prefixed(Component.translatable(key, args));
+	}
+
+	/**
+	 * A subcommand as a player types it, «/veldar sub arg arg», in white. An argument is a plain word (an id, a nickname,
+	 * all, hand, reissue) or a placeholder component from the lang file («<ник>»); a click puts everything before the
+	 * first placeholder into the chat box. Command words, ids and nicknames reach lang lines only this way, as arguments
+	 * (no Latin in lang values).
+	 */
+	public static MutableComponent cmd(String sub, Object... args) {
+		StringBuilder typed = new StringBuilder("/").append(CMD_ROOT).append(' ').append(sub);
+		MutableComponent line = Component.literal(typed.toString());
+		boolean words = true;
+		for (Object arg : args) {
+			if (arg instanceof Component placeholder) {
+				line.append(" ").append(placeholder);
+				if (words) typed.append(' ');
+				words = false;
+			} else {
+				line.append(" " + arg);
+				if (words) typed.append(' ').append(arg);
+			}
+		}
+		String click = typed.toString();
+		return line.withStyle(style -> style.withColor(ChatFormatting.WHITE).withClickEvent(new ClickEvent.SuggestCommand(click)));
+	}
+
+	// The in-game name of a master id; an id the table does not know shows as itself
+	public static Component master(Identifier id) {
+		return Masters.byId(id)
+			.<Component>map(def -> Component.translatable(def.nameKey()))
+			.orElseGet(() -> Component.literal(id.toString()));
+	}
+
+	public static Component player(Grant grant) {
+		return Component.literal(grant.name());
+	}
+
+	// A dimension by name: «Верхний мир», «Нижний мир», «Край»; a dimension of a data pack or a mod by its id
+	public static Component dimension(ResourceKey<Level> dimension) {
+		return Component.translatableWithFallback(dimensionKey(dimension), dimension.identifier().toString());
+	}
+
+	public static String dimensionKey(ResourceKey<Level> dimension) {
+		return dimension.identifier().toLanguageKey(DIMENSION);
+	}
+
+	public static Component stage(int stage) {
+		return Component.translatableWithFallback("veldar.stage." + stage, Integer.toString(stage));
+	}
+
+	// Ticks as whole seconds rounded up: «45 с», «2 мин», «1 мин 30 с»
+	public static MutableComponent duration(int ticks) {
+		int seconds = (int) ((Math.max(0L, ticks) + 19) / 20);
+		int minutes = seconds / 60;
+		int rest = seconds % 60;
+		if (minutes == 0) return Component.translatable(TIME_SECONDS, rest);
+		if (rest == 0) return Component.translatable(TIME_MINUTES, minutes);
+		return Component.translatable(TIME_MINUTES_SECONDS, minutes, rest);
+	}
+}

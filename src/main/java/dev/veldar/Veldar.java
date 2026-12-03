@@ -1,0 +1,153 @@
+package dev.veldar;
+
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
+
+import net.minecraft.resources.Identifier;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import dev.veldar.access.Reconciler;
+import dev.veldar.access.StrangerGuard;
+import dev.veldar.channel.ChannelService;
+import dev.veldar.channel.HearthPath;
+import dev.veldar.chase.Chase;
+import dev.veldar.block.BlockBreaker;
+import dev.veldar.block.PlacedBlocks;
+import dev.veldar.combat.CombatClock;
+import dev.veldar.combat.CombatEvents;
+import dev.veldar.combat.HeavyHit;
+import dev.veldar.combat.MaceCap;
+import dev.veldar.command.VeldarCommands;
+import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.drought.Drought;
+import dev.veldar.grave.ObeliskService;
+import dev.veldar.hearth.HearthService;
+import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.VeldarCreativeTab;
+import dev.veldar.item.VeldarItems;
+import dev.veldar.mana.ManaService;
+import dev.veldar.master.MasterService;
+import dev.veldar.master.Masters;
+import dev.veldar.memory.MemoryHooks;
+import dev.veldar.net.VeldarNetworking;
+import dev.veldar.net.VersionCheck;
+import dev.veldar.petrel.BeatenPath;
+import dev.veldar.patrol.NightWatch;
+import dev.veldar.patrol.Patrol;
+import dev.veldar.power.LoadoutService;
+import dev.veldar.power.table.PowerTableLoader;
+import dev.veldar.protect.Protection;
+import dev.veldar.rite.RiteService;
+import dev.veldar.rescue.DeathSaves;
+import dev.veldar.rescue.LodgeDebt;
+import dev.veldar.rescue.Tocsin;
+import dev.veldar.rumble.Trench;
+import dev.veldar.rumble.WideDig;
+import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.serpent.VeinHeart;
+import dev.veldar.sign.SignService;
+import dev.veldar.starfall.CatchFall;
+import dev.veldar.trail.TrailMemory;
+import dev.veldar.windfall.Berserk;
+import dev.veldar.windfall.Undercut;
+
+public class Veldar implements ModInitializer {
+	public static final String MOD_ID = "veldar";
+	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+	@Override
+	public void onInitialize() {
+		VeldarComponents.init();
+		VeldarBlocks.init();
+		VeldarItems.init();
+		// The table holds the registered items
+		Masters.bootstrap();
+		VeldarCreativeTab.init();
+		Protection.init();
+		VeldarAttachments.init();
+		// Payload types before any receiver, then the version handshake on them
+		VeldarNetworking.init();
+		VersionCheck.init();
+		// JOIN: names and the registry view first, then the sweep (listeners run in registration order)
+		MasterService.init();
+		VeldarScheduler.init();
+		Reconciler.init();
+		StrangerGuard.init();
+		// The combat clock and its router of the damage and kill events (a stranger's swing is cancelled by StrangerGuard on
+		// the attack callback, before any damage event exists)
+		CombatClock.init();
+		CombatEvents.init();
+		// The damage chain behind the M3 mixin (LivingEntityMixin) and the first hook on it, the mace ceiling
+		MaceCap.init();
+		// The heavy-hit rider of the Железное Сердце on the same chain; the death node (ALLOW_DEATH) with the Набат edge as
+		// its first saver; «Долг Ложа». Tocsin before LodgeDebt: a login that finds an edge lays the debt before it is restored
+		HeavyHit.init();
+		DeathSaves.init();
+		Tocsin.init();
+		LodgeDebt.init();
+		// Сухота of the Суховей sword (stacks, cut and slowdown through the same damage chain, ash), Берсерк of the Бурелом axe
+		// (the rage: attack speed, the bonus and the price through the same chain) and its Подруб, kept for the axe's skill
+		// (a late listener of the block break, the falling trunk, the quicker chop of its own logs; granted to nobody now)
+		Drought.init();
+		Berserk.init();
+		Undercut.init();
+		// The short marks of the powers (server memory, drawn every 10 ticks) and the first power that places them: the
+		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
+		TrailMemory.init();
+		CatchFall.init();
+		// The Торная дорога of the Буревестник leggings: the memory of the walked cells (RouteData), the speed on them
+		BeatenPath.init();
+		// The channel, and the first power that uses it: К огню of the Путеводная Звезда (before the Ether's own leave
+		// listener, so a refund at leaving is made while its state is still there)
+		ChannelService.init();
+		HearthPath.init();
+		// Гон of the Змееуст bow (the След on a mob, the bonus on the damage chain, the tag the bow puts on its arrow), and the
+		// helmet of the Ночница: Обход (the first real effect of an ACTIVE power, its marks go to the viewers' clients) and the
+		// Право караула (a guard lets a friend sleep with monsters near)
+		Chase.init();
+		Patrol.init();
+		NightWatch.init();
+		// The block node, the ring of placed blocks behind its mixin (BlockItemMixin), and the powers that break blocks through
+		// the node: the Сердце жилы of the Полоз pickaxe, the 3x3 digging and the Ров of the Гул Земли shovel
+		BlockBreaker.init();
+		PlacedBlocks.init();
+		VeinHeart.init();
+		WideDig.init();
+		Trench.init();
+		// The memory of the ten masters: the game events that count (buffered, written every 30 s, on a slot change and on leaving)
+		MemoryHooks.init();
+		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
+		CooldownService.init();
+		// The power files: one reload listener, the sync to clients on join and after /reload
+		PowerTableLoader.register();
+		LoadoutService.init();
+		// The Ether: after the join sweep and the loadout's listeners, since the login looks at the loadout
+		ManaService.init();
+		// The death obelisk's glue (0.2.7): its drain after the Ether's own accrual, the void move, the guards, the seams
+		ObeliskService.init();
+		// The signs row's server side (what hangs on the player, told to his own client) and the Ether rites: the first one, in
+		// the «кострище» (a click on a campfire, the hold, the light pillar)
+		SignService.init();
+		RiteService.init();
+		// The Hearth's break gate (its own phase ahead of the default one) and the drop of its item
+		HearthService.init();
+		// Last: the argument types, the tree (with the dev helper in a development environment) and the admin watch
+		VeldarCommands.init();
+		LOGGER.info("Veldar {} loaded", version());
+	}
+
+	public static Identifier id(String path) {
+		return Identifier.fromNamespaceAndPath(MOD_ID, path);
+	}
+
+	// Version of the mod as written in fabric.mod.json (from gradle.properties)
+	public static String version() {
+		return FabricLoader.getInstance().getModContainer(MOD_ID)
+			.map(c -> c.getMetadata().getVersion().getFriendlyString())
+			.orElse("?");
+	}
+}

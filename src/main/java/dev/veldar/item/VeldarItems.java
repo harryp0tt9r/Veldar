@@ -1,0 +1,76 @@
+package dev.veldar.item;
+
+import java.util.function.Function;
+
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.Unit;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.component.DamageResistant;
+import net.minecraft.world.item.equipment.ArmorType;
+
+import dev.veldar.Veldar;
+
+/**
+ * The registered items: the 10 masters (Skript order) and the block item of Последний Очаг. A master is an own item of
+ * the masters' metal with netherite numbers; what makes one an artifact instance is the veldar:artifact component put on
+ * by MasterItems.create. Player artifacts stay instances on vanilla items. Fabric's BlockItemTracker maps the Hearth
+ * block to its item on registration.
+ */
+public final class VeldarItems {
+	public static final Item IRON_HEART = armor("iron_heart", ArmorType.CHESTPLATE);
+	public static final Item NIGHT_HAG = armor("night_hag", ArmorType.HELMET);
+	public static final Item STORM_PETREL = armor("storm_petrel", ArmorType.LEGGINGS);
+	public static final Item STARFALL = armor("starfall", ArmorType.BOOTS);
+	// Tool numbers as Items.NETHERITE_* (javap 26.3): sword 3/-2.4, pickaxe 1/-2.8, axe 5/-3, shovel 1.5/-3. Vanilla tags in
+	// data/minecraft/tags/item give back tag-gated behaviour: swords (Суховей sweeps), axes (Бурелом scrapes copper golems),
+	// cluster_max_harvestables (Полоз), douses_campfires (Гул Земли). Swords and axes also feed the enchantable tags, so for
+	// those two only Protection's ALLOW_ENCHANTING listener closes enchanting
+	public static final Item DRY_WIND = register("dry_wind", MasterItem::new, master().sword(VeldarMaterials.MASTER_TOOL, 3.0F, -2.4F));
+	// Items.BOW without cookingFuel: the master bow never burns in a furnace
+	public static final Item SNAKE_TONGUE = register("snake_tongue", MasterBowItem::new, master().durability(384).enchantable(1));
+	public static final Item GREAT_SERPENT = register("great_serpent", MasterItem::new,
+		master().pickaxe(VeldarMaterials.MASTER_TOOL, 1.0F, -2.8F));
+	public static final Item WINDFALL = register("windfall", MasterItem::new, master().axe(VeldarMaterials.MASTER_TOOL, 5.0F, -3.0F));
+	public static final Item EARTH_RUMBLE = register("earth_rumble", MasterItem::new,
+		master().shovel(VeldarMaterials.MASTER_TOOL, 1.5F, -3.0F));
+	// The only master without enchantments: an enchanted COMMON item renders aqua by itself, the lodestar needs RARE
+	public static final Item LODESTAR = register("lodestar", LodestarItem::new, master().rarity(Rarity.RARE));
+
+	public static final ResourceKey<Item> LAST_HEARTH_KEY = ResourceKey.create(Registries.ITEM, Veldar.id("last_hearth"));
+
+	public static final Item LAST_HEARTH = Registry.register(BuiltInRegistries.ITEM, LAST_HEARTH_KEY,
+		new HearthBlockItem(VeldarBlocks.LAST_HEARTH, new Item.Properties().setId(LAST_HEARTH_KEY).useBlockDescriptionPrefix()
+			.stacksTo(1).rarity(Rarity.RARE).component(DataComponents.LORE, HearthBlockItem.lore())
+			// Tags are bound late, so the damage resistance is a delayed component
+			.delayedComponent(DataComponents.DAMAGE_RESISTANT, regs -> new DamageResistant(regs.getOrThrow(VeldarTags.ARTIFACT_IMMUNE)))));
+
+	private VeldarItems() {
+	}
+
+	// Loads the class, registering the items
+	public static void init() {
+	}
+
+	/**
+	 * What every master has by default: one per stack, unbreakable, immune to fire, lava, explosions, lightning and
+	 * cactus (instead of netherite's fireResistant), no rarity of its own.
+	 */
+	private static Item.Properties master() {
+		return new Item.Properties().stacksTo(1).component(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+			.delayedComponent(DataComponents.DAMAGE_RESISTANT, regs -> new DamageResistant(regs.getOrThrow(VeldarTags.ARTIFACT_IMMUNE)));
+	}
+
+	private static Item armor(String path, ArmorType type) {
+		return register(path, MasterItem::new, master().humanoidArmor(VeldarMaterials.masterArmor(Veldar.id(path)), type));
+	}
+
+	private static Item register(String path, Function<Item.Properties, Item> factory, Item.Properties properties) {
+		ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Veldar.id(path));
+		return Registry.register(BuiltInRegistries.ITEM, key, factory.apply(properties.setId(key)));
+	}
+}
