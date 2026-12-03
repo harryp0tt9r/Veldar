@@ -1,0 +1,23 @@
+{
+	"kind": "active",
+	"silent_in_combat": true,
+	"params": {
+		"range": 24,
+		"clod_speed": 1.5,
+		"clod_gravity": 0.03,
+		"clod_ticks": 40,
+		"size": 5,
+		"corners": 0,
+		"depth": 3,
+		"delay_ticks": 10,
+		"hold_ticks": 240,
+		"close_ticks": 20,
+		"refund_cooldown": 200,
+		"damage": 10,
+		"wear": 20,
+		"player_margin": 2,
+		"npc_margin": 1,
+		"player_lift_ticks": 10,
+		"volume": 1.5
+	}
+}

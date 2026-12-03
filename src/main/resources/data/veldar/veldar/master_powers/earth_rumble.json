@@ -27,13 +27,13 @@
 			"mana_class": "drip"
 		},
 		{
-			"power": "veldar:burial_pit",
+			"power": "veldar:pitfall",
 			"source": "master",
 			"key": "h",
 			"priority": 20,
 			"min_stage": 2,
-			"cooldown": 1800,
-			"mana": 12,
+			"cooldown": 3000,
+			"mana": 14,
 			"mana_class": "event"
 		},
 		{

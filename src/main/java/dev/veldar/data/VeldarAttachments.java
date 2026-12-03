@@ -19,6 +19,9 @@ public final class VeldarAttachments {
 	// Not synced with Fabric's attachment sync: ManaPayload carries the value, the reserve and the rate in one message
 	public static final AttachmentType<ManaState> MANA = AttachmentRegistry.create(Veldar.id("mana"),
 		builder -> builder.persistent(ManaState.CODEC).copyOnDeath());
+	// The Ether rites done and the other sources of the reserve (0.2.5): saved and kept through death, the reserve grows for good
+	public static final AttachmentType<ManaGrowth> MANA_GROWTH = AttachmentRegistry.create(Veldar.id("mana_growth"),
+		builder -> builder.persistent(ManaGrowth.CODEC).copyOnDeath());
 	// The edge and the debt of the Lodge: saved so that a crash or a stop on the edge is found and cleaned up at login
 	public static final AttachmentType<EdgeState> EDGE = AttachmentRegistry.create(Veldar.id("edge"),
 		builder -> builder.persistent(EdgeState.CODEC));
@@ -36,6 +39,10 @@ public final class VeldarAttachments {
 
 	public static RuntimeState runtime(ServerPlayer player) {
 		return player.getAttachedOrCreate(RUNTIME);
+	}
+
+	public static ManaGrowth growth(ServerPlayer player) {
+		return player.getAttachedOrElse(MANA_GROWTH, ManaGrowth.EMPTY);
 	}
 
 	public static PowerToggles toggles(ServerPlayer player) {

@@ -12,8 +12,8 @@ import dev.veldar.text.Texts;
 /**
  * The client's view of its own Ether, from ManaPayload (the server decides, the client only shows what it was told):
  * null before the first payload and after a disconnect. One immutable value in a volatile field, replaced whole, since
- * tooltips are built off the client thread too. The drop gauge of step 0.2.5 draws from this object; until then the
- * numbers show in an item tooltip and in an interim action bar line after a spend (ManaLine).
+ * tooltips are built off the client thread too. The flask (ManaHud) draws from the payload it receives and fills this object
+ * for the rest: the numbers of an item tooltip.
  */
 public final class ClientMana {
 	public record View(int centi, int maxCenti, int rateCentiPerSec, byte zone, byte flags) {

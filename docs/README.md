@@ -16,7 +16,7 @@
 | [powers/dry_wind.md](powers/dry_wind.md) | Суховей, меч: Сухота, Жажда, Перепись |
 | [powers/snake_tongue.md](powers/snake_tongue.md) | Змееуст, лук: Гон, Подколодная, Искупление |
 | [powers/great_serpent.md](powers/great_serpent.md) | Полоз, кирка: Сердце жилы, Вьюн, Сторожкий |
-| [powers/windfall.md](powers/windfall.md) | Бурелом, топор: Подруб, Дымокур, Был человек |
+| [powers/windfall.md](powers/windfall.md) | Бурелом, топор: Берсерк, Дымокур, Был человек |
 | [powers/earth_rumble.md](powers/earth_rumble.md) | Гул Земли, лопата: Ров и Обкоп, Западня, Радуница |
 | [powers/lodestar.md](powers/lodestar.md) | Путеводная Звезда, подвеска: К огню, Поводырь, Сполох |
 

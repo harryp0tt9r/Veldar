@@ -1,5 +1,20 @@
 {
 	"kind": "passive",
+	"params": {
+		"max_stacks": 5,
+		"boss_max": 3,
+		"weak_max": 3,
+		"stack_ticks": 160,
+		"full_charge": 0.9,
+		"cut_per_stack": 0.08,
+		"slow_per_stack": 0.03,
+		"dried_scale": 0.2,
+		"dried_taken": 0.1,
+		"spread_min": 3,
+		"spread_radius": 4,
+		"spread_stacks": 2,
+		"spread_per_tick": 8
+	},
 	"drip": {
 		"trigger": "first_dry",
 		"share": 0.04

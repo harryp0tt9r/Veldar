@@ -23,6 +23,7 @@ import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Socket;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.hud.HudTexts;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.text.Texts;
@@ -188,6 +189,8 @@ public final class InfoCommands {
 		lines.add(Component.translatable(CommandTexts.HELP_KEY_H, key.apply(Texts.KEY_THIRD)));
 		lines.add(Component.translatable(CommandTexts.HELP_HELP, Texts.cmd(Texts.CMD_HELP)));
 		lines.add(Component.translatable(CommandTexts.HELP_TOOLTIP));
+		// The player's own client answers it (HudSettingsCommand); the server only knows it
+		lines.add(Component.translatable(HudTexts.HELP, HudCommand.syntax()));
 		if (VeldarPermissions.isAdmin(source)) {
 			lines.add(Component.translatable(CommandTexts.HELP_ADMIN, Texts.TARGET_HAND, Texts.CMD_GIVE, Texts.TARGET_ALL, Texts.CMD_ALLOW, Texts.CMD_DENY));
 			lines.add(Component.translatable(CommandTexts.HELP_GIVE, GiveCommand.syntax(false)));

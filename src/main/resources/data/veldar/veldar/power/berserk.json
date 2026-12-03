@@ -1,0 +1,9 @@
+{
+	"kind": "active",
+	"params": {
+		"ticks": 200,
+		"attack_speed": 0.25,
+		"damage_bonus": 0.3,
+		"damage_taken": 0.4
+	}
+}

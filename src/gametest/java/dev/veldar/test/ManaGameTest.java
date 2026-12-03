@@ -404,8 +404,8 @@ public class ManaGameTest {
 				// Into the radius: the pass tells the new rate, once
 				p.snapTo(centre.x + 3.0, centre.y, centre.z);
 				rig.second(p);
-				helper.assertValueEqual(rig.payloads(), List.of(new ManaPayload(1000, 1000, 24, (byte) 0, (byte) 0)),
-					Component.literal("the rate alone changed: one payload, not spent"));
+				helper.assertValueEqual(rig.payloads(), List.of(new ManaPayload(1000, 1000, 24, (byte) 0, ManaPayload.FLAG_HEARTH)),
+					Component.literal("the rate alone changed: one payload, not spent, the Hearth's flag on"));
 				rig.second(p);
 				rig.second(p);
 				helper.assertValueEqual(rig.payloads().size(), 1, Component.literal("and then nothing"));
@@ -421,7 +421,7 @@ public class ManaGameTest {
 				rig.clear();
 				p.snapTo(centre.x + 3.0, centre.y, centre.z);
 				ManaService.refresh(p);
-				helper.assertValueEqual(rig.payloads(), List.of(new ManaPayload(1000, 1000, 24, (byte) 0, (byte) 0)),
+				helper.assertValueEqual(rig.payloads(), List.of(new ManaPayload(1000, 1000, 24, (byte) 0, ManaPayload.FLAG_HEARTH)),
 					Component.literal("an equipment look tells the rate at once"));
 				rig.second(p);
 				helper.assertValueEqual(rig.payloads().size(), 1, Component.literal("the pass has nothing to add"));

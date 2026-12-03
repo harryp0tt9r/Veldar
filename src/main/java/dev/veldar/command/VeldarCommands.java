@@ -46,7 +46,7 @@ import dev.veldar.text.AdminChannel;
 import dev.veldar.text.Texts;
 
 /**
- * The command tree (§8, A61/A62): one root /veldar. The root and help are open to everyone (/veldar alone shows the
+ * The command tree (§8, A61/A62): one root /veldar. The root, help and hud (the flask's settings) are open to everyone (/veldar alone shows the
  * help); every other subcommand requires an admin (VeldarPermissions: op level 2 or veldar:admin; the console passes)
  * and is therefore missing from the tree a non-admin's client gets, Tab included. The two target argument types are
  * registered here too. Replies go to the sender; changes are reported to the other admins and the log as well.
@@ -98,6 +98,8 @@ public final class VeldarCommands {
 		LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(Texts.CMD_ROOT)
 			.executes(InfoCommands::help)
 			.then(Commands.literal(Texts.CMD_HELP).executes(InfoCommands::help))
+			// The player's own settings of the flask: open to everyone, answered by his client (HudCommand)
+			.then(HudCommand.node())
 			.then(admin(GiveCommand.node()))
 			.then(admin(FrameCommand.node()))
 			.then(admin(AccessCommands.owner()))

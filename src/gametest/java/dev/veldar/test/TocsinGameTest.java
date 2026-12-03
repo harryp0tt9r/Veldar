@@ -69,12 +69,16 @@ import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
+import dev.veldar.net.SignsPayload;
 import dev.veldar.power.PowerDef;
 import dev.veldar.power.table.PowerTable;
 import dev.veldar.rescue.DeathSaves;
 import dev.veldar.rescue.DebtDamage;
 import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Tocsin;
+import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 
 /**
  * Набат and the death node (0.2.6, docs/powers/iron_heart.md, docs/dev/powers/iron_heart.md): a lethal hit leaves 1 health and
@@ -190,7 +194,10 @@ public class TocsinGameTest {
 				helper.assertTrue(w.getActiveEffects().isEmpty(), "no vanilla effect: " + w.getActiveEffects());
 
 				List<Object> sent = s.wearer.sent();
-				helper.assertTrue(overlays(sent).contains("[Наследие] Набат: на краю, долг 7, ещё 8 с."), "the action bar line: " + overlays(sent));
+				// The edge is a sign now (a bell with the debt on it, the term as its ring), not a line on the action bar
+				helper.assertTrue(overlays(sent).isEmpty(), "no line on the action bar: " + overlays(sent));
+				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, 160, 160, 7), Component.literal("the bell with the debt and the term"));
+				helper.assertValueEqual(s.signs.row(w).size(), 1, Component.literal("and nothing else in the row"));
 				List<ClientboundSoundPacket> bells = sounds(sent, SoundEvents.BELL_BLOCK);
 				helper.assertValueEqual(bells.size(), 1, Component.literal("one bell at once"));
 				helper.assertValueEqual(bells.getFirst().getVolume(), 3.0F, Component.literal("volume 3, about 48 blocks"));
@@ -224,6 +231,7 @@ public class TocsinGameTest {
 				s.wearer.sent();
 				near.sent();
 				far.sent();
+				s.signs.clear();
 				s.lethal(1.0F, 5.0F);
 				helper.assertValueEqual(sounds(s.wearer.sent(), SoundEvents.BELL_BLOCK).size(), 1, Component.literal("the bell at once"));
 				helper.assertValueEqual(sounds(near.sent(), SoundEvents.BELL_BLOCK).size(), 1, Component.literal("heard at 40 blocks"));
@@ -232,13 +240,16 @@ public class TocsinGameTest {
 				s.passes(38);
 				List<Object> before = s.wearer.sent();
 				helper.assertValueEqual(sounds(before, SoundEvents.BELL_BLOCK).size(), 0, Component.literal("nothing before 2 s"));
-				// The action bar line is renewed every second, with the time that is left
-				helper.assertValueEqual(overlays(before), List.of("[Наследие] Набат: на краю, долг 4, ещё 7 с."), Component.literal("one renewal, at 1 s"));
+				// Nothing is renewed on the action bar every second any more: the ring of the sign runs on the client, and the payload
+				// of the sign came once, when the edge began
+				helper.assertTrue(overlays(before).isEmpty(), "no renewal line at 1 s: " + overlays(before));
+				helper.assertValueEqual(s.signs.to(s.w()).size(), 1, Component.literal("one signs payload so far, the entry's"));
 				s.pass();
 				List<Object> second = s.wearer.sent();
 				helper.assertValueEqual(sounds(second, SoundEvents.BELL_BLOCK).size(), 1, Component.literal("the second bell at 2 s"));
 				helper.assertValueEqual(dust(second).size(), 48, Component.literal("and the ring in step with it"));
-				helper.assertValueEqual(overlays(second), List.of("[Наследие] Набат: на краю, долг 4, ещё 6 с."), Component.literal("and the line at 2 s"));
+				helper.assertTrue(overlays(second).isEmpty(), "no line at 2 s either: " + overlays(second));
+				helper.assertValueEqual(s.signs.to(s.w()).size(), 1, Component.literal("and still one signs payload"));
 				s.passes(38);
 				helper.assertValueEqual(sounds(s.wearer.sent(), SoundEvents.BELL_BLOCK).size(), 0, Component.literal("nothing again before 4 s"));
 				s.pass();
@@ -399,8 +410,16 @@ public class TocsinGameTest {
 					helper.assertTrue(TestUtil.Connected.only(toWearer, ClientboundLevelParticlesPacket.class).stream()
 						.anyMatch(packet -> packet.particle().getType() == ParticleTypes.ELECTRIC_SPARK), "sparks");
 					List<String> toRescuer = overlays(helperC.sent());
-					helper.assertTrue(toRescuer.contains("[Наследие] Выручаю: " + w.getPlainTextName() + "."), "«Выручаю»: " + toRescuer);
+					helper.assertTrue(toRescuer.stream().noneMatch(line -> line.contains("Выручаю")), "no repeating «Выручаю» line: " + toRescuer);
 					helper.assertTrue(toRescuer.contains("[Наследие] Выручка: " + w.getPlainTextName() + " на ногах."), "and the end: " + toRescuer);
+					// The palm of the rescuer came with the first look and went with the rescue; the wearer's bell went too
+					List<SignsPayload> palm = s.signs.to(r);
+					helper.assertTrue(palm.stream().anyMatch(p -> p.signs().contains(new Sign(SignIds.TOCSIN_RESCUE, 40, 40, Sign.NO_NUMBER))),
+						"the palm with 2 s: " + palm);
+					helper.assertTrue(s.signs.row(r).isEmpty(), "the rescuer's row is empty again: " + s.signs.row(r));
+					helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) == null && s.signs.sign(w, SignIds.LODGE_DEBT) != null,
+						"the bell is gone and the chain of «Долг Ложа» hangs: " + s.signs.row(w));
+					s.signs.clear();
 				}
 				helper.assertTrue(w.getActiveEffects().isEmpty() && r.getActiveEffects().isEmpty(), "no vanilla effect on either");
 			}
@@ -817,6 +836,8 @@ public class TocsinGameTest {
 				helper.assertValueEqual(w.getHealth(), 4.0F, Component.literal("not left at 1 health: the floor of 4"));
 				helper.assertTrue(w.getAttached(VeldarAttachments.LODGE_DEBT).equals(new LodgeDebtState(4, 12000)), "«Долг Ложа» of 10 minutes: " + w.getAttached(VeldarAttachments.LODGE_DEBT));
 				helper.assertValueEqual(w.getMaxHealth(), 16.0F, Component.literal("two hearts off the maximum on return"));
+				helper.assertValueEqual(s.signs.sign(w, SignIds.LODGE_DEBT), new Sign(SignIds.LODGE_DEBT, 12000, 12000, 2), Component.literal("the chain with 2 hearts and the ten minutes, hung at login"));
+				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) == null, "and no bell of the edge that was left");
 				helper.assertFalse(CooldownService.ready(w, TOCSIN), "the cooldown keeps running");
 				helper.assertTrue(w.getActiveEffects().isEmpty(), "no vanilla effect");
 
@@ -826,8 +847,10 @@ public class TocsinGameTest {
 				helper.assertTrue(chats(back.sent()).contains("[Наследие] Долг Ложа на 5 мин. Сердец меньше: 2."), "and told what is left");
 				helper.assertValueEqual(LodgeDebt.remaining(w), 6000, Component.literal("a relog neither ends the debt nor lengthens it"));
 				helper.assertValueEqual(w.getMaxHealth(), 16.0F, Component.literal("still two hearts off"));
+				helper.assertValueEqual(s.signs.sign(w, SignIds.LODGE_DEBT), new Sign(SignIds.LODGE_DEBT, 12000, 6000, 2), Component.literal("the chain shows the half that is left"));
 				LodgeDebt.advance(w, 6000);
 				helper.assertTrue(overlays(back.sent()).contains("[Наследие] Долг Ложа выплачен."), "told that it is paid");
+				helper.assertTrue(s.signs.sign(w, SignIds.LODGE_DEBT) == null, "the chain comes off when it is paid");
 				helper.assertFalse(LodgeDebt.active(w), "paid after 10 minutes of play");
 				helper.assertValueEqual(w.getMaxHealth(), 20.0F, Component.literal("the maximum is back"));
 				helper.assertTrue(w.getAttribute(Attributes.MAX_HEALTH).getModifiers().stream().noneMatch(m -> m.is(LODGE)), "and the modifier is gone");
@@ -1477,6 +1500,151 @@ public class TocsinGameTest {
 				helper.assertFalse(w.isAlive(), "dead of the debt");
 				helper.assertValueEqual(deathScreen(s.wearer.sent()),
 					w.getPlainTextName() + " не расплатился с Ложем после схватки с " + zombie.getName().getString(), Component.literal("the death message with a mob's credit"));
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	// ----- The signs row (0.2.5)
+
+	/**
+	 * The bell of the edge follows it: a bell with the debt on it and the term as its ring at the entry, the debt growing with
+	 * every hit taken on the edge, the ring running on the clock of the signs, gone when the term is out; and «Долг Ложа» hangs
+	 * after it. The term of a player on the edge with no debt: Срок lets him live.
+	 */
+	@GameTest
+	public void theBellSignFollowsTheEdge(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.signs.clear();
+				s.lethal(5.0F, 12.0F);
+				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, 160, 160, 7), Component.literal("a bell, the debt 7, the term 160 ticks"));
+				s.passes(40);
+				helper.assertValueEqual(SignService.signs(w).getFirst(), new Sign(SignIds.TOCSIN, 160, 120, 7), Component.literal("the ring has run a quarter"));
+				helper.assertTrue(s.hit(s.level.damageSources().generic(), 4.0F), "a hit on the edge");
+				helper.assertValueEqual(edge(w).debt(), 11.0F, Component.literal("the debt grows"));
+				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, 160, 120, 11), Component.literal("the number follows, the ring runs on"));
+				int told = s.signs.to(w).size();
+				s.passes(20);
+				helper.assertValueEqual(s.signs.to(w).size(), told, Component.literal("a second of the edge sends nothing: the client counts the ring"));
+
+				Tocsin.release(w);
+				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) == null, "the bell goes when the edge is let go");
+			}
+			// Ends of the edge by the term: no debt, the bell comes off and the chain goes on
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.lethal(5.0F, 5.0F);
+				helper.assertValueEqual(edge(w).debt(), 0.0F, Component.literal("no debt"));
+				s.passes(160);
+				helper.assertTrue(w.isAlive() && edge(w) == null, "the term is out and he lives");
+				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) == null, "the bell is off");
+				helper.assertValueEqual(s.signs.sign(w, SignIds.LODGE_DEBT), new Sign(SignIds.LODGE_DEBT, 12000, 12000, 2), Component.literal("the chain: two hearts for ten minutes"));
+			}
+			// And by a recovery
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.lethal(1.0F, 7.0F);
+				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) != null, "on the edge");
+				w.setHealth(11.0F);
+				s.pass();
+				helper.assertTrue(edge(w) == null && s.signs.sign(w, SignIds.TOCSIN) == null, "recovered: no bell");
+				helper.assertTrue(s.signs.sign(w, SignIds.LODGE_DEBT) != null, "the chain");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/** The signs go to the one they hang on: the wearer's bell is not told to the rescuer, and the rescuer's palm not to the wearer. */
+	@GameTest
+	public void theSignsGoOnlyToTheirOwners(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				TestUtil.Connected helperC = s.add(3.5, 2.5);
+				ServerPlayer r = helperC.player();
+				r.setShiftKeyDown(true);
+				s.lethal(1.0F, 10.0F);
+				s.passes(4);
+				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) != null && s.signs.sign(r, SignIds.TOCSIN) == null, "the bell is the wearer's");
+				helper.assertTrue(s.signs.sign(r, SignIds.TOCSIN_RESCUE) != null && s.signs.sign(w, SignIds.TOCSIN_RESCUE) == null, "the palm is the rescuer's");
+				helper.assertValueEqual(s.signs.sign(r, SignIds.TOCSIN_RESCUE), new Sign(SignIds.TOCSIN_RESCUE, 40, 40, Sign.NO_NUMBER),
+					Component.literal("told with two seconds of the crouch before him"));
+				helper.assertValueEqual(SignService.signs(r), List.of(new Sign(SignIds.TOCSIN_RESCUE, 40, 38, Sign.NO_NUMBER)),
+					Component.literal("and the ring has run the two ticks of the second look since (the server's own count)"));
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/**
+	 * The palm of the rescuer comes off when he stands up, when he goes out of reach, when another takes his place, and when the edge
+	 * ends some other way; it is hung once, not sent again every look.
+	 */
+	@GameTest
+	public void thePalmComesOffWhenTheCrouchEnds(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				TestUtil.Connected nearC = s.add(3.5, 2.5);
+				TestUtil.Connected otherC = s.add(1.5, 2.5);
+				ServerPlayer r = nearC.player();
+				ServerPlayer other = otherC.player();
+				s.lethal(1.0F, 10.0F);
+				r.setShiftKeyDown(true);
+				s.signs.clear();
+				s.passes(10);
+				helper.assertValueEqual(s.signs.to(r).size(), 1, Component.literal("the palm is told once for five looks"));
+				helper.assertTrue(s.signs.sign(r, SignIds.TOCSIN_RESCUE) != null, "hung");
+				r.setShiftKeyDown(false);
+				s.pass();
+				helper.assertTrue(s.signs.sign(r, SignIds.TOCSIN_RESCUE) == null, "he stood up: the palm is off");
+				helper.assertTrue(edge(w) != null, "and the edge goes on");
+
+				// A closer one takes over only after the first has stopped
+				extendTerm(s, w);
+				r.setShiftKeyDown(true);
+				s.passes(4);
+				helper.assertTrue(s.signs.sign(r, SignIds.TOCSIN_RESCUE) != null, "the first again");
+				r.snapTo(r.getX() + 20.0, r.getY(), r.getZ());
+				other.setShiftKeyDown(true);
+				s.pass();
+				helper.assertTrue(s.signs.sign(r, SignIds.TOCSIN_RESCUE) == null, "out of reach: the palm is off");
+				helper.assertTrue(s.signs.sign(other, SignIds.TOCSIN_RESCUE) != null, "and the one who is near wears it");
+
+				// The edge ends by a recovery while he crouches: his palm goes with it
+				w.setHealth(20.0F);
+				s.pass();
+				helper.assertTrue(edge(w) == null, "recovered");
+				helper.assertTrue(s.signs.sign(other, SignIds.TOCSIN_RESCUE) == null, "no palm left on the one who crouched");
+				helper.assertTrue(SignService.signs(other).isEmpty() && SignService.signs(r).isEmpty(), "nothing hangs on either");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	/** «Долг Ложа» as a sign: hung when laid on with the hearts and the time, off when paid or cleared, the larger of two debts shown. */
+	@GameTest
+	public void theChainShowsTheLodgeDebt(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (RescueScene s = new RescueScene(helper)) {
+				ServerPlayer w = s.w();
+				s.signs.clear();
+				LodgeDebt.apply(w, 4, 12000, true);
+				helper.assertValueEqual(s.signs.sign(w, SignIds.LODGE_DEBT), new Sign(SignIds.LODGE_DEBT, 12000, 12000, 2), Component.literal("two hearts, ten minutes"));
+				LodgeDebt.advance(w, 20);
+				s.now += 20;
+				helper.assertValueEqual(SignService.signs(w).getFirst(), new Sign(SignIds.LODGE_DEBT, 12000, 11980, 2), Component.literal("a second of play later"));
+				helper.assertValueEqual(s.signs.to(w).size(), 1, Component.literal("a second of play told nothing"));
+				// A bigger debt over it: the larger cut and the longer time are shown
+				LodgeDebt.apply(w, 8, 18000, false);
+				helper.assertValueEqual(s.signs.sign(w, SignIds.LODGE_DEBT), new Sign(SignIds.LODGE_DEBT, 18000, 18000, 4), Component.literal("four hearts, fifteen minutes: the ring is the longer one"));
+				LodgeDebt.clear(w);
+				helper.assertTrue(s.signs.sign(w, SignIds.LODGE_DEBT) == null, "cleared: off");
+				LodgeDebt.apply(w, 2, 40, false);
+				LodgeDebt.advance(w, 40);
+				helper.assertTrue(s.signs.sign(w, SignIds.LODGE_DEBT) == null && !LodgeDebt.active(w), "paid: off");
 			}
 		}, "iron_heart");
 		helper.succeed();

@@ -7,10 +7,10 @@ Implementation notes for Claude and developers, split from [powers/snake_tongue.
 **Гон** (step 0.2.12 together with Обход, 1.25 steps for the pair: Гон +0.05 for the steer drop and the 20% ally bonus, the shared Обход +0.2 (see `night_hag.md`); size M, 1 sign «След»).
 - The tag on the arrow is placed in `MasterBowItem.createProjectile`, the course correction is done elsewhere. Verified from the bytecode: `ProjectileWeaponItem.shoot` creates the arrow in `createProjectile`, then `Projectile.spawnProjectile` calls a lambda with the abstract `shootProjectile`, and `BowItem.shootProjectile` does `projectile.shootFromRotation(...)` and overwrites any direction correction.
 - Therefore `MasterBowItem` overrides `protected shootProjectile(LivingEntity, Projectile, int, float, float, float, LivingEntity)`: it looks for a target with a След, computes the vector, calls `projectile.shoot(dx, dy, dz, power, uncertainty)`.
-- Гон is on the 0.2 cut list: planned 0.2.1-0.2.7 is 8.25 steps; if it costs more than 10.3 steps, first the shared Обход and the Warden mark move to 0.3 (minus 0.2); only if that is not enough, Гон and Обход go to 0.3 (minus 1.3), and Змееуст and Ночница have no stage-1 power in the first game (the rule «эфир у всех» breaks for one version).
-- След is applied via `AFTER_DAMAGE`, the 20% bonus (own arrows and allies' arrows alike, `gon.ally_bonus 0.20`) goes into the shared damage mixin M3, the particle trail via `sendParticles`.
-- Drop: the steer pays at the steer moment, inside the `shootProjectile` override, only when the correction really turns the arrow: `ManaService.drip(player, power, "steer")` (class П, share 0.02, see [../MANA_CORE.md](../MANA_CORE.md)). If it returns «вполсилы» (below the line), skip the correction and shoot straight; marks and the bonus stay. No drop in creative or spectator, and none for a shot at a player.
-- Storage: short marks live only in server memory and are drawn with particles once every 10 ticks; limit of 64 marks per player and 256 per server, particle density drops when more than 6 players are nearby.
+- Built in 0.2.12 (`chase/Chase`, `chase/ChaseSteer`, params in `power/chase.json`); the 0.2 cut rule no longer applies.
+- След is applied via `AFTER_DAMAGE`, the 20% bonus (own arrows and allies' arrows alike, param `bonus 0.2`) goes into the `DamageHooks` chain of the damage mixin M3 (`AFTER_ARMOR`, `ORDER_BONUS`, hook `chase_bonus`), the particle trail via `sendParticles` to each viewer.
+- Drop: the steer pays at the steer moment, inside the `shootProjectile` override, only when the correction really turns the arrow: `ManaService.drip(player, power, "arrow")` (the data trigger is `arrow`, `Chase.TRIGGER`; class П, share 0.02, see [../MANA_CORE.md](../MANA_CORE.md)). If it returns «вполсилы» (below the line), skip the correction and shoot straight; marks and the bonus stay. No drop in creative or spectator, and none for a shot at a player.
+- Storage: short marks live only in server memory and are drawn with particles once every 10 ticks; limit of 64 marks per player and 256 per server, particle density drops when more than 6 players are nearby. The След has its own store keyed by the mob (not `TrailMemory`, whose marks are fixed points) with the same limits from `power_rules.json`.
 
 **Подколодная** (step 0.3.9, 1.05 steps, +0.05 for the 3 s hold; size M, on the edge of L; 1 sign).
 - Charge in `RuntimeState`; tag on the arrow `veldar:arrow_tag` via `createProjectile`; polling of arrows that have stopped.
@@ -34,9 +34,9 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 
 | Key or flag | What it configures |
 |---|---|
-| `gon.steer` | the Гон course-correction flag, on by default |
-| `gon.ally_bonus` | bonus of allies' arrows on a marked mob, `0.20` |
-| `gon.drip` | `{share 0.02, trigger steer}`: the price of one steer |
+| `steer` (param of `power/chase.json`) | the Гон course-correction flag, `1` = on (params hold numbers) |
+| `bonus` (param) | bonus of any player's arrow on a marked mob, `0.2` |
+| `drip` of `power/chase.json` | `{trigger arrow, share 0.02}`: the price of one steer |
 | `grant.cooldown` | lock of Подколодная, currently 10 s |
 | `mana`, `bite`, `search` of Подколодная | 8, 10, 18 blocks; hold 60 ticks, -0.5 speed |
 | Отвод prices | 3 / 4 / 8 and `self_mult` 1.5 |

@@ -1,5 +1,15 @@
 {
 	"kind": "passive",
+	"params": {
+		"mark_ticks": 240,
+		"bonus": 0.2,
+		"steer": 1,
+		"cone_degrees": 6,
+		"steer_range": 32,
+		"steer_spread": 0.2,
+		"min_turn_degrees": 0.05,
+		"trail_radius": 48
+	},
 	"drip": {
 		"trigger": "arrow",
 		"share": 0.02

@@ -1,5 +1,7 @@
 package dev.veldar.power;
 
+import java.util.Map;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -16,9 +18,12 @@ import dev.veldar.text.Texts;
  * Отвод on, docs/powers). A press flips the state through the dispatcher, free: no Ether, no cooldown (what a power
  * costs when it works is paid by the power, never by the flip); the 0.2 powers read the state. The state of an id the
  * table no longer has is kept and ignored, and such an id reads on. The toggles of the 0.2 table (Подруб, Искупление) sit
- * on H (0.2.4) and have no sound yet. Server thread only.
+ * on H (0.2.4); the Подруб strikes the axe when it flips (0.2.11), the others are silent. Server thread only.
  */
 public final class Toggles {
+	// The toggles that make a sound when they flip, heard by the player who flipped them (docs/powers/windfall.md: «звук топора»)
+	private static final Map<Identifier, Ambience> FLIP_SOUNDS = Map.of(Veldar.id("undercut"), Ambience.UNDERCUT_FLIP);
+
 	private Toggles() {
 	}
 
@@ -45,6 +50,8 @@ public final class Toggles {
 	public static Notice flip(ServerPlayer player, PowerDef power) {
 		boolean on = !state(player, power.id());
 		set(player, power.id(), on);
+		Ambience sound = FLIP_SOUNDS.get(power.id());
+		if (sound != null) sound.play(player);
 		Veldar.LOGGER.info("[Veldar] {} переключил {}: {}", player.getPlainTextName(), power.id(), on ? "вкл" : "выкл");
 		return Notice.actionBar(Component.translatable(on ? Texts.TOGGLE_ON : Texts.TOGGLE_OFF, PowerDef.toggleName(power.id()))
 			.withStyle(on ? ChatFormatting.AQUA : ChatFormatting.GRAY));

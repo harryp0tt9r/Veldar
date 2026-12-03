@@ -10,7 +10,8 @@ Implementation notes for Claude and developers, split from [powers/lodestar.md](
 - Gifts (amethyst x16, Eye of Ender x3): their existence on 26.3 is to be checked against the jar before the code (not verified). Any gift is changed by a line in JSON.
 
 **К огню** (step 0.2.13 «Канал и К огню», 1.2 steps; size M, addition S; no art).
-- `ChannelService`, transfer to the Очаг, эфир 8 at the start of the channel and refund on interruption, ring and column made of particles.
+- `ChannelService`, transfer to the Очаг, эфир 8 at the start of the channel and refund on interruption, ring and column made of particles (built: `channel/HearthPath`). The ring, sparks and rising sound go to the traveller only; the column and both flashes to everyone near (`level.sendParticles`).
+- Damage interrupt: Fabric `AFTER_DAMAGE` `damageTaken` (after the shield, before armor and absorbers), item 2 of `CombatEvents.afterDamage`; kept before armor so that a hit on the Набат edge (after-armor amount zeroed) still interrupts.
 - Check: an interruption by damage refunds the эфир and does not start the cooldown; refusal in another world and while the combat clock runs; with tier 2 the cooldown is 135 s. Measure in the 0.2 game: whether эфир is enough for «К огню» (8 out of 10-18) and how often «К огню» is pressed per player-hour (watch list: above one use per 6 minutes, cooldown 180 to 240 s or Поводырь 30 to 45 XP, both in JSON). No nerf before the games.
 
 **Поводырь** (step 0.3.13 «Дымокур и Поводырь», 1.45 steps for both; size M; 1 icon).
@@ -34,6 +35,6 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 |---|---|
 | К огню | hold 2.5 s; column of 12 blocks 2 s before arrival; эфир 8; cooldown 180 s (tier 2: 135 s) |
 | Поводырь | invitation within 6 blocks; sneak 1.5 s; companion not farther than 4 blocks; up to 3 companions (up to 5 with the refinement); +0.5 s per companion, channel not longer than 4 s; `mana_per_companion` 2 and 30 experience points per companion (a companion that cannot be paid stays) |
-| Сполох | volume 12 (about 192 blocks); «Тревога»: a mob targets a player within 24 blocks, or damage within 5 s; column of 16 blocks for 4 s; sculk within 16 blocks; arrow 60 s; эфир 11; cooldown 60 s (tier 2: 45 s) |
+| Сполох | volume 12 (about 192 blocks); «Тревога»: a mob targets a player within 24 blocks, or damage within 5 s; column of 16 blocks for 4 s; sculk within 16 blocks; arrow 60 s; эфир 11; cooldown 60 s |
 | Малый сполох | volume 3 (about 48 blocks); cooldown 120 s; эфир 11; for a trio, a column of 8 blocks for 2 s; no arrow for the copy |
 | Listeners to Сполох | 3 nearest, up to 64 blocks, 6 s of running, +30% speed, once per 10 s per mob |

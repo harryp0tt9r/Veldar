@@ -1,5 +1,6 @@
 {
 	"kind": "active",
+	"silent_in_combat": true,
 	"params": {
 		"range": 6,
 		"length": 8,
@@ -7,6 +8,7 @@
 		"depth": 2,
 		"follow": 3,
 		"wear": 8,
-		"fence_reach": 24
+		"fence_reach": 24,
+		"people_margin": 2
 	}
 }
