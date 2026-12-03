@@ -1,0 +1,7 @@
+{
+	"kind": "passive",
+	"drip": {
+		"trigger": "first_dry",
+		"share": 0.04
+	}
+}

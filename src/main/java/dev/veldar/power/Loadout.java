@@ -12,7 +12,7 @@ import net.minecraft.resources.Identifier;
 
 /**
  * The powers a player has from what is held and worn, resolved once and cached (LoadoutService). Entries are sorted by
- * key (X, Z, NONE), then priority (lower first), then slot (main hand, head, chest, legs, feet); the sort is stable, so
+ * key (X, Z, H, NONE), then priority (lower first), then slot (main hand, head, chest, legs, feet); the sort is stable, so
  * grants of one stack keep their table order on a tie. Instances are what the build saw in each slot: the instance of an
  * artifact in its own slot, also of one without grants, and no key for a slot without one, so a slot that gained or lost
  * an artifact since can be told (LoadoutService.verified).

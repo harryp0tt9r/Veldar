@@ -56,7 +56,7 @@ public class ReconcileGameTest {
 			MasterRegistry registry = TestUtil.registry(helper);
 			FakePlayer a = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			NameAndId b = TestUtil.player();
-			ItemStack stack = TestUtil.master(helper, "starfall", a.nameAndId());
+			ItemStack stack = TestUtil.master(helper, "starfall", a.nameAndId(), 2);
 			ArtifactMemory memory = ArtifactMemory.EMPTY.bump(MemoryCounter.FALLS_ABSORBED, 30);
 			stack.set(VeldarComponents.MEMORY, memory);
 			helper.setBlock(rel, Blocks.CHEST);

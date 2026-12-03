@@ -16,34 +16,32 @@ import net.minecraft.world.phys.Vec3;
 import dev.veldar.Veldar;
 
 /**
- * The sounds of the powers (Skript REG:160-188 and TLS:158), by vanilla sound id: play to one player, or playAt for
- * everyone near a point. 0.1 uses MEMORY, HEARTH_BIND and the four toggle sounds; the rest wait for the 0.2 effects.
+ * The sounds of the powers, by vanilla sound id: play to one player, or playAt for everyone near a point. MEMORY and
+ * HEARTH_BIND are in use, and the sounds of the Железное Сердце (0.2.6), of the Подхват (0.2.8) and of «К огню» (0.2.13). The
+ * sounds named after the 22 Skript powers went with them in 0.2.1: the masters' signature sounds (docs/MASTER_POWERS.md)
+ * come with their powers.
  */
 public enum Ambience {
-	// Skript galmir_on / galmir_off
-	NIGHT_SIGHT_ON(sound("block.beacon.activate", 0.7F, 1.2F), sound("block.amethyst_block.chime", 0.56F, 1.4F)),
-	NIGHT_SIGHT_OFF(sound("block.beacon.deactivate", 0.7F, 0.9F)),
-	// Skript stridar_on / stridar_off
-	STORM_STRIDE_ON(sound("block.beacon.power_select", 0.7F, 1.35F)),
-	STORM_STRIDE_OFF(sound("block.note_block.hat", 0.7F, 0.8F)),
-	// Skript fjalm
-	SWIFT_STEP(sound("entity.enderman.teleport", 0.7F, 1.35F)),
-	// Skript dyrnir
-	FRENZY(sound("block.beacon.power_select", 0.7F, 1.2F)),
-	// Skript hrodvar
-	FELL(sound("block.wood.break", 0.7F, 0.8F), sound("entity.zombie.break_wooden_door", 0.49F, 0.85F)),
-	// Skript skarvel, and the impact everyone near hears (TLS:158)
-	RUMBLE(sound("entity.generic.explode", 0.49F, 1.4F), sound("block.gravel.break", 0.7F, 0.85F)),
-	RUMBLE_IMPACT(sound("entity.warden.attack_impact", 1.0F, 0.6F)),
-	// Skript eirvar
-	VOLLEY(sound("item.crossbow.loading_end", 0.7F, 1.25F)),
-	// Skript valgrim (Суховей)
-	THIRD_STRIKE(sound("entity.wither.shoot", 0.63F, 1.25F)),
-	// Skript tvedir / tvedir_bind
-	HEARTH_PATH(sound("block.respawn_anchor.set_spawn", 0.7F, 1.1F), sound("entity.enderman.teleport", 0.7F, 1.15F)),
+	// «К огню» (0.2.13): the lodestone's click where the traveller arrives (everyone near the Hearth), the amethyst bell where
+	// he left (everyone near), and the anchor charge that rises second by second for the channelling player alone (the pitch
+	// goes through the scale of play)
+	HEARTH_PATH(sound("item.lodestone_compass.lock", 1.0F, 1.0F)),
+	HEARTH_PATH_DEPART(sound("block.amethyst_block.resonate", 0.8F, 1.3F)),
+	HEARTH_PATH_CHANNEL(sound("block.respawn_anchor.charge", 0.6F, 1.0F)),
+	// Skript tvedir_bind
 	HEARTH_BIND(sound("block.respawn_anchor.set_spawn", 0.7F, 1.0F)),
 	// A memory tier rose (REG:248)
-	MEMORY(sound("block.amethyst_block.resonate", 0.8F, 0.9F));
+	MEMORY(sound("block.amethyst_block.resonate", 0.8F, 0.9F)),
+	// The bell of the Набат on the edge (volume 3: about 48 blocks), the anvil of a rescue, the chain of the heavy-hit rider
+	// (volume 0.5: about 8 blocks)
+	TOCSIN_BELL(sound("block.bell.use", 3.0F, 1.0F)),
+	RESCUE(sound("block.anvil.use", 1.0F, 1.25F)),
+	HEAVY_HIT(sound("block.chain.hit", 0.5F, 1.0F)),
+	// The Подхват (0.2.8): the ground smash of a landing (the heavy one from ten blocks), louder with height through the
+	// volume scale of playAt; the amethyst chime of a bounce, higher with height through the pitch scale
+	CATCH_FALL_LAND(sound("item.mace.smash_ground", 1.0F, 1.0F)),
+	CATCH_FALL_LAND_HEAVY(sound("item.mace.smash_ground_heavy", 1.0F, 1.0F)),
+	CATCH_FALL_CHIME(sound("block.amethyst_block.chime", 1.0F, 1.0F));
 
 	public record Sound(Identifier id, float volume, float pitch) {
 	}
@@ -70,11 +68,27 @@ public enum Ambience {
 		}
 	}
 
+	// Heard by this player only, at the player's position, with the volume and the pitch of each sound multiplied by the scales
+	public void play(ServerPlayer player, float volumeScale, float pitchScale) {
+		for (Sound sound : sounds) {
+			resolve(sound.id()).ifPresent(holder -> player.connection.send(new ClientboundSoundPacket(holder, SoundSource.PLAYERS,
+				player.getX(), player.getY(), player.getZ(), sound.volume() * volumeScale, sound.pitch() * pitchScale, player.getRandom().nextLong())));
+		}
+	}
+
 	// Heard by everyone near the point
 	public void playAt(ServerLevel level, Vec3 at) {
 		for (Sound sound : sounds) {
 			resolve(sound.id()).ifPresent(holder -> level.playSound(null, at.x, at.y, at.z, holder, SoundSource.PLAYERS, sound.volume(),
 				sound.pitch()));
+		}
+	}
+
+	// As playAt, the volume and the pitch of each sound multiplied by the scales
+	public void playAt(ServerLevel level, Vec3 at, float volumeScale, float pitchScale) {
+		for (Sound sound : sounds) {
+			resolve(sound.id()).ifPresent(holder -> level.playSound(null, at.x, at.y, at.z, holder, SoundSource.PLAYERS, sound.volume() * volumeScale,
+				sound.pitch() * pitchScale));
 		}
 	}
 

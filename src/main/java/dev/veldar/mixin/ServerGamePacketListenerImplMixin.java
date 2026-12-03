@@ -1,21 +1,34 @@
 package dev.veldar.mixin;
 
+import java.util.Set;
+
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.entity.Relative;
 
 import dev.veldar.protect.ProtectionNotice;
+import dev.veldar.starfall.CatchFall;
 
 /**
  * Who typed a name into the anvil: the rename packet calls AnvilMenu.setItemName -> createResult outside any click, and
  * it is the usual way a master meets the anvil (the click that puts it in gives no result yet, so no notice). The packet
  * runs with its player in ProtectionNotice.CLICKER, as a click does (AbstractContainerMenuMixin); the throttle keeps it
  * to one notice per THROTTLE ticks while the player types.
+ * <p>
+ * Every teleport of a player inside his world ends in teleport(PositionMoveRotation, Set): ServerPlayer.teleport for the
+ * same world (an ender pearl, a command), teleportTo, teleportRelative, and teleport(x, y, z, yaw, pitch) (javap 26.3).
+ * None of them touches the ground flag, so a player moved down a tower still stands «on the ground»: the Подхват is told, and
+ * the fall it measures begins again at the new place (CatchFall.teleported).
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
@@ -32,5 +45,10 @@ public abstract class ServerGamePacketListenerImplMixin {
 				ProtectionNotice.CLICKER.set(before);
 			}
 		}
+	}
+
+	@Inject(method = "teleport(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;)V", at = @At("TAIL"))
+	private void veldar$teleported(PositionMoveRotation destination, Set<Relative> relatives, CallbackInfo ci) {
+		CatchFall.teleported(((ServerGamePacketListenerImpl) (Object) this).player);
 	}
 }

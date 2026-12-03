@@ -1,0 +1,30 @@
+{
+	"grants": [
+		{
+			"power": "veldar:undercut",
+			"source": "master",
+			"key": "h",
+			"priority": 10,
+			"min_stage": 1,
+			"mana": 2,
+			"mana_class": "work"
+		},
+		{
+			"power": "veldar:smoke",
+			"source": "master",
+			"key": "x",
+			"priority": 20,
+			"min_stage": 2,
+			"cooldown": 300,
+			"mana": 11,
+			"mana_class": "work"
+		},
+		{
+			"power": "veldar:once_human",
+			"source": "master",
+			"key": "none",
+			"priority": 30,
+			"min_stage": 3
+		}
+	]
+}

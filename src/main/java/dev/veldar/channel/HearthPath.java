@@ -1,0 +1,243 @@
+package dev.veldar.channel;
+
+import java.util.Objects;
+
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.particles.ColorParticleOption;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.Relative;
+import net.minecraft.world.phys.Vec3;
+
+import dev.veldar.Veldar;
+import dev.veldar.hearth.HearthService;
+import dev.veldar.hearth.HearthStatus;
+import dev.veldar.power.Ambience;
+import dev.veldar.power.EffectResult;
+import dev.veldar.power.KeyPressHandler;
+import dev.veldar.power.Notice;
+import dev.veldar.power.PowerContext;
+import dev.veldar.power.PowerEffect;
+import dev.veldar.power.PowerEffects;
+import dev.veldar.power.Powers;
+
+/**
+ * К огню, stage 1 of the Путеводная Звезда (docs/powers/lodestar.md, docs/dev/powers/lodestar.md): 2.5 seconds of channel
+ * carry the player to the Последний Очаг in the same world. Started by X with the star in the main hand, or by the use key
+ * held with it (LodestarItem.use; the offhand raises the star and starts nothing); both go through the dispatcher and
+ * ChannelService, which keep the price, the refund, the cooldown at completion and the interrupts.
+ * <p>
+ * What must hold, at the start (the precheck, before the cooldown) and again at the completion: a Hearth is lit and its
+ * block stands (None, Missing), it is in the player's world, both blocks over it are free of collision and neither is lava,
+ * and it is inside the world border. No safe spot is searched for: a refusal is a refusal. A second start while the channel
+ * runs is the cancel. The arrival is at the middle of the block over the Hearth, in the same rotation, the fall forgotten,
+ * the player off whatever he rode.
+ * <p>
+ * What it shows: «К огню показывает лишь прибытие к Очагу» (docs/MASTER_POWERS.md «PvP»). The amethyst (0xB57BFF) ring turning
+ * at the channelling player's feet, the sparks that grow every second and the sound that rises every second are sent to
+ * him alone. Ten ticks into the channel (two seconds before the arrival) a light column of the same colour, 12 blocks high,
+ * stands at the Hearth for everyone near it, and at the completion a flash at both ends (everyone near sees the one he
+ * left, the traveller is already gone), the lodestone's click where he arrives.
+ */
+public final class HearthPath implements PowerEffect, ChannelBehaviour {
+	public static final Identifier POWER = Veldar.id("hearth_path");
+	// The amethyst of the Путеводная Звезда (docs/powers/lodestar.md)
+	public static final int AMETHYST = 0xB57BFF;
+	// The column is drawn again every this many ticks while it stands; a dust particle lives about a second
+	public static final int COLUMN_PERIOD = 4;
+
+	private static final DustParticleOptions RING = new DustParticleOptions(AMETHYST, 1.2F);
+	private static final DustParticleOptions COLUMN = new DustParticleOptions(AMETHYST, 1.6F);
+	private static final DustParticleOptions BURST = new DustParticleOptions(AMETHYST, 1.3F);
+	private static final double RING_RADIUS = 0.9;
+	private static final int RING_POINTS = 8;
+	// How far the ring turns in a tick, radians
+	private static final double RING_STEP = 0.35;
+
+	// Where the channel ends, or the text of what stands in the way
+	private record Target(@Nullable String refusal, @Nullable ServerLevel level, @Nullable BlockPos hearth) {
+		static Target refused(String key) {
+			return new Target(key, null, null);
+		}
+
+		boolean ok() {
+			return refusal == null;
+		}
+	}
+
+	private HearthPath() {
+	}
+
+	public static void init() {
+		PowerEffects.register(POWER, new HearthPath());
+	}
+
+	// ----- The two ways in
+
+	/** The use key went down with the star in the main hand: the same start as X, through the same gate. */
+	public static void startHeld(ServerPlayer player) {
+		KeyPressHandler.handleHeld(player, POWER);
+	}
+
+	/** The use key was let go: a channel it started is cancelled. */
+	public static void released(ServerPlayer player) {
+		ChannelService.released(player);
+	}
+
+	// ----- The effect
+
+	@Override
+	public EffectResult precheck(PowerContext ctx) {
+		ServerPlayer player = ctx.player();
+		// A second start while one runs is the cancel: the price comes back, no cooldown starts, the dispatcher says the line
+		if (ChannelService.end(player, ChannelService.Reason.CANCEL, false)) {
+			return EffectResult.refused(Notice.actionBar(Objects.requireNonNull(ChannelService.Reason.CANCEL.text())));
+		}
+		Target target = check(player);
+		return target.ok() ? EffectResult.PROCEED : EffectResult.refused(Notice.actionBar(text(Objects.requireNonNull(target.refusal()))));
+	}
+
+	@Override
+	public EffectResult apply(PowerContext ctx) {
+		return ChannelService.start(ctx, this);
+	}
+
+	// ----- The channel
+
+	@Override
+	public int duration(PowerContext ctx) {
+		return HearthPathRules.of(ctx.power()).duration();
+	}
+
+	@Override
+	public void started(Channel channel) {
+		Ambience.HEARTH_PATH_CHANNEL.play(channel.player(), 1.0F, risen(0));
+	}
+
+	/**
+	 * The ring and the sparks at the traveller's feet and the sound that rises, to him alone; from the column's tick the
+	 * light column at the Hearth, to everyone near it.
+	 */
+	@Override
+	public void tick(Channel channel) {
+		ServerPlayer player = channel.player();
+		ServerLevel level = channel.level();
+		HearthPathRules rules = HearthPathRules.of(Powers.def(POWER).orElseThrow());
+		int age = channel.age();
+		int second = age / 20;
+		double turn = age * RING_STEP;
+		for (int i = 0; i < RING_POINTS; i++) {
+			double angle = turn + Math.PI * 2.0 * i / RING_POINTS;
+			level.sendParticles(player, RING, false, false, player.getX() + Math.cos(angle) * RING_RADIUS, player.getY() + 0.1,
+				player.getZ() + Math.sin(angle) * RING_RADIUS, 1, 0.0, 0.0, 0.0, 0.0);
+		}
+		// More sparks with every second of the channel
+		if (age % 4 == 0) {
+			level.sendParticles(player, ParticleTypes.END_ROD, false, false, player.getX(), player.getY() + 0.2, player.getZ(), 1 + 2 * second, 0.45,
+				0.1, 0.45, 0.02);
+		}
+		if (age % 20 == 0) Ambience.HEARTH_PATH_CHANNEL.play(player, 1.0F, risen(second));
+		// Not at the tick of the arrival: the traveller is gone then and the column with him
+		if (age < channel.duration() && age >= rules.columnAt() && (age - rules.columnAt()) % COLUMN_PERIOD == 0) column(channel, rules);
+	}
+
+	// The pitch of the second-th second: a little higher each time
+	private static float risen(int second) {
+		return 0.9F + 0.15F * second;
+	}
+
+	// The light column over the lit Hearth (its point is read without loading a chunk; the Hearth of another world is not drawn here)
+	private static void column(Channel channel, HearthPathRules rules) {
+		ServerLevel level = channel.level();
+		GlobalPos point = HearthService.point(level.getServer()).orElse(null);
+		if (point == null || !point.dimension().equals(level.dimension())) return;
+		BlockPos hearth = point.pos();
+		double x = hearth.getX() + 0.5;
+		double z = hearth.getZ() + 0.5;
+		for (int h = 0; h < rules.columnHeight(); h++) {
+			double y = hearth.getY() + 1.0 + h;
+			level.sendParticles(COLUMN, x, y, z, 3, 0.12, 0.3, 0.12, 0.0);
+			if (h % 3 == 0) level.sendParticles(ParticleTypes.END_ROD, x, y, z, 1, 0.05, 0.2, 0.05, 0.0);
+		}
+		channel.noteColumn();
+	}
+
+	@Override
+	public @Nullable Component recheck(Channel channel) {
+		Target target = check(channel.player());
+		return target.ok() ? null : text(Objects.requireNonNull(target.refusal()));
+	}
+
+	@Override
+	public boolean complete(Channel channel) {
+		ServerPlayer player = channel.player();
+		Target target = check(player);
+		if (!target.ok()) return false;
+		ServerLevel level = Objects.requireNonNull(target.level());
+		BlockPos hearth = Objects.requireNonNull(target.hearth());
+		Vec3 from = player.position();
+		player.stopRiding();
+		if (!player.teleportTo(level, hearth.getX() + 0.5, hearth.getY() + 1.0, hearth.getZ() + 0.5, Relative.ROTATION, 0.0F, 0.0F, true)) return false;
+		player.resetFallDistance();
+		// Where he left: the flash and the bell for everyone near, he is already gone
+		flash(level, from);
+		Ambience.HEARTH_PATH_DEPART.playAt(level, from);
+		return true;
+	}
+
+	@Override
+	public void arrived(Channel channel) {
+		ServerPlayer player = channel.player();
+		ServerLevel level = player.level();
+		Vec3 at = player.position();
+		flash(level, at);
+		Ambience.HEARTH_PATH.playAt(level, at);
+		Notice.actionBar(Component.translatable(ChannelTexts.ARRIVED).withStyle(ChatFormatting.LIGHT_PURPLE)).send(player);
+	}
+
+	// An amethyst flash and a burst of dust and sparks, seen by everyone near the point
+	private static void flash(ServerLevel level, Vec3 at) {
+		level.sendParticles(ColorParticleOption.create(ParticleTypes.FLASH, AMETHYST), at.x, at.y + 0.5, at.z, 1, 0.0, 0.0, 0.0, 0.0);
+		level.sendParticles(BURST, at.x, at.y + 0.6, at.z, 24, 0.5, 0.6, 0.5, 0.0);
+		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y + 0.5, at.z, 10, 0.3, 0.6, 0.3, 0.1);
+	}
+
+	// ----- What stands in the way
+
+	/**
+	 * The Hearth checks of the start and of the completion, in order: none lit, its block gone, another world, no room over
+	 * it (a collision shape in either of the two blocks), lava in either, outside the world border. The Hearth's chunk is
+	 * loaded when it must be (HearthService.status); the two blocks over the Hearth are in the same chunk column.
+	 */
+	private static Target check(ServerPlayer player) {
+		MinecraftServer server = player.level().getServer();
+		HearthStatus status = HearthService.status(server);
+		if (status instanceof HearthStatus.None) return Target.refused(ChannelTexts.NO_HEARTH);
+		if (!(status instanceof HearthStatus.Valid(GlobalPos point))) return Target.refused(ChannelTexts.MISSING);
+		ServerLevel level = player.level();
+		if (!point.dimension().equals(level.dimension())) return Target.refused(ChannelTexts.OTHER_WORLD);
+		BlockPos hearth = point.pos();
+		BlockPos feet = hearth.above();
+		BlockPos head = hearth.above(2);
+		if (!level.getBlockState(feet).getCollisionShape(level, feet).isEmpty() || !level.getBlockState(head).getCollisionShape(level, head).isEmpty()) {
+			return Target.refused(ChannelTexts.BLOCKED);
+		}
+		if (level.getFluidState(feet).is(FluidTags.LAVA) || level.getFluidState(head).is(FluidTags.LAVA)) return Target.refused(ChannelTexts.LAVA);
+		if (!level.getWorldBorder().isWithinBounds(hearth.getX() + 0.5, hearth.getZ() + 0.5)) return Target.refused(ChannelTexts.BORDER);
+		return new Target(null, level, hearth);
+	}
+
+	private static Component text(String key) {
+		return Component.translatable(key).withStyle(ChatFormatting.RED);
+	}
+}

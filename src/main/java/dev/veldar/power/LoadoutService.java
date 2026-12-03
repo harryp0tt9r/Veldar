@@ -142,4 +142,12 @@ public final class LoadoutService {
 	public static Loadout verified(ServerPlayer player) {
 		return verified(player, get(player));
 	}
+
+	// The entry of this power that sounds (GRANTED, at its stage) in the verified loadout, or null: what a passive asks
+	public static @Nullable LoadoutEntry sounding(ServerPlayer player, Identifier power) {
+		for (LoadoutEntry entry : verified(player).entries()) {
+			if (entry.sounding() && entry.power().id().equals(power)) return entry;
+		}
+		return null;
+	}
 }

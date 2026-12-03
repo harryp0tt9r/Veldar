@@ -10,6 +10,12 @@ import org.slf4j.LoggerFactory;
 
 import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
+import dev.veldar.channel.ChannelService;
+import dev.veldar.channel.HearthPath;
+import dev.veldar.combat.CombatClock;
+import dev.veldar.combat.CombatEvents;
+import dev.veldar.combat.HeavyHit;
+import dev.veldar.combat.MaceCap;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
@@ -18,15 +24,21 @@ import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.VeldarNetworking;
 import dev.veldar.net.VersionCheck;
+import dev.veldar.petrel.BeatenPath;
 import dev.veldar.power.LoadoutService;
-import dev.veldar.power.PowerEffects;
-import dev.veldar.power.Powers;
+import dev.veldar.power.table.PowerTableLoader;
 import dev.veldar.protect.Protection;
+import dev.veldar.rescue.DeathSaves;
+import dev.veldar.rescue.LodgeDebt;
+import dev.veldar.rescue.Tocsin;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.starfall.CatchFall;
+import dev.veldar.trail.TrailMemory;
 
 public class Veldar implements ModInitializer {
 	public static final String MOD_ID = "veldar";
@@ -50,11 +62,35 @@ public class Veldar implements ModInitializer {
 		VeldarScheduler.init();
 		Reconciler.init();
 		StrangerGuard.init();
+		// The combat clock and its router of the damage and kill events (a stranger's swing is cancelled by StrangerGuard on
+		// the attack callback, before any damage event exists)
+		CombatClock.init();
+		CombatEvents.init();
+		// The damage chain behind the M3 mixin (LivingEntityMixin) and the first hook on it, the mace ceiling
+		MaceCap.init();
+		// The heavy-hit rider of the Железное Сердце on the same chain; the death node (ALLOW_DEATH) with the Набат edge as
+		// its first saver; «Долг Ложа». Tocsin before LodgeDebt: a login that finds an edge lays the debt before it is restored
+		HeavyHit.init();
+		DeathSaves.init();
+		Tocsin.init();
+		LodgeDebt.init();
+		// The short marks of the powers (server memory, drawn every 10 ticks) and the first power that places them: the
+		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
+		TrailMemory.init();
+		CatchFall.init();
+		// The Торная дорога of the Буревестник leggings: the memory of the walked cells (RouteData), the speed on them
+		BeatenPath.init();
+		// The channel, and the first power that uses it: К огню of the Путеводная Звезда (before the Ether's own leave
+		// listener, so a refund at leaving is made while its state is still there)
+		ChannelService.init();
+		HearthPath.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout
 		CooldownService.init();
-		Powers.init();
-		PowerEffects.init();
+		// The power files: one reload listener, the sync to clients on join and after /reload
+		PowerTableLoader.register();
 		LoadoutService.init();
+		// The Ether: after the join sweep and the loadout's listeners, since the login looks at the loadout
+		ManaService.init();
 		// The Hearth's break gate (its own phase ahead of the default one) and the drop of its item
 		HearthService.init();
 		// Last: the argument types, the tree (with the dev helper in a development environment) and the admin watch

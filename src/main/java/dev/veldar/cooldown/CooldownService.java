@@ -27,6 +27,8 @@ import dev.veldar.memory.MemoryRules;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerDef;
 import dev.veldar.power.Powers;
+import dev.veldar.power.table.PowerRules;
+import dev.veldar.power.table.PowerTables;
 import dev.veldar.text.Texts;
 
 /**
@@ -38,11 +40,6 @@ import dev.veldar.text.Texts;
  * a level change, when the client starts over with empty cooldowns. Server thread only.
  */
 public final class CooldownService {
-	// Memory tier 2 shortens cooldowns by a quarter; all reductions together stop at -40% (concept, A49)
-	public static final int MEMORY_TIER = 2;
-	public static final double MEMORY_FACTOR = 0.75;
-	public static final double FLOOR = 0.60;
-
 	private static final Map<UUID, CooldownState> STORE = new HashMap<>();
 
 	private CooldownService() {
@@ -75,16 +72,19 @@ public final class CooldownService {
 	}
 
 	/**
-	 * The only place a cooldown length is computed: the grant's base, shortened by memory tier 2 of the stack, never
-	 * below 60% (0.5: Подпитка shortens and Огрех lengthens here too). At least one tick.
+	 * The only place a cooldown length is computed: the grant's base, shortened by the memory tier of the stack when the
+	 * grant is an event (a work power's lock is never cut, PowerGrant.cutByMemoryTier), never below the floor; the tier,
+	 * the factor and the floor are the numbers of power_rules.json (docs: tier 2 cuts a quarter, all reductions stop at
+	 * 60%). The 0.7 helpers shorten and lengthen here too. At least one tick.
 	 */
 	public static int duration(PowerContext ctx) {
+		PowerRules rules = PowerTables.server().rules();
 		double reduce = 1.0;
-		if (MemoryRules.tier(ctx.stack()) >= MEMORY_TIER) reduce *= MEMORY_FACTOR;
-		// 0.5: Подпитка, reduce *= 0.80 while veldar:forge charge_until > now
-		reduce = Math.max(reduce, FLOOR);
+		if (ctx.grant().cutByMemoryTier() && MemoryRules.tier(ctx.stack()) >= rules.memoryTier()) reduce *= rules.memoryFactor();
+		// 0.7: Подпитка, reduce *= 0.80 while the forge charge lasts
+		reduce = Math.max(reduce, rules.cooldownFloor());
 		double mult = reduce;
-		// 0.5: Огрех, mult *= 1.5 when veldar:forge flaw names ctx.power()
+		// 0.7: Огрех, mult *= 1.5 when the forge flaw names ctx.power()
 		return Math.max(1, (int) Math.ceil(ctx.grant().cooldownTicks() * mult));
 	}
 

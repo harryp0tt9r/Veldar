@@ -1,0 +1,11 @@
+{
+	"kind": "toggle",
+	"default_on": true,
+	"params": {
+		"arrow": 3,
+		"trident": 4,
+		"fireball": 8,
+		"self_scale": 1.5,
+		"pause_ticks": 10
+	}
+}

@@ -1,0 +1,10 @@
+{
+	"kind": "passive",
+	"params": {
+		"min_extra": 2
+	},
+	"drip": {
+		"trigger": "swing_3x3",
+		"share": 0.006
+	}
+}

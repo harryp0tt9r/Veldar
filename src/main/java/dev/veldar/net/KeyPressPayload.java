@@ -10,7 +10,7 @@ import dev.veldar.Veldar;
 import dev.veldar.power.PowerKey;
 
 /**
- * Serverbound play veldar:key_press: the client pressed X or Z (one payload per down-edge, VeldarKeys). The key goes by
+ * Serverbound play veldar:key_press: the client pressed X, Z or H (one payload per down-edge, VeldarKeys). The key goes by
  * its name, so a name of up to MAX_NAME characters the server does not know (a key of a later version) arrives as NONE
  * and is rejected by the handler instead of failing the connection; a longer name fails the decode, which drops the
  * connection, and only a modified client sends one.

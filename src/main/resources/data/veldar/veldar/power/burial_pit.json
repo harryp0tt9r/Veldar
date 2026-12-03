@@ -1,0 +1,7 @@
+{
+	"kind": "active",
+	"params": {
+		"max_blocks": 41,
+		"rise_ticks": 6
+	}
+}

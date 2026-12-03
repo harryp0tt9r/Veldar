@@ -4,8 +4,8 @@ Implementation notes for Claude and developers, split from [powers/great_serpent
 
 ### How to build
 
-**Сердце жилы (0.2.10, together with the block node and Гул's копание 3x3, 1.65 steps for the step: block node and vein 1.2, +0.05 for the vein drop, +0.4 for the 3x3 digging).** `PlayerBlockBreakEvents.AFTER`; `BlockBreaker` queue with `gameMode.destroyBlock`; ring of placed blocks (mixin M8, already in the plan).
-- Drop: one price per pulled block inside the `BlockBreaker` vein job, `ManaService.drip(ctx, "vein_block")` (class П, share 0.025, see [../MANA_CORE.md](../MANA_CORE.md)); a block pulled beyond the one the player broke. A vein of 8 costs 7 x 2.5% = 17.5% of the reserve. Crouching takes one block and pays nothing. When `drip` returns «вполсилы» (below the line), the job pulls at most 3 blocks and skips the heart. No drop in creative or spectator. Quiet: no Ищейка call.
+**Сердце жилы (0.2.10, together with the block node, Гул's копание 3x3 and Ров, 2.0 steps for the step: block node and vein 1.2, +0.05 for the vein drop, +0.4 for the 3x3 digging, +0.35 for Ров).** `PlayerBlockBreakEvents.AFTER`; `BlockBreaker` queue with `gameMode.destroyBlock`; ring of placed blocks (mixin M8, already in the plan).
+- Drop: one price per pulled block inside the `BlockBreaker` vein job, `ManaService.drip(player, power, "vein_block")` (class П, share 0.025, see [../MANA_CORE.md](../MANA_CORE.md)); a block pulled beyond the one the player broke. A vein of 8 costs 7 x 2.5% = 17.5% of the reserve. Crouching takes one block and pays nothing. When `drip` returns «вполсилы» (below the line), the job pulls at most 3 blocks and skips the heart. No drop in creative or spectator. Quiet: no Ищейка call.
 - For the second growth and the cap (beyond 1.0): `VeinData extends SavedData` with the cap, the expiry and the set of "second growth" positions, regrowth once a minute for hearts in loaded chunks. Size M without them, up to L with them. No art. Fallback if Сторожкий fails: Сердце жилы at stage 3 pulls the vein up to 16 blocks.
 
 **Вьюн (0.3.8, step [!], 1.2 steps).**

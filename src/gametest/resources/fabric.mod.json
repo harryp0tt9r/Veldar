@@ -16,6 +16,7 @@
 			"dev.veldar.test.AccessGameTest",
 			"dev.veldar.test.ReconcileGameTest",
 			"dev.veldar.test.PowersGameTest",
+			"dev.veldar.test.PowerTableGameTest",
 			"dev.veldar.test.LoadoutGameTest",
 			"dev.veldar.test.CooldownGameTest",
 			"dev.veldar.test.MemoryGameTest",
@@ -24,7 +25,19 @@
 			"dev.veldar.test.CommandsGameTest",
 			"dev.veldar.test.AliasesGameTest",
 			"dev.veldar.test.ProtectionGameTest",
-			"dev.veldar.test.HearthGameTest"
+			"dev.veldar.test.HearthGameTest",
+			"dev.veldar.test.ManaGameTest",
+			"dev.veldar.test.ManaCostGameTest",
+			"dev.veldar.test.DripGameTest",
+			"dev.veldar.test.CombatGameTest",
+			"dev.veldar.test.DamageGameTest",
+			"dev.veldar.test.KeyHGameTest",
+			"dev.veldar.test.TocsinGameTest",
+			"dev.veldar.test.HeavyHitGameTest",
+			"dev.veldar.test.TrailMemoryGameTest",
+			"dev.veldar.test.CatchFallGameTest",
+			"dev.veldar.test.BeatenPathGameTest",
+			"dev.veldar.test.ChannelGameTest"
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest"

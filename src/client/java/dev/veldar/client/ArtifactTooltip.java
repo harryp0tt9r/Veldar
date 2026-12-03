@@ -85,6 +85,11 @@ public final class ArtifactTooltip {
 		List<Component> body = new ArrayList<>();
 		if (!data.sockets().isEmpty()) body.add(labelled("veldar.tooltip.sockets", sockets(data.sockets())));
 		memory(components, body::add);
+		// INTERIM until the drop gauge (0.2.5): the player's own Ether, from the payload, once the server told it
+		if (data.isMaster()) {
+			ClientMana.View mana = ClientMana.get();
+			if (mana != null) body.add(ClientMana.line(mana, ChatFormatting.GRAY));
+		}
 		if (!body.isEmpty()) {
 			lines.accept(Component.empty());
 			body.forEach(lines);

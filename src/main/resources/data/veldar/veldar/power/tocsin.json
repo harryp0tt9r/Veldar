@@ -1,0 +1,20 @@
+{
+	"kind": "passive",
+	"silent_in_combat": true,
+	"params": {
+		"debt_cap": 40,
+		"forgive": 20,
+		"edge_ticks": 160,
+		"pvp_edge_ticks": 80,
+		"rescue_health": 6,
+		"pvp_rescue_health": 4,
+		"rescue_radius": 3,
+		"rescue_ticks": 40,
+		"recover_margin": 4,
+		"floor": 4,
+		"slow": 0.3,
+		"bell_ticks": 40,
+		"lodge_ticks": 12000,
+		"lodge_cut": 4
+	}
+}

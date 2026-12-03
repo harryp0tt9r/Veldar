@@ -1,0 +1,33 @@
+{
+	"grants": [
+		{
+			"power": "veldar:drought",
+			"source": "master",
+			"key": "none",
+			"priority": 10,
+			"min_stage": 1,
+			"mana": 0,
+			"mana_class": "drip"
+		},
+		{
+			"power": "veldar:thirst",
+			"source": "master",
+			"key": "x",
+			"priority": 20,
+			"min_stage": 2,
+			"cooldown": 200,
+			"mana": 3,
+			"mana_class": "work"
+		},
+		{
+			"power": "veldar:census",
+			"source": "master",
+			"key": "h",
+			"priority": 30,
+			"min_stage": 3,
+			"cooldown": 400,
+			"mana": 20,
+			"mana_class": "work"
+		}
+	]
+}

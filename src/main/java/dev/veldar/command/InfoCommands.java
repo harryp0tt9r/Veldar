@@ -28,7 +28,7 @@ import dev.veldar.master.Masters;
 import dev.veldar.text.Texts;
 
 /**
- * info, list and help (§8.3). info and list answer the sender only. help is open to everyone: what X and Z do (keybind
+ * info, list and help (§8.3). info and list answer the sender only. help is open to everyone: what X, Z and H do (keybind
  * components, which the client resolves to the bound keys) and help itself; admins also get the admin lines (A62).
  */
 public final class InfoCommands {
@@ -185,6 +185,7 @@ public final class InfoCommands {
 		List<Component> lines = new ArrayList<>();
 		lines.add(Component.translatable(CommandTexts.HELP_KEY_X, key.apply(MasterDef.KEY_X)));
 		lines.add(Component.translatable(CommandTexts.HELP_KEY_Z, key.apply(MasterDef.KEY_Z)));
+		lines.add(Component.translatable(CommandTexts.HELP_KEY_H, key.apply(Texts.KEY_THIRD)));
 		lines.add(Component.translatable(CommandTexts.HELP_HELP, Texts.cmd(Texts.CMD_HELP)));
 		lines.add(Component.translatable(CommandTexts.HELP_TOOLTIP));
 		if (VeldarPermissions.isAdmin(source)) {
@@ -199,6 +200,7 @@ public final class InfoCommands {
 			lines.add(Component.translatable(CommandTexts.HELP_INFO, Texts.cmd(Texts.CMD_INFO, CommandTexts.targetOptional()), Texts.cmd(Texts.CMD_LIST)));
 			lines.add(Component.translatable(CommandTexts.HELP_MEMORY, Texts.cmd(Texts.CMD_MEMORY, CommandTexts.number(), CommandTexts.counterOptional())));
 			lines.add(Component.translatable(CommandTexts.HELP_COOLDOWN_RESET, Texts.cmd(Texts.CMD_COOLDOWN_RESET, CommandTexts.playerOptional())));
+			lines.add(Component.translatable(CommandTexts.HELP_MANA, Texts.cmd(Texts.CMD_MANA, CommandTexts.mana())));
 			lines.add(Component.translatable(CommandTexts.HELP_HEARTH, HearthCommand.syntax()));
 		}
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.HELP_HEADER));

@@ -66,20 +66,29 @@ public final class MasterService {
 		LoadoutService.invalidateAll();
 	}
 
-	// A new genuine instance for target at stage 2; empty when the id is already issued (reissue replaces it)
+	// A new genuine instance for target at the issued stage (1); empty when the id is already issued (reissue replaces it)
 	public static Optional<Issued> issue(MinecraftServer server, MasterDef def, NameAndId target) {
+		return issue(server, def, target, MasterRegistry.ISSUED_STAGE);
+	}
+
+	// As issue, at the stage the give command named
+	public static Optional<Issued> issue(MinecraftServer server, MasterDef def, NameAndId target, int stage) {
 		if (MasterRegistry.get(server).entry(def.id()) != null) return Optional.empty();
-		return Optional.of(mint(server, def, target));
+		return Optional.of(mint(server, def, target, stage));
 	}
 
 	// Replaces the entry: the previous instance becomes a silent twin wherever it is
 	public static Issued reissue(MinecraftServer server, MasterDef def, NameAndId target) {
-		return mint(server, def, target);
+		return reissue(server, def, target, MasterRegistry.ISSUED_STAGE);
 	}
 
-	private static Issued mint(MinecraftServer server, MasterDef def, NameAndId target) {
+	public static Issued reissue(MinecraftServer server, MasterDef def, NameAndId target, int stage) {
+		return mint(server, def, target, stage);
+	}
+
+	private static Issued mint(MinecraftServer server, MasterDef def, NameAndId target, int stage) {
 		UUID instance = UUID.randomUUID();
-		MasterEntry entry = MasterRegistry.get(server).issue(def.id(), Grant.of(target), instance, server.overworld().getGameTime());
+		MasterEntry entry = MasterRegistry.get(server).issue(def.id(), Grant.of(target), instance, server.overworld().getGameTime(), stage);
 		ArtifactData data = new ArtifactData(ArtifactSchema.CURRENT, instance, Optional.of(def.id()), entry.stage(), List.of(),
 			entry.owner(), entry.allowed(), entry.revision(), VeldarSeason.CURRENT);
 		ItemStack stack = MasterItems.create(def, server.registryAccess(), data);

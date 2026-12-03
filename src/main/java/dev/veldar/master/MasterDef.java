@@ -21,8 +21,9 @@ import dev.veldar.memory.MemoryDef;
 
 /**
  * One of the 10 «вещи мастеров»: its registered item (id = item id, name = the item's lang key), enchantments and
- * memory. The slot is not a field (it comes from the item); power grants live in power/MasterPowers (0.1.9). descLines
- * is the number of description lines veldar.master.<path>.desc.1..n. name is the Russian name as commands take and
+ * memory. The slot is not a field (it comes from the item); power grants live in the power files
+ * (data/veldar/veldar/master_powers, 0.2.1). descLines is the number of description lines veldar.master.<path>.desc.1..n
+ * (0.2.1: one «Ступень N: <name>» line per stage; the full descriptions come in 0.2.14). name is the Russian name as commands take and
  * suggest it (the lang file shows the same name; the table cannot wait for a language to load).
  */
 public record MasterDef(Identifier id, String legacyId, String name, List<String> aliases, Item item, ArtifactGroup group,

@@ -1,0 +1,49 @@
+{
+	"grants": [
+		{
+			"power": "veldar:trench",
+			"source": "master",
+			"key": "x",
+			"priority": 10,
+			"min_stage": 1,
+			"cooldown": 160,
+			"mana": 3,
+			"mana_class": "work"
+		},
+		{
+			"power": "veldar:gravedigger",
+			"source": "master",
+			"key": "none",
+			"priority": 10,
+			"min_stage": 1
+		},
+		{
+			"power": "veldar:wide_dig",
+			"source": "master",
+			"key": "none",
+			"priority": 10,
+			"min_stage": 1,
+			"mana": 0,
+			"mana_class": "drip"
+		},
+		{
+			"power": "veldar:burial_pit",
+			"source": "master",
+			"key": "h",
+			"priority": 20,
+			"min_stage": 2,
+			"cooldown": 1800,
+			"mana": 12,
+			"mana_class": "event"
+		},
+		{
+			"power": "veldar:radunitsa",
+			"source": "master",
+			"key": "none",
+			"priority": 30,
+			"min_stage": 3,
+			"mana": 4,
+			"mana_class": "reaction"
+		}
+	]
+}
