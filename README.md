@@ -1,48 +1,62 @@
-# Наследие Велдаров (мод Fabric)
+# Veldar
 
-Мод для сервера «Наследие Велдаров»: артефакты, книги и обряды. Ставится и на сервер, и игрокам. Заменяет Skript-версию из `Veldar-plugin` и мост клавиш `VeldarKeyBridge`.
+[![Сборка и тесты](https://github.com/harryp0tt9r/Veldar/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/harryp0tt9r/Veldar/actions/workflows/build.yml)
 
-План перехода и этапы: [docs/PLAN_MOD.md](docs/PLAN_MOD.md).
+Мод Fabric для Minecraft 26.3 с артефактами, способностями, ритуалами и системой ресурсов. Мод нужен и на сервере, и у каждого игрока.
 
-## Версии
+## Совместимость
 
-| Что | Версия |
+| Компонент | Версия |
 |---|---|
 | Minecraft | 26.3 |
 | Fabric Loader | 0.19.5 |
 | Fabric API | 0.162.0+26.3 |
-| Loom | 1.18 |
 | Java | 25 |
 
-## Сервер для друзей
+## Установка
 
-Перед первым вечером: копия мира с остановленного сервера, `spawn-protection=0` в `server.properties`, правила `spawn_phantoms false`, `players_sleeping_percentage 50`, `keep_inventory false`, Последний Очаг на ровном месте у базы с двумя свободными блоками над ним (`/veldar hearth give`). Подробно, с установкой мода и списком проверок: [docs/CHECKLIST.md](docs/CHECKLIST.md).
+1. Установите Fabric Loader и Fabric API указанных версий.
+2. Поместите Jar мода в каталог `mods` на сервере и клиенте.
+3. Перед установкой на существующий мир сделайте резервную копию.
 
-## Сборка и тесты
+Готовые сборки публикуются на странице [Releases](https://github.com/harryp0tt9r/Veldar/releases).
+
+## Сборка
+
+Требуется JDK 25.
 
 ```sh
-./gradlew build                  # jar в build/libs и серверные gametest
-./gradlew runClientGameTest      # клиентские тесты: открывается окно игры, делаются скриншоты
-./gradlew runClient              # игра с модом
-./gradlew runServer              # сервер с модом
+git clone https://github.com/harryp0tt9r/Veldar.git
+cd Veldar
+./gradlew build
 ```
 
-- Отчёт серверных тестов: `build/test-results/gametest/junit.xml`.
-- Скриншоты клиентских тестов: `build/run/clientGameTest/screenshots/`.
+Jar появится в `build/libs/`. Команда также запускает серверные игровые тесты.
+
+Дополнительные команды:
+
+```sh
+./gradlew runClientGameTest  # клиентские тесты
+./gradlew runClient          # запуск клиента
+./gradlew runServer          # запуск сервера
+```
+
+## Структура проекта
+
+```text
+src/main/java       общий код
+src/client/java     клиентский код
+src/gametest        игровые тесты
+veldar-graves       модуль могил
+docs                документация
+```
 
 ## CI
 
-GitHub Actions (`.github/workflows/build.yml`) на каждый push:
-- `build`: сборка и серверные тесты, jar прикладывается к прогону;
-- `client_game_test`: клиент под виртуальным экраном, скриншоты прикладываются к прогону.
+GitHub Actions запускает сборку, серверные и клиентские тесты для каждого push и pull request. Тег `v*` после успешных проверок создаёт GitHub Release.
 
-Тег `v*`, например `v0.1.0`, дополнительно создаёт релиз с jar.
+## Лицензия
 
-## Устройство
+Основной мод распространяется по лицензии [MIT](LICENSE).
 
-```
-src/main/java      общий код (сервер и клиент)
-src/client/java    только клиент: клавиши, HUD, экраны
-src/gametest       тестовый мод veldar-test: серверные и клиентские тесты
-docs/              планы, лор, тексты книг
-```
+Каталог `veldar-graves` содержит производную Universal Graves и распространяется отдельно по [LGPL-3.0](veldar-graves/LICENSE). Сведения об исходном проекте и изменениях находятся в [NOTICE](veldar-graves/NOTICE) и [CHANGES.md](veldar-graves/CHANGES.md).
