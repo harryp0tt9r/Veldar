@@ -89,9 +89,11 @@ public final class TrailEffectsClientGameTest implements FabricClientGameTest {
 
 	private static void adder(ClientGameTestContext context, TestSingleplayerContext singleplayer, BlockPos origin) {
 		BlockPos impact = origin.south(3).below();
-		BlockPos target = origin.offset(10, 0, 3);
+		BlockPos target = origin.offset(8, 0, 3);
 		int targetId = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set noon");
+			ManaService.warm(player);
 			for (BlockPos cell : BlockPos.betweenClosed(origin.offset(-2, -1, -2), origin.offset(12, -1, 7))) {
 				player.level().setBlockAndUpdate(cell, Blocks.POLISHED_DEEPSLATE.defaultBlockState());
 			}
@@ -119,7 +121,7 @@ public final class TrailEffectsClientGameTest implements FabricClientGameTest {
 		context.runOnClient(mc -> mc.particleEngine.clearParticles());
 		context.getInput().releaseKey(options -> options.keyUse);
 		context.waitFor(mc -> !hasSign(SignIds.ADDER), 20);
-		context.getInput().lookAt(origin.offset(4, 0, 3));
+		context.getInput().lookAt(origin.offset(3, 0, 3));
 		context.waitFor(mc -> particleCount(mc.particleEngine.countParticles()) >= 16, 40);
 		context.waitTicks(4);
 		shot(context, "adder_039_movement");
