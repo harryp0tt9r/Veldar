@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.commons.io.FileUtils;
 
@@ -12,6 +13,7 @@ import net.minecraft.SharedConstants;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,6 +33,8 @@ import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
@@ -173,7 +177,7 @@ public class AdderGameTest {
 	}
 
 	@GameTest(setupTicks = 16, maxTicks = 75)
-	public void wallStopsTheCrawlerAndUnloadingClearsTheHold(GameTestHelper helper) {
+	public void crawlerRetriesWhenAWallOpensAndUnloadingClearsTheHold(GameTestHelper helper) {
 		Scene scene = new Scene(helper, 230);
 		try {
 			scene.floor(8, 0);
@@ -187,16 +191,16 @@ public class AdderGameTest {
 			helper.runAfterDelay(10, () -> {
 				helper.assertValueEqual(behind.getHealth(), HEALTH, "an impassable wall blocks the bite");
 				helper.assertFalse(Chase.marked(behind), "the failed path lays no mark");
-				behind.discard();
-				scene.block(2, 0, 0, false);
-				scene.block(2, 1, 0, false);
-				Zombie nearer = scene.zombie(1, 0, 0);
 				CooldownService.resetAll(scene.player);
-				scene.fireAt(nearer);
-				helper.runAfterDelay(6, () -> {
-					helper.assertTrue(nearer.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "a new shot bites");
-					nearer.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-					helper.assertFalse(nearer.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "unloading removes the transient modifier");
+				scene.fireIntoGround();
+				helper.runAfterDelay(2, () -> {
+					scene.block(2, 0, 0, false);
+					scene.block(2, 1, 0, false);
+				});
+				helper.runAfterDelay(12, () -> {
+					helper.assertTrue(behind.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "the crawler retries during the five-tick wait and reaches the same target");
+					behind.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+					helper.assertFalse(behind.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "unloading removes the transient modifier");
 					scene.close();
 					helper.succeed();
 				});
@@ -269,6 +273,118 @@ public class AdderGameTest {
 		});
 	}
 
+	@GameTest(setupTicks = 230, maxTicks = 65)
+	public void crawlerFollowsALongerDiagonalRouteUntilItsMovementTimeExpires(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 290, 13, 13);
+		try {
+			scene.floor(12, 12);
+			Zombie target = scene.zombie(12, 0, 12);
+			helper.assertValueEqual(scene.crawlers(), 0, "the other crawlers have expired");
+			scene.fireIntoGround();
+
+			// A crawler that has not moved for five ticks expires. Surviving this check requires a route.
+			helper.runAfterDelay(6, () -> helper.assertValueEqual(scene.crawlers(), 1, "the crawler moves toward the diagonal target"));
+			helper.runAfterDelay(35, () -> helper.assertValueEqual(scene.crawlers(), 1, "the crawler still moves on tick 35"));
+			helper.runAfterDelay(36, () -> {
+				try (scene) {
+					helper.assertValueEqual(scene.crawlers(), 0, "the crawler expires after 36 ticks");
+					helper.assertValueEqual(target.getHealth(), HEALTH, "the diagonal target is in search range but beyond 18 blocks of walking");
+					helper.assertFalse(Chase.marked(target), "the crawler did not reach the target");
+				}
+				helper.succeed();
+			});
+		} catch (RuntimeException | Error failure) {
+			scene.close();
+			throw failure;
+		}
+	}
+
+	@GameTest(setupTicks = 280, maxTicks = 70)
+	public void rapidDimensionRoundTripInvalidatesTheArrowCrawlerAndWound(GameTestHelper helper) {
+		TestUtil.Connected connected = TestUtil.connect(helper);
+		ServerPlayer player = connected.player();
+		player.setGameMode(GameType.SURVIVAL);
+		player.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+		Scene scene = new Scene(helper, 280, 13, 3, player);
+		Runnable close = () -> {
+			scene.close();
+			connected.leave();
+		};
+		try {
+			scene.floor(12, 2);
+			Zombie bitten = scene.zombie(0, 0, 0);
+			Zombie ahead = scene.zombie(11, 0, 2);
+			scene.fireIntoGround(1, 0);
+			helper.runAfterDelay(6, () -> {
+				helper.assertValueEqual(bitten.getHealth(), HEALTH - 10, "the first crawler bit before the trip");
+				helper.assertTrue(bitten.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "the first bite holds");
+				CooldownService.resetAll(player);
+				scene.fireIntoGround(8, 2);
+				helper.assertValueEqual(scene.crawlers(), 1, "there is another crawler on the ground");
+
+				TestUtil.withMasters(helper, () -> {
+					CooldownService.resetAll(player);
+					scene.equip(2);
+					ManaService.fill(player);
+					scene.press(Outcome.FIRED);
+					AbstractArrow flying = scene.shoot();
+
+					ServerLevel nether = scene.level.getServer().getLevel(Level.NETHER);
+					Vec3 at = scene.at(-2, 0, 0);
+					helper.assertTrue(player.teleportTo(nether, 0.5, 100, 0.5, Set.of(), 0, 0, false), "leave for the Nether");
+					helper.assertTrue(player.teleportTo(scene.level, at.x, at.y, at.z, Set.of(), 0, 0, false), "return the same tick");
+					helper.assertTrue(flying.getOwner() == player, "the vanilla arrow still has its original owner");
+					scene.land(flying, 8, 2);
+					helper.assertValueEqual(scene.crawlers(), 1, "the old flying arrow cannot create another crawler");
+				}, "snake_tongue");
+			});
+			helper.runAfterDelay(9, () -> {
+				helper.assertValueEqual(scene.crawlers(), 0, "returning before the next tick cannot preserve the old crawler");
+				helper.assertFalse(bitten.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "returning cannot preserve the old hold");
+			});
+			helper.runAfterDelay(35, () -> {
+				try {
+					helper.assertValueEqual(ahead.getHealth(), HEALTH, "the old crawler never reached its target");
+					helper.assertValueEqual(bitten.getHealth(), HEALTH - 10, "returning cannot preserve the old poison");
+				} finally {
+					close.run();
+				}
+				helper.succeed();
+			});
+		} catch (RuntimeException | Error failure) {
+			close.run();
+			throw failure;
+		}
+	}
+
+	@GameTest(setupTicks = 320, maxTicks = 65)
+	public void arrowCannotUseTheReloggedPlayersSession(GameTestHelper helper) {
+		TestUtil.Connected original = TestUtil.connect(helper);
+		ServerPlayer player = original.player();
+		player.setGameMode(GameType.SURVIVAL);
+		player.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+		try (Scene scene = new Scene(helper, 280, 11, 3, player)) {
+			scene.floor(5, 1);
+			TestUtil.withMasters(helper, () -> {
+				scene.equip(2);
+				ManaService.fill(player);
+				scene.press(Outcome.FIRED);
+				AbstractArrow flying = scene.shoot();
+
+				var fresh = ManaTestUtil.relog(helper, original);
+				try {
+					helper.assertTrue(flying.getOwner() == fresh.player(), "vanilla resolves the arrow owner to the new player entity");
+					int before = scene.crawlers();
+					scene.land(flying, 0, 0);
+					helper.assertValueEqual(scene.crawlers(), before, "the arrow from the old session cannot start a crawl");
+				} finally {
+					fresh.leave();
+				}
+			}, "snake_tongue");
+		}
+		helper.succeed();
+	}
+
 	@GameTest(setupTicks = 20, maxTicks = 85)
 	public void reloadReadsChargeBiteSearchHoldAndPoisonFromTheDataPack(GameTestHelper helper) throws IOException {
 		Scene scene = new Scene(helper, 250);
@@ -278,7 +394,7 @@ public class AdderGameTest {
 		try {
 			scene.floor(9, 1);
 			Zombie outside = scene.zombie(5, 0, 0);
-			Zombie inside = scene.zombie(2, 0, 0);
+			Zombie inside = scene.zombie(3, 0, 0);
 			PackFormat format = SharedConstants.getCurrentVersion().packVersion(PackType.SERVER_DATA);
 			String version = "[%d,%d]".formatted(format.major(), format.minor());
 			Files.writeString(pack.resolve("pack.mcmeta"),
@@ -286,11 +402,11 @@ public class AdderGameTest {
 			Path def = pack.resolve("data/veldar/veldar/power/adder.json");
 			Files.createDirectories(def.getParent());
 			Files.writeString(def, """
-				{"kind":"active","params":{"charge_ticks":25,"bite":4,"search":3,"hold_ticks":10,"hold_slow":0.25,
+				{"kind":"active","params":{"charge_ticks":25,"bite":4,"search":3.5,"crawl_speed":0.75,"hold_ticks":10,"hold_slow":0.25,
 					"poison_damage":2,"poison_period":9,"poison_hits":2}}
 				""");
 			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "reload");
-			helper.assertValueEqual(Powers.def(Adder.POWER).orElseThrow().param("search", 0F), 3F, "/reload publishes the pack");
+			helper.assertValueEqual(Powers.def(Adder.POWER).orElseThrow().param("search", 0F), 3.5F, "/reload publishes the pack");
 			TestUtil.withMasters(helper, () -> {
 				scene.equip(2);
 				scene.press(Outcome.FIRED);
@@ -302,6 +418,10 @@ public class AdderGameTest {
 				scene.groundShot(0, 0);
 			}, "snake_tongue");
 
+			helper.runAfterDelay(3, () -> helper.assertValueEqual(inside.getHealth(), HEALTH, "three ticks cover 2.25 blocks"));
+			helper.runAfterDelay(4, () -> {
+				helper.assertValueEqual(inside.getHealth(), HEALTH - 4, "four ticks cover three blocks at the reloaded speed");
+			});
 			helper.runAfterDelay(9, () -> {
 				helper.assertValueEqual(inside.getHealth(), HEALTH - 4, "loaded bite value");
 				helper.assertValueEqual(inside.getAttributeValue(Attributes.MOVEMENT_SPEED), SPEED * 0.75, "loaded hold fraction");
@@ -336,17 +456,29 @@ public class AdderGameTest {
 		final List<BlockPos> blocks = new ArrayList<>();
 
 		Scene(GameTestHelper helper, int elevation) {
-			this(helper, helper.absolutePos(BlockPos.ZERO).atY(elevation));
-			for (int x = base.getX() - 3; x <= base.getX() + 11; x++) {
-				for (int z = base.getZ() - 1; z <= base.getZ() + 3; z++) level.getChunk(x >> 4, z >> 4);
+			this(helper, elevation, 11, 3);
+		}
+
+		Scene(GameTestHelper helper, int elevation, int endX, int endZ) {
+			this(helper, elevation, endX, endZ, ManaTestUtil.survivor(helper));
+		}
+
+		Scene(GameTestHelper helper, int elevation, int endX, int endZ, ServerPlayer player) {
+			this(helper, helper.absolutePos(BlockPos.ZERO).atY(elevation), player);
+			for (int x = (base.getX() - 3) >> 4; x <= (base.getX() + endX) >> 4; x++) {
+				for (int z = (base.getZ() - 1) >> 4; z <= (base.getZ() + endZ) >> 4; z++) level.getChunk(x, z);
 			}
 		}
 
 		Scene(GameTestHelper helper, BlockPos base) {
+			this(helper, base, ManaTestUtil.survivor(helper));
+		}
+
+		Scene(GameTestHelper helper, BlockPos base, ServerPlayer player) {
 			this.helper = helper;
 			this.level = helper.getLevel();
 			this.base = base;
-			this.player = ManaTestUtil.survivor(helper);
+			this.player = player;
 			player.snapTo(at(-2, 0, 0), 0F, 0F);
 		}
 
@@ -426,18 +558,26 @@ public class AdderGameTest {
 
 		AbstractArrow groundShot(int x, int z) {
 			AbstractArrow arrow = shoot();
-			arrow.setPos(at(x, 0, z).add(0, 0.3, 0));
-			arrow.setDeltaMovement(0, -1, 0);
-			arrow.tick();
+			land(arrow, x, z);
 			return arrow;
 		}
 
+		void land(AbstractArrow arrow, int x, int z) {
+			arrow.setPos(at(x, 0, z).add(0, 0.3, 0));
+			arrow.setDeltaMovement(0, -1, 0);
+			arrow.tick();
+		}
+
 		void fireIntoGround() {
+			fireIntoGround(0, 0);
+		}
+
+		void fireIntoGround(int x, int z) {
 			TestUtil.withMasters(helper, () -> {
 				equip(2);
 				ManaService.fill(player);
 				press(Outcome.FIRED);
-				groundShot(0, 0);
+				groundShot(x, z);
 			}, "snake_tongue");
 		}
 

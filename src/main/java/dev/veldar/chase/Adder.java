@@ -81,15 +81,17 @@ public final class Adder {
 	private static final class Wound {
 		final ServerPlayer owner;
 		final ServerLevel level;
+		final UUID session;
 		final int holdUntil;
 		final int period;
 		final float damage;
 		int nextHit;
 		int hitsLeft;
 
-		Wound(ServerPlayer owner, ServerLevel level, int now, Rules rules) {
+		Wound(ServerPlayer owner, ServerLevel level, UUID session, int now, Rules rules) {
 			this.owner = owner;
 			this.level = level;
+			this.session = session;
 			this.holdUntil = now + rules.holdTicks();
 			this.period = rules.poisonPeriod();
 			this.damage = rules.poisonDamage();
@@ -113,12 +115,15 @@ public final class Adder {
 		});
 		VeldarScheduler.every(1, "adder", Adder::tick);
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
-			if (entity instanceof ServerPlayer player) clearCharge(player);
+			if (entity instanceof ServerPlayer player) invalidateSession(player);
 			if (entity instanceof Mob mob && mob.level() instanceof ServerLevel level) clearWound(mob, STATES.get(level.getServer()));
 		});
-		ServerPlayerEvents.LEAVE.register(Adder::clearCharge);
-		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> clearCharge(oldPlayer));
-		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> clearCharge(player));
+		ServerPlayerEvents.LEAVE.register(Adder::invalidateSession);
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> {
+			invalidateSession(oldPlayer);
+			invalidateSession(player);
+		});
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> invalidateSession(player));
 		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
 			if (entity instanceof Mob mob) clearWound(mob, STATES.get(level.getServer()));
 		});
@@ -144,6 +149,12 @@ public final class Adder {
 		if (state != null && state.charged.remove(player)) removeCharge(player);
 	}
 
+	// Invalidates work already fired even when the shooter returns to this level before the next tick.
+	private static void invalidateSession(ServerPlayer player) {
+		clearCharge(player);
+		VeldarAttachments.runtime(player).invalidateAdderSession();
+	}
+
 	private static void removeCharge(ServerPlayer player) {
 		VeldarAttachments.runtime(player).adderChargeEnd(0);
 		AdderEffects.held(player, 0);
@@ -156,22 +167,24 @@ public final class Adder {
 		var data = Artifacts.data(weapon);
 		if (entry == null || entry.slot() != PowerSlot.MAINHAND || data == null || !entry.instance().equals(data.instance())) return;
 		clearCharge(player);
-		arrow.setAttached(ARROW, player.getUUID());
+		arrow.setAttached(ARROW, VeldarAttachments.runtime(player).getOrCreateAdderSession());
 	}
 
 	/** The first block or entity hit consumes the attachment before any search work is enqueued. */
 	public static void impact(AbstractArrow arrow, Vec3 point) {
-		UUID shooter = arrow.getAttached(ARROW);
-		if (shooter == null || !(arrow.level() instanceof ServerLevel level)) return;
+		UUID session = arrow.getAttached(ARROW);
+		if (session == null || !(arrow.level() instanceof ServerLevel level)) return;
 		arrow.removeAttached(ARROW);
-		if (arrow.getOwner() instanceof ServerPlayer owner && owner.getUUID().equals(shooter) && ownerPresent(owner, level)) {
+		if (arrow.getOwner() instanceof ServerPlayer owner && ownerPresent(owner, level, session)) {
 			start(owner, point);
 		}
 	}
 
 	static void start(ServerPlayer owner, Vec3 impact) {
-		Powers.def(POWER).ifPresent(def ->
-			state(owner.level().getServer()).crawlers.add(new AdderCrawler(owner, impact, Rules.read(def))));
+		Powers.def(POWER).ifPresent(def -> {
+			UUID session = VeldarAttachments.runtime(owner).getOrCreateAdderSession();
+			state(owner.level().getServer()).crawlers.add(new AdderCrawler(owner, session, impact, Rules.read(def)));
+		});
 	}
 
 	public static int activeCrawlers(MinecraftServer server) {
@@ -194,8 +207,9 @@ public final class Adder {
 		}
 	}
 
-	static boolean ownerPresent(ServerPlayer player, ServerLevel level) {
-		return player.isAlive() && !player.isRemoved() && !player.hasDisconnected() && player.level() == level;
+	static boolean ownerPresent(ServerPlayer player, ServerLevel level, UUID session) {
+		return player.isAlive() && !player.isRemoved() && !player.hasDisconnected() && player.level() == level
+			&& session.equals(VeldarAttachments.runtime(player).adderSession());
 	}
 
 	static boolean targetPresent(ServerLevel level, Mob mob) {
@@ -204,13 +218,13 @@ public final class Adder {
 			&& PathCrawler.loadedBlock(level, feet) != null;
 	}
 
-	static void bite(ServerPlayer owner, ServerLevel level, Mob mob, Rules rules) {
+	static void bite(ServerPlayer owner, ServerLevel level, UUID session, Mob mob, Rules rules) {
 		if (!mob.hurtServer(level, venom(level, owner), rules.bite())) return;
 		AdderEffects.bite(level, mob);
-		if (!mob.isAlive()) return;
+		if (!mob.isAlive() || !ownerPresent(owner, level, session)) return;
 		Chase.lay(owner, mob);
 		int now = level.getServer().getTickCount();
-		state(level.getServer()).wounds.put(mob, new Wound(owner, level, now, rules));
+		state(level.getServer()).wounds.put(mob, new Wound(owner, level, session, now, rules));
 		var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
 		if (rules.holdTicks() == 0 || rules.hold() == 0.0) {
 			removeHold(mob);
@@ -220,7 +234,7 @@ public final class Adder {
 	}
 
 	private static void tickWound(Mob mob, State state, Wound wound, int now) {
-		if (!targetPresent(wound.level, mob) || !ownerPresent(wound.owner, wound.level)) {
+		if (!targetPresent(wound.level, mob) || !ownerPresent(wound.owner, wound.level, wound.session)) {
 			clearWound(mob, state);
 			return;
 		}
