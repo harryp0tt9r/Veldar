@@ -9,7 +9,6 @@ import org.jspecify.annotations.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -45,6 +44,7 @@ import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerEffect;
 import dev.veldar.power.PowerEffects;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues.Cue;
@@ -53,6 +53,7 @@ import dev.veldar.text.Cues.Cue;
 public final class Bindweed {
 	public static final Identifier POWER = Veldar.id("bindweed");
 	private static final int PERIOD = 10;
+	private static final int FEEDBACK_TICKS = 40;
 	private static final int LIFETIME = 1200;
 	private static final int IDLE_LIMIT = 300;
 	private static final int NO_PICKAXE_LIMIT = 100;
@@ -63,7 +64,7 @@ public final class Bindweed {
 	private static final DustParticleOptions PATINA = new DustParticleOptions(VeinHeart.PATINA, 0.9F);
 	private static final Set<ServerPlayer> ACTIVE = new LinkedHashSet<>();
 
-	private record Target(BlockPos ore, BlockPos air, String name, BindweedOres.Ore kind) {
+	private record Target(BlockPos ore, BlockPos air, BindweedOres.Ore kind) {
 	}
 
 	public static final class Session {
@@ -149,8 +150,9 @@ public final class Bindweed {
 			public EffectResult precheck(PowerContext ctx) {
 				Rules rules = Rules.read(ctx);
 				String name = BindweedOres.oreFor(ctx.player().getOffhandItem(), rules.ores());
-				return name != null && !rules.knows(name, rules.ores().get(name))
-					? EffectResult.refused(notice("unknown")) : EffectResult.PROCEED;
+				if (name == null || rules.knows(name, rules.ores().get(name))) return EffectResult.PROCEED;
+				showFeedback(ctx.player(), SignIds.BINDWEED_UNAVAILABLE);
+				return EffectResult.refused();
 			}
 
 			@Override
@@ -160,11 +162,11 @@ public final class Bindweed {
 		});
 		VeldarScheduler.every(1, "bindweed", Bindweed::tick);
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, damage) -> {
-			if (entity instanceof ServerPlayer player) finish(player);
+			if (entity instanceof ServerPlayer player) clear(player);
 		});
-		ServerPlayerEvents.LEAVE.register(player -> finish(player));
-		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> finish(oldPlayer));
-		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> finish(player));
+		ServerPlayerEvents.LEAVE.register(Bindweed::clear);
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> clear(oldPlayer));
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> clear(player));
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> ACTIVE.removeIf(player -> {
 			Session road = session(player);
 			if (road == null || road.level.getServer() != server) return false;
@@ -182,8 +184,14 @@ public final class Bindweed {
 	}
 
 	/** X releases the running trail even when the item that started it has left the hand. */
-	public static @Nullable Notice cancel(ServerPlayer player) {
-		return finish(player) ? notice("cancel") : null;
+	public static boolean cancel(ServerPlayer player) {
+		if (!finish(player)) return false;
+		showFeedback(player, SignIds.BINDWEED_STOPPED);
+		return true;
+	}
+
+	public static void waitSign(ServerPlayer player) {
+		showFeedback(player, SignIds.BINDWEED_WAIT);
 	}
 
 	private static EffectResult start(PowerContext ctx, Rules rules) {
@@ -197,14 +205,18 @@ public final class Bindweed {
 		PathCrawler.Search<Target> search = PathCrawler.search(player.level(), player.blockPosition(), rules.pathLimit(ctx),
 			cell -> oreBeside(player.level(), cell, rules, requested, preferValuable),
 			preferValuable ? target -> target.kind().value() : null);
-		if (search.busy()) return EffectResult.refused(notice("busy"));
+		if (search.busy()) {
+			waitSign(player);
+			return EffectResult.refused();
+		}
 
 		PathCrawler.Route<Target> route = search.route();
 		if (route == null) {
 			// A search with no open ore is a separate, smaller charge.
 			int emptyPrice = (basePrice + 3) / 4 * 100;
 			if (!ManaService.spend(player, emptyPrice, POWER)) return shortfall(player, emptyPrice);
-			return EffectResult.success(notice("empty"));
+			showFeedback(player, SignIds.BINDWEED_EMPTY);
+			return EffectResult.success();
 		}
 
 		Target target = route.target();
@@ -216,10 +228,11 @@ public final class Bindweed {
 		VeldarAttachments.runtime(player).bindweed(created);
 		ACTIVE.add(player);
 		forecast(player, created, LIFETIME, roadRate * multiplier);
+		clearFeedback(player, null);
 		SignService.set(player, SignIds.BINDWEED, LIFETIME, LIFETIME, blocks(created.progressDistance));
 		chime(player, player.blockPosition(), false);
 		draw(created);
-		return EffectResult.pending(notice("start", BindweedOres.name(target.name()), route.length()));
+		return EffectResult.pending();
 	}
 
 	private static @Nullable Target oreBeside(ServerLevel level, BlockPos cell, Rules rules, @Nullable String request, boolean preferValuable) {
@@ -236,7 +249,7 @@ public final class Bindweed {
 				String name = entry.getKey();
 				BindweedOres.Ore ore = entry.getValue();
 				if ((request != null && !name.equals(request)) || !rules.knows(name, ore)) continue;
-				Target target = new Target(orePos, air, name, ore);
+				Target target = new Target(orePos, air, ore);
 				if (!preferValuable) return target;
 				if (best == null || ore.value() > best.kind().value()) best = target;
 			}
@@ -257,14 +270,14 @@ public final class Bindweed {
 
 	private static void pass(ServerPlayer player, Session road, int now) {
 		if (player.level() != road.level || !player.isAlive() || player.isSpectator()) {
-			finish(player);
+			clear(player);
 			return;
 		}
 		Target target = road.route.target();
-		Notice end = outcome(player, road, now, target);
+		Identifier end = outcome(player, road, now, target);
 		if (end != null) {
 			finish(player);
-			end.send(player);
+			showFeedback(player, end);
 			return;
 		}
 		double rate = player.isCreative() ? 0 : road.baseDrain * multiplier(road.context);
@@ -272,9 +285,8 @@ public final class Bindweed {
 		int cost = (int) Math.floor(due + 1.0E-9);
 		road.drainRemainder = due - cost;
 		if (!ManaService.drain(player, POWER, cost)) {
-			Notice empty = notice("no_mana");
 			finish(player);
-			empty.send(player);
+			PriceQuotes.refusedCenti(player, cost);
 			return;
 		}
 
@@ -284,33 +296,33 @@ public final class Bindweed {
 		draw(road);
 	}
 
-	private static @Nullable Notice outcome(ServerPlayer player, Session road, int now, Target target) {
-		if (now - road.started >= LIFETIME) return notice("expired");
-		if (player.position().distanceToSqr(road.origin) > MAX_WANDER * MAX_WANDER) return notice("lost");
-		if (!road.level.getWorldBorder().isWithinBounds(target.ore())) return notice("expired");
+	private static @Nullable Identifier outcome(ServerPlayer player, Session road, int now, Target target) {
+		if (now - road.started >= LIFETIME) return SignIds.BINDWEED_STOPPED;
+		if (player.position().distanceToSqr(road.origin) > MAX_WANDER * MAX_WANDER) return SignIds.BINDWEED_STOPPED;
+		if (!road.level.getWorldBorder().isWithinBounds(target.ore())) return SignIds.BINDWEED_STOPPED;
 
 		BlockState ore = PathCrawler.loadedBlock(road.level, target.ore());
-		if (ore == null) return notice("expired");
-		if (!target.kind().matches(ore)) return notice("taken");
-		if (!routeOpen(road, target)) return notice("expired");
+		if (ore == null) return SignIds.BINDWEED_STOPPED;
+		if (!target.kind().matches(ore)) return SignIds.BINDWEED_EMPTY;
+		if (!routeOpen(road, target)) return SignIds.BINDWEED_STOPPED;
 
 		double distance = distance(player, target);
 		if (distance <= ARRIVAL && seesOre(player, target)) {
 			chime(player, target.ore(), true);
 			ring(road.level, target);
-			return notice("arrived", BindweedOres.name(target.name()));
+			return SignIds.BINDWEED_ARRIVED;
 		}
 		if (road.progressDistance - distance >= 2.0) {
 			road.progressDistance = distance;
 			road.lastProgress = now;
 		}
-		if (now - road.lastProgress >= IDLE_LIMIT) return notice("idle");
+		if (now - road.lastProgress >= IDLE_LIMIT) return SignIds.BINDWEED_STOPPED;
 
 		if (player.getMainHandItem().is(ItemTags.PICKAXES) || player.getMainHandItem().is(road.pickaxe)
 			|| player.getOffhandItem().is(ItemTags.PICKAXES) || player.getOffhandItem().is(road.pickaxe)) {
 			road.lastPickaxe = now;
 		}
-		return now - road.lastPickaxe > NO_PICKAXE_LIMIT ? notice("no_pickaxe") : null;
+		return now - road.lastPickaxe > NO_PICKAXE_LIMIT ? SignIds.BINDWEED_STOPPED : null;
 	}
 
 	private static boolean routeOpen(Session road, Target target) {
@@ -356,9 +368,25 @@ public final class Bindweed {
 	}
 
 	private static EffectResult shortfall(ServerPlayer player, int centi) {
-		int units = (centi + 99) / 100;
-		PriceQuotes.refused(player, units);
-		return EffectResult.refused(new Notice(message("shortfall", units), Notice.Channel.ACTION_BAR, Cue.NOT_ENOUGH));
+		clearFeedback(player, null);
+		PriceQuotes.refused(player, (centi + 99) / 100);
+		return EffectResult.refused(Notice.cue(Cue.NOT_ENOUGH));
+	}
+
+	private static void showFeedback(ServerPlayer player, Identifier sign) {
+		clearFeedback(player, sign);
+		SignService.set(player, sign, FEEDBACK_TICKS, FEEDBACK_TICKS, Sign.NO_NUMBER);
+	}
+
+	private static void clearFeedback(ServerPlayer player, @Nullable Identifier keep) {
+		for (Identifier sign : SignIds.BINDWEED_FEEDBACK) {
+			if (!sign.equals(keep)) SignService.remove(player, sign);
+		}
+	}
+
+	private static void clear(ServerPlayer player) {
+		finish(player);
+		clearFeedback(player, null);
 	}
 
 	private static boolean finish(ServerPlayer player) {
@@ -412,13 +440,5 @@ public final class Bindweed {
 			double z = center.z + (dz != 0 ? 0 : across);
 			level.sendParticles(PATINA, x, y, z, 1, 0, 0, 0, 0);
 		}
-	}
-
-	private static Notice notice(String key, Object... args) {
-		return Notice.actionBar(message(key, args));
-	}
-
-	private static Component message(String key, Object... args) {
-		return Component.translatable("veldar.bindweed." + key, args);
 	}
 }

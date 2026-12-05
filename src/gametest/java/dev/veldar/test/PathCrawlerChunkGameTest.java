@@ -40,6 +40,7 @@ public class PathCrawlerChunkGameTest {
 		FakePlayer player = ManaTestUtil.survivor(helper);
 		Runnable close = () -> {
 			Bindweed.cancel(player);
+			SignService.forget(player.getUUID());
 			ManaTestUtil.done(player);
 			chunks.removeTicketWithRadius(TicketType.FORCED, here, 0);
 			chunks.removeTicketWithRadius(TicketType.FORCED, there, 0);

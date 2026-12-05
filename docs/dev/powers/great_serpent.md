@@ -17,10 +17,10 @@ Implementation notes for Claude and developers, split from [powers/great_serpent
 
 **Сторожкий (0.6.8, together with Перепись).** `PlayerBlockBreakEvents.BEFORE/AFTER` (scan of neighbors, ring of the broken blocks with their original state); `ServerLevel.setBlock` with item consumption per the block's loot table; `getEntities` check per cell; H via the hand dispatcher. The remainder rule in `PowerDispatcher`. Size M, two sounds, no icon.
 
-**Strings and distances of Вьюн.**
+**Вьюн feedback and distances**
 
-- Start: «Вьюн: железо, 22 блока. X - отпустить». Unknown ore: «Вьюн этой руды не знает: её открывает улучшение на Горниле» (a hint where to grow). Not enough эфир: «Вьюну не хватит эфира дойти (нужно 11)».
-- Outcomes: arrived within 3.5 blocks of the ore - «Вьюн привёл к жиле: железо»; X again - «Вьюн отпущен»; ran out of эфир - «Вьюн погас: нет эфира»; 15 s without progress (the ore did not get 2 blocks closer) - «Вьюн потух: ты стоишь»; 60 s limit - «Вьюн потух»; farther than 64 blocks from the place of the search - «Вьюн потерял тебя»; pickaxe not in hand for longer than 5 s - «Вьюн потух: нет кирки»; the ore was broken by someone else - «Жилу уже взяли»; death, world change, logout - silent. In every case the search is not refunded, the road stops flowing, 8 s lock.
+- The live sign shows the remaining time and the distance. Brief signs mark arrival, an empty search or mined ore, unknown ore, a stopped trail or a wait. Insufficient Ether uses the flask's red price for either the initial search or a periodic debit.
+- The trail ends within 3.5 blocks of visible ore, on X, on failed payment, after 15 s without getting 2 blocks closer, after 60 s, beyond 64 blocks from the start, after more than 5 s without a pickaxe, or when the ore is taken. Death, world change and logout clear the trail and its signs. Ending the trail preserves the search charge and starts an 8 s lock.
 - Remainder-rule message of Засыпь (Полоз has no event powers of his own, so it shows only with crystal copies of event powers in another item): «Засыпь: оставь эфир на Заслон (нужно 14).»
 - Cap of Сердце жилы (if enabled): «жила не поддаётся: до утра».
 - First drop into «вполсилы» per real hour (one action-bar line per power): «Сердце жилы: ниже черты, вполсилы».

@@ -15,7 +15,6 @@ import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -97,9 +96,5 @@ final class BindweedOres {
 			if (entry.getValue().items().contains(id)) return entry.getKey();
 		}
 		return null;
-	}
-
-	static Component name(String ore) {
-		return Component.translatable("veldar.bindweed.ore." + ore);
 	}
 }

@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -21,6 +22,8 @@ import dev.veldar.net.PriceQuotePayload;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 
 /**
  * The price quote (0.2.5, docs/dev/MANA_CORE.md, «HUD: drop gauge», cost preview): the dispatcher tells the player's own client
@@ -59,10 +62,10 @@ public class PriceQuoteGameTest {
 
 	/**
 	 * Вьюн (the Полоз pickaxe at stage 2, price 6): 3.99 of 10 is refused and the quote is 600, kind refused; at 6.00 the press
-	 * runs an empty search and sends no price quote; the lock is then running, and the next press, whatever the Ether, quotes 600 as a cooldown.
+	 * runs an empty search without a quote. During its lock the next press uses the wait sign. Ordinary cooldowns still quote.
 	 */
 	@GameTest
-	public void refusedAndCoolingPressesQuoteThePrice(GameTestHelper helper) {
+	public void refusedPaymentsQuoteThePriceAndBindweedCooldownUsesItsSign(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try (Recorder recorder = new Recorder()) {
@@ -80,13 +83,24 @@ public class PriceQuoteGameTest {
 
 				ManaService.set(p, 1000);
 				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "ON_COOLDOWN", Component.literal("the lock runs"));
-				helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(600, PriceQuotePayload.COOLDOWN)),
-					Component.literal("on cooldown: the price, flagged cooldown"));
-				helper.assertFalse(recorder.payloads().getFirst().refused(), "a cooldown quote does not flash");
+				helper.assertTrue(SignService.has(p, SignIds.BINDWEED_WAIT), "the lock shows the wait icon");
+				helper.assertTrue(recorder.payloads().isEmpty(), "Bindweed on cooldown sends no quote");
+
+				TestUtil.withStub(PATROL, () -> {
+					p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
+					helper.assertValueEqual(press(helper, p, PowerKey.X).outcome(PATROL).orElseThrow(), DispatchReport.Outcome.FIRED,
+						"a normal activation");
+					helper.assertValueEqual(press(helper, p, PowerKey.X).outcome(PATROL).orElseThrow(), DispatchReport.Outcome.ON_COOLDOWN,
+						"a normal cooldown");
+					helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(200, PriceQuotePayload.COOLDOWN)),
+						"the ordinary quote still shows the price without a refusal flash");
+				});
 			} finally {
+				SignService.forget(p.getUUID());
 				ManaTestUtil.done(p);
 			}
-		}, "great_serpent");
+		}, "great_serpent", "night_hag");
 		helper.succeed();
 	}
 
@@ -144,7 +158,8 @@ public class PriceQuoteGameTest {
 	// The quote on the wire: the price in a variable int and the kind in a byte
 	@GameTest
 	public void quoteSurvivesTheWire(GameTestHelper helper) {
-		for (PriceQuotePayload payload : List.of(new PriceQuotePayload(1400, PriceQuotePayload.REFUSED), new PriceQuotePayload(0, PriceQuotePayload.COOLDOWN),
+		for (PriceQuotePayload payload : List.of(new PriceQuotePayload(1400, PriceQuotePayload.REFUSED),
+				new PriceQuotePayload(25, PriceQuotePayload.REFUSED), new PriceQuotePayload(0, PriceQuotePayload.COOLDOWN),
 				new PriceQuotePayload(12000, PriceQuotePayload.COOLDOWN))) {
 			helper.assertValueEqual(TestUtil.streamRoundTrip(PriceQuotePayload.STREAM_CODEC, payload), payload, Component.literal("round trip"));
 		}

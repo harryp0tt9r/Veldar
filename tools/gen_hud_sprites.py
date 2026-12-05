@@ -248,6 +248,14 @@ BINDWEED = [
 ]
 BINDWEED_COLORS = {"t": (0x2F, 0xA8, 0x9A), "g": (0x1C, 0x68, 0x60), "h": (0xBD, 0xFF, 0xDC)}
 
+
+def bindweed_status(mark, color):
+    rows = BINDWEED.copy()
+    for y, line in enumerate(mark, 8):
+        rows[y] = rows[y][:8] + line + rows[y][15:]
+    return rows, BINDWEED_COLORS | {"b": color}
+
+
 UNKNOWN = [
     "................",
     "................",
@@ -275,6 +283,16 @@ SIGNS = {
     "catch_fall": (STAR, STAR_COLORS),
     "berserk": (AXE, AXE_COLORS),
     "bindweed": (BINDWEED, BINDWEED_COLORS),
+    "bindweed_arrived": bindweed_status(
+        [".......", "......b", ".....bb", "b...bb.", "bb.bb..", ".bbb...", "..b...."], CREAM),
+    "bindweed_empty": bindweed_status(
+        ["...b...", "..b.b..", ".b...b.", "b.....b", ".b...b.", "..b.b..", "...b..."], (0xAD, 0xB7, 0xBB)),
+    "bindweed_unavailable": bindweed_status(
+        ["..bbb..", "..b.b..", "..b.b..", ".bbbbb.", ".bb.bb.", ".bbbbb.", "......."], RIM),
+    "bindweed_stopped": bindweed_status(
+        [".......", ".b...b.", "..b.b..", "...b...", "..b.b..", ".b...b.", "......."], (0xAD, 0xB7, 0xBB)),
+    "bindweed_wait": bindweed_status(
+        [".......", ".bbbbb.", "..b.b..", "...b...", "..b.b..", ".bbbbb.", "......."], CREAM),
     "unknown": (UNKNOWN, UNKNOWN_COLORS),
 }
 

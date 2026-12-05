@@ -77,13 +77,9 @@ public final class PowerDispatcher {
 
 	public static DispatchReport dispatch(ServerPlayer player, PowerKey key, Loadout loadout) {
 		Press press = new Press(player, key, false);
-		if (key == PowerKey.X) {
-			Notice released = Bindweed.cancel(player);
-			if (released != null) {
-				press.steps.add(new Step(Bindweed.POWER, PowerSlot.MAINHAND, Outcome.FIRED));
-				press.say(new Gate(Outcome.FIRED, player.getMainHandItem(), AccessResult.GRANTED, released));
-				return press.finish();
-			}
+		if (key == PowerKey.X && Bindweed.cancel(player)) {
+			press.steps.add(new Step(Bindweed.POWER, PowerSlot.MAINHAND, Outcome.FIRED));
+			return press.finish();
 		}
 		// The safety net of §5.2: a slot changed since the build (no equipment event yet) rebuilds the loadout once
 		Loadout current = LoadoutService.verified(player, loadout);
@@ -293,7 +289,11 @@ public final class PowerDispatcher {
 			if (precheck.status() == EffectResult.Status.REFUSED) return new Gate(Outcome.REFUSED, ctx.stack(), access, precheck.notice().orElse(null));
 			if (!CooldownService.ready(player, power)) {
 				// The flask shows what the power would cost (the price quote of 0.2.5); a press that works says nothing
-				PriceQuotes.cooldown(player, ManaService.cost(ctx));
+				if (power.equals(Bindweed.POWER) && effect.managesPrice()) {
+					Bindweed.waitSign(player);
+				} else {
+					PriceQuotes.cooldown(player, ManaService.cost(ctx));
+				}
 				return new Gate(Outcome.ON_COOLDOWN, ctx.stack(), access, Notice.cue(Cue.REFUSE));
 			}
 			int cost = effect.managesPrice() ? 0 : ManaService.cost(ctx);

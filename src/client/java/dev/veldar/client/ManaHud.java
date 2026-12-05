@@ -115,6 +115,7 @@ public final class ManaHud {
 	private static long ticks;
 	private static int previewTicks;
 	private static int previewCenti;
+	private static boolean previewRefused;
 	private static int bindweedCenti;
 	private static int flashTicks;
 	private static int glintTicks;
@@ -183,7 +184,8 @@ public final class ManaHud {
 	public static void quote(PriceQuotePayload payload) {
 		previewTicks = PREVIEW_TICKS;
 		previewCenti = payload.centi();
-		if (payload.refused()) flashTicks = FLASH_TICKS;
+		previewRefused = payload.refused();
+		flashTicks = previewRefused ? FLASH_TICKS : 0;
 		idle = 0;
 	}
 
@@ -202,6 +204,7 @@ public final class ManaHud {
 		zone = 0;
 		idle = 0;
 		previewTicks = 0;
+		previewRefused = false;
 		bindweedCenti = 0;
 		flashTicks = 0;
 		glintTicks = 0;
@@ -350,7 +353,7 @@ public final class ManaHud {
 		Minecraft client = Minecraft.getInstance();
 		if (!visible(client, client.player)) return null;
 		HudConfig config = HudConfig.current();
-		return ManaHudLayout.blocked(guiWidth, guiHeight, config, scale(client, config), leftHanded(client), effectsNow(0F));
+		return layout(client, config, guiWidth, guiHeight, 0F).blocked();
 	}
 
 	public static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
@@ -360,9 +363,14 @@ public final class ManaHud {
 		draws++;
 		HudConfig config = HudConfig.current();
 		float partial = deltaTracker.getGameTimeDeltaPartialTick(true);
-		int scale = scale(client, config);
-		ManaHudLayout.Layout layout = ManaHudLayout.layout(graphics.guiWidth(), graphics.guiHeight(), config, scale, leftHanded(client), effectsNow(partial));
+		ManaHudLayout.Layout layout = layout(client, config, graphics.guiWidth(), graphics.guiHeight(), partial);
 		draw(graphics, client.font, config, layout, Mth.lerp(partial, shownPrevious, shown), partial);
+	}
+
+	private static ManaHudLayout.Layout layout(Minecraft client, HudConfig config, int width, int height, float partial) {
+		int textWidth = ManaHudLayout.textWidth(config.text());
+		if (textWidth > 0 && previewTicks > 0) textWidth = Math.max(textWidth, client.font.width(previewText()) + 2);
+		return ManaHudLayout.layout(width, height, config, scale(client, config), leftHanded(client), effectsNow(partial), textWidth);
 	}
 
 	// ----- Drawing
@@ -574,8 +582,8 @@ public final class ManaHud {
 		String text;
 		int color = zone == 3 ? 0xA0A0A0 : CREAM;
 		if (previewTicks > 0) {
-			text = "-" + (previewCenti + 99) / 100;
-			if (centi < previewCenti) color = REFUSAL;
+			text = previewText();
+			if (previewRefused || centi < previewCenti) color = REFUSAL;
 		} else {
 			text = HudNumbers.text(config.text(), centi, maxCenti);
 		}
@@ -596,6 +604,13 @@ public final class ManaHud {
 		g.text(font, text, x, y - 1, outline, false);
 		g.text(font, text, x, y + 1, outline, false);
 		g.text(font, text, x, y, argb(color, fade), false);
+	}
+
+	private static String previewText() {
+		int fraction = previewCenti % 100;
+		String units = "-" + previewCenti / 100;
+		if (fraction == 0) return units;
+		return units + (fraction < 10 ? ".0" : ".") + fraction;
 	}
 
 	// ----- For the tests
