@@ -3,6 +3,7 @@
 	"package": "dev.veldar.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
+		"AbstractArrowMixin",
 		"AbstractContainerMenuMixin",
 		"AbstractFurnaceBlockEntityMixin",
 		"AnvilMenuMixin",

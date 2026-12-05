@@ -146,9 +146,9 @@ public class PowersGameTest {
 			}
 		}
 		helper.assertValueEqual(stubs.size(), 20, Component.literal("active powers"));
-		ItemStack stack = new ItemStack(TestUtil.def("snake_tongue").item());
-		PowerContext ctx = PowerContext.of(p, stack, Powers.masterGrants(TestUtil.id("snake_tongue")).stream().filter(grant -> grant.power().equals(TestUtil.id("adder"))).findFirst().orElseThrow());
-		PowerEffect stub = PowerEffects.get(TestUtil.id("adder")).orElseThrow();
+		ItemStack stack = new ItemStack(TestUtil.def("starfall").item());
+		PowerContext ctx = PowerContext.of(p, stack, Powers.masterGrants(TestUtil.id("starfall")).stream().filter(grant -> grant.power().equals(TestUtil.id("leap"))).findFirst().orElseThrow());
+		PowerEffect stub = PowerEffects.get(TestUtil.id("leap")).orElseThrow();
 		helper.assertValueEqual(stub.precheck(ctx), EffectResult.PROCEED, Component.literal("stub precheck"));
 		EffectResult result = stub.apply(ctx);
 		helper.assertValueEqual(result.status(), EffectResult.Status.SUCCESS, Component.literal("stub succeeds"));
@@ -157,23 +157,23 @@ public class PowersGameTest {
 		// A sound, no line: the REFUSE cue (the stub does not work yet)
 		helper.assertValueEqual(notice.cue(), Cue.REFUSE, Component.literal("stub notice"));
 		helper.assertTrue(notice.text() == null, "and no text");
-		helper.assertValueEqual(ctx.slot(), PowerSlot.MAINHAND, Component.literal("context slot"));
-		helper.assertValueEqual(ctx.key(), PowerKey.X, Component.literal("context key"));
+		helper.assertValueEqual(ctx.slot(), PowerSlot.FEET, Component.literal("context slot"));
+		helper.assertValueEqual(ctx.key(), PowerKey.Z, Component.literal("context key"));
 
 		// A registered effect replaces the stub; put back in the same step
-		Identifier adder = TestUtil.id("adder");
+		Identifier leap = TestUtil.id("leap");
 		PowerEffect real = c -> EffectResult.success();
-		PowerEffect previous = PowerEffects.register(adder, real);
+		PowerEffect previous = PowerEffects.register(leap, real);
 		try {
 			helper.assertTrue(previous == PowerEffects.STUB, "the stub was there");
-			helper.assertFalse(PowerEffects.isStub(adder), "replaced");
-			helper.assertTrue(PowerEffects.hasCodeEffect(adder), "a real effect is code");
-			helper.assertTrue(PowerEffects.get(adder).orElseThrow() == real, "the new effect");
+			helper.assertFalse(PowerEffects.isStub(leap), "replaced");
+			helper.assertTrue(PowerEffects.hasCodeEffect(leap), "a real effect is code");
+			helper.assertTrue(PowerEffects.get(leap).orElseThrow() == real, "the new effect");
 		} finally {
-			PowerEffects.register(adder, previous);
+			PowerEffects.register(leap, previous);
 		}
-		helper.assertTrue(PowerEffects.isStub(adder), "stub back");
-		helper.assertFalse(PowerEffects.hasCodeEffect(adder), "the stub is no code effect");
+		helper.assertTrue(PowerEffects.isStub(leap), "stub back");
+		helper.assertFalse(PowerEffects.hasCodeEffect(leap), "the stub is no code effect");
 		helper.succeed();
 	}
 

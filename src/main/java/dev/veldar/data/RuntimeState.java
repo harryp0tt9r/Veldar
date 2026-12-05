@@ -47,6 +47,15 @@ public final class RuntimeState {
 	// The server tick the heavy-hit rider is locked until; 0 before the first cut
 	private long heavyHitLockEnd;
 	private Bindweed.@Nullable Session bindweed;
+	private int adderChargeEnd;
+
+	public int adderChargeEnd() {
+		return adderChargeEnd;
+	}
+
+	public void adderChargeEnd(int end) {
+		this.adderChargeEnd = end;
+	}
 
 	public Bindweed.@Nullable Session bindweed() {
 		return bindweed;
