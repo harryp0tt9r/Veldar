@@ -13,11 +13,10 @@ Implementation notes for Claude and developers, split from [powers/snake_tongue.
 - Storage: short marks live only in server memory and are drawn with particles once every 10 ticks; limit of 64 marks per player and 256 per server, particle density drops when more than 6 players are nearby. The След has its own store keyed by the mob (not `TrailMemory`, whose marks are fixed points) with the same limits from `power_rules.json`.
 
 **Подколодная** (step 0.3.9, 1.05 steps, +0.05 for the 3 s hold; size M, on the edge of L; 1 sign).
-- Charge in `RuntimeState`; tag on the arrow `veldar:arrow_tag` via `createProjectile`; polling of arrows that have stopped.
+- The X dispatcher pays for the charge and starts the lock. The charge lives in `RuntimeState`. `MasterBowItem.createProjectile` transfers it to one arrow as a transient `veldar:arrow_tag` attachment. The arrow consumes the attachment at its first block or entity hit.
 - Step-by-step simulation of the snake on the path service `PathCrawler` shared with Вьюн: block passability, a step up and down by 1, chunk-loaded check, loaded chunks only. The target is taken from the shared node `CanAffect`.
-- Custom poison: a timer in a map; `hurtServer` damage on behalf of the player.
-- Numbers: `mana 8`, `bite 10` (poison stays 1 per second for 6 s), `search 18` blocks.
-- Hold: on the bite the mob gets a transient attribute modifier `veldar:snake_hold` on `MOVEMENT_SPEED`, -0.5, `ADD_MULTIPLIED_TOTAL`, removed after 60 ticks. It is an attribute, not a vanilla effect: no icon, no particles of the effect.
+- The bite lays a След through `Chase` and starts a poison timer. The `veldar:adder` damage type credits the shooter and bypasses the damage cooldown so an arrow hit or repeated bite cannot suppress the configured damage.
+- The bite applies the transient `veldar:snake_hold` modifier on `MOVEMENT_SPEED` using `ADD_MULTIPLIED_TOTAL`. A second bite refreshes the timers and the modifier. The hold and poison end independently.
 - Fallback (minus 0.7 steps): the snake without pathfinding, a homing projectile with an 18-block range, `PathCrawler` stays only for Вьюн. Cut first if 0.3 grows or 0.3.8 gives trouble.
 
 **Искупление** (step 0.6.2, risky; size M, 1 sign «Отвод»).
@@ -38,7 +37,11 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 | `bonus` (param) | bonus of any player's arrow on a marked mob, `0.2` |
 | `drip` of `power/chase.json` | `{trigger arrow, share 0.02}`: the price of one steer |
 | `grant.cooldown` | lock of Подколодная, currently 10 s |
-| `mana`, `bite`, `search` of Подколодная | 8, 10, 18 blocks; hold 60 ticks, -0.5 speed |
+| `grant.mana` for Подколодная | 8 Ether |
+| `bite`, `search`, `crawl_speed`, `crawl_ticks`, `stuck_ticks` of `power/adder.json` | 10 damage, 18 blocks, 0.5 blocks per tick, 36 ticks to move and 5 ticks without movement |
+| `charge_ticks` of `power/adder.json` | 200 ticks to take the shot |
+| `hold_ticks`, `hold_slow` of `power/adder.json` | 60 ticks at half speed |
+| `poison_damage`, `poison_period`, `poison_hits` of `power/adder.json` | 1 damage every 20 ticks for 6 hits |
 | Отвод prices | 3 / 4 / 8 and `self_mult` 1.5 |
 
 The grant and the numbers of the powers are changed by a line in the JSON (the key names will be set by the implementation).
