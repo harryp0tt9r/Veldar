@@ -2,6 +2,7 @@ package dev.veldar.chase;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -21,6 +22,7 @@ final class AdderCrawler {
 	private static final double MIN_MOVE = 1E-6;
 	private final ServerPlayer owner;
 	private final ServerLevel level;
+	private final UUID session;
 	private final Vec3 impact;
 	private final Adder.Rules rules;
 	private @Nullable Mob target;
@@ -32,26 +34,26 @@ final class AdderCrawler {
 	private int age;
 	private int still;
 
-	AdderCrawler(ServerPlayer owner, Vec3 impact, Adder.Rules rules) {
+	AdderCrawler(ServerPlayer owner, UUID session, Vec3 impact, Adder.Rules rules) {
 		this.owner = owner;
 		this.level = owner.level();
+		this.session = session;
 		this.impact = impact;
 		this.rules = rules;
 		this.position = impact;
 	}
 
 	boolean tick() {
-		if (!Adder.ownerPresent(owner, level) || age >= rules.crawlTicks()) return false;
+		if (!Adder.ownerPresent(owner, level, session) || age >= rules.crawlTicks()) return false;
 		if (age++ == 0 && !findOriginAndTarget()) return false;
 		if (target == null || cell == null || !Adder.targetPresent(level, target)) return false;
 		if (tryBite()) return false;
 
 		Vec3 before = position;
-		walk(target.blockPosition());
-		Vec3 movement = position.subtract(before);
-		if (movement.lengthSqr() > MIN_MOVE * MIN_MOVE) {
+		double distance = walk(target.blockPosition());
+		if (distance > MIN_MOVE) {
 			still = 0;
-			AdderEffects.movement(level, position, movement.normalize(), age);
+			AdderEffects.movement(level, position, position.subtract(before).normalize(), age);
 		} else {
 			still++;
 		}
@@ -62,7 +64,7 @@ final class AdderCrawler {
 		if (cell == null || target == null || !cell.equals(target.blockPosition())
 				|| position.distanceToSqr(target.position()) > BITE_REACH_SQUARED
 				|| !PathCrawler.standable(level, cell)) return false;
-		Adder.bite(owner, level, target, rules);
+		Adder.bite(owner, level, session, target, rules);
 		return true;
 	}
 
@@ -87,44 +89,54 @@ final class AdderCrawler {
 		return null;
 	}
 
-	private void walk(BlockPos targetCell) {
-		BlockPos from = cell;
-		if (from == null || !PathCrawler.standable(level, from)) return;
-		if (position.equals(Vec3.atBottomCenterOf(from)) && !targetCell.equals(destination)) {
-			int maxSteps = (int) Math.floor((rules.crawlTicks() - age + 1) * rules.speed());
-			var search = PathCrawler.search(level, from, maxSteps, candidate -> candidate.equals(targetCell) ? targetCell : null, null);
-			if (search.busy()) return;
-			destination = targetCell;
-			route = search.route() == null ? List.of() : search.route().cells();
-			nextCell = 1;
+	private double walk(BlockPos targetCell) {
+		double remaining = rules.speed();
+		while (remaining > MIN_MOVE) {
+			BlockPos from = cell;
+			if (from == null || !PathCrawler.standable(level, from)) break;
+			if (position.equals(Vec3.atBottomCenterOf(from)) && !targetCell.equals(destination) && !plan(from, targetCell)) break;
+			if (nextCell >= route.size()) break;
+
+			BlockPos to = route.get(nextCell);
+			if (!PathCrawler.standable(level, to) || !PathCrawler.clearsStep(level, from, to)) {
+				destination = null;
+				break;
+			}
+			Vec3 end = Vec3.atBottomCenterOf(to);
+			Vec3 waypoint = nextWaypoint(from, end);
+			double distance = position.distanceTo(waypoint);
+			if (distance <= remaining) {
+				position = waypoint;
+				remaining -= distance;
+			} else {
+				position = position.lerp(waypoint, remaining / distance);
+				remaining = 0;
+			}
+			if (position.equals(end)) {
+				cell = to;
+				nextCell++;
+				if (cell.equals(targetCell)) break;
+			}
 		}
-		if (nextCell >= route.size()) return;
-		BlockPos to = route.get(nextCell);
-		if (!PathCrawler.standable(level, to) || !PathCrawler.clearsStep(level, from, to)) {
-			destination = null;
-			return;
-		}
-		Vec3 end = Vec3.atBottomCenterOf(to);
-		// Put the vertical leg on the lower side's column so a step never cuts through a block.
-		Vec3 elbow = end.y > from.getY() ? new Vec3(from.getX() + 0.5, end.y, from.getZ() + 0.5)
-			: new Vec3(end.x, from.getY(), end.z);
-		double toElbow = position.distanceTo(elbow);
-		boolean pastElbow = end.y >= from.getY() ? position.y == end.y : position.y < from.getY();
-		if (pastElbow) {
-			position = moveTowards(position, end, rules.speed());
-		} else if (toElbow < rules.speed()) {
-			position = moveTowards(elbow, end, rules.speed() - toElbow);
-		} else {
-			position = moveTowards(position, elbow, rules.speed());
-		}
-		if (position.equals(end)) {
-			cell = to;
-			nextCell++;
-		}
+		return rules.speed() - remaining;
 	}
 
-	private static Vec3 moveTowards(Vec3 from, Vec3 to, double speed) {
-		double distance = from.distanceTo(to);
-		return distance <= speed ? to : from.lerp(to, speed / distance);
+	private boolean plan(BlockPos from, BlockPos targetCell) {
+		// The crawler can follow part of a longer route before its movement timer runs out.
+		int maxSteps = (int) Math.ceil(rules.search() * 2.0);
+		var search = PathCrawler.search(level, from, maxSteps, candidate -> candidate.equals(targetCell) ? targetCell : null, null);
+		if (search.busy() || search.route() == null) return false;
+		destination = targetCell;
+		route = search.route().cells();
+		nextCell = 1;
+		return true;
 	}
+
+	private Vec3 nextWaypoint(BlockPos from, Vec3 end) {
+		// Keep the vertical leg on the lower side's column so a step never cuts through a block.
+		if (end.y > from.getY() && position.y < end.y) return new Vec3(from.getX() + 0.5, end.y, from.getZ() + 0.5);
+		if (end.y < from.getY() && (position.x != end.x || position.z != end.z)) return new Vec3(end.x, from.getY(), end.z);
+		return end;
+	}
+
 }

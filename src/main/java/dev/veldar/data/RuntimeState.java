@@ -2,6 +2,7 @@ package dev.veldar.data;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
@@ -48,6 +49,21 @@ public final class RuntimeState {
 	private long heavyHitLockEnd;
 	private Bindweed.@Nullable Session bindweed;
 	private int adderChargeEnd;
+	private @Nullable UUID adderSession;
+
+	public @Nullable UUID adderSession() {
+		return adderSession;
+	}
+
+	public UUID getOrCreateAdderSession() {
+		if (adderSession == null) adderSession = UUID.randomUUID();
+		return adderSession;
+	}
+
+	public void invalidateAdderSession() {
+		adderSession = null;
+		adderChargeEnd = 0;
+	}
 
 	public int adderChargeEnd() {
 		return adderChargeEnd;
