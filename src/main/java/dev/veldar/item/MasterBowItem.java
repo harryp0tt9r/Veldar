@@ -12,6 +12,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 import dev.veldar.access.StrangerGuard;
+import dev.veldar.chase.Adder;
 import dev.veldar.chase.Chase;
 import dev.veldar.chase.ChaseSteer;
 
@@ -43,6 +44,7 @@ public class MasterBowItem extends BowItem {
 	protected Projectile createProjectile(Level level, LivingEntity shooter, ItemStack weapon, ItemStack ammo, boolean crit) {
 		Projectile projectile = super.createProjectile(level, shooter, weapon, ammo, crit);
 		Chase.tag(shooter, weapon, projectile);
+		Adder.tag(shooter, weapon, projectile);
 		return projectile;
 	}
 

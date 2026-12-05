@@ -12,6 +12,7 @@ import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
 import dev.veldar.channel.ChannelService;
 import dev.veldar.channel.HearthPath;
+import dev.veldar.chase.Adder;
 import dev.veldar.chase.Chase;
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.PlacedBlocks;
@@ -117,6 +118,7 @@ public class Veldar implements ModInitializer {
 		// helmet of the Ночница: Обход (the first real effect of an ACTIVE power, its marks go to the viewers' clients) and the
 		// Право караула (a guard lets a friend sleep with monsters near)
 		Chase.init();
+		Adder.init();
 		Patrol.init();
 		NightWatch.init();
 		Wicket.init();

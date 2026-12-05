@@ -1,3 +1,16 @@
 {
-	"kind": "active"
+	"kind": "active",
+	"params": {
+		"charge_ticks": 200,
+		"search": 18,
+		"bite": 10,
+		"crawl_speed": 0.5,
+		"crawl_ticks": 36,
+		"stuck_ticks": 5,
+		"hold_ticks": 60,
+		"hold_slow": 0.5,
+		"poison_damage": 1,
+		"poison_period": 20,
+		"poison_hits": 6
+	}
 }

@@ -160,7 +160,10 @@ public class PowerTableGameTest {
 			Map.of("mark_ticks", 240F, "bonus", 0.2F, "steer", 1F, "cone_degrees", 6F, "steer_range", 32F, "steer_spread", 0.2F, "min_turn_degrees", 0.05F,
 				"trail_radius", 48F))
 			.dripping(per("arrow", 0.02)),
-		row("snake_tongue", "adder", "Подколодная", PowerKind.ACTIVE, PowerKey.X, 2, 200, 8, ManaClass.WORK, List.of(), Map.of()),
+		row("snake_tongue", "adder", "Подколодная", PowerKind.ACTIVE, PowerKey.X, 2, 200, 8, ManaClass.WORK, List.of(),
+			Map.ofEntries(Map.entry("charge_ticks", 200F), Map.entry("search", 18F), Map.entry("bite", 10F),
+				Map.entry("crawl_speed", 0.5F), Map.entry("crawl_ticks", 36F), Map.entry("stuck_ticks", 5F), Map.entry("hold_ticks", 60F),
+				Map.entry("hold_slow", 0.5F), Map.entry("poison_damage", 1F), Map.entry("poison_period", 20F), Map.entry("poison_hits", 6F))),
 		row("snake_tongue", "atonement", "Искупление", PowerKind.TOGGLE, PowerKey.H, 3, 0, 0, ManaClass.REACTION, List.of(),
 			Map.of("arrow", 3F, "trident", 4F, "fireball", 8F, "self_scale", 1.5F, "pause_ticks", 10F)),
 		row("great_serpent", "vein_heart", "Сердце жилы", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
