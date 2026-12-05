@@ -1,5 +1,6 @@
 package dev.veldar.test;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,7 +12,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.ToLongFunction;
 
+import org.apache.commons.io.FileUtils;
+
+import net.minecraft.SharedConstants;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -27,6 +32,7 @@ import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.metadata.pack.PackFormat;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.sounds.SoundEvents;
@@ -37,15 +43,22 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
-import net.minecraft.world.entity.monster.hoglin.Hoglin;
-import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -281,15 +294,75 @@ public class WicketGameTest {
 	}
 
 	@GameTest
+	public void vanillaPlayerGoalHonorsDefaultWicketRange(GameTestHelper helper) {
+		scene(helper, s -> {
+			Zombie zombie = s.spawn(EntityTypes.ZOMBIE, 2.1, 0);
+			helper.assertValueEqual(zombie.getAttributeValue(Attributes.FOLLOW_RANGE), 35.0, Component.literal("vanilla zombie follow range"));
+			NearestAttackableTargetGoal<Player> goal = playerGoal(zombie);
+			helper.assertTrue(selectTarget(zombie, goal) == s.player(), "zombie selects the player at 2.1 blocks without Wicket");
+			s.press();
+			helper.assertTrue(Wicket.wicketActive(s.player().getUUID()), "Wicket is active");
+			helper.assertTrue(selectTarget(zombie, goal) == null, "Wicket: zombie with follow range 35 must not select the player at 2.1 blocks");
+			zombie.snapTo(s.x + 1.9, SKY, s.z);
+			helper.assertTrue(selectTarget(zombie, goal) == s.player(), "Wicket: zombie with follow range 35 selects the player at 1.9 blocks");
+		});
+		helper.succeed();
+	}
+
+	private static NearestAttackableTargetGoal<Player> playerGoal(Zombie zombie) {
+		// Same player goal as Zombie.addBehaviourGoals, with its random polling delay disabled.
+		return new NearestAttackableTargetGoal<>(zombie, Player.class, 0, true, false, null);
+	}
+
+	private static LivingEntity selectTarget(Zombie zombie, NearestAttackableTargetGoal<Player> goal) {
+		zombie.setTarget(null);
+		zombie.getSensing().tick();
+		if (goal.canUse()) goal.start();
+		return zombie.getTarget();
+	}
+
+	@GameTest
+	public void vanillaPlayerGoalKeepsTheSmallRangeFloorAndZeroRangeSemantics(GameTestHelper helper) {
+		scene(helper, s -> {
+			Zombie zombie = s.spawn(EntityTypes.ZOMBIE, 1.9, 0);
+			NearestAttackableTargetGoal<Player> goal = playerGoal(zombie);
+			AttributeInstance range = zombie.getAttribute(Attributes.FOLLOW_RANGE);
+			s.press();
+			range.setBaseValue(Double.MIN_VALUE);
+			helper.assertValueEqual(zombie.getAttributeValue(Attributes.FOLLOW_RANGE), Double.MIN_VALUE, Component.literal("tiny positive follow range"));
+			helper.assertTrue(selectTarget(zombie, goal) == s.player(), "tiny positive follow range has vanilla minimum distance 2");
+			zombie.snapTo(s.x + 2.1, SKY, s.z);
+			helper.assertTrue(selectTarget(zombie, goal) == null, "tiny positive follow range does not select beyond 2");
+			range.setBaseValue(0.0);
+			helper.assertTrue(selectTarget(zombie, goal) == s.player(), "zero follow range skips the distance check even during Wicket");
+
+			BlockPos wall = BlockPos.containing(s.x + 1, SKY + 1, s.z);
+			BlockState original = s.level.getBlockState(wall);
+			s.level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+			try {
+				helper.assertTrue(selectTarget(zombie, goal) == null, "zero follow range still checks line of sight");
+				range.setBaseValue(35.0);
+				zombie.snapTo(s.x + 1.9, SKY, s.z);
+				helper.assertTrue(selectTarget(zombie, goal) == null, "Wicket still checks line of sight inside 2 blocks");
+			} finally {
+				s.level.setBlockAndUpdate(wall, original);
+			}
+			helper.assertTrue(selectTarget(zombie, goal) == s.player(), "removing the wall restores line of sight");
+		});
+		helper.succeed();
+	}
+
+	@GameTest
 	public void visibilityUsesTheTargetingConditionsFormulaAndOtsvetMultiplier(GameTestHelper helper) {
 		scene(helper, s -> {
 			Zombie zombie = s.spawn(EntityTypes.ZOMBIE, 8, 0);
-			TargetingConditions conditions = TargetingConditions.forCombat().range(16);
+			// A fixed targeting range can differ from the observer's follow_range (as in Phantom's goal).
+			TargetingConditions conditions = TargetingConditions.forCombat().range(64);
 			double original = s.player().getVisibilityPercent(s.level, zombie);
 			helper.assertTrue(conditions.test(s.level, zombie, s.player()), "visible at 8 before the press");
 			s.press();
-			helper.assertValueEqual(s.player().getVisibilityPercent(s.level, zombie), 2.0 / 16.0, Component.literal("wicket caps visibility at visibility_range / 16"));
-			helper.assertFalse(conditions.test(s.level, zombie, s.player()), "not noticed at 8");
+			helper.assertValueEqual(s.player().getVisibilityPercent(s.level, zombie), original, Component.literal("Wicket suppresses Otsvet while active"));
+			helper.assertFalse(conditions.test(s.level, zombie, s.player()), "fixed range 64 does not notice beyond Wicket's range");
 			zombie.snapTo(s.x + 2.1, SKY, s.z);
 			helper.assertFalse(conditions.test(s.level, zombie, s.player()), "not noticed beyond 2");
 			zombie.snapTo(s.x + 1.9, SKY, s.z);
@@ -303,6 +376,9 @@ public class WicketGameTest {
 			s.ready();
 			s.press();
 			helper.assertValueEqual(s.player().getVisibilityPercent(s.level, observer.player()), forPlayer, Component.literal("players unchanged"));
+			helper.assertFalse(observer.player().getAttributes().hasAttribute(Attributes.FOLLOW_RANGE), "player observer has no follow range");
+			helper.assertTrue(TargetingConditions.forNonCombat().range(64).test(s.level, observer.player(), s.player()),
+				"an observer without follow range can still see the player at the supplied range");
 		});
 		helper.succeed();
 	}
@@ -328,28 +404,21 @@ public class WicketGameTest {
 
 	@GameTest
 	public void piglinAndHoglinAttackMemoryDoesNotReturn(GameTestHelper helper) {
-		scene(helper, s -> {
-			Piglin piglin = s.spawn(EntityTypes.PIGLIN, 8, 0);
-			Hoglin hoglin = s.spawn(EntityTypes.HOGLIN, 6, 4);
-			for (Mob mob : List.of(piglin, hoglin)) {
+		// Piglins can hunt hoglins. Give each mob only the player as a potential target.
+		for (EntityType<? extends Mob> type : List.of(EntityTypes.PIGLIN, EntityTypes.HOGLIN)) {
+			scene(helper, s -> {
+				Mob mob = s.spawn(type, 8, 0);
 				mob.setTarget(s.player());
 				mob.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, s.player());
-			}
-			s.press();
-			for (Mob mob : List.of(piglin, hoglin)) {
+				s.press();
 				helper.assertTrue(mob.getTarget() == null, mob.getType().toShortString() + " target cleared");
 				helper.assertTrue(mob.getBrain().getMemory(MemoryModuleType.ATTACK_TARGET).isEmpty(), mob.getType().toShortString() + " brain erased");
 				mob.setNoAi(false);
-			}
-			for (int i = 0; i < 4; i++) {
-				piglin.tick();
-				hoglin.tick();
-			}
-			for (Mob mob : List.of(piglin, hoglin)) {
+				for (int i = 0; i < 4; i++) mob.tick();
 				helper.assertTrue(mob.getBrain().getMemory(MemoryModuleType.ATTACK_TARGET).isEmpty(), mob.getType().toShortString() + " memory not restored by AI");
 				helper.assertTrue(mob.getTarget() == null, mob.getType().toShortString() + " target not restored by AI");
-			}
-		});
+			});
+		}
 		helper.succeed();
 	}
 
@@ -489,8 +558,49 @@ public class WicketGameTest {
 	}
 
 	@GameTest
-	public void validAndInvalidReloadKeepTheRestOfTheOldTable(GameTestHelper helper) {
+	public void vanillaPlayerGoalHonorsSixBlocksAfterReload(GameTestHelper helper) throws IOException {
 		MinecraftServer server = helper.getLevel().getServer();
+		List<String> selectedPacks = List.copyOf(server.getPackRepository().getSelectedIds());
+		Path pack = Files.createTempDirectory(Files.createDirectories(server.getWorldPath(LevelResource.DATAPACK_DIR)), "veldar-wicket-");
+		try {
+			PackFormat format = SharedConstants.getCurrentVersion().packVersion(PackType.SERVER_DATA);
+			String version = "[%d,%d]".formatted(format.major(), format.minor());
+			Files.writeString(pack.resolve("pack.mcmeta"),
+				"{\"pack\":{\"description\":\"Wicket GameTest\",\"min_format\":%s,\"max_format\":%s}}".formatted(version, version));
+			Path def = pack.resolve("data/veldar/veldar/power/wicket.json");
+			Files.createDirectories(def.getParent());
+			Files.writeString(def, "{\"kind\":\"active\",\"params\":{\"visibility_range\":6}}");
+
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "reload");
+			helper.assertValueEqual(Powers.def(WICKET).orElseThrow().param("visibility_range", 0F), 6F,
+				Component.literal("real /reload publishes visibility_range 6"));
+			scene(helper, s -> {
+				Zombie zombie = s.spawn(EntityTypes.ZOMBIE, 6.1, 0);
+				NearestAttackableTargetGoal<Player> goal = playerGoal(zombie);
+				s.press();
+				helper.assertTrue(Wicket.wicketActive(s.player().getUUID()), "reloaded Wicket is active");
+				helper.assertTrue(selectTarget(zombie, goal) == null, "reloaded Wicket: follow range 35 does not select beyond 6");
+				zombie.snapTo(s.x + 5.9, SKY, s.z);
+				helper.assertTrue(selectTarget(zombie, goal) == s.player(), "reloaded Wicket: follow range 35 selects within 6");
+
+				// The same goal must read the effective value again after the modifier is applied.
+				zombie.getAttribute(Attributes.FOLLOW_RANGE).addTransientModifier(
+					new AttributeModifier(TestUtil.id("wicket_test_follow_range"), -25, AttributeModifier.Operation.ADD_VALUE));
+				helper.assertValueEqual(zombie.getAttributeValue(Attributes.FOLLOW_RANGE), 10.0, Component.literal("effective follow range"));
+				helper.assertTrue(selectTarget(zombie, goal) == s.player(), "reloaded Wicket: modified follow range 10 selects at 5.9");
+				zombie.snapTo(s.x + 6.1, SKY, s.z);
+				helper.assertTrue(selectTarget(zombie, goal) == null, "reloaded Wicket: modified follow range 10 does not select at 6.1");
+			});
+		} finally {
+			FileUtils.deleteDirectory(pack.toFile());
+			server.getPackRepository().reload();
+			server.reloadResources(selectedPacks).join();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void validAndInvalidReloadKeepTheRestOfTheOldTable(GameTestHelper helper) {
 		PowerTable saved = PowerTables.server();
 		try {
 			String valid = "{\"kind\":\"active\",\"params\":{\"kalitka.self_ticks\":20,\"otsvet.ticks\":60,\"otsvet.mult\":1.25,"
@@ -500,16 +610,12 @@ public class WicketGameTest {
 			helper.assertValueEqual(changed.errors(), 0, Component.literal("valid reload: " + changed.problems()));
 			helper.assertValueEqual(changed.table().def(WICKET).orElseThrow().param("otsvet.mult", 0.0F), 1.25F, Component.literal("new params published"));
 			scene(helper, s -> {
-				Zombie zombie = s.spawn(EntityTypes.ZOMBIE, 8, 0);
-				TargetingConditions conditions = TargetingConditions.forCombat().range(16);
-				double original = s.player().getVisibilityPercent(s.level, zombie);
+				Zombie zombie = s.spawn(EntityTypes.ZOMBIE, 5.9, 0);
+				NearestAttackableTargetGoal<Player> goal = playerGoal(zombie);
 				s.press();
-				helper.assertValueEqual(s.player().getVisibilityPercent(s.level, zombie), Math.min(original, 6.0 / 16.0),
-					Component.literal("reloaded visibility_range 6 limits the targeting formula"));
-				zombie.snapTo(s.x + 5.9, SKY, s.z);
-				helper.assertTrue(conditions.test(s.level, zombie, s.player()), "noticed within reloaded visibility_range 6");
+				helper.assertTrue(selectTarget(zombie, goal) == s.player(), "noticed within reloaded visibility_range 6");
 				zombie.snapTo(s.x + 6.1, SKY, s.z);
-				helper.assertFalse(conditions.test(s.level, zombie, s.player()), "not noticed beyond reloaded visibility_range 6");
+				helper.assertTrue(selectTarget(zombie, goal) == null, "not noticed beyond reloaded visibility_range 6");
 			});
 			for (Map.Entry<Identifier, PowerDef> entry : saved.defs().entrySet()) {
 				if (!entry.getKey().equals(WICKET)) helper.assertValueEqual(changed.table().def(entry.getKey()).orElseThrow(), entry.getValue(),

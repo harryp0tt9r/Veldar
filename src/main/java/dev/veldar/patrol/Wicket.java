@@ -122,9 +122,19 @@ public final class Wicket {
 		MinecraftServer server = player.level().getServer();
 		long now = now(server);
 		State wicket = WICKETS.get(player.getUUID());
-		if (wicket != null && wicket.end() > now) return Math.min(original, rules().visibilityRange() / 16.0);
+		if (wicket != null && wicket.end() > now) return original;
 		State otsvet = OTSVETS.get(player.getUUID());
 		return otsvet != null && otsvet.end() > now ? original * rules().otsvetMult() : original;
+	}
+
+	public static double limitTargetVisibility(LivingEntity target, LivingEntity observer, double original, double targetingRange) {
+		if (!(target instanceof ServerPlayer player) || !CanAffect.enemy(observer)) return original;
+		State wicket = WICKETS.get(player.getUUID());
+		if (wicket == null || wicket.end() <= now(player.level().getServer())) return original;
+		double limit = rules().visibilityRange();
+		// TargetingConditions skips visibility at range zero and floors the resulting distance at two blocks.
+		return targetingRange > limit && Double.isFinite(targetingRange)
+			? Math.min(original, limit / targetingRange) : original;
 	}
 
 	public static void pass(MinecraftServer server) {

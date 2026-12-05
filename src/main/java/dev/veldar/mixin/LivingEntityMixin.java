@@ -37,7 +37,7 @@ public abstract class LivingEntityMixin {
 	}
 
 	@ModifyReturnValue(method = "getVisibilityPercent", at = @At("RETURN"))
-	private double veldar$wicketVisibility(double original, ServerLevel level, Entity observer) {
+	private double veldar$otsvetVisibility(double original, ServerLevel level, Entity observer) {
 		return Wicket.visibility((LivingEntity) (Object) this, observer, original);
 	}
 

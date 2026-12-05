@@ -19,7 +19,8 @@
 		"RepairItemRecipeMixin",
 		"ServerGamePacketListenerImplMixin",
 		"ShulkerBoxSlotMixin",
-		"StackedItemContentsMixin"
+		"StackedItemContentsMixin",
+		"TargetingConditionsMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
