@@ -256,6 +256,26 @@ def bindweed_status(mark, color):
     return rows, BINDWEED_COLORS | {"b": color}
 
 
+ADDER = [
+    "................",
+    "................",
+    "..........ghg...",
+    ".........ghchg..",
+    "........ghhhgg..",
+    ".......ghggcc...",
+    ".....ghhg.......",
+    "....ghg.........",
+    "....ghg.........",
+    ".....ghhg.......",
+    ".......ghhg.....",
+    "........ghg.....",
+    "......ghhg......",
+    "...ggggg........",
+    "................",
+    "................",
+]
+ADDER_COLORS = {"g": (0x4C, 0x7C, 0x31), "h": (0xB7, 0xEC, 0x59), "c": CREAM}
+
 UNKNOWN = [
     "................",
     "................",
@@ -293,6 +313,7 @@ SIGNS = {
         [".......", ".b...b.", "..b.b..", "...b...", "..b.b..", ".b...b.", "......."], (0xAD, 0xB7, 0xBB)),
     "bindweed_wait": bindweed_status(
         [".......", ".bbbbb.", "..b.b..", "...b...", "..b.b..", ".bbbbb.", "......."], CREAM),
+    "adder": (ADDER, ADDER_COLORS),
     "unknown": (UNKNOWN, UNKNOWN_COLORS),
 }
 

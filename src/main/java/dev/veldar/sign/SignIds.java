@@ -29,8 +29,11 @@ public final class SignIds {
 	public static final List<Identifier> BINDWEED_FEEDBACK = List.of(BINDWEED_ARRIVED, BINDWEED_EMPTY,
 		BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_WAIT);
 
+	// «Подколодная»: the remaining time to loose a charged arrow
+	public static final Identifier ADDER = Veldar.id("adder");
+
 	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL, BERSERK, BINDWEED,
-		BINDWEED_ARRIVED, BINDWEED_EMPTY, BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_WAIT);
+		BINDWEED_ARRIVED, BINDWEED_EMPTY, BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_WAIT, ADDER);
 
 	private SignIds() {
 	}

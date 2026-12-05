@@ -82,7 +82,8 @@
 		"fabric-client-gametest": [
 			"dev.veldar.test.VeldarClientGameTest",
 			"dev.veldar.test.CrucibleClientGameTest",
-			"dev.veldar.test.ChillClientGameTest"
+			"dev.veldar.test.ChillClientGameTest",
+			"dev.veldar.test.TrailEffectsClientGameTest"
 		]
 	},
 	"depends": {
