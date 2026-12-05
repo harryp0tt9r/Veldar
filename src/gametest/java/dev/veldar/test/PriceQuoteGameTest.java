@@ -59,7 +59,7 @@ public class PriceQuoteGameTest {
 
 	/**
 	 * Вьюн (the Полоз pickaxe at stage 2, price 6): 3.99 of 10 is refused and the quote is 600, kind refused; at 6.00 the press
-	 * works and says nothing; the lock is then running, and the next press, whatever the Ether, quotes 600 as a cooldown.
+	 * runs an empty search and sends no price quote; the lock is then running, and the next press, whatever the Ether, quotes 600 as a cooldown.
 	 */
 	@GameTest
 	public void refusedAndCoolingPressesQuoteThePrice(GameTestHelper helper) {
@@ -68,7 +68,7 @@ public class PriceQuoteGameTest {
 			try (Recorder recorder = new Recorder()) {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
 				ManaService.set(p, 399);
-				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "NO_MANA", Component.literal("refused"));
+				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "REFUSED", Component.literal("the self-funded road refuses"));
 				helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(600, PriceQuotePayload.REFUSED)),
 					Component.literal("the Ether refused: the price, flagged refused"));
 				helper.assertTrue(recorder.quotes.getFirst().player() == p, "to the one who pressed");
@@ -119,7 +119,7 @@ public class PriceQuoteGameTest {
 	/** A power that costs nothing has no price to show, and a stage that is too low is no refusal of the price. */
 	@GameTest
 	public void freePowersAndOtherRefusalsSayNothing(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try (Recorder recorder = new Recorder()) {
 				// Stage 1: Вьюн is a stage 2 power
@@ -137,7 +137,7 @@ public class PriceQuoteGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "great_serpent");
+		}, "great_serpent"));
 		helper.succeed();
 	}
 

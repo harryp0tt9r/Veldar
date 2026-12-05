@@ -3,6 +3,7 @@ package dev.veldar.client;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -54,6 +55,13 @@ public final class ClientSigns {
 
 	public static List<Shown> get() {
 		return signs;
+	}
+
+	static boolean hasActive(Identifier id, float partialTick) {
+		for (Shown shown : signs) {
+			if (shown.sign().id().equals(id)) return !shown.sign().hasRing() || remaining(shown, partialTick) > 0;
+		}
+		return false;
 	}
 
 	/** The ticks the ring of the sign has left now, counted down from what the server said; 0 for a sign with no ring. */

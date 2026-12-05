@@ -391,6 +391,16 @@ public final class TestUtil {
 		}
 	}
 
+	/** Runs a generic dispatcher test with the standard stub and restores the shipped effect afterwards. */
+	public static void withStub(Identifier power, Runnable body) {
+		var previous = PowerEffects.register(power, PowerEffects.STUB);
+		try {
+			body.run();
+		} finally {
+			PowerEffects.register(power, previous);
+		}
+	}
+
 	/**
 	 * Runs body on the server's table with every price taken off (no Ether, no class): the tests of the dispatcher's walk
 	 * are about who fires and what is said, not about what it costs, and the Ether tests (ManaGameTest) use the shipped

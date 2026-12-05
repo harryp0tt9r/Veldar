@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.Loadout;
 import dev.veldar.protect.ProtectionNotice;
+import dev.veldar.serpent.Bindweed;
 import dev.veldar.text.Cues;
 
 /**
@@ -45,6 +46,15 @@ public final class RuntimeState {
 	private float strikeLife;
 	// The server tick the heavy-hit rider is locked until; 0 before the first cut
 	private long heavyHitLockEnd;
+	private Bindweed.@Nullable Session bindweed;
+
+	public Bindweed.@Nullable Session bindweed() {
+		return bindweed;
+	}
+
+	public void bindweed(Bindweed.@Nullable Session session) {
+		this.bindweed = session;
+	}
 
 	public @Nullable Loadout loadout() {
 		return loadout;

@@ -6,7 +6,7 @@ import net.minecraft.resources.Identifier;
 
 import dev.veldar.Veldar;
 
-/** The signs of the master powers that exist in code (0.2.5); every later power that hangs something on the player adds its own. */
+/** The signs of the master powers. Each power that hangs something on the player adds its own. */
 public final class SignIds {
 	// Набат: the edge, a bell with the debt on it and the time left on the edge as its ring
 	public static final Identifier TOCSIN = Veldar.id("tocsin");
@@ -19,7 +19,10 @@ public final class SignIds {
 	// «Ярость» of the Берсерк: an axe, the 10 s of the rage as its ring
 	public static final Identifier BERSERK = Veldar.id("berserk");
 
-	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL, BERSERK);
+	// «Вьюн»: distance to the vein and the remaining time on the road
+	public static final Identifier BINDWEED = Veldar.id("bindweed");
+
+	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL, BERSERK, BINDWEED);
 
 	private SignIds() {
 	}

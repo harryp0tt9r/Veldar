@@ -35,12 +35,14 @@ import dev.veldar.hud.HudNumbers;
 import dev.veldar.hud.HudRect;
 import dev.veldar.hud.ManaHudLayout;
 import dev.veldar.master.Masters;
+import dev.veldar.net.BindweedRoadPayload;
 import dev.veldar.net.ManaPayload;
 import dev.veldar.net.PriceQuotePayload;
 import dev.veldar.power.ManaClass;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerSlot;
+import dev.veldar.sign.SignIds;
 
 /**
  * The flask: the player's Ether as a glass drop in a corner of the screen, filled from the bottom up (docs/MANA_CORE.md, «HUD:
@@ -55,8 +57,8 @@ import dev.veldar.power.PowerSlot;
  * slice for 30 ticks with «-14»; a refusal flash (red outline, a red wash on the empty part) for 6 ticks; a flash of the surface
  * row and a rising bubble for the drops, the surface pulsing at the Hearth, a gold spark at the tip for the second wind. A full
  * flask fades to 35% after 200 ticks and comes back at once on any change; an empty one never fades. Reduced motion drops the
- * flashes, the pulse and the bubble but keeps the price. The cold looks are drawn since 0.3.5; the amulet's column (0.7),
- * the Вьюн's shimmer (0.3.8) and the Пожиратель's flash (0.5) are not drawn yet.
+ * flashes, the pulse and the bubble but keeps the price. The Вьюн's projected road drain shimmers on the liquid, with a
+ * steady tint in reduced motion.
  * <p>
  * State is static (one client), moved on the client tick; the level eases up and drops at once, and is drawn between the last
  * two ticks by the partial tick. Reset when the connection ends.
@@ -88,6 +90,8 @@ public final class ManaHud {
 	public static final int FADE_AFTER = 200;
 	public static final int HEARTH_PERIOD = 40;
 	public static final int EFFECTS_EASE = 6;
+	private static final int BINDWEED_PERIOD = 40;
+	private static final int BINDWEED_TINT = 0x69F2BC;
 	// The faded flask keeps this much of its brightness
 	public static final float FADED = 0.35F;
 	// The slice of a price: cream at half strength; the wash of a refusal: red at a quarter
@@ -111,6 +115,7 @@ public final class ManaHud {
 	private static long ticks;
 	private static int previewTicks;
 	private static int previewCenti;
+	private static int bindweedCenti;
 	private static int flashTicks;
 	private static int glintTicks;
 	private static int bubbleTicks;
@@ -128,6 +133,10 @@ public final class ManaHud {
 	public static void register() {
 		ClientPlayNetworking.registerGlobalReceiver(ManaPayload.TYPE, (payload, context) -> receive(payload));
 		ClientPlayNetworking.registerGlobalReceiver(PriceQuotePayload.TYPE, (payload, context) -> quote(payload));
+		ClientPlayNetworking.registerGlobalReceiver(BindweedRoadPayload.TYPE, (payload, context) -> {
+			bindweedCenti = payload.forecastCenti();
+			idle = 0;
+		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
 		ClientTickEvents.END_CLIENT_TICK.register(ManaHud::tick);
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, ID, ManaHud::extract);
@@ -193,6 +202,7 @@ public final class ManaHud {
 		zone = 0;
 		idle = 0;
 		previewTicks = 0;
+		bindweedCenti = 0;
 		flashTicks = 0;
 		glintTicks = 0;
 		bubbleTicks = 0;
@@ -432,6 +442,7 @@ public final class ManaHud {
 				}
 				g.fill(inset + shape.left(row), inset + row, inset + shape.right(row), inset + row + 1, argb(color, fade));
 			}
+			bindweed(g, shape, fade, level, rows, partial, still);
 			// A bubble rises two pixels from under the surface, in one column
 			if (bubbleTicks > 0 && !still && rows >= 5) {
 				int row = surface + 3 - bubbleRise(bubbleTicks);
@@ -459,6 +470,20 @@ public final class ManaHud {
 		// The number: «-14» while the price shows, else the Ether
 		if (layout.text().w() > 0) number(g, font, config, layout, fade);
 		g.pose().popMatrix();
+	}
+
+	private static void bindweed(GuiGraphicsExtractor g, DropShape shape, float fade, float level, int rows, float partial, boolean still) {
+		if (bindweedCenti <= 0 || maxCenti <= 0 || !ClientSigns.hasActive(SignIds.BINDWEED, partial)) return;
+		float afterRoad = level - bindweedCenti / (float) maxCenti;
+		// At small costs the area can round to the same row. Keep the surface tinted while the road draws Ether.
+		int bottom = Math.min(rows - 1, shape.rows(afterRoad));
+		float phase = (float) ((ticks % BINDWEED_PERIOD + partial) * (2 * Math.PI / BINDWEED_PERIOD));
+		float opacity = still ? 0.35F : 0.35F + 0.15F * Mth.sin(phase);
+		int tint = argb(BINDWEED_TINT, opacity * fade);
+		int inset = DropShape.BORDER;
+		for (int row = shape.height() - rows; row < shape.height() - bottom; row++) {
+			g.fill(inset + shape.left(row), inset + row, inset + shape.right(row), inset + row + 1, tint);
+		}
 	}
 
 	private static void cold(GuiGraphicsExtractor g, DropShape shape, float fade, boolean still) {

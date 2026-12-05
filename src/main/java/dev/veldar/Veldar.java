@@ -53,6 +53,7 @@ import dev.veldar.rescue.Tocsin;
 import dev.veldar.rumble.Trench;
 import dev.veldar.rumble.WideDig;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.serpent.Bindweed;
 import dev.veldar.serpent.VeinHeart;
 import dev.veldar.sign.SignService;
 import dev.veldar.starfall.CatchFall;
@@ -124,6 +125,7 @@ public class Veldar implements ModInitializer {
 		BlockBreaker.init();
 		PlacedBlocks.init();
 		VeinHeart.init();
+		Bindweed.init();
 		WideDig.init();
 		Trench.init();
 		// The memory of the ten masters: the game events that count (buffered, written every 30 s, on a slot change and on leaving)

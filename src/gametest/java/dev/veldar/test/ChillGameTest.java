@@ -224,7 +224,7 @@ public class ChillGameTest {
 				ManaService.set(p, 0);
 				DispatchReport report = KeyPressHandler.handle(p, PowerKey.X);
 				helper.assertTrue(report != null, "the press is dispatched");
-				helper.assertValueEqual(report.steps().getFirst().outcome(), DispatchReport.Outcome.NO_MANA, Component.literal("void refuses a paid power"));
+				helper.assertValueEqual(report.steps().getFirst().outcome(), DispatchReport.Outcome.REFUSED, Component.literal("void refuses the self-funded road"));
 				helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("nothing is spent"));
 				helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 0, Component.literal("no cooldown starts"));
 				helper.assertFalse(ManaService.spend(p, 1, BINDWEED), "direct power payment is refused too");

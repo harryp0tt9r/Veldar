@@ -8,12 +8,12 @@ Implementation notes for Claude and developers, split from [powers/great_serpent
 - Drop: one price per pulled block inside the `BlockBreaker` vein job, `ManaService.drip(player, power, "vein_block")` (class П, share 0.025, see [../MANA_CORE.md](../MANA_CORE.md)); a block pulled beyond the one the player broke. A vein of 8 costs 7 x 2.5% = 17.5% of the reserve. Crouching takes one block and pays nothing. When `drip` returns «вполсилы» (below the line), the job pulls at most 3 blocks and skips the heart. No drop in creative or spectator. Quiet: no Ищейка call.
 - For the second growth and the cap (beyond 1.0): `VeinData extends SavedData` with the cap, the expiry and the set of "second growth" positions, regrowth once a minute for hearts in loaded chunks. Size M without them, up to L with them. No art. Fallback if Сторожкий fails: Сердце жилы at stage 3 pulls the vein up to 16 blocks.
 
-**Вьюн (0.3.8, step [!], 1.2 steps).**
-- `PowerKey.X`; `VyunService.start`: checks, pre-check, `PathCrawler` over loaded chunks (`level.hasChunkAt(pos)`, verified), ore selection by `ores.json` and the union of the `adds` of the stages and refinements.
-- `VyunSession` in `RuntimeState`, not persisted. A pass every 10 ticks in `ServerTickEvents.END_SERVER_TICK`: `ManaService.drain`, income, progress, time limit, distance, pickaxe. New cost class «Дорога» in `ManaService`; Подпитка and Огрех are computed in `ManaService.cost(ctx)`.
-- `PathCrawler` is shared with Подколодная of Змееуст: block passability, a step up and down by 1, chunk load check. If the path service cannot cope: the Подколодная snake runs without pathfinding, and `PathCrawler` stays only with Вьюн.
-- Size M, 1 icon. Spark measurement in 0.3.8.
-- Not verified: 4.3 blocks per second as the step speed (from vanilla, not from bytecode); chunk unload in the middle of the road (the trail should simply end); subtags `c:ores/*` (hence the own item - ore table).
+**Вьюн (implemented in 0.3.8, step [!], 1.2 steps).**
+- `PowerKey.X` dispatches to `Bindweed`. `PathCrawler` reads only already loaded full chunks through `ServerChunkCache.getChunkNow`. `vyun/ores.json` maps the offhand item to ore. The power reads the cumulative stage and refinement additions.
+- The trail session lives in `RuntimeState`. The server scheduler checks the route and takes `ManaService.drain` every 10 ticks from activation. The search and the road both use the cost multiplier of `ManaHooks`. Refusal after finding a route uses its actual length for the estimate.
+- `PathCrawler` accepts a caller-defined target and can be reused by Подколодная. It checks walkable air, one-block steps, the world border and the loaded neighborhood for lava.
+- Size M, one sign with a 60-second ring and the distance. The flask shows the forecast for the next 10 seconds. The 0.3.8 Spark measurement uses loaded terrain and the production ore matcher.
+- The unload GameTest checks that losing a route chunk clears the trail before further drain. The estimate uses the nominal speed of 4.3 blocks per second.
 
 **Сторожкий (0.6.8, together with Перепись).** `PlayerBlockBreakEvents.BEFORE/AFTER` (scan of neighbors, ring of the broken blocks with their original state); `ServerLevel.setBlock` with item consumption per the block's loot table; `getEntities` check per cell; H via the hand dispatcher. The remainder rule in `PowerDispatcher`. Size M, two sounds, no icon.
 
@@ -54,7 +54,7 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 | What | Where |
 |---|---|
 | Item - ore mapping | `data/veldar/vyun/ores.json` |
-| Search (6 / 8 / 12), road (0.5; stage 3: 0.375), path (32; 48) | `PowerDef.params`: `search_cost`, `drain_per_s`, `max_path` |
+| Search (6 / 8 / 12), road (0.5 or 0.375), path (32 or 48) | `PowerDef.params` uses `search_cost_low`, `search_cost_mid`, `search_cost_high`, `drain_per_s`, `max_path` and the stage 3 overrides |
 | Ores of a step (stage, refinement) | `adds` list |
 | Сердце жилы drop | `drip {share 0.025, trigger vein_block}`; below the line `weak_max_blocks 3`, no heart |
 | Ore selection by the second hand | flag `vyun.pick_hand` |

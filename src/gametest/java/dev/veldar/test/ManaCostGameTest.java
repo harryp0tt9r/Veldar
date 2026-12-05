@@ -80,7 +80,7 @@ public class ManaCostGameTest {
 	 */
 	@GameTest
 	public void successSpendsAndStartsTheCooldown(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
@@ -96,7 +96,7 @@ public class ManaCostGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "great_serpent");
+		}, "great_serpent"));
 		helper.succeed();
 	}
 
@@ -106,7 +106,7 @@ public class ManaCostGameTest {
 	 */
 	@GameTest
 	public void refusalSpendsNothing(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
@@ -128,7 +128,7 @@ public class ManaCostGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "great_serpent");
+		}, "great_serpent"));
 		helper.succeed();
 	}
 
@@ -167,7 +167,7 @@ public class ManaCostGameTest {
 		} finally {
 			PowerEffects.register(BINDWEED, previous);
 		}
-		helper.assertTrue(PowerEffects.isStub(BINDWEED), "the stub is back");
+		helper.assertTrue(PowerEffects.hasCodeEffect(BINDWEED), "the real Bindweed effect is restored");
 		helper.succeed();
 	}
 
@@ -501,7 +501,7 @@ public class ManaCostGameTest {
 	 */
 	@GameTest
 	public void roadClassIsExempt(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
 				p.getInventory().setItem(20, ManaTestUtil.tiered(helper, "dry_wind", p.nameAndId(), 1, 3));
@@ -514,7 +514,7 @@ public class ManaCostGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "dry_wind", "great_serpent", "night_hag");
+		}, "dry_wind", "great_serpent", "night_hag"));
 		helper.succeed();
 	}
 

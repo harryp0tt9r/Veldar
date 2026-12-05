@@ -53,6 +53,8 @@
 			"dev.veldar.test.NightWatchGameTest",
 			"dev.veldar.test.BlockNodeGameTest",
 			"dev.veldar.test.VeinHeartGameTest",
+			"dev.veldar.test.BindweedGameTest",
+			"dev.veldar.test.PathCrawlerChunkGameTest",
 			"dev.veldar.test.WideDigGameTest",
 			"dev.veldar.test.TrenchGameTest",
 			"dev.veldar.test.PriceQuoteGameTest",

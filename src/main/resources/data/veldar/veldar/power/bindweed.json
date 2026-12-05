@@ -4,6 +4,9 @@
 		"search_cost_low": 6,
 		"search_cost_mid": 8,
 		"search_cost_high": 12,
-		"drain_per_s": 0.5
+		"drain_per_s": 0.5,
+		"max_path": 32,
+		"drain_per_s_stage_3": 0.375,
+		"max_path_stage_3": 48
 	}
 }

@@ -9,5 +9,10 @@ public interface PowerEffect {
 		return EffectResult.PROCEED;
 	}
 
+	/** The effect prices and charges its own outcome, using the cooldown gate as usual. */
+	default boolean managesPrice() {
+		return false;
+	}
+
 	EffectResult apply(PowerContext ctx);
 }

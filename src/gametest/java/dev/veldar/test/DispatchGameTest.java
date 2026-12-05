@@ -162,7 +162,7 @@ public class DispatchGameTest {
 	// X: the main hand first. Полоз in the hand and Ночница worn: Вьюн fires and starts its cooldown, the helmet is untouched
 	@GameTest
 	public void xMainHandFirst(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
@@ -177,7 +177,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "great_serpent", "night_hag");
+		}, "great_serpent", "night_hag"));
 		helper.succeed();
 	}
 
@@ -406,7 +406,7 @@ public class DispatchGameTest {
 	// The second press while Вьюн cools down shows the time left and starts nothing
 	@GameTest
 	public void xSecondPressOnCooldown(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
@@ -419,7 +419,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "great_serpent");
+		}, "great_serpent"));
 		helper.succeed();
 	}
 
@@ -677,7 +677,7 @@ public class DispatchGameTest {
 		} finally {
 			PowerEffects.register(BINDWEED, previous);
 		}
-		helper.assertTrue(PowerEffects.isStub(BINDWEED), "the stub is back");
+		helper.assertTrue(PowerEffects.hasCodeEffect(BINDWEED), "the real Bindweed effect is restored");
 		helper.succeed();
 	}
 
@@ -1017,7 +1017,7 @@ public class DispatchGameTest {
 	 */
 	@GameTest
 	public void gainedSlotRebuildsOnce(GameTestHelper helper) {
-		TestUtil.withFreePowers(() -> TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withFreePowers(() -> TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				// Issued first: an issue is a registry mutation, which makes every loadout stale by itself
@@ -1048,7 +1048,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "great_serpent", "night_hag", "storm_petrel")));
+		}, "great_serpent", "night_hag", "storm_petrel"))));
 		helper.succeed();
 	}
 

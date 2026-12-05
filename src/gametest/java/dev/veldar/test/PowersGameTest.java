@@ -146,9 +146,9 @@ public class PowersGameTest {
 			}
 		}
 		helper.assertValueEqual(stubs.size(), 20, Component.literal("active powers"));
-		ItemStack stack = new ItemStack(TestUtil.def("great_serpent").item());
-		PowerContext ctx = PowerContext.of(p, stack, Powers.masterGrants(TestUtil.id("great_serpent")).get(1));
-		PowerEffect stub = PowerEffects.get(TestUtil.id("bindweed")).orElseThrow();
+		ItemStack stack = new ItemStack(TestUtil.def("snake_tongue").item());
+		PowerContext ctx = PowerContext.of(p, stack, Powers.masterGrants(TestUtil.id("snake_tongue")).stream().filter(grant -> grant.power().equals(TestUtil.id("adder"))).findFirst().orElseThrow());
+		PowerEffect stub = PowerEffects.get(TestUtil.id("adder")).orElseThrow();
 		helper.assertValueEqual(stub.precheck(ctx), EffectResult.PROCEED, Component.literal("stub precheck"));
 		EffectResult result = stub.apply(ctx);
 		helper.assertValueEqual(result.status(), EffectResult.Status.SUCCESS, Component.literal("stub succeeds"));
@@ -161,19 +161,19 @@ public class PowersGameTest {
 		helper.assertValueEqual(ctx.key(), PowerKey.X, Component.literal("context key"));
 
 		// A registered effect replaces the stub; put back in the same step
-		Identifier bindweed = TestUtil.id("bindweed");
+		Identifier adder = TestUtil.id("adder");
 		PowerEffect real = c -> EffectResult.success();
-		PowerEffect previous = PowerEffects.register(bindweed, real);
+		PowerEffect previous = PowerEffects.register(adder, real);
 		try {
 			helper.assertTrue(previous == PowerEffects.STUB, "the stub was there");
-			helper.assertFalse(PowerEffects.isStub(bindweed), "replaced");
-			helper.assertTrue(PowerEffects.hasCodeEffect(bindweed), "a real effect is code");
-			helper.assertTrue(PowerEffects.get(bindweed).orElseThrow() == real, "the new effect");
+			helper.assertFalse(PowerEffects.isStub(adder), "replaced");
+			helper.assertTrue(PowerEffects.hasCodeEffect(adder), "a real effect is code");
+			helper.assertTrue(PowerEffects.get(adder).orElseThrow() == real, "the new effect");
 		} finally {
-			PowerEffects.register(bindweed, previous);
+			PowerEffects.register(adder, previous);
 		}
-		helper.assertTrue(PowerEffects.isStub(bindweed), "stub back");
-		helper.assertFalse(PowerEffects.hasCodeEffect(bindweed), "the stub is no code effect");
+		helper.assertTrue(PowerEffects.isStub(adder), "stub back");
+		helper.assertFalse(PowerEffects.hasCodeEffect(adder), "the stub is no code effect");
 		helper.succeed();
 	}
 

@@ -228,6 +228,26 @@ AXE = [
 ]
 AXE_COLORS = {"B": (0xC8, 0x48, 0x30), "e": (0xF0, 0x9A, 0x7A), "h": (0x7A, 0x5C, 0x34)}
 
+BINDWEED = [
+    "................",
+    "................",
+    ".........hh.g...",
+    ".........h.hgg..",
+    "........gtgt....",
+    "......gtth......",
+    "...gggtg........",
+    "..gth...........",
+    "..th............",
+    "..ght...........",
+    "...gttg.........",
+    ".....gtg........",
+    "....ttg.........",
+    "..hgg...........",
+    "................",
+    "................",
+]
+BINDWEED_COLORS = {"t": (0x2F, 0xA8, 0x9A), "g": (0x1C, 0x68, 0x60), "h": (0xBD, 0xFF, 0xDC)}
+
 UNKNOWN = [
     "................",
     "................",
@@ -254,6 +274,7 @@ SIGNS = {
     "lodge_debt": (CHAIN, CHAIN_COLORS),
     "catch_fall": (STAR, STAR_COLORS),
     "berserk": (AXE, AXE_COLORS),
+    "bindweed": (BINDWEED, BINDWEED_COLORS),
     "unknown": (UNKNOWN, UNKNOWN_COLORS),
 }
 

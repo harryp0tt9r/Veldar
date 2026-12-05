@@ -33,6 +33,7 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.power.DispatchReport.Outcome;
 import dev.veldar.power.DispatchReport.Step;
+import dev.veldar.serpent.Bindweed;
 import dev.veldar.text.Cues;
 import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
@@ -76,6 +77,14 @@ public final class PowerDispatcher {
 
 	public static DispatchReport dispatch(ServerPlayer player, PowerKey key, Loadout loadout) {
 		Press press = new Press(player, key, false);
+		if (key == PowerKey.X) {
+			Notice released = Bindweed.cancel(player);
+			if (released != null) {
+				press.steps.add(new Step(Bindweed.POWER, PowerSlot.MAINHAND, Outcome.FIRED));
+				press.say(new Gate(Outcome.FIRED, player.getMainHandItem(), AccessResult.GRANTED, released));
+				return press.finish();
+			}
+		}
 		// The safety net of §5.2: a slot changed since the build (no equipment event yet) rebuilds the loadout once
 		Loadout current = LoadoutService.verified(player, loadout);
 		switch (key) {
@@ -287,7 +296,7 @@ public final class PowerDispatcher {
 				PriceQuotes.cooldown(player, ManaService.cost(ctx));
 				return new Gate(Outcome.ON_COOLDOWN, ctx.stack(), access, Notice.cue(Cue.REFUSE));
 			}
-			int cost = ManaService.cost(ctx);
+			int cost = effect.managesPrice() ? 0 : ManaService.cost(ctx);
 			if (cost > 0) {
 				Gate refusal = manaRefusal(ctx, access, cost);
 				if (refusal != null) return refusal;
