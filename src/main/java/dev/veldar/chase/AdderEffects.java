@@ -5,6 +5,7 @@ import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
 
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.TrailParticleOption;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -16,40 +17,43 @@ import net.minecraft.world.phys.Vec3;
 
 /** Dust, sound and the waiting sign for the next shot of the Snake Tongue. */
 public final class AdderEffects {
-	private static final int CHARGE_TICKS = 200;
 	private static final SoundEvent HISS = SoundEvents.CAT_SOUNDS.get(SoundSet.CLASSIC).adultSounds().hissSound().value();
-	private static final DustParticleOptions BODY = new DustParticleOptions(Chase.SWAMP, 0.9F);
-	private static final DustParticleOptions HEAD = new DustParticleOptions(0xBFFF5D, 1.25F);
-	private static final DustParticleOptions FANG = new DustParticleOptions(0xFFF6D6, 0.53F);
+	private static final DustParticleOptions DUST = new DustParticleOptions(Chase.SWAMP, 0.55F);
+	private static final int BODY = 0x7ACE50;
+	private static final int HEAD = 0xC8FF69;
+	private static final int FANG = 0xFFF6D6;
 	private static final DustParticleOptions COIL = new DustParticleOptions(0x9DE655, 1.05F);
 
 	private AdderEffects() {
 	}
 
-	public static void held(ServerPlayer player, int ticksRemaining) {
-		if (ticksRemaining > 0) SignService.set(player, SignIds.ADDER, CHARGE_TICKS, ticksRemaining, Sign.NO_NUMBER);
+	public static void held(ServerPlayer player, int ticks) {
+		if (ticks > 0) SignService.set(player, SignIds.ADDER, ticks, ticks, Sign.NO_NUMBER);
 		else SignService.remove(player, SignIds.ADDER);
 	}
 
 	public static void movement(ServerLevel level, Vec3 position, Vec3 direction, int age) {
 		Vec3 forward = direction.horizontal().normalize();
 		Vec3 side = new Vec3(-forward.z, 0, forward.x);
-		Vec3 head = position.add(0, 0.27, 0);
+		Vec3 head = position.add(0, 0.28, 0);
 		if (forward.lengthSqr() > 0) {
-			for (int point = 1; point <= 13; point++) {
-				double back = point * 0.11;
-				double sway = (Math.sin(back * 7 - age * 0.65) - Math.sin(-age * 0.65)) * 0.19;
-				Vec3 at = head.subtract(forward.scale(back)).add(side.scale(sway)).add(0, -back * 0.07, 0);
-				dot(level, BODY, at);
+			double phase = age * 0.65;
+			for (int point = 1; point <= 15; point++) {
+				double back = point * 0.10;
+				double sway = (Math.sin(back * 6 - phase) - Math.sin(-phase)) * 0.23;
+				Vec3 at = head.subtract(forward.scale(back)).add(side.scale(sway)).add(0, -back * 0.10, 0);
+				spark(level, BODY, at, forward);
+				if (point % 3 == 0) dot(level, DUST, at);
 			}
 			for (int fang = -1; fang <= 1; fang += 2) {
-				Vec3 edge = head.add(side.scale(fang * 0.14));
-				dot(level, HEAD, edge);
-				dot(level, FANG, edge.add(forward.scale(0.13)).add(0, -0.02, 0));
-				dot(level, FANG, edge.add(forward.scale(0.19)).add(0, -0.075, 0));
+				Vec3 edge = head.add(side.scale(fang * 0.095));
+				spark(level, HEAD, edge, forward);
+				spark(level, HEAD, edge.add(forward.scale(0.10)), forward);
+				spark(level, FANG, edge.add(forward.scale(0.18)).add(0, -0.035, 0), forward);
+				spark(level, FANG, edge.add(forward.scale(0.23)).add(0, -0.085, 0), forward);
 			}
 		}
-		dot(level, HEAD, head);
+		spark(level, HEAD, head.add(forward.scale(0.10)), forward);
 		if (age % 8 == 0) {
 			level.playSound(null, head.x, head.y, head.z, HISS, SoundSource.PLAYERS, 0.45F, 0.7F);
 		}
@@ -68,6 +72,12 @@ public final class AdderEffects {
 		}
 		level.playSound(null, feet.x, feet.y + height * 0.5, feet.z,
 			SoundEvents.BAMBOO_WOOD_BUTTON_CLICK_ON, SoundSource.PLAYERS, 0.85F, 1.05F);
+	}
+
+	// Short-lived luminous points keep the moving shape distinct from the dust settling behind it.
+	private static void spark(ServerLevel level, int color, Vec3 at, Vec3 forward) {
+		var spark = new TrailParticleOption(at.add(forward.scale(0.18)), color, 2);
+		level.sendParticles(spark, at.x, at.y, at.z, 1, 0, 0, 0, 0);
 	}
 
 	private static void dot(ServerLevel level, DustParticleOptions dust, Vec3 at) {
