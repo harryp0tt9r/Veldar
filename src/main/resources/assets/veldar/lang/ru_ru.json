@@ -133,6 +133,8 @@
 	"death.attack.veldar.oath": "%1$s отдал последние сердца за друзей",
 	"death.attack.veldar.oath.player": "%1$s отдал последние сердца за друзей в схватке с %2$s",
 	"death.attack.veldar.star_ring": "%1$s - жертва золотого кольца игрока %2$s",
+	"death.attack.veldar.adder": "%1$s погиб от Подколодной игрока %2$s",
+	"death.attack.veldar.adder.item": "%1$s погиб от Подколодной игрока %2$s (%3$s)",
 	"veldar.obelisk.compass": "Компас к обелиску",
 	"veldar.admin.obelisk_removed": "Обелиск игрока %1$s убран администратором %2$s: %3$s.",
 	"veldar.version.missing": "Для входа нужен мод «Наследие Велдаров» версии %s.",
