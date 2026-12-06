@@ -63,7 +63,7 @@ public class LangGameTest {
 	// Keys of the client tooltip (ArtifactTooltip), which server tests cannot load
 	private static final List<String> TOOLTIP_KEYS = List.of(
 		"veldar.tooltip.master", "veldar.tooltip.artifact", "veldar.tooltip.owner", "veldar.tooltip.allowed",
-		"veldar.tooltip.nobody", "veldar.tooltip.twin", "veldar.tooltip.sockets", "veldar.tooltip.memory",
+		"veldar.tooltip.nobody", "veldar.tooltip.invalid", "veldar.tooltip.sockets", "veldar.tooltip.memory",
 		"veldar.tooltip.notches", "veldar.tooltip.notch_line", "veldar.tooltip.notches_more");
 
 	private static final List<String> CRUCIBLE_KEYS = List.of(

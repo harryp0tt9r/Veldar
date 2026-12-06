@@ -1414,8 +1414,8 @@ public class BeatenPathGameTest {
 	// ----- Where it ends
 
 	/**
-	 * The modifier goes when the power leaves the loadout: the leggings taken off, another player's leggings (and the
-	 * wearer's own as a twin), the stage lowered to 0, the leggings in the hand; it comes back when the power does. A pass
+	 * The modifier goes when the power leaves the loadout: the leggings taken off, another player's leggings,
+	 * the stage lowered to 0, the leggings in the hand; it comes back when the power does. A pass
 	 * finds it (the 5-tick pass of the server).
 	 */
 	@GameTest
@@ -1443,7 +1443,7 @@ public class BeatenPathGameTest {
 			helper.assertValueEqual(s.modifier(), 0.0, Component.literal("another player's leggings"));
 			s.player.setItemSlot(EquipmentSlot.LEGS, worn);
 			s.pass();
-			helper.assertValueEqual(s.modifier(), 0.0, Component.literal("his own are a twin now: they do not sound"));
+			helper.assertValueEqual(s.modifier(), 0.0, Component.literal("the former owner cannot use his older leggings"));
 		});
 		scene(helper, s -> {
 			s.road(6);

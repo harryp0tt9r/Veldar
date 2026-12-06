@@ -502,7 +502,7 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
-	public void foreignTwinAllowedPlayerAndAutomationCannotPromote(GameTestHelper helper) {
+	public void allowedPlayerAndAutomationCannotPromote(GameTestHelper helper) {
 		NameAndId ownerId = TestUtil.player();
 		FakePlayer owner = FakePlayer.get(helper.getLevel(), new com.mojang.authlib.GameProfile(ownerId.id(), ownerId.name()));
 		owner.setGameMode(GameType.SURVIVAL);
@@ -513,14 +513,6 @@ public final class CrucibleRiteEngineGameTest {
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2, owner, genuine)) {
 				helper.assertFalse(CrucibleRiteService.start(allowed, scene.crucible), "allowed player is not owner");
 				helper.assertValueEqual(scene.entry().stage(), 1, Component.literal("allowed player gets no power"));
-				var data = Artifacts.data(genuine);
-				ItemStack twin = genuine.copy();
-				twin.set(dev.veldar.item.VeldarComponents.ARTIFACT, new dev.veldar.artifact.ArtifactData(data.schema(),
-					UUID.randomUUID(), data.master(), data.stage(), data.sockets(), data.owner(), data.allowed(),
-					data.accessRevision(), data.season()));
-				scene.crucible.takeItem(ownerId.id(), true);
-				scene.crucible.placeItem(helper.getLevel(), ownerId.id(), twin);
-				helper.assertTrue(scene.crucible.getItem().isEmpty(), "twin cannot enter centre");
 			}
 			helper.setBlock(CENTRE.below(), Blocks.HOPPER);
 			helper.setBlock(CENTRE.above(), Blocks.DISPENSER);

@@ -1,11 +1,13 @@
 package dev.veldar.test;
 
 import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.LightLayer;
@@ -18,6 +20,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 
 import dev.veldar.Veldar;
+import dev.veldar.access.AccessResult;
+import dev.veldar.access.AccessService;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleRenderer;
 import dev.veldar.crucible.PedestalBlockEntity;
@@ -220,6 +224,24 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 				var growth = player.getAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH);
 				check(growth != null && growth.awakening() && growth.camps().isEmpty(),
 					"0.3.3 mana attachment reads through the expanded 0.3.4 schema");
+				ItemStack storedArtifact = crucible.getItem();
+				var master = artifact.master().orElseThrow();
+				var registry = dev.veldar.data.MasterRegistry.get(server);
+				check(AccessService.check(player.getUUID(), storedArtifact, registry) == AccessResult.GRANTED,
+					"the saved owner has access to the saved stack");
+
+				NameAndId newOwner = new NameAndId(new UUID(0, 1001), "LegacyOwner");
+				NameAndId ally = new NameAndId(new UUID(0, 1002), "LegacyAlly");
+				MasterService.setOwner(server, master, newOwner);
+				MasterService.reissue(server, Masters.byId(master).orElseThrow(), newOwner);
+				MasterService.allow(server, master, ally);
+				check(!registry.entry(master).instance().equals(artifact.instance()), "the saved stack retains its earlier UUID");
+				check(AccessService.check(newOwner.id(), storedArtifact, registry) == AccessResult.GRANTED,
+					"the current owner can use the earlier stack");
+				check(AccessService.check(ally.id(), storedArtifact, registry) == AccessResult.GRANTED,
+					"the current ally can use the earlier stack");
+				check(AccessService.check(player.getUUID(), storedArtifact, registry) == AccessResult.DENIED,
+					"the old owner loses access to the stored stack");
 				return null;
 			});
 			aim(context, centre, new Vec3(centre.getX() + 0.5, centre.getY() + 1.0, centre.getZ() + 0.5));

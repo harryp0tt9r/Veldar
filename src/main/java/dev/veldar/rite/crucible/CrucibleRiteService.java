@@ -79,12 +79,12 @@ public final class CrucibleRiteService {
 		if (RITES.containsKey(centre)) return true;
 		ItemStack centreStack = crucible.getItem();
 		ArtifactData data = Artifacts.data(centreStack);
-		if (data == null || data.master().isEmpty() || !crucible.isGenuineOwner(centreStack, owner.getUUID())) {
+		if (data == null || data.master().isEmpty() || !crucible.isMasterOwner(centreStack, owner.getUUID())) {
 			return refuse(owner, "owner");
 		}
 		Identifier masterId = data.master().orElseThrow();
 		MasterEntry entry = MasterRegistry.get(level.getServer()).entry(masterId);
-		if (entry == null || entry.stage() != 1 || !entry.instance().equals(data.instance()) || !entry.isOwner(owner.getUUID())) {
+		if (entry == null || entry.stage() != 1) {
 			return refuse(owner, "owner");
 		}
 		Optional<CrucibleRiteCatalog.Definition> found = CrucibleRiteCatalog.find(masterId);
@@ -113,7 +113,7 @@ public final class CrucibleRiteService {
 		}
 		for (GlobalPos position : positions) CLAIMS.put(position, claim);
 		List<ItemStack> snapshots = layout.stream().map(at -> at.pedestal().getItem().copy()).toList();
-		Rite rite = new Rite(centre, nonce, owner, masterId, entry.instance(), entry.revision(), definition,
+		Rite rite = new Rite(centre, nonce, owner, masterId, data.instance(), entry.instance(), entry.revision(), definition,
 			price, payment, layout.stream().map(CrucibleBlockEntity.PedestalAt::pos).toList(), snapshots,
 			level.getGameTime());
 		RITES.put(centre, rite);
@@ -192,8 +192,8 @@ public final class CrucibleRiteService {
 			Notch.day(level.getServer()), Optional.of(online.getUUID()), true);
 		ItemStack notchProbe = crucible.getItem().copy();
 		if (!validPedestals(rite, crucible, online)
-			|| !CrucibleRiteReserve.available(online, rite.instance)
-			|| !MasterService.ritePreflight(level.getServer(), rite.master, rite.instance, online.getUUID(), rite.revision)
+			|| !CrucibleRiteReserve.available(online, rite.registryInstance)
+			|| !MasterService.ritePreflight(level.getServer(), rite.master, rite.registryInstance, online.getUUID(), rite.revision)
 			|| !Artifacts.addNotch(notchProbe, learnedHand)) {
 			finishAbort(rite, null);
 			return;
@@ -206,12 +206,12 @@ public final class CrucibleRiteService {
 			((PedestalBlockEntity) entity).consumeForRite(rite.nonce, rite.definition.offerings().get(i).count());
 		}
 		payment.spend();
-		MasterService.PromoteResult promoted = MasterService.promoteRite(level.getServer(), rite.master, rite.instance,
+		MasterService.PromoteResult promoted = MasterService.promoteRite(level.getServer(), rite.master, rite.registryInstance,
 			online.getUUID(), rite.revision);
 		if (promoted.status() != MasterService.PromoteStatus.CHANGED) {
 			throw new IllegalStateException("preflighted crucible promotion did not change: " + promoted.status());
 		}
-		CrucibleRiteReserve.award(online, rite.instance);
+		CrucibleRiteReserve.award(online, rite.registryInstance);
 		ItemStack centre = crucible.getItem();
 		if (!Artifacts.addNotch(centre, learnedHand)) {
 			throw new IllegalStateException("preflighted crucible notch did not fit");
@@ -234,7 +234,7 @@ public final class CrucibleRiteService {
 		ArtifactData data = Artifacts.data(stack);
 		if (data == null || data.master().isEmpty() || !data.master().orElseThrow().equals(rite.master)
 			|| !data.instance().equals(rite.instance) || stack.getCount() != 1
-			|| !crucible.isGenuineOwner(stack, online.getUUID())) return false;
+			|| !crucible.isMasterOwner(stack, online.getUUID())) return false;
 		MasterEntry entry = MasterRegistry.get(level.getServer()).entry(rite.master);
 		return entry != null && entry.stage() == 1 && entry.revision() == rite.revision && entry.isOwner(online.getUUID());
 	}
@@ -473,6 +473,7 @@ public final class CrucibleRiteService {
 		private final ServerPlayer owner;
 		private final Identifier master;
 		private final UUID instance;
+		private final UUID registryInstance;
 		private final int revision;
 		private final CrucibleRiteCatalog.Definition definition;
 		private final int price;
@@ -482,7 +483,7 @@ public final class CrucibleRiteService {
 		private final long startTick;
 		private int elapsed;
 
-		private Rite(GlobalPos centre, UUID nonce, ServerPlayer owner, Identifier master, UUID instance, int revision,
+		private Rite(GlobalPos centre, UUID nonce, ServerPlayer owner, Identifier master, UUID instance, UUID registryInstance, int revision,
 				CrucibleRiteCatalog.Definition definition, int price, CrucibleRitePayment initialPayment,
 				List<BlockPos> pedestals, List<ItemStack> snapshots, long startTick) {
 			this.centre = centre;
@@ -490,6 +491,7 @@ public final class CrucibleRiteService {
 			this.owner = owner;
 			this.master = master;
 			this.instance = instance;
+			this.registryInstance = registryInstance;
 			this.revision = revision;
 			this.definition = definition;
 			this.price = price;

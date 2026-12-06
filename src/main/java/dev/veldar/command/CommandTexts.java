@@ -31,13 +31,11 @@ public final class CommandTexts {
 	// What the main hand holds, when the command needs something else there
 	public static final String HAND_EMPTY = "veldar.cmd.hand.empty";
 	public static final String HAND_PLAIN = "veldar.cmd.hand.plain";
-	public static final String HAND_TWIN = "veldar.cmd.hand.twin";
 	public static final String HAND_UNKNOWN = "veldar.cmd.hand.unknown";
 	public static final String HAND_UNISSUED = "veldar.cmd.hand.unissued";
 	public static final String HAND_BLANK_ISSUED = "veldar.cmd.hand.blank_issued";
 
 	public static final String GIVE_DONE = "veldar.cmd.give.done";
-	public static final String GIVE_REISSUED = "veldar.cmd.give.reissued";
 	public static final String GIVE_ISSUED = "veldar.cmd.give.issued";
 	public static final String GIVE_ISSUED_UNOWNED = "veldar.cmd.give.issued_unowned";
 	public static final String GIVE_HAND = "veldar.cmd.give.hand";
@@ -128,7 +126,6 @@ public final class CommandTexts {
 	// The kinds /veldar info tells apart (HeldItem.Kind and an id of the table)
 	public static final String KIND_MASTER = "veldar.cmd.info.kind.master";
 	public static final String KIND_ARTIFACT = "veldar.cmd.info.kind.artifact";
-	public static final String KIND_TWIN = "veldar.cmd.info.kind.twin";
 	public static final String KIND_BLANK = "veldar.cmd.info.kind.blank";
 	public static final String KIND_UNISSUED = "veldar.cmd.info.kind.unissued";
 	public static final String KIND_UNKNOWN = "veldar.cmd.info.kind.unknown";
@@ -172,8 +169,8 @@ public final class CommandTexts {
 
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(CONSOLE_NICK, PLAYER_ONLY, ONE_PLAYER, UNKNOWN_MASTER, ONE_TARGET, HEARTH, NOT_ISSUED,
-		NOBODY, NONE, STAGE_NAMED, SUGGEST_HAND, SUGGEST_ALL, HAND_EMPTY, HAND_PLAIN, HAND_TWIN, HAND_UNKNOWN, HAND_UNISSUED,
-		HAND_BLANK_ISSUED, GIVE_DONE, GIVE_REISSUED, GIVE_ISSUED, GIVE_ISSUED_UNOWNED, GIVE_HAND, GIVE_DEAD, GIVE_STAGE_RANGE,
+		NOBODY, NONE, STAGE_NAMED, SUGGEST_HAND, SUGGEST_ALL, HAND_EMPTY, HAND_PLAIN, HAND_UNKNOWN, HAND_UNISSUED,
+		HAND_BLANK_ISSUED, GIVE_DONE, GIVE_ISSUED, GIVE_ISSUED_UNOWNED, GIVE_HAND, GIVE_DEAD, GIVE_STAGE_RANGE,
 		FRAME_DONE, FRAME_NOT_FRAMEABLE, FRAME_ALREADY, FRAME_EMPTY_OTHER, OWNER_DONE, OWNER_ADOPTED, OWNER_ADOPTED_UNISSUED, OWNER_SAME,
 		ALLOW_DONE, ALLOW_SAME, ALLOW_OWNER, ALLOW_ALL_SAME, ALLOW_FULL, NONE_ISSUED, DENY_DONE, DENY_OWNER_GONE, DENY_SAME, DENY_ALL_SAME,
 		ACCESS_LIST, ACCESS_NONE, ACCESS_OWNER, STAGE_DONE, STAGE_RANGE, STAGE_SAME, TUNE_DONE, TUNE_SAME, TUNE_ALL_DONE, TUNE_ALL_SAME,
@@ -182,7 +179,7 @@ public final class CommandTexts {
 		MANA_GROWTH_SET, MANA_GROWTH_CLEARED, HEARTH_STATUS, HEARTH_MISSING, HEARTH_NONE, HEARTH_GIVEN, HEARTH_CLEARED,
 		INFO_HEADER, INFO_KIND, INFO_IDS, INFO_ID, INFO_STAGE, INFO_SOCKETS, INFO_OWNER, INFO_ALLOWED, INFO_MEMORY, INFO_NOTCHES,
 		INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED, LIST_UNKNOWN, KIND_MASTER,
-		KIND_ARTIFACT, KIND_TWIN, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_KEY_H, HELP_TOOLTIP, HELP_HELP,
+		KIND_ARTIFACT, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_KEY_H, HELP_TOOLTIP, HELP_HELP,
 		HELP_ADMIN, HELP_GIVE, HELP_FRAME, HELP_OWNER, HELP_ALLOW, HELP_DENY, HELP_STAGE, HELP_TUNE, HELP_ACCESS, HELP_INFO, HELP_MEMORY,
 		HELP_COOLDOWN_RESET, HELP_HEARTH, HELP_MANA, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_STAGE_OPT, ARG_TUNING, ARG_NUMBER,
 		ARG_COUNTER_OPT, ARG_OPTIONAL, ARG_HEARTH, ARG_MANA);

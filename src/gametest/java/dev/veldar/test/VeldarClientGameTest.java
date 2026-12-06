@@ -222,7 +222,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		"windfall", 5, "earth_rumble", 6, "lodestar", 7, "iron_heart", 9, "night_hag", 10, "storm_petrel", 11, "starfall", 12);
 	private static final int HEARTH_SLOT = 8;
 	private static final int ARROW_SLOT = 13;
-	// 0.1.8: the reissued Полоз next to its twin, and two players known only by name
+	// 0.1.8: the reissued Полоз next to the older stack, and two players known only by name
 	private static final int FRESH_SERPENT_SLOT = 14;
 	// The first free slot once the armor masters are worn: where a helmet that stopped answering lands
 	private static final int HELMET_OFF_SLOT = 9;
@@ -1978,9 +1978,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * 0.1.8: master tooltips read the registry view; an owner change by id reaches the stack in the hotbar through the
-	 * sweep and the slot sync; a stranger's bow does not draw (A45), also for an admin (D15); a reissue leaves a silent
-	 * twin, reported to the admin. The chat and action bar lines are checked as the client received them.
+	 * 0.1.8: master tooltips read the registry view; an owner change updates the live view and reconciles the stack on touch. A stranger's bow does not draw, including for an admin. A reissue leaves an
+	 * older stack with the same registry access.
 	 */
 	private static void registry(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		context.waitFor(mc -> ClientMasterView.received());
@@ -2006,11 +2005,13 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.takeScreenshot("tooltip_master_owner");
 		context.setScreen(() -> null);
 
-		// The owner changes by id while Суховей sits in the hotbar: within 30 ticks the sweep rewrites the stack's own
-		// snapshot and the slot sync brings it to the client
+		// The registry view updates immediately. An access check refreshes the stack's own snapshot.
 		forgetCues(singleplayer);
-		singleplayer.getServer().runOnServer(server ->
-			check(MasterService.setOwner(server, dryWind, MISHA) == MasterRegistry.Change.CHANGED, "owner changed"));
+		singleplayer.getServer().runOnServer(server -> {
+			check(MasterService.setOwner(server, dryWind, MISHA) == MasterRegistry.Change.CHANGED, "owner changed");
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(AccessService.canUse(player, player.getInventory().getItem(swordSlot)) == AccessResult.DENIED, "old owner refused");
+		});
 		context.waitFor(mc -> {
 			ArtifactData d = mc.player.getInventory().getItem(swordSlot).get(VeldarComponents.ARTIFACT);
 			return d != null && d.owner().map(Grant::name).equals(Optional.of("Миша")) && d.stage() == 1;
@@ -2054,35 +2055,23 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.takeScreenshot("armor_slipped_off");
 		context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 
-		// Полоз reissued to this player: the old stack in the hotbar is a twin, the new one goes to the inventory
+		// Полоз reissued to this player: the old stack remains in the hotbar and the new one goes to the inventory
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			player.getInventory().setItem(FRESH_SERPENT_SLOT,
 				MasterService.reissue(server, Masters.byId(Veldar.id("great_serpent")).orElseThrow(), player.nameAndId(), 2).stack());
 		});
-		int twinSlot = MASTER_SLOTS.get("great_serpent");
+		int oldSlot = MASTER_SLOTS.get("great_serpent");
 		context.waitFor(mc -> mc.player.getInventory().getItem(FRESH_SERPENT_SLOT).is(VeldarItems.GREAT_SERPENT)
-			&& tooltipLines(mc, twinSlot).contains("Двойник: молчит"));
-		List<String> twin = tooltip(context, twinSlot);
-		expectLines(twin, "Вещь мастера · узнала руку", "Двойник: молчит");
-		check(twin.stream().noneMatch(l -> l.startsWith("Владелец") || l.startsWith("Допуск")), "a twin shows no access: " + twin);
+			&& tooltipLines(mc, oldSlot).contains("Владелец: " + name));
+		expectLines(tooltip(context, oldSlot), "Вещь мастера · узнала руку", "Владелец: " + name, "Допуск: никто");
 		expectLines(tooltip(context, FRESH_SERPENT_SLOT), "Владелец: " + name, "Допуск: никто");
-		check(context.computeOnClient(mc -> ClientMasterView.refuses(mc.player.getUUID(), mc.player.getInventory().getItem(twinSlot))),
-			"the client counts the twin as silent");
-		// The sweep reports the twin to the admin once: a later sweep within the window stays quiet
-		String twinReport = "[Наследие] У " + name + " двойник вещи мастера Полоз: он молчит.";
-		context.waitFor(mc -> CHAT.contains(twinReport), 2 * Reconciler.SWEEP_PERIOD + 10);
-		context.getInput().pressKey(options -> options.keyInventory);
-		context.waitForScreen(InventoryScreen.class);
-		hover(context, HOTBAR_MENU_START + twinSlot);
-		context.takeScreenshot("tooltip_twin");
-		context.setScreen(() -> null);
-		context.waitTicks(Reconciler.SWEEP_PERIOD + 1);
-		long reports = CHAT.stream().filter(twinReport::equals).count();
-		check(reports == 1, "one twin report within the window, got " + reports + ": " + CHAT);
+		check(!context.computeOnClient(mc -> ClientMasterView.refuses(mc.player.getUUID(), mc.player.getInventory().getItem(oldSlot))),
+			"the current owner can use the earlier stack");
+
 	}
 
-	// After the reopen: the registry entries and which stacks are genuine survived the save
+	// After the reopen: the registry entries and issued stacks survived the save
 	private static void reopenedRegistry(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		String problems = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
@@ -2097,7 +2086,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			if (sword != null && !sword.instance().equals(swordStack.get(VeldarComponents.ARTIFACT).instance())) out.append("dry_wind instance; ");
 			expectAccess(out, registry, player, swordStack, AccessResult.DENIED, "dry_wind");
 			expectAccess(out, registry, player, player.getInventory().getItem(MASTER_SLOTS.get("snake_tongue")), AccessResult.DENIED, "snake_tongue");
-			expectAccess(out, registry, player, player.getInventory().getItem(MASTER_SLOTS.get("great_serpent")), AccessResult.TWIN, "old great_serpent");
+			expectAccess(out, registry, player, player.getInventory().getItem(MASTER_SLOTS.get("great_serpent")), AccessResult.GRANTED, "old great_serpent");
 			expectAccess(out, registry, player, player.getInventory().getItem(SERPENT_HOTBAR_SLOT), AccessResult.GRANTED, "new great_serpent");
 			expectAccess(out, registry, player, player.getItemBySlot(EquipmentSlot.CHEST), AccessResult.GRANTED, "worn iron_heart");
 			expectAccess(out, registry, player, player.getInventory().getItem(HELMET_OFF_SLOT), AccessResult.DENIED, "night_hag taken off");
@@ -2107,7 +2096,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(problems.isEmpty(), "registry after reopen: " + problems);
 		context.waitFor(mc -> ClientMasterView.received());
 		expectLines(tooltip(context, MASTER_SLOTS.get("dry_wind")), "Вещь мастера · очнулась", "Владелец: Миша", "Допуск: Аня");
-		expectLines(tooltip(context, MASTER_SLOTS.get("great_serpent")), "Двойник: молчит");
+		expectLines(tooltip(context, MASTER_SLOTS.get("great_serpent")), "Владелец: " + playerName(context));
 	}
 
 	/**
@@ -2172,12 +2161,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	/**
 	 * 0.1.9, on the power table of 0.2.1: «Вьюн» started through CooldownService sweeps the master pickaxe in the hotbar and
 	 * in the inventory screen, the overlay reading the grants of the client's own copy of the table; a plain netherite
-	 * pickaxe and the twin of the same master stay clean, and the master itself is not on cooldown (drawing, digging, use are
+	 * pickaxe stays clean and both stacks of the master show its power cooldown (drawing, digging, use are
 	 * never blocked). A /reload keeps the cooldown and the client gets the table again. A trip to the nether starts a new
 	 * client player with empty cooldowns: the level-change resync brings the sweep back.
 	 */
 	private static void cooldowns(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
-		int twinSlot = MASTER_SLOTS.get("great_serpent");
+		int oldSlot = MASTER_SLOTS.get("great_serpent");
 		int rumbleSlot = MASTER_SLOTS.get("earth_rumble");
 		singleplayer.getServer().runOnServer(server -> {
 			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
@@ -2189,8 +2178,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		});
 		context.waitFor(mc -> mc.player.getInventory().getItem(SERPENT_HOTBAR_SLOT).is(VeldarItems.GREAT_SERPENT)
 			&& mc.player.getInventory().getItem(PLAIN_PICKAXE_SLOT).is(Items.NETHERITE_PICKAXE));
-		check(context.computeOnClient(mc -> ClientMasterView.status(mc.player.getInventory().getItem(twinSlot).get(VeldarComponents.ARTIFACT)))
-			instanceof ClientMasterView.Twin, "the old Полоз is a twin in the client's view");
+		check(context.computeOnClient(mc -> ClientMasterView.status(mc.player.getInventory().getItem(oldSlot).get(VeldarComponents.ARTIFACT)))
+			instanceof ClientMasterView.Issued, "the old Полоз follows the registry");
 
 		int ticks = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
@@ -2218,15 +2207,15 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		float rumble = context.computeOnClient(mc -> overlay(mc, rumbleSlot));
 		check(rumble > 0.35F, "Гул Земли half way: " + rumble);
 		float master = context.computeOnClient(mc -> overlay(mc, SERPENT_HOTBAR_SLOT));
-		float twin = context.computeOnClient(mc -> overlay(mc, twinSlot));
+		float older = context.computeOnClient(mc -> overlay(mc, oldSlot));
 		float plain = context.computeOnClient(mc -> overlay(mc, PLAIN_PICKAXE_SLOT));
 		check(master > 0.95F, "the master is swept: " + master);
-		check(twin == 0F, "the twin is not swept: " + twin);
+		check(older == master, "both issued stacks share the cooldown: " + older);
 		check(plain == 0F, "the plain pickaxe is not swept: " + plain);
 		// What the GUI actually draws over each slot, through vanilla itemDecorations and so through the mixin
-		List<Integer> drawn = context.computeOnClient(mc -> List.of(drawn(mc, SERPENT_HOTBAR_SLOT), drawn(mc, twinSlot),
+		List<Integer> drawn = context.computeOnClient(mc -> List.of(drawn(mc, SERPENT_HOTBAR_SLOT), drawn(mc, oldSlot),
 			drawn(mc, PLAIN_PICKAXE_SLOT), drawn(mc, rumbleSlot)));
-		check(drawn.subList(0, 3).equals(List.of(16, 0, 0)), "drawn sweep of the master, the twin and the plain pickaxe: " + drawn);
+		check(drawn.subList(0, 3).equals(List.of(16, 16, 0)), "drawn sweep of the two issued stacks and the plain pickaxe: " + drawn);
 		check(drawn.get(3) > 0 && drawn.get(3) < 16, "Гул Земли drawn part way: " + drawn);
 		check(context.computeOnClient(mc -> mc.player.getCooldowns().getCooldownPercent(CooldownProbes.of(BINDWEED), 0F)) > 0.95F,
 			"the bindweed group cools down on the client");
@@ -2248,8 +2237,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> mc.level != null && mc.level.dimension() == Level.NETHER && mc.player != null, 200);
 		singleplayer.getConnection().waitForChunksRender();
 		context.waitFor(mc -> drawn(mc, SERPENT_HOTBAR_SLOT) > 0, 40);
-		check(context.computeOnClient(mc -> drawn(mc, twinSlot) == 0 && drawn(mc, PLAIN_PICKAXE_SLOT) == 0),
-			"still only the master in the nether");
+		check(context.computeOnClient(mc -> drawn(mc, oldSlot) > 0 && drawn(mc, PLAIN_PICKAXE_SLOT) == 0),
+			"both issued stacks retain the cooldown in the nether");
 		int remaining = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			check(player.level().dimension() == Level.NETHER, "the server player is in the nether");
@@ -3203,7 +3192,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	 * is in the same hotbar slot on both sides and the box is empty.
 	 */
 	private static void shulkerAccepts(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
-		// A genuine master of this player into the last hotbar slot but one (no new twin: no admin report in the chat)
+		// A genuine master of this player into the last hotbar slot but one
 		UUID instance = singleplayer.getServer().computeOnServer(server -> {
 			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
 			MasterRegistry registry = MasterRegistry.get(server);
@@ -3297,7 +3286,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			server.services().nameToIdCache().add(ANYA);
 			server.services().nameToIdCache().add(MISHA);
 			server.services().nameToIdCache().add(vera);
-			// The host's own Бурелом would be a twin of the new instance, and the sweep would report it to the admins
+			// Clear the fixture before creating a master for the next owner
 			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
 			for (int i = 0; i < inventory.getContainerSize(); i++) {
 				if (inventory.getItem(i).is(VeldarItems.WINDFALL)) inventory.setItem(i, ItemStack.EMPTY);

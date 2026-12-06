@@ -155,23 +155,23 @@ public class CooldownGameTest {
 		helper.succeed();
 	}
 
-	// One cooldown per player and power id: a twin and the genuine stack share it; another player has none
+	// One cooldown per player and power id: two stacks of the same master share it; another player has none
 	@GameTest
 	public void sharedByPowerId(GameTestHelper helper) {
 		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		FakePlayer other = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		TestUtil.withMasters(helper, () -> {
-			ItemStack twin = TestUtil.master(helper, "great_serpent", p.nameAndId());
+			ItemStack older = TestUtil.master(helper, "great_serpent", p.nameAndId());
 			ItemStack genuine = TestUtil.master(helper, "great_serpent", p.nameAndId());
 			CooldownService.start(ctx(p, genuine, BINDWEED));
 			long end = CooldownService.state(p.getUUID()).endGameTime().get(BINDWEED);
-			CooldownService.start(ctx(p, twin, BINDWEED));
+			CooldownService.start(ctx(p, older, BINDWEED));
 			helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime(), Map.of(BINDWEED, end), Component.literal("one entry, same end"));
 			ItemCooldowns cooldowns = p.getCooldowns();
 			helper.assertValueEqual(cooldowns.getCooldownGroup(CooldownService.probe(BINDWEED)), CooldownService.group(BINDWEED),
 				Component.literal("the probe's group"));
 			helper.assertValueEqual(CooldownService.group(BINDWEED), Identifier.fromNamespaceAndPath("veldar", "power/bindweed"), Component.literal("group id"));
-			helper.assertFalse(cooldowns.isOnCooldown(genuine) || cooldowns.isOnCooldown(twin), "no stack's own group");
+			helper.assertFalse(cooldowns.isOnCooldown(genuine) || cooldowns.isOnCooldown(older), "no stack's own group");
 			helper.assertTrue(CooldownService.ready(other, BINDWEED), "per player");
 			CooldownService.resetAll(p);
 		}, "great_serpent");

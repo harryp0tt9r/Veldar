@@ -60,7 +60,7 @@ import dev.veldar.text.AdminChannel;
 import dev.veldar.text.Cues;
 import dev.veldar.text.Cues.Cue;
 
-// Who a stack answers to (§2.8), the stranger rules of A45 (no hit, no mining, no use, worn pieces slip off; twins and
+// Who a stack answers to (§2.8), the stranger rules of A45 (no hit, no mining, no use, worn pieces slip off; invalid items and
 // blanks for everyone; admins too, D15), refusal notices and their windows, and who counts as an admin (A56)
 public class AccessGameTest {
 	// Players this test grants veldar:admin through the permission API, as LuckPerms would
@@ -92,8 +92,7 @@ public class AccessGameTest {
 			expect(helper, registry, owner, sword, AccessResult.GRANTED, "master owner");
 			expect(helper, registry, allowed, sword, AccessResult.GRANTED, "master allowed");
 			expect(helper, registry, stranger, sword, AccessResult.DENIED, "master stranger");
-			expect(helper, registry, owner, twinOf(sword), AccessResult.TWIN, "twin for its snapshot owner");
-			expect(helper, registry, owner, unknownId(sword), AccessResult.TWIN, "unknown id");
+			expect(helper, registry, owner, unknownId(sword), AccessResult.INVALID, "unknown id");
 			expect(helper, registry, owner, new ItemStack(TestUtil.def("dry_wind").item()), AccessResult.BLANK, "blank master");
 
 			ItemStack framed = TestUtil.framed(helper, Items.DIAMOND_SWORD, owner);
@@ -147,10 +146,10 @@ public class AccessGameTest {
 			MasterService.allow(server, TestUtil.id("dry_wind"), stranger.nameAndId());
 			assertHit(helper, stranger, "allowed player");
 
-			// A twin and a blank are silent for everyone, the snapshot's own owner included
-			owner.setItemSlot(EquipmentSlot.MAINHAND, twinOf(sword));
-			assertNoHit(helper, owner, "twin");
-			assertRefused(helper, owner, "twin notice");
+			// A invalid master and a blank are silent for everyone, the snapshot's own owner included
+			owner.setItemSlot(EquipmentSlot.MAINHAND, unknownId(sword));
+			assertNoHit(helper, owner, "invalid master");
+			assertRefused(helper, owner, "invalid master notice");
 			owner.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TestUtil.def("dry_wind").item()));
 			assertNoHit(helper, owner, "blank");
 			assertRefused(helper, owner, "blank notice");
@@ -187,9 +186,9 @@ public class AccessGameTest {
 			owner.setItemSlot(EquipmentSlot.MAINHAND, pickaxe.copy());
 			helper.assertValueEqual(AttackBlockCallback.EVENT.invoker().interact(owner, level, InteractionHand.MAIN_HAND, pos, Direction.UP),
 				InteractionResult.PASS, Component.literal("the owner starts mining"));
-			// Twin and blank, even in the snapshot owner's hand
-			owner.setItemSlot(EquipmentSlot.MAINHAND, twinOf(pickaxe));
-			helper.assertFalse(owner.gameMode.destroyBlock(pos), "twin breaks nothing");
+			// Invalid items and blank, even in the snapshot owner's hand
+			owner.setItemSlot(EquipmentSlot.MAINHAND, unknownId(pickaxe));
+			helper.assertFalse(owner.gameMode.destroyBlock(pos), "invalid master breaks nothing");
 			owner.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TestUtil.def("great_serpent").item()));
 			helper.assertFalse(owner.gameMode.destroyBlock(pos), "blank breaks nothing");
 			helper.assertBlockPresent(Blocks.STONE, rel);
@@ -241,19 +240,19 @@ public class AccessGameTest {
 			owner.releaseUsingItem();
 			helper.assertValueEqual(arrowsNear(helper).size(), 1, Component.literal("arrows after the owner's release"));
 			arrowsNear(helper).forEach(Entity::discard);
-			// The owner changes mid-draw: the release shoots nothing, before any sweep
+			// The owner changes mid-draw: the release shoots nothing, before the next guard check
 			use(owner, InteractionHand.MAIN_HAND);
 			drawFully(owner);
 			MasterService.setOwner(level.getServer(), TestUtil.id("snake_tongue"), stranger.nameAndId());
 			owner.releaseUsingItem();
 			helper.assertTrue(arrowsNear(helper).isEmpty(), "a bow that stopped answering mid-draw shoots nothing");
 			assertRefused(helper, owner, "release notice");
-			// A draw that is not released is ended by the sweep
+			// A draw that is not released is ended by the guard
 			MasterService.setOwner(level.getServer(), TestUtil.id("snake_tongue"), owner.nameAndId());
 			use(owner, InteractionHand.MAIN_HAND);
 			helper.assertTrue(owner.isUsingItem(), "drawn again");
 			MasterService.setOwner(level.getServer(), TestUtil.id("snake_tongue"), stranger.nameAndId());
-			Reconciler.sweep(level.getServer(), List.of(owner));
+			StrangerGuard.enforceUse(owner);
 			helper.assertFalse(owner.isUsingItem(), "the draw stopped when the bow stopped answering");
 			MasterService.setOwner(level.getServer(), TestUtil.id("snake_tongue"), owner.nameAndId());
 
@@ -261,9 +260,9 @@ public class AccessGameTest {
 			stranger.setItemSlot(EquipmentSlot.MAINHAND, star.copy());
 			use(stranger, InteractionHand.MAIN_HAND);
 			helper.assertFalse(stranger.isUsingItem(), "the stranger's star stays down");
-			owner.setItemSlot(EquipmentSlot.MAINHAND, twinOf(star));
+			owner.setItemSlot(EquipmentSlot.MAINHAND, unknownId(star));
 			use(owner, InteractionHand.MAIN_HAND);
-			helper.assertFalse(owner.isUsingItem(), "a twin star stays down");
+			helper.assertFalse(owner.isUsingItem(), "a invalid master star stays down");
 			owner.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TestUtil.def("lodestar").item()));
 			use(owner, InteractionHand.MAIN_HAND);
 			helper.assertFalse(owner.isUsingItem(), "a blank star stays down");
@@ -312,20 +311,20 @@ public class AccessGameTest {
 			allowed.setItemSlot(EquipmentSlot.HEAD, hag.copy());
 			helper.assertFalse(StrangerGuard.enforceWorn(allowed), "allowed keeps it");
 
-			// A twin and a blank slip off the snapshot owner too
+			// A invalid master and a blank slip off the snapshot owner too
 			ItemStack petrel = TestUtil.master(helper, "storm_petrel", owner.nameAndId());
-			owner.setItemSlot(EquipmentSlot.LEGS, twinOf(petrel));
+			owner.setItemSlot(EquipmentSlot.LEGS, unknownId(petrel));
 			owner.setItemSlot(EquipmentSlot.FEET, new ItemStack(TestUtil.def("starfall").item()));
-			helper.assertTrue(StrangerGuard.enforceWorn(owner), "twin and blank moved");
+			helper.assertTrue(StrangerGuard.enforceWorn(owner), "invalid master and blank moved");
 			helper.assertTrue(owner.getItemBySlot(EquipmentSlot.LEGS).isEmpty() && owner.getItemBySlot(EquipmentSlot.FEET).isEmpty(), "legs and feet empty");
 			helper.assertFalse(owner.getItemBySlot(EquipmentSlot.HEAD).isEmpty(), "the genuine helmet stays");
 			assertRefused(helper, owner, "silent slip notice");
 
-			// The sweep does it as well
+			// Inventory refresh does it as well
 			FakePlayer swept = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			swept.setItemSlot(EquipmentSlot.HEAD, hag.copy());
-			Reconciler.sweep(server, List.of(swept));
-			helper.assertTrue(swept.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && slotOf(swept, hag) >= 0, "the sweep moved it");
+			Reconciler.refreshInventory(swept);
+			helper.assertTrue(swept.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && slotOf(swept, hag) >= 0, "inventory refresh moved it");
 
 			// A full inventory in survival: dropped at the feet, and it never despawns (ItemEntity.INFINITE_LIFETIME)
 			FakePlayer full = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
@@ -402,8 +401,8 @@ public class AccessGameTest {
 
 	/**
 	 * Online players: a piece put on between two ticks comes off at the start of the next tick, before the level tick and
-	 * the equipment detection. The mock player is in the player list, and the piece goes on in a tick whose end runs no
-	 * sweep; the equipment detection of the next tick comes after the start, so only the start-of-tick check can pass.
+	 * the equipment detection. The mock player is in the player list, and the equipment detection of the next tick
+	 * follows the start-of-tick check.
 	 */
 	@GameTest
 	@SuppressWarnings("removal") // the mock player is the only ServerPlayer that joins the player list here
@@ -424,13 +423,9 @@ public class AccessGameTest {
 			}
 			helper.succeed();
 		};
-		if (server.getTickCount() % Reconciler.SWEEP_PERIOD != 0) {
-			equip.run();
-			helper.runAfterDelay(1, check);
-		} else {
-			helper.runAfterDelay(1, equip);
-			helper.runAfterDelay(2, check);
-		}
+
+		equip.run();
+		helper.runAfterDelay(1, check);
 	}
 
 	// Cues.WINDOW: a refusal sounds once per window per player, whatever the item that refused
@@ -448,8 +443,8 @@ public class AccessGameTest {
 					helper.assertValueEqual(StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem()), InteractionResult.FAIL, Component.literal("still refused"));
 				}
 				helper.assertValueEqual(log.of(stranger).size(), 1, Component.literal("repeats within the window are dropped"));
-				stranger.setItemSlot(EquipmentSlot.MAINHAND, twinOf(sword));
-				helper.assertValueEqual(StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem()), InteractionResult.FAIL, Component.literal("a twin is refused"));
+				stranger.setItemSlot(EquipmentSlot.MAINHAND, unknownId(sword));
+				helper.assertValueEqual(StrangerGuard.refuseHeld(stranger, stranger.getMainHandItem()), InteractionResult.FAIL, Component.literal("a invalid master is refused"));
 				helper.assertValueEqual(log.of(stranger).size(), 1, Component.literal("another item does not open a new window"));
 				// A plain item is never refused
 				stranger.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
@@ -573,15 +568,6 @@ public class AccessGameTest {
 
 	private static void expect(GameTestHelper helper, MasterRegistry registry, NameAndId who, ItemStack stack, AccessResult expected, String what) {
 		helper.assertValueEqual(AccessService.check(who.id(), stack, registry), expected, Component.literal(what));
-	}
-
-	// The same master id on a foreign instance: what a reissue leaves behind
-	static ItemStack twinOf(ItemStack genuine) {
-		ItemStack twin = genuine.copy();
-		ArtifactData d = genuine.get(VeldarComponents.ARTIFACT);
-		twin.set(VeldarComponents.ARTIFACT, new ArtifactData(d.schema(), UUID.randomUUID(), d.master(), d.stage(), d.sockets(), d.owner(),
-			d.allowed(), d.accessRevision(), d.season()));
-		return twin;
 	}
 
 	private static ItemStack unknownId(ItemStack genuine) {

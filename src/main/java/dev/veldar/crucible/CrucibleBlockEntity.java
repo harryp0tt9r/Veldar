@@ -28,6 +28,7 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
 import dev.veldar.Veldar;
+import dev.veldar.access.AccessService;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.data.MasterEntry;
@@ -89,22 +90,22 @@ public final class CrucibleBlockEntity extends BlockEntity {
 		setChanged();
 	}
 
-	public boolean isGenuineOwner(ItemStack stack, UUID player) {
+	public boolean isMasterOwner(ItemStack stack, UUID player) {
 		if (stack.getCount() != 1) return false;
 		ArtifactData data = Artifacts.data(stack);
 		if (data == null || data.master().isEmpty() || level == null || level.getServer() == null) return false;
-		MasterEntry entry = MasterRegistry.get(level.getServer()).entry(data.master().get());
-		return entry != null && entry.instance().equals(data.instance()) && entry.isOwner(player);
+		MasterEntry entry = AccessService.masterEntry(data, MasterRegistry.get(level.getServer()));
+		return entry != null && entry.isOwner(player);
 	}
 
 	public boolean placeItem(ServerLevel serverLevel, UUID player, ItemStack held) {
-		if (CrucibleRiteService.isClaimed(this) || !item.isEmpty() || !isGenuineOwner(held, player)) return false;
+		if (CrucibleRiteService.isClaimed(this) || !item.isEmpty() || !isMasterOwner(held, player)) return false;
 		setItem(held.split(1));
 		return true;
 	}
 
 	public boolean canTakeItem(UUID player, boolean admin) {
-		return !CrucibleRiteService.isClaimed(this) && !item.isEmpty() && (isGenuineOwner(item, player) || admin);
+		return !CrucibleRiteService.isClaimed(this) && !item.isEmpty() && (isMasterOwner(item, player) || admin);
 	}
 
 	public Optional<ItemStack> takeItem(UUID player, boolean admin) {

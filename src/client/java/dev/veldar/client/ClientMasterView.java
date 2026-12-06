@@ -23,19 +23,19 @@ public final class ClientMasterView {
 	public sealed interface Status {
 	}
 
-	// The stack is the registry's genuine instance; entry holds the live access and stage
-	public record Genuine(MasterViewPayload.Entry entry) implements Status {
+	// An issued master; the entry holds the live access and stage
+	public record Issued(MasterViewPayload.Entry entry) implements Status {
 	}
 
-	// A master id whose instance is not the genuine one, or an id the table does not know
-	public record Twin() implements Status {
+	// An unknown or unissued master ID, or a display stack from an old creative tab
+	public record Invalid() implements Status {
 	}
 
 	// No view yet (or not a master): the stack's own snapshot is all there is
 	public record Unknown() implements Status {
 	}
 
-	private static final Status TWIN = new Twin();
+	private static final Status INVALID = new Invalid();
 	private static final Status UNKNOWN = new Unknown();
 
 	private static volatile @Nullable Map<Identifier, MasterViewPayload.Entry> view;
@@ -59,12 +59,12 @@ public final class ClientMasterView {
 		Map<Identifier, MasterViewPayload.Entry> current = view;
 		if (current == null || data.master().isEmpty()) return UNKNOWN;
 		Identifier id = data.master().get();
-		if (Masters.byId(id).isEmpty()) return TWIN;
+		if (Masters.byId(id).isEmpty()) return INVALID;
 		MasterViewPayload.Entry entry = current.get(id);
 		// A view cut at the stream limit says nothing about the ids left out
 		if (entry == null && current.size() >= MasterViewPayload.MAX_ENTRIES) return UNKNOWN;
-		if (entry == null || !entry.instance().equals(data.instance())) return TWIN;
-		return new Genuine(entry);
+		if (entry == null || (data.isLegacyMasterPreview() && !entry.instance().equals(data.instance()))) return INVALID;
+		return new Issued(entry);
 	}
 
 	/**
@@ -78,8 +78,8 @@ public final class ClientMasterView {
 		if (data == null) return true;
 		if (data.master().isEmpty()) return !data.isOwner(player) && !data.isAllowed(player);
 		return switch (status(data)) {
-			case Genuine genuine -> !genuine.entry().grants(player);
-			case Twin twin -> true;
+			case Issued genuine -> !genuine.entry().grants(player);
+			case Invalid invalid -> true;
 			case Unknown unknown -> false;
 		};
 	}

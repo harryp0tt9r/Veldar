@@ -2,6 +2,8 @@ package dev.veldar.access;
 
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -39,9 +41,8 @@ public final class AccessService {
 		ArtifactData data = Artifacts.data(stack);
 		if (data == null) return Protection.isMasterItem(stack.getItem()) ? AccessResult.BLANK : AccessResult.NOT_ARTIFACT;
 		if (data.master().isPresent()) {
-			Identifier id = data.master().get();
-			MasterEntry entry = registry.entry(id);
-			if (Masters.byId(id).isEmpty() || entry == null || !entry.instance().equals(data.instance())) return AccessResult.TWIN;
+			MasterEntry entry = masterEntry(data, registry);
+			if (entry == null) return AccessResult.INVALID;
 			return entry.grants(player) ? AccessResult.GRANTED : AccessResult.DENIED;
 		}
 		return data.isOwner(player) || data.isAllowed(player) ? AccessResult.GRANTED : AccessResult.DENIED;
@@ -50,21 +51,32 @@ public final class AccessService {
 	// By id, wherever the genuine stack is (/veldar access): an unissued or unknown master answers to nobody
 	public static AccessResult canUse(UUID player, Identifier master, MasterRegistry registry) {
 		MasterEntry entry = registry.entry(master);
-		if (Masters.byId(master).isEmpty() || entry == null) return AccessResult.TWIN;
+		if (Masters.byId(master).isEmpty() || entry == null) return AccessResult.INVALID;
 		return entry.grants(player) ? AccessResult.GRANTED : AccessResult.DENIED;
 	}
 
-	// A master in any form: an id on the stack (genuine, twin, unknown id) or the master's own item (blank)
+	/**
+	 * The live entry for an issued master. The master ID selects the entry. Stack instance IDs still identify
+	 * individual items for powers, memory and ongoing transactions.
+	 */
+	public static @Nullable MasterEntry masterEntry(ArtifactData data, MasterRegistry registry) {
+		if (data.master().isEmpty() || Masters.byId(data.master().get()).isEmpty()) return null;
+		MasterEntry entry = registry.entry(data.master().get());
+		if (entry != null && data.isLegacyMasterPreview() && !entry.instance().equals(data.instance())) return null;
+		return entry;
+	}
+
+	// A master in any form: an id on the stack or the master's own item (blank)
 	public static boolean isMasterStack(ItemStack stack) {
 		return Artifacts.isMaster(stack) || Protection.isMasterItem(stack.getItem());
 	}
 
-	// The refusal for a held master, a sound to the one who tried: a stranger, a twin and a blank all get the REFUSE cue
+	// The refusal for a held master, a sound to the one who tried: a stranger or an invalid or blank master gets the REFUSE cue
 	public static boolean refuse(ServerPlayer player, AccessResult result) {
 		return refuses(result) && Cues.play(player, Cues.Cue.REFUSE);
 	}
 
-	// A result that does not answer: «не признаёт» for a stranger, «молчит» for a twin or a blank
+	// A result that does not answer: a stranger or an invalid or blank master
 	public static boolean refuses(AccessResult result) {
 		return result == AccessResult.DENIED || result.silent();
 	}

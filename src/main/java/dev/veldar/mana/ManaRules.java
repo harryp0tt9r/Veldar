@@ -11,6 +11,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
+import dev.veldar.access.AccessService;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.combat.CombatClock;
@@ -30,7 +31,7 @@ import dev.veldar.rite.EtherRites;
  * <p>
  * reserve = min(100, 10 + items + growth) - pledge. Items in 0.2 are the memory of the player's own master items: +3 per
  * tier 1-3, at most 9, taken from the best single item on the player (worn or in the inventory), never the sum; an item
- * the player only has access to (a guest's) raises nothing, nor does a twin or a blank. Growth is what
+ * the player only has access to (a guest's) raises nothing, nor does an invalid or blank master. Growth is what
  * the Ether rites gave (step 0.2.5, the veldar:mana_growth attachment); the pledge (land a later power holds back) is a seam that
  * answers 0 until its step.
  * <p>
@@ -97,7 +98,7 @@ public final class ManaRules {
 		Inventory inventory = player.getInventory();
 		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
 			ItemStack stack = inventory.getItem(slot);
-			if (stack.isEmpty() || !ownGenuineMaster(stack, registry, who)) continue;
+			if (stack.isEmpty() || !ownsMaster(stack, registry, who)) continue;
 			best = Math.max(best, MemoryRules.tier(stack));
 		}
 		return Math.min(ITEMS_CAP, TIER_STEP * best);
@@ -111,17 +112,17 @@ public final class ManaRules {
 		Inventory inventory = player.getInventory();
 		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
 			ItemStack stack = inventory.getItem(slot);
-			if (!stack.isEmpty() && ownGenuineMaster(stack, registry, who)) out.add(stack);
+			if (!stack.isEmpty() && ownsMaster(stack, registry, who)) out.add(stack);
 		}
 		return out;
 	}
 
-	// A master stack that is the registry's genuine instance and whose owner is this player (not merely allowed)
-	private static boolean ownGenuineMaster(ItemStack stack, MasterRegistry registry, UUID who) {
+	// An issued master owned by this player
+	private static boolean ownsMaster(ItemStack stack, MasterRegistry registry, UUID who) {
 		ArtifactData data = Artifacts.data(stack);
 		if (data == null || data.master().isEmpty()) return false;
-		MasterEntry entry = registry.entry(data.master().get());
-		return entry != null && entry.instance().equals(data.instance()) && entry.isOwner(who);
+		MasterEntry entry = AccessService.masterEntry(data, registry);
+		return entry != null && entry.isOwner(who);
 	}
 
 	// Ordered Ether rites plus camps, the anchor and registered permanent source credits.

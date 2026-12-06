@@ -124,7 +124,7 @@ public class MemoryGameTest {
 			.map(packet -> packet.getSound().value().location() + " " + packet.getVolume() + " " + packet.getPitch()).toList();
 	}
 
-	// Only the player the artifact answers to: a stranger, a twin, a blank, a plain item and an empty slot count nothing
+	// Only the player the artifact answers to: a stranger, an unissued master, a blank, a plain item and an empty slot count nothing
 	@GameTest
 	public void gated(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
@@ -135,11 +135,11 @@ public class MemoryGameTest {
 				Component.literal("stranger"));
 			helper.assertValueEqual(ores(foreign), 0, Component.literal("stranger's bump not counted"));
 
-			ItemStack twin = TestUtil.master(helper, "night_hag", p.nameAndId());
-			TestUtil.master(helper, "night_hag", p.nameAndId());
-			p.setItemSlot(EquipmentSlot.HEAD, twin);
-			helper.assertValueEqual(MemoryService.bump(p, EquipmentSlot.HEAD, MemoryCounter.MINUTES_WORN, 60), Result.REFUSED, Component.literal("twin"));
-			helper.assertValueEqual(Artifacts.memory(twin).get(MemoryCounter.MINUTES_WORN), 0, Component.literal("twin's bump not counted"));
+			ItemStack unissued = TestUtil.master(helper, "night_hag", p.nameAndId());
+			TestUtil.registry(helper).restore(TestUtil.id("night_hag"), null);
+			p.setItemSlot(EquipmentSlot.HEAD, unissued);
+			helper.assertValueEqual(MemoryService.bump(p, EquipmentSlot.HEAD, MemoryCounter.MINUTES_WORN, 60), Result.REFUSED, Component.literal("unissued master"));
+			helper.assertValueEqual(Artifacts.memory(unissued).get(MemoryCounter.MINUTES_WORN), 0, Component.literal("unissued master gains no memory"));
 
 			ItemStack framed = TestUtil.framed(helper, Items.DIAMOND_SWORD, TestUtil.player());
 			p.setItemSlot(EquipmentSlot.MAINHAND, framed);

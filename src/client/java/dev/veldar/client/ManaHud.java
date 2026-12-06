@@ -297,10 +297,10 @@ public final class ManaHud {
 			ItemStack stack = player.getItemBySlot(slot);
 			ArtifactData data = Artifacts.data(stack);
 			if (data == null || PowerSlot.of(stack).equipmentSlot() != slot) continue;
-			if (!(ClientMasterView.status(data) instanceof ClientMasterView.Genuine genuine) || !genuine.entry().grants(who)) continue;
+			if (!(ClientMasterView.status(data) instanceof ClientMasterView.Issued issued) || !issued.entry().grants(who)) continue;
 			for (PowerGrant grant : ClientPowerTable.get().grants(stack, data)) {
 				if (grant.manaClass().orElse(null) != ManaClass.EVENT || grant.key() == PowerKey.NONE || grant.mana() <= 0) continue;
-				if (genuine.entry().stage() < grant.minStage()) continue;
+				if (issued.entry().stage() < grant.minStage()) continue;
 				if (grant.hasCooldown() && cooldowns.isOnCooldown(CooldownProbes.of(grant.power()))) continue;
 				int price = Math.min(grant.mana(), reserve);
 				if (best == 0 || price < best) best = price;

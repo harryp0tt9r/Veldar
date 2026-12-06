@@ -848,8 +848,8 @@ public class ChannelGameTest {
 	}
 
 	/**
-	 * A star that has become a twin while the channel ran (issued to someone else) is refused at the end like at the start:
-	 * the twin's line, the price back, no cooldown, nowhere new.
+	 * A star issued to someone else while the channel ran is refused at the end like at the start:
+	 * the refusal, the price back, no cooldown, nowhere new.
 	 */
 	@GameTest
 	public void theAccessIsAskedAgainAtTheCompletion(GameTestHelper helper) {
@@ -859,8 +859,8 @@ public class ChannelGameTest {
 			TestUtil.master(helper, "lodestar", TestUtil.player(), 1);
 			cues(s);
 			s.ticks(20);
-			gaveBack(helper, s, "a twin");
-			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the interrupt of the twin"));
+			gaveBack(helper, s, "loss of access");
+			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the interrupt after losing access"));
 			atStart(helper, s, "he stays");
 		}
 		helper.succeed();

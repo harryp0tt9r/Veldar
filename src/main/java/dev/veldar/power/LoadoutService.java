@@ -53,7 +53,7 @@ public final class LoadoutService {
 		ServerEntityEvents.EQUIPMENT_CHANGE.register((entity, slot, previous, current) -> {
 			if (entity instanceof ServerPlayer player) markDirty(player);
 		});
-		// After the join sweep of Reconciler (listeners run in registration order)
+		// After Reconciler refreshes the inventory (listeners run in registration order)
 		ServerPlayerEvents.JOIN.register(LoadoutService::markDirty);
 		ServerPlayerEvents.AFTER_RESPAWN.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_COPY);
 		ServerPlayerEvents.AFTER_RESPAWN.register(AFTER_COPY, (oldPlayer, newPlayer, alive) -> markDirty(newPlayer));
@@ -83,7 +83,7 @@ public final class LoadoutService {
 			AccessResult access = AccessService.check(player.getUUID(), stack, registry);
 			ArtifactData data = Artifacts.data(stack);
 			instances.put(slot, data.instance());
-			MasterEntry master = genuine(data, registry);
+			MasterEntry master = AccessService.masterEntry(data, registry);
 			int stage = master != null ? master.stage() : data.stage();
 			UpgradeAdditions additions = master == null ? UpgradeAdditions.EMPTY : Upgrades.additions(data.master().orElseThrow(), master);
 			List<PowerGrant> grants = new ArrayList<>(Powers.grants(stack, data));
@@ -109,20 +109,14 @@ public final class LoadoutService {
 		return new PowerDef(base.id(), base.kind(), params, base.property(), base.strength(), base.silentInCombat(), base.drip(), base.defaultOn(), base.skill());
 	}
 
-	private static @Nullable MasterEntry genuine(ArtifactData data, MasterRegistry registry) {
-		if (data.master().isEmpty()) return null;
-		MasterEntry entry = registry.entry(data.master().get());
-		return entry != null && entry.instance().equals(data.instance()) ? entry : null;
-	}
-
-	// A genuine master's stage is the registry's, whatever the snapshot says; anything else answers with its own
+	// An issued master's stage comes from the registry. Other artifacts use their snapshot.
 	public static int stage(ArtifactData data, MasterRegistry registry) {
-		MasterEntry entry = genuine(data, registry);
+		MasterEntry entry = AccessService.masterEntry(data, registry);
 		return entry != null ? entry.stage() : data.stage();
 	}
 
 	public static boolean tuningAvailable(ArtifactData data, PowerGrant grant, MasterRegistry registry) {
-		return tuningAvailable(data.master().orElse(null), genuine(data, registry), grant);
+		return tuningAvailable(data.master().orElse(null), AccessService.masterEntry(data, registry), grant);
 	}
 
 	private static boolean tuningAvailable(@Nullable Identifier masterId, @Nullable MasterEntry master, PowerGrant grant) {

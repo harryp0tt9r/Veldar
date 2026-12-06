@@ -18,7 +18,7 @@ import dev.veldar.VeldarPermissions;
 
 /**
  * Messages for the people who run the server: chat to every online admin (OP or veldar.admin) and the log as [Veldar].
- * Reports of things that keep happening (twins, dupes) go through sendThrottled.
+ * Reports of things that keep happening (void rescues) go through sendThrottled.
  */
 public final class AdminChannel {
 	// Five minutes: the window of a repeated report about the same thing

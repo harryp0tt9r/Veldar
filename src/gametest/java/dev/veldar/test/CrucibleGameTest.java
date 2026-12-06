@@ -135,23 +135,19 @@ public class CrucibleGameTest {
 			TestUtil.registry(helper).allow(TestUtil.id("dry_wind"), dev.veldar.artifact.Grant.of(allowed));
 			master.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
 			master.getInventory().setItem(1, genuine.copy());
-			ItemStack twin = genuine.copy();
-			dev.veldar.artifact.ArtifactData original = twin.get(VeldarComponents.ARTIFACT);
-			twin.set(VeldarComponents.ARTIFACT, new dev.veldar.artifact.ArtifactData(original.schema(), UUID.randomUUID(), original.master(),
-				original.stage(), original.sockets(), original.owner(), original.allowed(), original.accessRevision(), original.season()));
 			stranger.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
 			allowed.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
 			helper.assertFalse(CrucibleTestUtil.click(helper, stranger, CENTRE).consumesAction(), "foreign owner refused");
 			helper.assertFalse(CrucibleTestUtil.click(helper, allowed, CENTRE).consumesAction(), "allowed is not owner");
 			helper.assertTrue(crucible.getItem().isEmpty(), "refusals do not place");
 
-			// A real owner identity and the genuine registry instance, not the test player's random UUID.
+			// The registry owner can place a master stack.
 			FakePlayer actualOwner = FakePlayer.get(helper.getLevel(), new com.mojang.authlib.GameProfile(owner.id(), owner.name()));
 			actualOwner.setGameMode(GameType.SURVIVAL);
-			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, twin.copy());
-			helper.assertFalse(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner cannot place a twin");
-			helper.assertTrue(crucible.getItem().isEmpty(), "twin refusal leaves the slot empty");
-			TestUtil.assertSame(helper, twin, actualOwner.getMainHandItem(), "twin refusal leaves the hand unchanged");
+			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(TestUtil.def("dry_wind").item()));
+			helper.assertFalse(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner cannot place a blank master");
+			helper.assertTrue(crucible.getItem().isEmpty(), "the slot remains empty");
+			helper.assertTrue(actualOwner.getMainHandItem().is(TestUtil.def("dry_wind").item()), "the blank stays in hand");
 			actualOwner.setItemInHand(InteractionHand.MAIN_HAND, genuine.copy());
 			helper.assertTrue(CrucibleTestUtil.click(helper, actualOwner, CENTRE).consumesAction(), "owner places");
 			helper.assertTrue(actualOwner.getMainHandItem().isEmpty(), "single item consumed");

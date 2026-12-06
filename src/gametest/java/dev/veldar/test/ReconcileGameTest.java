@@ -2,17 +2,16 @@ package dev.veldar.test;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.players.NameAndId;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -31,6 +30,7 @@ import dev.veldar.access.AccessResult;
 import dev.veldar.access.AccessService;
 import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.ArtifactData;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.ArtifactMemory;
 import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Grant;
@@ -38,14 +38,11 @@ import dev.veldar.artifact.Socket;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.item.VeldarComponents;
-import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.master.MasterService;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.memory.MemoryRules;
-import dev.veldar.text.AdminChannel;
 
-// Bringing stacks up to date when touched (§2.9): the snapshot follows the registry, twins keep theirs, the schema hook,
-// names, the holder note, sockets after an upgrade, and the admin reports of the sweep (dupes, twins, blanks; A55)
+// Snapshot refresh, schema upgrades, holder names and socket normalization.
 public class ReconcileGameTest {
 	@GameTest
 	public void chestThenTouch(GameTestHelper helper) {
@@ -70,7 +67,7 @@ public class ReconcileGameTest {
 			helper.assertValueEqual(AccessService.check(a.getUUID(), chest.getItem(0), registry), AccessResult.DENIED, Component.literal("a lost it"));
 
 			a.getInventory().setItem(3, chest.removeItemNoUpdate(0));
-			Reconciler.sweep(server, List.of(a));
+			Reconciler.refreshInventory(a);
 			ArtifactData after = a.getInventory().getItem(3).get(VeldarComponents.ARTIFACT);
 			MasterEntry entry = registry.entry(id);
 			helper.assertValueEqual(after.owner(), Optional.of(Grant.of(b)), Component.literal("snapshot owner"));
@@ -85,32 +82,43 @@ public class ReconcileGameTest {
 	}
 
 	@GameTest
-	public void twinUntouched(GameTestHelper helper) {
+	public void savedEarlierMasterUsesCurrentRegistryAccess(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
+		Identifier id = TestUtil.id("great_serpent");
 		TestUtil.withMasters(helper, () -> {
-			MasterRegistry registry = TestUtil.registry(helper);
-			FakePlayer a = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			ItemStack old = TestUtil.master(helper, "great_serpent", a.nameAndId());
-			TestUtil.master(helper, "great_serpent", a.nameAndId());
-			MasterService.setOwner(server, TestUtil.id("great_serpent"), TestUtil.player());
-			a.getInventory().setItem(0, old);
-			ArtifactData before = old.get(VeldarComponents.ARTIFACT);
-			ItemStack copy = old.copy();
-			Reconciler.sweep(server, List.of(a));
-			helper.assertValueEqual(a.getInventory().getItem(0).get(VeldarComponents.ARTIFACT), before, Component.literal("the twin keeps its snapshot"));
-			helper.assertTrue(TestUtil.sameInstance(copy, a.getInventory().getItem(0)), "nothing else written on the twin");
-			helper.assertValueEqual(AccessService.check(a.getUUID(), old, registry), AccessResult.TWIN, Component.literal("twin"));
+			NameAndId former = TestUtil.player();
+			NameAndId owner = TestUtil.player();
+			NameAndId ally = TestUtil.player();
+			NameAndId outsider = TestUtil.player();
+			ItemStack earlier = TestUtil.master(helper, "great_serpent", former, 3);
+			ArtifactData previous = Artifacts.data(earlier);
+			ArtifactMemory memory = ArtifactMemory.EMPTY.bump(MemoryCounter.BLOCKS_MINED, 33);
+			earlier.set(VeldarComponents.MEMORY, memory);
+			TestUtil.master(helper, "great_serpent", former, 2);
+			MasterService.allow(server, id, ally);
+			MasterService.setOwner(server, id, owner);
 
-			// The creative tab shows silent display twins
-			CreativeModeTab tab = BuiltInRegistries.CREATIVE_MODE_TAB.getValueOrThrow(VeldarCreativeTab.KEY);
-			tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
-			int masters = 0;
-			for (ItemStack s : tab.getDisplayItems()) {
-				if (!s.has(VeldarComponents.ARTIFACT)) continue;
-				masters++;
-				helper.assertValueEqual(AccessService.check(a.getUUID(), s, registry), AccessResult.TWIN, Component.literal("tab " + s.getItem()));
-			}
-			helper.assertValueEqual(masters, 10, Component.literal("tab masters checked"));
+			ItemStack loaded = TestUtil.nbtRoundTrip(helper, ItemStack.CODEC, earlier);
+			MasterRegistry registry = TestUtil.nbtRoundTrip(helper, MasterRegistry.CODEC, TestUtil.registry(helper));
+			helper.assertValueEqual(Artifacts.data(loaded), previous, Component.literal("old snapshot decoded"));
+			helper.assertValueEqual(AccessService.check(owner.id(), loaded, registry), AccessResult.GRANTED, Component.literal("new owner"));
+			helper.assertValueEqual(AccessService.check(ally.id(), loaded, registry), AccessResult.GRANTED, Component.literal("ally"));
+			helper.assertValueEqual(AccessService.check(former.id(), loaded, registry), AccessResult.DENIED, Component.literal("former owner"));
+			helper.assertValueEqual(AccessService.check(outsider.id(), loaded, registry), AccessResult.DENIED, Component.literal("outsider"));
+			helper.assertTrue(Reconciler.reconcile(loaded, null, registry), "old snapshot refreshed");
+			ArtifactData refreshed = Artifacts.data(loaded);
+			helper.assertValueEqual(refreshed.instance(), previous.instance(), Component.literal("physical identity kept"));
+			helper.assertValueEqual(refreshed.owner(), Optional.of(Grant.of(owner)), Component.literal("live owner"));
+			helper.assertValueEqual(refreshed.allowed(), List.of(Grant.of(ally)), Component.literal("live access list"));
+			helper.assertValueEqual(refreshed.stage(), 1, Component.literal("live stage"));
+			helper.assertValueEqual(Artifacts.memory(loaded), memory, Component.literal("memory kept"));
+
+			ItemStack preview = new ItemStack(TestUtil.def("great_serpent").item());
+			preview.set(VeldarComponents.ARTIFACT, new ArtifactData(previous.schema(), UUID.randomUUID(), previous.master(),
+				2, List.of(), Optional.empty(), List.of(), 0, previous.season()));
+			ItemStack loadedPreview = TestUtil.nbtRoundTrip(helper, ItemStack.CODEC, preview);
+			helper.assertValueEqual(AccessService.check(owner.id(), loadedPreview, registry), AccessResult.INVALID,
+				Component.literal("an older creative preview remains silent"));
 		}, "great_serpent");
 		helper.succeed();
 	}
@@ -162,7 +170,7 @@ public class ReconcileGameTest {
 			helper.assertValueEqual(entry.owner(), Optional.of(Grant.of(p)), Component.literal("registry owner name"));
 			helper.assertValueEqual(entry.revision(), revision, Component.literal("no revision bump"));
 			p.getInventory().setItem(0, master);
-			Reconciler.sweep(server, List.of(p));
+			Reconciler.refreshInventory(p);
 			helper.assertValueEqual(master.get(VeldarComponents.ARTIFACT).owner(), Optional.of(Grant.of(p)), Component.literal("snapshot owner name"));
 		}, "windfall");
 		helper.succeed();
@@ -208,12 +216,12 @@ public class ReconcileGameTest {
 			int revision = registry.entry(id).revision();
 			holder.getInventory().setItem(0, bow);
 			registry.setDirty(false);
-			Reconciler.sweep(server, List.of(holder));
+			Reconciler.refreshInventory(holder);
 			helper.assertValueEqual(registry.entry(id).lastHolder(), Optional.of(Grant.of(holder)), Component.literal("holder noted"));
 			helper.assertTrue(registry.isDirty(), "a new holder marks dirty");
 			helper.assertValueEqual(registry.entry(id).revision(), revision, Component.literal("no revision bump"));
 			registry.setDirty(false);
-			Reconciler.sweep(server, List.of(holder));
+			Reconciler.refreshInventory(holder);
 			helper.assertFalse(registry.isDirty(), "the same holder is noted once");
 		}, "snake_tongue");
 		helper.succeed();
@@ -230,64 +238,11 @@ public class ReconcileGameTest {
 		helper.assertValueEqual(sleeping.get(VeldarComponents.ARTIFACT).sockets().size(), 2, Component.literal("two sockets before the sweep"));
 		p.getInventory().setItem(0, sleeping);
 		p.getInventory().setItem(1, awake);
-		Reconciler.sweep(server, List.of(p));
+		Reconciler.refreshInventory(p);
 		helper.assertValueEqual(p.getInventory().getItem(0).get(VeldarComponents.ARTIFACT).sockets(), List.of(Socket.EMPTY, Socket.EMPTY, Socket.DORMANT),
 			Component.literal("tier 0: the third socket sleeps"));
 		helper.assertValueEqual(p.getInventory().getItem(1).get(VeldarComponents.ARTIFACT).sockets(), List.of(Socket.EMPTY, Socket.EMPTY, Socket.EMPTY),
 			Component.literal("tier 1: the third socket is open"));
-		helper.succeed();
-	}
-
-	@GameTest
-	public void dupeWatch(GameTestHelper helper) {
-		MinecraftServer server = helper.getLevel().getServer();
-		TestUtil.withMasters(helper, () -> {
-			FakePlayer a = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			FakePlayer b = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			ItemStack pickaxe = TestUtil.master(helper, "great_serpent", a.nameAndId());
-			a.getInventory().setItem(0, pickaxe);
-			b.getInventory().setItem(5, pickaxe.copy());
-			Reconciler.sweep(server, List.of(a, b));
-			Reconciler.sweep(server, List.of(a, b));
-			List<String> lines = TestUtil.adminLinesWith(AdminChannel.recent(), b.getPlainTextName());
-			helper.assertValueEqual(lines, List.of("Вещь мастера Полоз раздвоилась: она у " + a.getPlainTextName() + " и у " + b.getPlainTextName() + "."),
-				Component.literal("one report within the window"));
-			helper.assertFalse(a.getInventory().getItem(0).isEmpty() || b.getInventory().getItem(5).isEmpty(), "nothing is deleted");
-
-			// Two copies in one inventory are a dupe as well (a fresh instance, so a fresh report)
-			FakePlayer c = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			ItemStack fresh = TestUtil.master(helper, "great_serpent", c.nameAndId());
-			c.getInventory().setItem(0, fresh);
-			c.getInventory().setItem(1, fresh.copy());
-			Reconciler.sweep(server, List.of(c));
-			helper.assertValueEqual(TestUtil.adminLinesWith(AdminChannel.recent(), c.getPlainTextName()).size(), 1, Component.literal("same inventory"));
-		}, "great_serpent");
-		helper.succeed();
-	}
-
-	// Twins and blank masters seen in an inventory are reported to admins (A55), throttled, and left alone
-	@GameTest
-	public void twinAndBlankReported(GameTestHelper helper) {
-		MinecraftServer server = helper.getLevel().getServer();
-		TestUtil.withMasters(helper, () -> {
-			FakePlayer holder = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			ItemStack genuine = TestUtil.master(helper, "dry_wind", holder.nameAndId());
-			ItemStack twin = AccessGameTest.twinOf(genuine);
-			holder.getInventory().setItem(0, twin);
-			// Renamed on an anvil: the report still names the master
-			ItemStack blank = new ItemStack(TestUtil.def("windfall").item());
-			blank.set(DataComponents.CUSTOM_NAME, Component.literal("Топорик"));
-			holder.getInventory().setItem(1, blank);
-			ItemStack before = twin.copy();
-			Reconciler.sweep(server, List.of(holder));
-			Reconciler.sweep(server, List.of(holder));
-			String name = holder.getPlainTextName();
-			helper.assertValueEqual(TestUtil.adminLinesWith(AdminChannel.recent(), name),
-				List.of("У " + name + " двойник вещи мастера Суховей: он молчит.", "У " + name + " неврученная вещь мастера Бурелом: она молчит."),
-				Component.literal("one report each"));
-			helper.assertTrue(TestUtil.sameInstance(before, holder.getInventory().getItem(0)), "the twin is untouched");
-			helper.assertTrue(holder.getInventory().getItem(1).is(TestUtil.def("windfall").item()), "the blank is untouched");
-		}, "dry_wind");
 		helper.succeed();
 	}
 

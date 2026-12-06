@@ -26,7 +26,7 @@ import dev.veldar.power.PowerSlot;
 /**
  * Worn armor has no slot in the hotbar, so its cooling powers show here (§5.5, FT-C12): one 16 px icon per worn artifact
  * piece with a power cooling down, drawn as an item with its decorations, so the cooldown overlay sweeps it as in the
- * hotbar (GuiGraphicsExtractorMixin). Twins and blank masters show nothing, as in the hotbar. The row starts 124 px right
+ * hotbar (GuiGraphicsExtractorMixin). Invalid and blank masters show nothing, as in the hotbar. The row starts 124 px right
  * of the centre, clear of a left-handed player's offhand slot (+91..+120) and the attack indicator (+97..+115), on the
  * hotbar's item line, 18 px apart, and wraps 18 px up before the right edge. Attached after the hotbar, so it shares its
  * render condition: hidden with F1 and in spectator mode. Since 0.2.5 it goes round the flask's footprint (ManaHud).

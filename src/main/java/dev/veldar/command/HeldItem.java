@@ -8,6 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
+import dev.veldar.access.AccessService;
 import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
@@ -19,10 +20,8 @@ import dev.veldar.text.Texts;
 
 /**
  * What a hand target meets in the main hand of its holder (the sender, or the player of `execute as`), brought up to
- * date by Reconciler first. GENUINE: the registry's own instance of a master; TWIN: a master id with another instance;
- * UNISSUED: a master id with no registry entry; UNKNOWN: an id the table does not know; BLANK: a master's item without
- * veldar:artifact (a vanilla /give, A48), with the registry's entry when that master is issued already (then it can
- * never become the genuine one).
+ * date by Reconciler first. ISSUED: a registered master; UNISSUED: a master id with no registry entry; UNKNOWN:
+ * an id the table does not know; BLANK: a master's item without veldar:artifact or an old creative preview.
  */
 public record HeldItem(ServerPlayer holder, ItemStack stack, Kind kind, @Nullable MasterDef def, @Nullable ArtifactData data,
 		@Nullable MasterEntry entry) {
@@ -30,8 +29,7 @@ public record HeldItem(ServerPlayer holder, ItemStack stack, Kind kind, @Nullabl
 		EMPTY,
 		PLAIN,
 		PLAYER_ARTIFACT,
-		GENUINE,
-		TWIN,
+		ISSUED,
 		UNISSUED,
 		UNKNOWN,
 		BLANK
@@ -53,7 +51,8 @@ public record HeldItem(ServerPlayer holder, ItemStack stack, Kind kind, @Nullabl
 		if (def == null) return new HeldItem(holder, stack, Kind.UNKNOWN, null, data, null);
 		MasterEntry entry = registry.entry(def.id());
 		if (entry == null) return new HeldItem(holder, stack, Kind.UNISSUED, def, data, null);
-		return new HeldItem(holder, stack, entry.instance().equals(data.instance()) ? Kind.GENUINE : Kind.TWIN, def, data, entry);
+		if (AccessService.masterEntry(data, registry) == null) return new HeldItem(holder, stack, Kind.BLANK, def, null, entry);
+		return new HeldItem(holder, stack, Kind.ISSUED, def, data, entry);
 	}
 
 	public Component label() {
@@ -61,22 +60,19 @@ public record HeldItem(ServerPlayer holder, ItemStack stack, Kind kind, @Nullabl
 	}
 
 	/**
-	 * Why a command that edits a genuine master or a player artifact refuses what the hand holds: nothing, a plain item,
-	 * a twin, an id the table does not know, a master no one owns yet (owner hand makes it genuine), or a blank of a
-	 * master issued already (owner hand cannot adopt it: the hint would only repeat the refused command).
+	 * Explains why a held item cannot be edited or suggests adoption for an unissued master.
 	 */
 	public CommandSyntaxException refusal() {
 		return switch (kind) {
 			case EMPTY -> VeldarCommands.failure(CommandTexts.HAND_EMPTY);
 			case PLAIN -> VeldarCommands.failure(CommandTexts.HAND_PLAIN);
-			case TWIN -> VeldarCommands.failure(CommandTexts.HAND_TWIN, Texts.master(def.id()));
 			case UNKNOWN -> VeldarCommands.failure(CommandTexts.HAND_UNKNOWN, data.master().orElseThrow().toString());
 			// Only a blank has an entry here: its master is issued already
 			case UNISSUED, BLANK -> entry != null
 				? VeldarCommands.failure(CommandTexts.HAND_BLANK_ISSUED, Texts.master(def.id()), VeldarCommands.owner(entry.owner().orElse(null)))
 				: VeldarCommands.failure(CommandTexts.HAND_UNISSUED, Texts.master(def.id()),
 					Texts.cmd(Texts.CMD_OWNER, Texts.TARGET_HAND, CommandTexts.player()));
-			case PLAYER_ARTIFACT, GENUINE -> throw new IllegalStateException("no refusal for " + kind);
+			case PLAYER_ARTIFACT, ISSUED -> throw new IllegalStateException("no refusal for " + kind);
 		};
 	}
 }

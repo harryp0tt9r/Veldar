@@ -18,12 +18,10 @@ import dev.veldar.master.Masters;
  * resolves them; the server's own copy resolves them for the log). Chat lines carry the prefix «[Наследие]» (D16).
  */
 public final class Texts {
+	public static final String ADMIN_BLANK_SEEN = "veldar.admin.blank_seen";
 	public static final String PREFIX = "veldar.prefix";
 
 	// Admin channel
-	public static final String ADMIN_SPLIT = "veldar.admin.split";
-	public static final String ADMIN_TWIN_SEEN = "veldar.admin.twin_seen";
-	public static final String ADMIN_BLANK_SEEN = "veldar.admin.blank_seen";
 	// A reload of the power files that had errors (0.2.1): their count, details in the log
 	public static final String ADMIN_POWER_TABLE_ERRORS = "veldar.admin.power_table_errors";
 
@@ -112,7 +110,7 @@ public final class Texts {
 	public static final String TARGET_HAND = "hand";
 
 	// Every key above, for the lang test
-	public static final List<String> KEYS = List.of(PREFIX, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS,
+	public static final List<String> KEYS = List.of(PREFIX, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS,
 		DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE, MANA_LOW, SECOND_WIND_OPEN,
 		DENY_HINT, DENY_HINT_HAND, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, ADMIN_HEARTH_LIT,
 		ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD);

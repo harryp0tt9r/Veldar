@@ -64,6 +64,11 @@ public record ArtifactData(int schema, UUID instance, Optional<Identifier> maste
 		return master.isPresent();
 	}
 
+	// Creative tabs in older versions minted stage-2 display stacks with an empty, revision-zero snapshot.
+	public boolean isLegacyMasterPreview() {
+		return isMaster() && stage == 2 && accessRevision == 0 && owner.isEmpty() && allowed.isEmpty() && sockets.isEmpty();
+	}
+
 	public boolean isOwner(UUID player) {
 		return owner.isPresent() && owner.get().id().equals(player);
 	}

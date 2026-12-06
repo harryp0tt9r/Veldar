@@ -74,14 +74,13 @@ public final class InfoCommands {
 	}
 
 	/**
-	 * The main-hand stack: its kind, ids, and every field of the snapshot (a genuine master's stage, owner and allowed
+	 * The main-hand stack: its kind, ids, and every field of the snapshot (an issued master's stage, owner and allowed
 	 * come from the registry, the truth); a blank master only has its kind and ids.
 	 */
 	private static int held(CommandContext<CommandSourceStack> ctx, HeldItem hand) throws CommandSyntaxException {
 		String kind = switch (hand.kind()) {
-			case GENUINE -> CommandTexts.KIND_MASTER;
+			case ISSUED -> CommandTexts.KIND_MASTER;
 			case PLAYER_ARTIFACT -> CommandTexts.KIND_ARTIFACT;
-			case TWIN -> CommandTexts.KIND_TWIN;
 			case BLANK -> CommandTexts.KIND_BLANK;
 			case UNISSUED -> CommandTexts.KIND_UNISSUED;
 			case UNKNOWN -> CommandTexts.KIND_UNKNOWN;
@@ -99,7 +98,7 @@ public final class InfoCommands {
 		}
 		ArtifactData data = hand.data();
 		if (data != null) {
-			MasterEntry entry = hand.kind() == HeldItem.Kind.GENUINE ? hand.entry() : null;
+			MasterEntry entry = hand.kind() == HeldItem.Kind.ISSUED ? hand.entry() : null;
 			int stage = entry != null ? entry.stage() : data.stage();
 			lines.add(stage(stage));
 			lines.add(line(CommandTexts.INFO_SOCKETS, sockets(data)));

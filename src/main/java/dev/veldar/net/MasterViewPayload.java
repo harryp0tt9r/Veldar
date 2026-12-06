@@ -24,7 +24,7 @@ import dev.veldar.data.MasterRegistry;
 
 /**
  * Clientbound play veldar:master_view: what the client needs of the registry to draw master tooltips anywhere (chests,
- * frames, other players) and to mark twins. Sent on join and to everyone after every registry change.
+ * frames, other players). Sent on join and to everyone after every registry change.
  */
 public record MasterViewPayload(Map<Identifier, Entry> entries) implements CustomPacketPayload {
 	public static final int MAX_ENTRIES = 64;
@@ -34,7 +34,7 @@ public record MasterViewPayload(Map<Identifier, Entry> entries) implements Custo
 			HashMap::new, Identifier.STREAM_CODEC, Entry.STREAM_CODEC, MAX_ENTRIES)
 		.map(MasterViewPayload::new, MasterViewPayload::entries);
 
-	// One master as the client sees it: the genuine instance and its access
+	// One master as the client sees it, including the issued stack ID for old creative previews
 	public record Entry(UUID instance, Optional<Grant> owner, List<Grant> allowed, int stage) {
 		public static final StreamCodec<ByteBuf, Entry> STREAM_CODEC = StreamCodec.composite(
 			UUIDUtil.STREAM_CODEC, Entry::instance,

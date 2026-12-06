@@ -18,9 +18,8 @@ public record DispatchReport(PowerKey key, List<Step> steps, Optional<Component>
 	public enum Outcome {
 		// A condition failed, or the slot no longer holds the entry's instance: the next entry is asked
 		SKIPPED,
-		// The stack does not answer to the player (a stranger), is a twin, or is not awake enough for the power
+		// The stack does not answer to the player or its stage is too low
 		DENIED,
-		TWIN,
 		STAGE,
 		// Toggled, or the effect succeeded (the cooldown started)
 		FIRED,

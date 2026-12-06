@@ -54,24 +54,23 @@ public final class ArtifactTooltip {
 	}
 
 	static void artifact(ArtifactData data, DataComponentGetter components, Consumer<Component> lines) {
-		// Masters: the live registry view for the genuine instance, «Двойник: молчит» for a twin, the stack's snapshot
-		// before the view arrives. Player artifacts: the component itself
+		// Masters use the live registry view when available. Player artifacts use their component.
 		ClientMasterView.Status status = ClientMasterView.status(data);
 		Optional<Grant> owner = data.owner();
 		List<Grant> allowed = data.allowed();
 		int stage = data.stage();
-		if (status instanceof ClientMasterView.Genuine genuine) {
-			owner = genuine.entry().owner();
-			allowed = genuine.entry().allowed();
-			stage = genuine.entry().stage();
+		if (status instanceof ClientMasterView.Issued issued) {
+			owner = issued.entry().owner();
+			allowed = issued.entry().allowed();
+			stage = issued.entry().stage();
 		}
 		if (data.isMaster()) {
 			lines.accept(Component.translatable("veldar.tooltip.master", stageName(stage)).withStyle(ChatFormatting.DARK_GRAY));
 		} else {
 			lines.accept(Component.translatable("veldar.tooltip.artifact").withStyle(ChatFormatting.DARK_GRAY));
 		}
-		if (status instanceof ClientMasterView.Twin) {
-			lines.accept(Component.translatable("veldar.tooltip.twin").withStyle(ChatFormatting.GRAY));
+		if (status instanceof ClientMasterView.Invalid) {
+			lines.accept(Component.translatable("veldar.tooltip.invalid").withStyle(ChatFormatting.GRAY));
 		} else {
 			lines.accept(labelled("veldar.tooltip.owner", owner.map(ArtifactTooltip::name).orElseGet(ArtifactTooltip::nobody)));
 			lines.accept(labelled("veldar.tooltip.allowed", names(allowed)));
@@ -81,8 +80,8 @@ public final class ArtifactTooltip {
 		if (master.isPresent() && master.get().descLines() > 0) {
 			lines.accept(Component.empty());
 			for (Component line : master.get().description(keyName())) lines.accept(line.copy().withStyle(ChatFormatting.GRAY));
-			// What each power the item's stage has reached does (0.2.14): a twin is silent and tells nothing
-			if (!(status instanceof ClientMasterView.Twin)) {
+			// Describe the powers an issued item has reached
+			if (!(status instanceof ClientMasterView.Invalid)) {
 				for (Component line : MasterHints.lines(master.get(), stage, keyName())) lines.accept(line.copy().withStyle(ChatFormatting.DARK_AQUA));
 			}
 		}

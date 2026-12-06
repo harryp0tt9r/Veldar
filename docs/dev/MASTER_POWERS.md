@@ -5,7 +5,7 @@ Implementation notes for Claude and developers, split from [MASTER_POWERS.md](..
 - **Checked against bytecode and API 26.3.** Natural spawning is impossible closer than 24 blocks to any player (`NaturalSpawner.isRightDistanceToPlayerAndSpawnPoint`, 576 = 24 squared), so the Караул has no light. Vanilla `ZombieVillager.startConverting` itself removes Weakness and applies Strength: the autotest keeps a whitelist of exactly this one pair and after each power checks that the effect lists of the player and the target are unchanged. `ItemEntity.age` is private, `setExtendedLifetime()` sets -6000.
 - **«Враг»** checks the shared `CanAffect` node: a mob of type `Enemy`, not from the tag `#veldar:bosses` (vanilla has no boss tag). «Вставшие» is the tag `#veldar:risen`.
 - **H key.** The dispatcher goes "hand first, then armor": with a master weapon in hand, H does not reach the armor (Порука, Перекладные), a test is needed. `MAX_Z = 2` is the number of Z powers per press, not related to stages.
-- **Risky hooks, by cost of a mistake:** `ALLOW_DEATH` and damage types `veldar:debt`, `veldar:oath`; the obelisk module `veldar-graves` (a fork of third-party code that holds a dead player's whole inventory in a block entity); the world-editing corruption engine of the obelisk (`dev.veldar.grave`, 0.3.14: it replaces blocks around a Rooted obelisk and must restore them exactly); the recall «Призыв» (0.3.15: it reissues a master and strips the old stacks everywhere, a mistake is a duplicate or a lost item, see "Recall (Призыв)"); the damage mixin M3 (`LivingEntityMixin` on `getDamageAfterArmorAbsorb` / `getDamageAfterMagicAbsorb`, not `hurtServer`) and its `DamageHooks` chain (Сухота, the chest rider, Гон, Берсерк, the mace cap, the Набат edge; Радуница later); launching a player by velocity; Калитка (visibility and piglin memory); private signatures that float between 26.x; own blocks with ticks; search through loaded chunks and traversal of projectiles; synchronization of signs and Эфир.
+- **Risky hooks, by cost of a mistake:** `ALLOW_DEATH` and damage types `veldar:debt`, `veldar:oath`; the obelisk module `veldar-graves` (a fork of third-party code that holds a dead player's whole inventory in a block entity); the world-editing corruption engine of the obelisk (`dev.veldar.grave`, 0.3.14: it replaces blocks around a Rooted obelisk and must restore them exactly); the recall «Призыв» (0.3.15: it transfers the same stack across independently saved inventories, see "Recall (Призыв)"); the damage mixin M3 (`LivingEntityMixin` on `getDamageAfterArmorAbsorb` / `getDamageAfterMagicAbsorb`, not `hurtServer`) and its `DamageHooks` chain (Сухота, the chest rider, Гон, Берсерк, the mace cap, the Набат edge; Радуница later); launching a player by velocity; Калитка (visibility and piglin memory); private signatures that float between 26.x; own blocks with ticks; search through loaded chunks and traversal of projectiles; synchronization of signs and Эфир.
 - **Drops.** The cost class for passives ("by the drop", `ManaService.drip`) is described in [MANA_CORE.md](MANA_CORE.md), «Drops».
 
 ## Death graves (veldar-graves, the obelisk)
@@ -38,7 +38,7 @@ The one place for the obelisk layer; the cards (`powers/earth_rumble.md`, `power
   - Anyone opens any obelisk at any moment, right after the death and later, and takes any stack through the chest view (the upstream grave GUI): ordinary stacks, master stacks, artifact copies, blanks, amulets, the Hearth item. No owner-only window, no killer bypass, no допуск filter, no protected-stack filter: the upstream grave protection is switched off and nothing is checked on open.
   - The owner's ПКМ opens the same view as everyone's; the owner's Shift+ПКМ restores every stack to its slot (masked slots too), overflow stays inside the obelisk (nothing ever falls out; swapped 27.10).
   - Master stacks that overflow on a restore take the protected drop path (never despawn, invulnerable, fire and lava proof, void rescue).
-  - A master stack taken by a stranger does not serve him: StrangerGuard (0.1.8) refuses hits, digging, use and wear. From stage 2 the owner recalls it ("Recall (Призыв)"); before stage 2 an admin reissues it (`/veldar give <item> ... reissue`) and the carried stack becomes a twin.
+  - A master stack taken by a stranger does not serve him: StrangerGuard (0.1.8) refuses hits, digging, use and wear. From stage 2 the owner recalls it ("Recall (Призыв)"); before stage 2 an admin can help recover the stack manually.
   - **XP** goes to the first player who opens the obelisk, owner or not: paid on that open, the stored `xp` zeroed, later opens get none. XP does not count for "not empty" (the root check and emptying look at stacks only). Admin removal and breaking an empty MEMORIAL drop any stored XP as orbs.
 - **Emptying:** an emptied FRESH or OPEN obelisk is removed (`REMOVED(EMPTIED)`), whoever took the last stack, a player or the recall through `removeStack`; nothing blackens. An emptied ROOTED obelisk is not removed: it keeps spreading until the flowers take its power, then it stays as a MEMORIAL until someone breaks it (if looting removed it, a passer-by would end the blackening and the flower would have no job). An emptied MEMORIAL stays until broken.
 - **Protection of a living obelisk (Fresh, Open, Rooted):** unbreakable in survival, blast-proof, immovable by pistons. `ServerLevel.mayInteract` plus an explicit skip: копание 3x3, Ров, Обкоп, «Рубка целиком» (Undercut) and Засыпь never break any obelisk, Memorial included.
@@ -137,13 +137,13 @@ The fork keeps the upstream config format; kept keys keep their names, new keys 
 - **The engine edits the world.** Mitigation: every change is recorded and reversible, nothing loads a chunk, the budget per tick is capped, `corruption.enabled` switches it off, and the tests below cover explosions, pistons, restarts and unloaded chunks.
 - **Updates:** on a new Minecraft version the module is ported by us; the cost sits outside the plan.
 - **Licence hygiene:** see "Why a separate module"; the build test below guards the nested jar, `LICENSE`, the notice and the sources jar.
-- **The recall reissues a master and strips old stacks** ("Recall (Призыв)"): a bug is a duplicate or a lost item. Mitigation: the registry switches to the new instance before the new stack exists, every older copy is then an inert twin, and the tests of "Recall (Призыв)".
+- **Recall transfers an existing stack** ("Recall (Призыв)"). Source and destination must be recoverable across an interrupted save.
 
 ### Tests
 
 The module is on the game-test classpath.
 - Death in lava, in the void, in the End, by a player, with a master item, with a full inventory; two deaths in one tick; `keepInventory` on gives no obelisk.
-- `veldar:artifact` survives death and opening; Reconciler does not flag a master that lies inside an obelisk.
+- `veldar:artifact` survives death and opening; the access check reads the same registry when the stack is taken out.
 - Drain: the owner and a friend at 6 blocks lose the share of the reserve per second down to 0, nobody at 7; the share follows the power band (FRESH, OPEN and a new ROOTED obelisk lose 2%), a MEMORIAL (power 0) drains nothing; two obelisks do not stack; creative and spectator, a player inside a Свеча circle, and the shovel in the main hand (not the off hand) are not drained; the line is printed once on entering.
 - Access: a stranger opens at once, in every state, and takes ordinary and master stacks; the master stack refuses him (StrangerGuard: hits, digging, use, wear); XP goes to the first opener only (owner or not), later opens get none; the owner's Shift+ПКМ restores slots, overflow stays inside, his plain ПКМ opens the view; an emptied FRESH or OPEN obelisk is removed, whoever empties it; a failed root check leaves OPEN, draining, removed when emptied; an emptied ROOTED obelisk stays; a MEMORIAL break is refused while a stack is inside.
 - Expiry: the root check at 36000 ticks, each failing condition leaves the obelisk OPEN (never MEMORIAL) and changes nothing else; a late chunk load runs the check on its first tick; an obelisk without the engine flag ends as OPEN and stays OPEN; a ROOTED obelisk at power 0 turns into a MEMORIAL on `DIED`.
@@ -155,7 +155,7 @@ The module is on the game-test classpath.
 
 ## Recall (Призыв)
 
-The stage-2 rule of all ten master items: from stage 2 the owner presses V and his master item is reissued into his inventory with a trident whoosh and a thunder crack, only if it was last seen in the world he is in. Rules and every line the player sees: [MASTER_POWERS.md](../MASTER_POWERS.md), «Призыв (со ступени 2)». It is not one of the 30 powers: no `PowerGrant` row, no loadout walk (the item is not on you), no tooltip power line. Step 0.3.15, shipped together with stage 2; the ten masters get it alike, so parity does not move. The user's words: «артефакт тпхнится в инвентарь игрока при нажатии кнопки ... (только в одном измерении)».
+The stage-2 rule of all ten master items: from stage 2 the owner presses V and his master item is transferred into his inventory with a trident whoosh and a thunder crack, when the server can locate and remove it in the current dimension. Rules and every line the player sees: [MASTER_POWERS.md](../MASTER_POWERS.md), «Призыв (со ступени 2)». It is not one of the 30 powers: no `PowerGrant` row, no loadout walk (the item is not on you), no tooltip power line. Step 0.3.15, shipped together with stage 2; the ten masters get it alike, so parity does not move. The user's words: «артефакт тпхнится в инвентарь игрока при нажатии кнопки ... (только в одном измерении)».
 
 ### Key and help
 
@@ -167,7 +167,7 @@ The stage-2 rule of all ten master items: from stage 2 the owner presses V and h
 
 ### Price and order of checks
 
-- **A press, not a hold:** one server tick, no state across ticks (where dupes live), nothing for damage to interrupt.
+- **A press, not a hold:** one server tick for the live transfer, with durable recovery for interrupted saves.
 - **Class and price:** event class, 12 Ether (a third of the stage-2 entry reserve 38) and cooldown 2400 ticks with no memory-tier cut (Призыв exists only from stage 2, and from stage 2 only the stage cooldown applies: user 26.10, docs/QUESTIONS.md «Твои ответы 26.10»), both charged only on success (the item delivered). Every refusal, a full inventory included, spends nothing and starts no cooldown.
 - **Outside the remainder rule and the drip line:** `recall` is not in the `event_reserve` set, work powers never keep Ether back for it, and it does not raise the passive line. No amulet, Подпитка, Огрех or crystal copy touches it.
 - **Ether check:** 12 / 0,164 = 73 s at reserve 38, 61 s at 49, 38 s at 72 with Второе дыхание: the 120 s cooldown binds everywhere. After death an owner at stage 2 has at least 15 Ether (half of gate 30), so a recall right after the respawn is affordable.
@@ -177,49 +177,34 @@ The stage-2 rule of all ten master items: from stage 2 the owner presses V and h
   1. The player owns a master (`MasterRegistry.ownedBy`; допуск does not count).
   2. That master is at stage 2 or higher (an owner change drops it to 1).
   3. The combat clock of the presser.
-  4. No **genuine** stack of it already on him: inventory, armor, offhand, cursor (twins do not count; his own ender chest is not "on him").
-  5. The registry entry has `mirror` and `seen` (entries minted before 0.3.15 get them the first time the sweep or a capture sees the genuine stack). This check comes before the world check, because without `seen` the world is unknown.
-  6. `seen.dimension` equals his current dimension. The refusal says only «не в этом мире», never where.
+  4. The target stack is absent from the player’s inventory, armor, offhand and cursor. The ender chest counts as a source.
+  5. A last-known location identifies the stack and offers a source to validate.
+  6. The source resolves to the same stack in his current dimension. The cross-dimension refusal says only «не в этом мире».
   7. Cooldown, then Ether.
-  8. A free place for the stack: the selected hotbar slot if empty, else a free slot. Without one the line is «Призыв: в сумке нет места.». This check runs before the registry switches, so nothing is reissued, retired or removed on refusal.
+  8. A free place for the stack: the selected hotbar slot if empty, else a free slot. Without one the line is «Призыв: в сумке нет места.». Check capacity before removing the source stack.
 - **Two masters (admin case):** one press recalls each owned master that passes checks 2, 4-6 and 8 (free places counted together); one price, one cooldown; the action-bar line joins the parts with « · ».
 
 ### Where it pulls from
 
-Nothing is fetched: the item is **reissued in place**. The registry switches to a new instance first; the old stack becomes a retired twin, removed now where loaded, else when touched.
+Transfer the exact existing stack. A last-known location helps find it. The source must confirm the UUID, master ID and slot before transfer. If no source can provide the stack, return a free refusal.
 
-| Where the old stack is | Removal |
+| Source | Access |
 |---|---|
-| Online player: inventory, cursor, open menu, ender chest | now |
-| Obelisk (anyone's) | now through the module (`removeStack`) if the module can edit the stacks with the chunk unloaded; else on the obelisk's `BLOCK_ENTITY_LOAD` (twins are purged before the root check runs). An emptied obelisk that does not blacken disappears (`REMOVED(EMPTIED)`); a blackening one stays |
-| Горнило centre slot | now if loaded, else on its block-entity load; a rite in progress stops for free (centre item changed) |
-| Ground, item frame, armor stand, mob, chest vehicle, copper golem | now if loaded, else `ServerEntityEvents.ENTITY_LOAD` |
-| Chest, barrel, dropper, dispenser, decorated pot | now if loaded, else on open or `BLOCK_ENTITY_LOAD` |
-| Offline player | his JOIN sweep (inventory, armor, offhand, ender chest); **his player file is never read or written** |
-| Hopper, shulker box (block or item) | a master may lie there since 0.2.14 (Protection.containerRefused keeps out only the Hearth item); a shulker box item with a master is kept from despawn and the void (Protection.holdsProtected) |
-| Bundle | impossible (BundleContentsMixin) |
-| Unloaded chunk, `/kill`-ed or lost stack | nothing to remove; the recall still works |
+| Online player | inventory, cursor, open menu or ender chest |
+| Obelisk | extract the stack through the module; an emptied non-blackening obelisk disappears (`REMOVED(EMPTIED)`), a blackening obelisk stays |
+| Горнило | extract from the centre slot and stop the active rite for free |
+| Ground, frame, stand, mob, container vehicle | resolve the loaded entity and its slot |
+| Chest, barrel, dropper, dispenser, pot, hopper or shulker | resolve the loaded container and the exact slot, including a supported nested item slot |
+| Offline player or unloaded chunk | refuse while inaccessible; retry after login or load |
+| Destroyed or missing stack | refuse |
 
 ### Implementation
 
-- **`MasterEntry`: three optional codec fields** (the 0.3.2 `tuning`/`peak` pattern, the format stays 1):
-  - `mirror`: the genuine stack's `DataComponentPatch` minus `veldar:artifact` (damage, enchantments, trims, custom name and the like). Written at mint, refreshed by the Reconciler and on memory bumps. `SavedDataStorage` uses `RegistryOps` in 26.3 (checked).
-  - `seen`: dimension, position, kind (PLAYER, GRAVE, ENTITY, CONTAINER), holder, entity or grave id. Fed by the Reconciler sweep, `ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL` and `AFTER_ENTITY_CHANGE_LEVEL`, item-entity `ENTITY_LOAD`, `MobCarriers`, the `veldar-graves` capture hook ("Hooks" above) and container opens. Only entities cross worlds, so a chest or an ender chest keeps its last holder's world.
-  - `retired`: up to 16 old instance UUIDs.
-- **`MasterRegistry.recall`** keeps owner, допуск, stage and `issuedTick`; new instance, revision +1, the old instance goes to `retired`, `seen` = the owner. **`MasterService.recall`** mints from the registry plus `mirror` (no Зарубка). Stage, memory, notches and sockets come from the registry and the mirror, never from the old stack.
-- **`RecallPurge.strip`** deletes a stack whose instance is retired, at every point of the table above and in the sweep; the holder gets one line. A retired id pushed out after 16 recalls is still an inert twin, reported as in 0.1.8.
-- **Delivery:** the place found by check 8 (the selected hotbar slot if empty, so the hammer lands in the hand, else a free slot), checked before inserting (creative `Inventory.add` deletes overflow).
-- **Ether:** `ManaService.spend(player, recall.mana)` after delivery; `recall` is not in the `event_reserve` set.
-- **JSON** (`power_rules.json`): `recall {min_stage 2, mana 12, cooldown_ticks 2400, thunder_delay_ticks 2, volume 1.5, pitch 1.2, retired_max 16}`; no tier cut (stage 2+).
-- **Log line** with owner, last holder, old and new instance. Admins remove a master through the registry, not `/clear`.
-- **Module API** ("Hooks" above): `removeStack(obeliskId, instanceUuid)` and the capture hook that reports each master stack put into an obelisk.
-
-### No dupes, crashes, full inventory
-
-- The registry holds one genuine instance per master and switches before the new stack exists. Every older copy (offline file, unloaded chunk, backup) is then a twin: no powers, StrangerGuard refuses use and wear. Purging is tidiness, not safety.
-- Nothing is read from the old stack, so nothing grown on it after the last mirror refresh carries over. The genuine count stays one: «powers create no items» holds. Adopting a twin is refused (`ALREADY_ISSUED`).
-- Crash between saves: the registry saved alone: the new stack is lost, the owner recalls again. The player file saved alone: his stack is a twin, check 4 ignores twins, he recalls again.
-- **Inventory full:** refused at check 8, before anything changes: the registry keeps the old instance, the old stack stays where it lies, no Ether is spent, no cooldown starts. Nothing is ever dropped on the ground.
+- Track the last verified location by physical stack UUID and master ID using the grave capture hook and the source’s normal movement or access callbacks. The location is a lookup hint. Ownership and stage come from the registry.
+- Check the destination slot and source together, then extract the stack and insert it. Carry all data components, including memory, damage, enchantments, trims, sockets and notches. Keep the physical UUID and registry entry.
+- Define crash recovery for two separately saved inventories before shipping. Keep enough durable transaction state to settle the same move once across either save order. Revalidate source and destination and cover conflicting changes during recovery.
+- Charge Ether and start cooldown only when the transfer succeeds. A full destination, unavailable source or other refusal leaves the item and both counters as they were.
+- JSON (`power_rules.json`): `recall {min_stage 2, mana 12, cooldown_ticks 2400, thunder_delay_ticks 2, volume 1.5, pitch 1.2}`.
 
 ### Both ends
 
@@ -229,14 +214,14 @@ Nothing is fetched: the item is **reissued in place**. The registry switches to 
 
 ### Tests
 
-- Every row of "Where it pulls from": an online thief (inventory, cursor, open menu, ender chest); an offline thief through a real relog (his file untouched, the twin purged on JOIN); an obelisk (loaded and unloaded; an emptied obelisk that does not blacken disappears, a blackening one stays); a Горнило mid-rite (free stop); ground, frame, stand, mob, chest minecart, chest, barrel, dropper, pot; an unloaded chunk; a `/kill`-ed stack.
+- Every row of "Where it pulls from": an online thief (inventory, cursor, open menu, ender chest); an offline holder (free refusal and a successful retry after real relog); an obelisk (loaded and unloaded; an emptied obelisk that does not blacken disappears, a blackening one stays); a Горнило mid-rite (free stop); ground, frame, stand, mob, chest minecart, chest, barrel, dropper, pot; a source in an unloaded chunk (retry after load); a destroyed stack (free refusal).
 - Each check of the order above with its line; two masters (admin); another world refused without naming it.
 - Full inventory (survival and creative): refused with the line, registry instance unchanged, old stack still in place, no Ether spent, cooldown not started, nothing on the ground; delivery into the empty selected slot; creative overflow not deleted.
-- Mirror carry-over: damage, enchantments, trims, memory, notches and sockets equal before and after; nothing grown on the old stack after the last refresh carries over.
-- Both crash orders (registry saved alone, player file saved alone).
+- Transfer preserves UUID, damage, enchantments, trims, memory, notches and sockets.
+- Crash recovery with only source saved, only destination saved, and repeated recovery.
 - The cooldown is kept through death and relog; no tier cut; 12 Ether charged only on success; the remainder line of a stage-2 player ignores `recall`.
 - A real V press screenshot (client test) with the action-bar line.
 
 ### Size and step
 
-**0.3.15 «Призыв» (0,9):** about 110 min, 4 agents, 1,5M subagent tokens, 3 weekly points (design estimate). Needs the 0.3.2 codec pattern and the `veldar-graves` hook (0.2.7); verify whether grave stacks are editable with the chunk unloaded. Steps 0.3.5-0.3.14 are cited by number across the docs, 0.3.15 only by [ROADMAP.md](../ROADMAP.md) itself, so «Призыв» takes 0.3.15 and «Свод второй игры» moves to 0.3.16. The step order inside a version is refined at its start; «Призыв» must ship in 0.3, because stage 2 arrives there and master items can be taken from obelisks.
+**0.3.15 «Призыв» (0,9):** about 110 min, 4 agents, 1,5M subagent tokens, 3 weekly points (design estimate). Needs source lookup, a restart-safe transfer and the `veldar-graves` hook (0.2.7). Steps 0.3.5-0.3.14 are cited by number across the docs, 0.3.15 only by [ROADMAP.md](../ROADMAP.md) itself, so «Призыв» takes 0.3.15 and «Свод второй игры» moves to 0.3.16. The step order inside a version is refined at its start; «Призыв» must ship in 0.3, because stage 2 arrives there and master items can be taken from obelisks.

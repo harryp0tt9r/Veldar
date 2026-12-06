@@ -175,11 +175,11 @@ public class RegistryGameTest {
 		helper.assertValueEqual(loaded.entry(NOT_IN_TABLE), r.entry(NOT_IN_TABLE), Component.literal("unknown entry decoded"));
 		MasterRegistry saved = TestUtil.nbtRoundTrip(helper, MasterRegistry.CODEC, loaded);
 		helper.assertValueEqual(saved.entries(), r.entries(), Component.literal("survives a second save"));
-		// A stack of the unknown id is a twin, even for its owner
+		// A stack of the unknown id is invalid even for its snapshot owner
 		ItemStack stack = new ItemStack(Items.NETHERITE_SWORD);
 		stack.set(VeldarComponents.ARTIFACT, new ArtifactData(ArtifactSchema.CURRENT, r.entry(NOT_IN_TABLE).instance(), Optional.of(NOT_IN_TABLE),
 			2, List.of(), Optional.of(a), List.of(), 1, VeldarSeason.CURRENT));
-		helper.assertValueEqual(AccessService.check(a.id(), stack, r), AccessResult.TWIN, Component.literal("unknown id"));
+		helper.assertValueEqual(AccessService.check(a.id(), stack, r), AccessResult.INVALID, Component.literal("unknown id"));
 		helper.succeed();
 	}
 
@@ -241,9 +241,9 @@ public class RegistryGameTest {
 			ArtifactData d2 = second.stack().get(VeldarComponents.ARTIFACT);
 			helper.assertFalse(d2.instance().equals(d.instance()), "reissue mints a new instance");
 			helper.assertValueEqual(registry.entry(def.id()).revision(), entry.revision() + 1, Component.literal("revision grew"));
-			helper.assertValueEqual(AccessService.check(owner.id(), first.stack(), registry), AccessResult.TWIN, Component.literal("old stack is a twin"));
-			helper.assertValueEqual(AccessService.check(next.id(), first.stack(), registry), AccessResult.TWIN,
-				Component.literal("a twin answers to nobody"));
+			helper.assertValueEqual(AccessService.check(owner.id(), first.stack(), registry), AccessResult.DENIED, Component.literal("the previous owner lost access to the old stack"));
+			helper.assertValueEqual(AccessService.check(next.id(), first.stack(), registry), AccessResult.GRANTED,
+				Component.literal("the new owner can use the old stack"));
 			helper.assertValueEqual(AccessService.check(next.id(), second.stack(), registry), AccessResult.GRANTED, Component.literal("new owner"));
 			helper.assertValueEqual(AccessService.check(owner.id(), second.stack(), registry), AccessResult.DENIED, Component.literal("old owner"));
 		}, "dry_wind");
@@ -372,7 +372,7 @@ public class RegistryGameTest {
 		helper.assertTrue(r.ownedBy(UUID.randomUUID()).isEmpty() && r.mastersOf(UUID.randomUUID()).isEmpty(), "a stranger has none");
 		helper.assertValueEqual(AccessService.canUse(b.id(), IRON_HEART, r), AccessResult.GRANTED, Component.literal("allowed by id"));
 		helper.assertValueEqual(AccessService.canUse(UUID.randomUUID(), IRON_HEART, r), AccessResult.DENIED, Component.literal("stranger by id"));
-		helper.assertValueEqual(AccessService.canUse(a.id(), Veldar.id("starfall"), r), AccessResult.TWIN, Component.literal("unissued by id"));
+		helper.assertValueEqual(AccessService.canUse(a.id(), Veldar.id("starfall"), r), AccessResult.INVALID, Component.literal("unissued by id"));
 		helper.succeed();
 	}
 

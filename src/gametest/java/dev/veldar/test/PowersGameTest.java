@@ -44,14 +44,14 @@ import dev.veldar.text.Cues.Cue;
 // The shipped table itself is pinned in PowerTableGameTest
 public class PowersGameTest {
 
-	// A master with a known id lists its row, a twin too; an unknown id, a player artifact and a plain stack list nothing
+	// A master with a known id lists its row, including an older issued stack; an unknown id, a player artifact and a plain stack list nothing
 	@GameTest
 	public void grantsOfStacks(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			ItemStack old = TestUtil.master(helper, "great_serpent", TestUtil.player());
 			ItemStack genuine = TestUtil.master(helper, "great_serpent", TestUtil.player());
 			helper.assertValueEqual(Powers.grants(genuine), Powers.masterGrants(TestUtil.id("great_serpent")), Component.literal("genuine grants"));
-			helper.assertValueEqual(Powers.grants(old), Powers.masterGrants(TestUtil.id("great_serpent")), Component.literal("a twin lists its grants"));
+			helper.assertValueEqual(Powers.grants(old), Powers.masterGrants(TestUtil.id("great_serpent")), Component.literal("an older stack lists its grants"));
 			ItemStack unknown = genuine.copy();
 			ArtifactData data = unknown.get(VeldarComponents.ARTIFACT);
 			unknown.set(VeldarComponents.ARTIFACT, new ArtifactData(data.schema(), data.instance(), Optional.of(TestUtil.id("s2_test")),

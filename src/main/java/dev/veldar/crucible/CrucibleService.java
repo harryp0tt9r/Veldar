@@ -36,7 +36,7 @@ public final class CrucibleService {
 		}
 		if (state.is(VeldarBlocks.PEDESTAL)) return true;
 		if (!(blockEntity instanceof CrucibleBlockEntity crucible) || crucible.getItem().isEmpty()) return true;
-		boolean owner = crucible.isGenuineOwner(crucible.getItem(), player.getUUID());
+		boolean owner = crucible.isMasterOwner(crucible.getItem(), player.getUUID());
 		return owner || player instanceof ServerPlayer serverPlayer && VeldarPermissions.isAdmin(serverPlayer);
 	}
 

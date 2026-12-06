@@ -1754,7 +1754,7 @@ helper.assertTrue(edge(w) == null && !w.isAlive(), "the term at 400: the debt of
 		helper.succeed();
 	}
 
-	/** Strangers, twins and blanks get nothing: the chest piece must sound for the one who wears it. */
+	/** Strangers, unissued masters and blanks get nothing: the chest piece must sound for the one who wears it. */
 	@GameTest
 	public void onlyASoundingChestPieceSaves(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
@@ -1764,14 +1764,14 @@ helper.assertTrue(edge(w) == null && !w.isAlive(), "the term at 400: the debt of
 				helper.assertFalse(s.w().isAlive(), "a stranger's Железное Сердце does not save");
 				helper.assertTrue(edge(s.w()) == null, "no edge");
 			}
-			// A twin: the same owner, an older instance
+			// A stack whose master has no registry entry
 			try (RescueScene s = new RescueScene(helper, player -> {
-				ItemStack twin = TestUtil.master(helper, "iron_heart", player.nameAndId(), 1);
-				TestUtil.master(helper, "iron_heart", player.nameAndId(), 1);
-				return twin;
+				ItemStack unissued = TestUtil.master(helper, "iron_heart", player.nameAndId(), 1);
+				TestUtil.registry(helper).restore(TestUtil.id("iron_heart"), null);
+				return unissued;
 			})) {
 				s.lethal(5.0F, 50.0F);
-				helper.assertFalse(s.w().isAlive(), "a twin does not save");
+				helper.assertFalse(s.w().isAlive(), "an unissued master does not save");
 			}
 			// A blank: never issued
 			try (RescueScene s = new RescueScene(helper, player -> new ItemStack(VeldarItems.IRON_HEART))) {

@@ -48,7 +48,7 @@ import dev.veldar.memory.MemoryCounter;
 import dev.veldar.memory.MemoryHooks;
 
 /**
- * The game events that make the masters remember (0.2.14, MemoryHooks): a source per master, the refusals (stranger, twin,
+ * The game events that make the masters remember (0.2.14, MemoryHooks): a source per master, the refusals (stranger, unissued,
  * creative, a placed block), the buffer (nothing is written at the event, a write is due after 30 seconds, on a slot change and
  * on leaving, and waits while the player digs, draws or broke a block just now), and the tier that grows the Ether's reserve.
  */
@@ -470,7 +470,7 @@ public class MemoryHooksGameTest {
 		helper.succeed();
 	}
 
-	// A stranger's stack, a twin, a blank and a player in creative remember nothing
+	// A stranger's stack, an unissued master, a blank and a player in creative remember nothing
 	@GameTest
 	public void refusalsCountNothing(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
@@ -484,11 +484,11 @@ public class MemoryHooksGameTest {
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ORES_MINED), 0, Component.literal("a stranger's pickaxe"));
 				helper.assertFalse(MemoryHooks.note(p, "great_serpent", 5), "note says no");
 
-				ItemStack twin = TestUtil.master(helper, "night_hag", p.nameAndId(), 1);
-				TestUtil.master(helper, "night_hag", p.nameAndId(), 1);
-				p.setItemSlot(EquipmentSlot.HEAD, twin);
+				ItemStack unissued = TestUtil.master(helper, "night_hag", p.nameAndId(), 1);
+				TestUtil.registry(helper).restore(TestUtil.id("night_hag"), null);
+				p.setItemSlot(EquipmentSlot.HEAD, unissued);
 				for (int i = 0; i < 120; i++) MemoryHooks.second(p);
-				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_WORN), 0, Component.literal("a twin helmet"));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_WORN), 0, Component.literal("an unissued helmet"));
 
 				p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
 				hand(p, new ItemStack(TestUtil.def("great_serpent").item()));

@@ -26,7 +26,7 @@ public final class MemoryService {
 	public enum Result {
 		// Nothing in that slot is an artifact, or it has no memory
 		NOT_ARTIFACT,
-		// The artifact does not answer to the player: stranger, twin
+		// The artifact does not answer to the player: stranger or invalid master
 		REFUSED,
 		// The counter is saturated, or the amount is not positive (no negative memory, D22)
 		UNCHANGED,

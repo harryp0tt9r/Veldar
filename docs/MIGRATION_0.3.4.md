@@ -57,7 +57,7 @@ Multiplayer остаётся намеренно несовместим межд�
 - [`PedestalBlockEntity`](../src/main/java/dev/veldar/crucible/PedestalBlockEntity.java): один stack под `item`;
 - [`CrucibleService`](../src/main/java/dev/veldar/crucible/CrucibleService.java): существующий break gate и единственный contents-drop путь.
 
-Перед стартом snapshot фиксирует master id, instance UUID, owner UUID, stage=1, revision и count=1 centre stack. Настоящая вещь определяется через `Artifacts.data` и совпадение с `MasterRegistry`, как в `isGenuineOwner`; двойник, чужая вещь и допущенный не-владелец не проходят. Смена owner/instance/revision/stage или исчезновение centre stack — бесплатная отмена.
+Перед стартом snapshot фиксирует master id, instance UUID, owner UUID, stage=1, revision и count=1 centre stack. `isMasterOwner` сверяет код мастера и владельца с `MasterRegistry`. Чужая и невыданная вещи, а также допущенный не-владелец не проходят. UUID стопки проверяется при продолжении обряда. Смена owner/instance/revision/stage или исчезновение centre stack — бесплатная отмена.
 
 [`CrucibleBlockEntity.pedestals`](../src/main/java/dev/veldar/crucible/CrucibleBlockEntity.java) остаётся единственным layout: N/E/S/W, один Y, дистанции 2–4, ближайший пьедестал на стороне, только загруженные чанки. Роли фиксированы: N — Дар, E — Сплав, S — Память, W — Рука. Старт и повторные проверки используют те же позиции; лишний дальний пьедестал не участвует.
 
@@ -162,7 +162,7 @@ Tags ограничены `data/veldar/tags/item/ritual*/**`; прежние pow
 7. Повтор, double-click и повторный nonce не расходуют и не награждают. Нехватка любого payer в последнем тике — ноль изменений. Выход helper переносит долю; плата всегда строго P.
 8. PvP — бесплатно; дистанция, mob/world damage, смерть, logout — один платный срыв без частичных списаний; разрушение Горнила/пьедестала, структура, centre/owner swap, Shift+ПКМ — бесплатно. Во всех исходах claims очищены.
 9. Unload/restart mid-rite: нет active state/resume/hidden/escrow, counts и предметы на месте. Два Горнила с общим пьедесталом не захватывают его одновременно; stop/unload/setRemoved не оставляют claim.
-10. Hopper/dispenser не имеют доступа; обряд не создаёт item entities. Break даёт содержимое ровно один раз. Чужая вещь, двойник, allowed-не-owner не получают силу. Отсутствуют lost/hidden/duplicated items.
+10. Hopper/dispenser не имеют доступа; обряд не создаёт item entities. Break даёт содержимое ровно один раз. Чужая вещь, невыданная вещь, allowed-не-owner не получают силу. Отсутствуют lost/hidden/duplicated items.
 
 ### Сеть, ресурсы и сборка
 

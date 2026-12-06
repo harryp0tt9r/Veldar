@@ -346,17 +346,17 @@ public class DispatchGameTest {
 		helper.succeed();
 	}
 
-	// A twin: silent but for its notice, no cooldown, and the press is used up: the worn Буревестник stays
+	// An invalid master: silent but for its refusal, no cooldown, and the press is used up: the worn Буревестник stays
 	@GameTest
-	public void xTwinRefused(GameTestHelper helper) {
+	public void xUnissuedRefused(GameTestHelper helper) {
 		TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			ItemStack twin = TestUtil.master(helper, "great_serpent", p.nameAndId(), 2);
-			TestUtil.master(helper, "great_serpent", p.nameAndId(), 2);
-			p.setItemSlot(EquipmentSlot.MAINHAND, twin);
+			ItemStack unissued = TestUtil.master(helper, "great_serpent", p.nameAndId(), 2);
+			TestUtil.registry(helper).restore(TestUtil.id("great_serpent"), null);
+			p.setItemSlot(EquipmentSlot.MAINHAND, unissued);
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
-			helper.assertValueEqual(steps(report), List.of("bindweed TWIN"), Component.literal("steps"));
+			helper.assertValueEqual(steps(report), List.of("bindweed DENIED"), Component.literal("steps"));
 			assertBindweedFeedback(helper, p, report, SignIds.BINDWEED_REFUSED);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			helper.assertTrue(Toggles.state(p, UNDERCUT), "the armor was not reached");
@@ -365,11 +365,11 @@ public class DispatchGameTest {
 	}
 
 	/**
-	 * A held blank Полоз (its item from /give, no veldar:artifact) uses up X as the twin does: no entries walked, its
+	 * A held blank Полоз (its item from /give, no veldar:artifact) uses up X: no entries walked, its
 	 * notice, and the worn Буревестник stays on.
 	 */
 	@GameTest
-	public void xHeldBlankLikeTwin(GameTestHelper helper) {
+	public void xHeldBlank(GameTestHelper helper) {
 		TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
@@ -901,11 +901,10 @@ public class DispatchGameTest {
 	}
 
 	/**
-	 * A blank master (the item without veldar:artifact) answers like a twin: held, X says it was never issued; worn, the
-	 * press is silent in the walk and the blank notice comes where a twin's would.
+	 * A blank master (the item without veldar:artifact) is refused when held. A worn blank gives a refusal in loadout order.
 	 */
 	@GameTest
-	public void blankLikeTwin(GameTestHelper helper) {
+	public void blankHeldOrWorn(GameTestHelper helper) {
 		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TestUtil.def("great_serpent").item()));
 		DispatchReport held = press(helper, p, PowerKey.X);
@@ -921,7 +920,7 @@ public class DispatchGameTest {
 		assertCues(helper, press(helper, p, PowerKey.X), "no X power on the blank chest");
 		p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(TestUtil.def("night_hag").item()));
 		assertCues(helper, press(helper, p, PowerKey.X), "worn blank on X", Cue.REFUSE);
-		// Its Обход needs an empty hand: with a stick a twin would be skipped, so the blank is silent too
+		// Its Обход needs an empty hand: the blank is skipped when holding a stick
 		p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
 		DispatchReport stick = press(helper, p, PowerKey.X);
 		assertCues(helper, stick, "a blank whose condition fails is silent");
@@ -929,7 +928,7 @@ public class DispatchGameTest {
 	}
 
 	/**
-	 * A worn blank takes the place in the loadout order its twin would: a blank Железное Сердце (Заслон, priority 20, the
+	 * A worn blank is refused in loadout order: a blank Железное Сердце (Заслон, priority 20, the
 	 * chest) and a stranger's Буревестник (Вешки, 20, the leggings, after the chest) -> Z says the blank, not the deny
 	 * remembered in the walk; with the stranger's Ночница on the head instead (before the chest) the deny comes first.
 	 */

@@ -29,7 +29,7 @@ public final class Protection {
 	}
 
 	/**
-	 * Masters (genuine, twin or unknown id, also a master id on a vanilla item), every stack of a master item (a blank
+	 * Masters (issued, unissued or unknown id, also a master id on a vanilla item), every stack of a master item (a blank
 	 * one from a vanilla /give has no veldar:artifact: protected, but no artifact and no powers) and the Hearth item.
 	 */
 	public static boolean isProtected(ItemStack stack) {

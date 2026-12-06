@@ -1,14 +1,13 @@
 package dev.veldar.access;
 
 /**
- * Whether a stack answers to a player. TWIN: a master id whose instance is not the registry's genuine one (also an id
- * the table does not know); BLANK: the master's own item without veldar:artifact, as a vanilla /give makes it (A48).
- * Both stay silent for everyone until an admin issues or adopts them.
+ * Whether a stack answers to a player. INVALID covers unissued or unknown master IDs and legacy creative previews.
+ * BLANK is a master's own item without veldar:artifact, as a vanilla /give makes it (A48).
  */
 public enum AccessResult {
 	GRANTED,
 	DENIED,
-	TWIN,
+	INVALID,
 	BLANK,
 	NOT_ARTIFACT;
 
@@ -18,6 +17,6 @@ public enum AccessResult {
 
 	// Silent for everyone, whoever holds it
 	public boolean silent() {
-		return this == TWIN || this == BLANK;
+		return this == INVALID || this == BLANK;
 	}
 }

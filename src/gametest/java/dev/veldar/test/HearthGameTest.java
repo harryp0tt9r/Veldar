@@ -796,7 +796,7 @@ public class HearthGameTest {
 				ItemStack stored = new ItemStack(VeldarItems.LODESTAR);
 				stored.set(DataComponents.LODESTONE_TRACKER, gone);
 				inventory.setItem(12, stored);
-				Reconciler.sweep(player);
+				Reconciler.refreshInventory(player);
 				helper.assertTrue(lodestars(player).stream().noneMatch(stack -> stack.has(DataComponents.LODESTONE_TRACKER)), "no point, no pointer");
 				inventory.setItem(12, ItemStack.EMPTY);
 				ItemStack held = new ItemStack(VeldarItems.LODESTAR);
@@ -817,7 +817,7 @@ public class HearthGameTest {
 				stale.set(DataComponents.LODESTONE_TRACKER, new LodestoneTracker(Optional.of(GlobalPos.of(level.dimension(), BlockPos.ZERO)), true));
 				inventory.setItem(13, stale);
 				helper.assertFalse(inventory.getItem(12).has(DataComponents.LODESTONE_TRACKER), "not yet");
-				Reconciler.sweep(player);
+				Reconciler.refreshInventory(player);
 				assertTracker(helper, home, inventory.getItem(12), "swept");
 				assertTracker(helper, home, inventory.getItem(13), "stale one fixed");
 				ItemStack touched = new ItemStack(VeldarItems.LODESTAR);
@@ -831,7 +831,7 @@ public class HearthGameTest {
 				ItemStack missed = new ItemStack(VeldarItems.LODESTAR);
 				missed.set(DataComponents.LODESTONE_TRACKER, home);
 				inventory.setItem(12, missed);
-				Reconciler.sweep(player);
+				Reconciler.refreshInventory(player);
 				helper.assertFalse(inventory.getItem(12).has(DataComponents.LODESTONE_TRACKER), "the sweep takes a missed pointer away");
 				assertTracker(helper, home, touched, "the offline holder's stack is not reached by clear");
 				AccessService.canUse(offline, touched);

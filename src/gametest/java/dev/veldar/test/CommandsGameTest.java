@@ -180,19 +180,19 @@ public class CommandsGameTest {
 
 				// The stage before the nickname, and before reissue
 				expect(helper, server, console(server), "veldar give Полоз 3 " + name + " reissue",
-					"[Наследие] Полоз: владелец - " + name + ", ступень 3. Прежняя копия замолчала.");
+					"[Наследие] Полоз: владелец - " + name + ", ступень 3.");
 				MasterEntry entry = registry.entry(serpent);
 				helper.assertValueEqual(entry.stage(), 3, Component.literal("stage 3 in the registry"));
 				ItemStack given = stacksOf(a.player(), VeldarItems.GREAT_SERPENT).stream()
 					.filter(stack -> Artifacts.data(stack).instance().equals(entry.instance())).findFirst().orElseThrow();
 				helper.assertValueEqual(Artifacts.data(given).stage(), 3, Component.literal("and on the stack"));
 				expect(helper, server, console(server), "veldar give great_serpent 2 " + name + " reissue",
-					"[Наследие] Полоз: владелец - " + name + ", ступень 2. Прежняя копия замолчала.");
+					"[Наследие] Полоз: владелец - " + name + ", ступень 2.");
 				helper.assertValueEqual(registry.entry(serpent).stage(), 2, Component.literal("stage 2"));
 
 				// The sender is the default target: a stage and reissue, a stage alone for an unissued master
 				expect(helper, server, admin(self), "veldar give Полоз 3 reissue",
-					"[Наследие] Полоз: владелец - " + self.getPlainTextName() + ", ступень 3. Прежняя копия замолчала.");
+					"[Наследие] Полоз: владелец - " + self.getPlainTextName() + ", ступень 3.");
 				registry.restore(TestUtil.id("dry_wind"), null);
 				expect(helper, server, admin(self), "veldar give Суховей 2", "[Наследие] Суховей: владелец - " + self.getPlainTextName() + ", ступень 2.");
 				helper.assertValueEqual(registry.entry(TestUtil.id("dry_wind")).stage(), 2, Component.literal("a stage alone"));
@@ -227,7 +227,7 @@ public class CommandsGameTest {
 		helper.succeed();
 	}
 
-	// reissue replaces the instance: the old stack falls silent; an unissued master with reissue is a first issue
+	// Reissue creates a stack and changes the registry. An unissued master with reissue is first issued.
 	@GameTest
 	public void giveReissue(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -240,10 +240,10 @@ public class CommandsGameTest {
 				ItemStack old = TestUtil.master(helper, "great_serpent", a.player().nameAndId());
 				a.player().getInventory().setItem(9, old);
 				expect(helper, server, console(server), "veldar give great_serpent " + name + " reissue",
-					"[Наследие] Полоз: владелец - " + name + ", ступень 1. Прежняя копия замолчала.");
+					"[Наследие] Полоз: владелец - " + name + ", ступень 1.");
 				MasterEntry entry = registry.entry(TestUtil.id("great_serpent"));
 				helper.assertFalse(entry.instance().equals(Artifacts.data(old).instance()), "a new instance");
-				helper.assertValueEqual(AccessService.check(a.player().getUUID(), old, registry), AccessResult.TWIN, Component.literal("the old one"));
+				helper.assertValueEqual(AccessService.check(a.player().getUUID(), old, registry), AccessResult.GRANTED, Component.literal("the old stack retains registry access"));
 				List<ItemStack> serpents = stacksOf(a.player(), VeldarItems.GREAT_SERPENT);
 				helper.assertTrue(serpents.size() == 2 && serpents.stream().anyMatch(s -> Artifacts.data(s).instance().equals(entry.instance())),
 					"the old and the new stack: " + serpents);
@@ -252,7 +252,7 @@ public class CommandsGameTest {
 				expect(helper, server, console(server), "veldar give Суховей " + name + " reissue", "[Наследие] Суховей: владелец - " + name + ", ступень 1.");
 				// The sender is the default target; reissue right after the master
 				expect(helper, server, admin(self), "veldar give Суховей reissue",
-					"[Наследие] Суховей: владелец - " + self.getPlainTextName() + ", ступень 1. Прежняя копия замолчала.");
+					"[Наследие] Суховей: владелец - " + self.getPlainTextName() + ", ступень 1.");
 				helper.assertTrue(registry.entry(TestUtil.id("dry_wind")).isOwner(self.getUUID()), "the sender got it");
 				helper.assertValueEqual(stacksOf(self, VeldarItems.DRY_WIND).size(), 1, Component.literal("in the sender's inventory"));
 			}, "great_serpent", "dry_wind");
@@ -276,10 +276,10 @@ public class CommandsGameTest {
 				expect(helper, server, console(server), "veldar give Полоз " + name, "[Наследие] Полоз: владелец - " + name + ", ступень 1.");
 				helper.assertTrue(TestUtil.registry(helper).entry(TestUtil.id("great_serpent")).isOwner(a.player().getUUID()), "issued anyway");
 				expect(helper, server, console(server), "veldar give Полоз " + name + " reissue",
-					"[Наследие] Полоз: владелец - " + name + ", ступень 1. Прежняя копия замолчала.");
+					"[Наследие] Полоз: владелец - " + name + ", ступень 1.");
 				TestUtil.registry(helper).restore(TestUtil.id("night_hag"), null);
 				expect(helper, server, console(server), "veldar give Полоз " + name + " reissue",
-					"[Наследие] Полоз: владелец - " + name + ", ступень 1. Прежняя копия замолчала.");
+					"[Наследие] Полоз: владелец - " + name + ", ступень 1.");
 			}, "great_serpent", "night_hag");
 		} finally {
 			a.leave();
@@ -604,8 +604,7 @@ public class CommandsGameTest {
 		helper.succeed();
 	}
 
-	// owner hand makes an unissued master (with a snapshot, or blank from a vanilla /give) the genuine one (A48); a twin
-	// is refused, and so are the other hand commands on a master nobody owns yet
+	// owner hand makes an unissued master (with a snapshot, or blank from a vanilla /give) an issued master. Other hand commands are refused before issue.
 	@GameTest
 	public void ownerHandAdopts(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
@@ -623,11 +622,6 @@ public class CommandsGameTest {
 				expect(helper, server, admin(p), "veldar owner hand " + y.name(), "[Наследие] Бурелом: ничья копия стала настоящей, владелец - " + y.name() + ".");
 				helper.assertTrue(registry.entry(windfall).instance().equals(Artifacts.data(lost).instance()) && registry.entry(windfall).isOwner(y.id()),
 					"the stack is the genuine instance now");
-
-				// Reissued elsewhere: the held stack is a twin
-				TestUtil.master(helper, "windfall", y);
-				expectFailure(helper, server, admin(p), "veldar owner hand " + y.name(), "В руке двойник: Бурелом молчит.");
-				expectFailure(helper, server, admin(p), "veldar stage hand 1", "В руке двойник: Бурелом молчит.");
 
 				// Blank: the master's item without veldar:artifact
 				registry.restore(windfall, null);
@@ -781,14 +775,6 @@ public class CommandsGameTest {
 					"  Код: veldar:great_serpent, прежний код: dyrnir", "  Ступень: 1 «очнулась»", "  Гнёзда: нет", "  Владелец: " + x.name(),
 					"  Допуск: " + y.name(), "  Память: нет", "  Зарубок: 1", "  Сезон: 1, схема: 1", "  Экземпляр: " + entry.instance(),
 					"  Последний держатель: " + p.getPlainTextName());
-				ItemStack twin = serpent.copy();
-				ArtifactData twinData = Artifacts.data(serpent);
-				twin.set(VeldarComponents.ARTIFACT, new ArtifactData(twinData.schema(), UUID.randomUUID(), twinData.master(), twinData.stage(),
-					twinData.sockets(), twinData.owner(), twinData.allowed(), twinData.accessRevision(), twinData.season()));
-				p.setItemSlot(EquipmentSlot.MAINHAND, twin);
-				TestUtil.Reply twinReply = TestUtil.command(server, admin(p), "veldar info hand");
-				helper.assertTrue(twinReply.succeeded() && twinReply.lines().get(1).equals("  Вид: двойник"), "a twin: " + twinReply);
-
 				ItemStack sword = TestUtil.framed(helper, Items.DIAMOND_SWORD, p.nameAndId());
 				p.setItemSlot(EquipmentSlot.MAINHAND, sword);
 				ArtifactData framed = Artifacts.data(sword);
@@ -1300,7 +1286,7 @@ public class CommandsGameTest {
 				expectFailure(helper, server, console, "veldar give Полоз " + target,
 					"Полоз: уже есть владелец - Аня. Выдать новую: /veldar give great_serpent Аня reissue");
 				expect(helper, server, console, "veldar give Полоз " + target + " reissue",
-					"[Наследие] Полоз: владелец - Аня, ступень 1. Прежняя копия замолчала.");
+					"[Наследие] Полоз: владелец - Аня, ступень 1.");
 
 				TestUtil.known(server, "Боря");
 				TestUtil.known(server, "Вера");

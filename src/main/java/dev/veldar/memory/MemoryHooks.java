@@ -57,7 +57,7 @@ import dev.veldar.scheduler.VeldarScheduler;
 /**
  * The game events that make the ten masters remember (0.2.14; the counters and thresholds are MemoryRules). Each master has
  * one source, and only the player who may use the stack and holds it where its powers work (the main hand, or its armor slot)
- * gets the count; a stranger's or a twin's stack counts nothing (AccessService), nor does a player in creative or spectator.
+ * gets the count; a stranger's or invalid stack counts nothing (AccessService), nor does a player in creative or spectator.
  * <ul>
  * <li>Железное Сердце, hits taken: damage above 0 from another entity (not fall, fire, cactus or his own arrow), chest worn.</li>
  * <li>Суховей, kills: a melee kill with the sword in the main hand.</li>

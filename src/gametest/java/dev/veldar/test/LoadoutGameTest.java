@@ -258,11 +258,11 @@ public class LoadoutGameTest {
 				data.owner(), data.allowed(), data.accessRevision(), data.season()));
 			p.setItemSlot(EquipmentSlot.MAINHAND, other);
 			helper.assertFalse(LoadoutService.carries(p, entry(helper, after, "smoke")), "another instance of the same master");
-			Loadout twin = LoadoutService.verified(p);
+			Loadout changed = LoadoutService.verified(p);
 			helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 2, Component.literal("rebuilt for the other instance"));
-			helper.assertValueEqual(entry(helper, twin, "smoke").instance(), other.get(VeldarComponents.ARTIFACT).instance(),
+			helper.assertValueEqual(entry(helper, changed, "smoke").instance(), other.get(VeldarComponents.ARTIFACT).instance(),
 				Component.literal("the entry follows the instance"));
-			helper.assertValueEqual(entry(helper, twin, "smoke").access(), AccessResult.TWIN, Component.literal("a foreign instance is a twin"));
+			helper.assertValueEqual(entry(helper, changed, "smoke").access(), AccessResult.GRANTED, Component.literal("the instance change does not change access"));
 		}, "great_serpent", "windfall");
 		helper.succeed();
 	}
@@ -288,18 +288,18 @@ public class LoadoutGameTest {
 		helper.succeed();
 	}
 
-	// Twins and strangers give entries that never sound; blanks, player artifacts (0.1) and plain items give none
+	// Unissued masters and strangers give entries that never sound; blanks, player artifacts (0.1) and plain items give none
 	@GameTest
-	public void twinAndStrangerNotSounding(GameTestHelper helper) {
+	public void unissuedAndStrangerNotSounding(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			ItemStack twin = TestUtil.master(helper, "great_serpent", p.nameAndId());
-			TestUtil.master(helper, "great_serpent", p.nameAndId());
-			p.setItemSlot(EquipmentSlot.MAINHAND, twin);
-			Loadout twinLoadout = LoadoutService.get(p);
-			helper.assertValueEqual(powers(twinLoadout), List.of("bindweed", "wary", "vein_heart"), Component.literal("a twin lists its grants"));
-			helper.assertValueEqual(sounding(twinLoadout), List.of(false, false, false), Component.literal("a twin never sounds"));
-			helper.assertValueEqual(twinLoadout.entries().getFirst().access(), AccessResult.TWIN, Component.literal("twin access"));
+			ItemStack unissued = TestUtil.master(helper, "great_serpent", p.nameAndId());
+			TestUtil.registry(helper).restore(TestUtil.id("great_serpent"), null);
+			p.setItemSlot(EquipmentSlot.MAINHAND, unissued);
+			Loadout unissuedLoadout = LoadoutService.get(p);
+			helper.assertValueEqual(powers(unissuedLoadout), List.of("bindweed", "wary", "vein_heart"), Component.literal("an unissued master lists its grants"));
+			helper.assertValueEqual(sounding(unissuedLoadout), List.of(false, false, false), Component.literal("an unissued master never sounds"));
+			helper.assertValueEqual(unissuedLoadout.entries().getFirst().access(), AccessResult.INVALID, Component.literal("unissued master access"));
 
 			ItemStack foreign = TestUtil.master(helper, "night_hag", TestUtil.player());
 			p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
@@ -348,7 +348,7 @@ public class LoadoutGameTest {
 	}
 
 	@GameTest
-	public void requiresTuningLifecycleAndNoTwinBypass(GameTestHelper helper) {
+	public void requiresTuningLifecycle(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		Identifier master = TestUtil.id("dry_wind");
 		Identifier tuning = Identifier.parse("veldar-test:alpha");
@@ -374,10 +374,10 @@ public class LoadoutGameTest {
 			FakePlayer stranger = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			stranger.setItemSlot(EquipmentSlot.MAINHAND, genuine.copy());
 			helper.assertFalse(entry(helper, LoadoutService.get(stranger), "atonement").sounding(), "stranger has no bypass");
-			ItemStack twin = genuine.copy();
+			ItemStack older = genuine.copy();
 			TestUtil.master(helper, "dry_wind", p.nameAndId(), 3);
-			p.setItemSlot(EquipmentSlot.MAINHAND, twin);
-			helper.assertFalse(entry(helper, LoadoutService.get(p), "atonement").sounding(), "twin has no bypass");
+			p.setItemSlot(EquipmentSlot.MAINHAND, older);
+			helper.assertFalse(entry(helper, LoadoutService.get(p), "atonement").sounding(), "the older stack also requires the current tuning");
 			p.setItemSlot(EquipmentSlot.MAINHAND, p.getMainHandItem());
 			ItemStack current = TestUtil.master(helper, "dry_wind", p.nameAndId(), 3);
 			p.setItemSlot(EquipmentSlot.MAINHAND, current);

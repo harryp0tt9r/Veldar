@@ -677,19 +677,13 @@ public class MasterItemsGameTest {
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
 		helper.assertTrue(items.get(1).is(VeldarItems.CRUCIBLE), "the crucible comes second");
 		helper.assertTrue(items.get(2).is(VeldarItems.PEDESTAL), "the pedestal comes third");
-		Set<UUID> instances = new HashSet<>();
 		for (int i = 0; i < Masters.all().size(); i++) {
 			MasterDef def = Masters.all().get(i);
-			ItemStack s = items.get(i + 3);
-			ArtifactData d = s.get(VeldarComponents.ARTIFACT);
-			helper.assertTrue(d != null && d.master().equals(Optional.of(def.id())), "tab entry " + i + " is " + def.id() + ": " + d);
-			helper.assertTrue(s.is(def.item()), def.path() + " is its own item");
-			helper.assertTrue(s.isEnchanted() == !def.enchantments().isEmpty(), def.path() + " enchanted as the table says");
-			helper.assertFalse(MasterItems.applyLook(s, def, d.stage()), def.path() + " has its look");
-			helper.assertTrue(d.owner().isEmpty() && d.allowed().isEmpty(), def.path() + " display stack has no owner");
-			instances.add(d.instance());
+			ItemStack stack = items.get(i + 3);
+			helper.assertTrue(stack.is(def.item()), def.path() + " is its own item");
+			helper.assertFalse(stack.has(VeldarComponents.ARTIFACT), def.path() + " is blank");
+			helper.assertFalse(stack.isEnchanted(), def.path() + " has no issue enchantments");
 		}
-		helper.assertValueEqual(instances.size(), Masters.all().size(), Component.literal("distinct random instance UUIDs"));
 		helper.succeed();
 	}
 

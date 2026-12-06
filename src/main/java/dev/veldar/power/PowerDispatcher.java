@@ -43,7 +43,7 @@ import dev.veldar.text.Texts;
 
 /**
  * What a press of X, Z or H does (§6.3, Skript KEY:39-78). One gate per loadout entry: the slot still holds the entry's
- * instance and the grant's conditions hold (else SKIPPED); access re-checked live (stranger, twin) and the stage (each
+ * instance and the grant's conditions hold (else SKIPPED); access re-checked live (stranger, invalid or blank master) and the stage (each
  * refused without a cooldown); a TOGGLE flips; an ACTIVE effect's combat silence (0.2.3: a power with silent_in_combat
  * does not answer while the player's combat clock runs: «молчит в бою», no cooldown, no Ether), precheck, then the
  * cooldown, the Ether (0.2.2: the price, then the remainder rule for a work power), then apply, and a success spends the
@@ -51,13 +51,13 @@ import dev.veldar.text.Texts;
  * then the Ether, then the remainder rule.
  * <p>
  * X: the main-hand entries by priority, the first that is not skipped decides whatever its outcome; then the worn X
- * entries by priority, where refusals (a stranger, a twin, a stage too low, a power silent in combat) are silent and
+ * entries by priority, where refusals (a stranger, an invalid or blank master, a stage too low, a power silent in combat) are silent and
  * remembered and the first entry let through decides; then the explanation: a held artifact that does not answer says
  * why, one that answers has no power on the key, else the first remembered refusal, else silence. Z: the worn Z entries
  * by priority until two fired (a cooldown or a refusal does not count), the action bar lines that are left (the toggles)
  * in one line joined by « · », chat notices apart; with nothing to say, the first remembered refusal or «no armor with a
- * power on Z». Refusals are sounds (Cues: REFUSE, NOT_ENOUGH), told once each at the end of the press. Blank masters answer like twins: a held
- * one whose grant on X would pass its conditions uses up the press as a held twin does, a worn one is a refusal at that
+ * power on Z». Refusals are sounds (Cues: REFUSE, NOT_ENOUGH), told once each at the end of the press. A held blank
+ * whose grant on X would pass its conditions uses up the press. A worn blank is a refusal at that
  * grant's place in the loadout order. H (0.2.4) is the walk of X over the H grants: the main hand first, so a master held
  * in the hand (every master has an H grant, a stage too low is an outcome that decides) keeps the press from the armor,
  * then the worn pieces by priority, then the same explanation. The held use key (0.2.13, dispatchHeld) starts the main-hand
@@ -129,11 +129,11 @@ public final class PowerDispatcher {
 	private record Gate(Outcome outcome, ItemStack stack, AccessResult access, @Nullable Notice notice) {
 		// A refusal of the walk: remembered, and the walk goes on (KB 93 §7); the silence of a power is one (0.2.3)
 		boolean refused() {
-			return outcome == Outcome.DENIED || outcome == Outcome.TWIN || outcome == Outcome.STAGE || outcome == Outcome.SILENCED;
+			return outcome == Outcome.DENIED || outcome == Outcome.STAGE || outcome == Outcome.SILENCED;
 		}
 	}
 
-	// A blank master's grant that answers the press as its twin would
+	// A blank master's grant that would answer the press
 	private record Blank(ItemStack stack, PowerSlot slot, PowerGrant grant) {
 	}
 
@@ -187,7 +187,7 @@ public final class PowerDispatcher {
 				say(entry.power().id(), gate);
 				return;
 			}
-			// A held blank has no entries: where its twin would be refused at step 1, the press stops at it too
+			// A qualifying held blank consumes the press even though it has no entries
 			Blank heldBlank = blankIn(PowerSlot.MAINHAND);
 			if (heldBlank != null) {
 				refusal(heldBlank);
@@ -250,11 +250,8 @@ public final class PowerDispatcher {
 			// A press is rare: access is checked live rather than read from the cached entry
 			AccessResult access = AccessService.canUse(player, stack);
 			switch (access) {
-				case DENIED -> {
+				case DENIED, INVALID, BLANK -> {
 					return new Gate(Outcome.DENIED, stack, access, null);
-				}
-				case TWIN, BLANK -> {
-					return new Gate(Outcome.TWIN, stack, access, null);
 				}
 				case NOT_ARTIFACT -> {
 					return skipped(stack);
@@ -355,9 +352,7 @@ public final class PowerDispatcher {
 		}
 
 		/**
-		 * A worn blank master (its own item without veldar:artifact, in its armor slot) answers where its twin would be
-		 * refused: the first grant on this key of the worn blanks, in loadout order, whose conditions hold (a twin whose
-		 * conditions fail is skipped, never remembered); null when there is none.
+		 * Returns the first grant on this key for a worn blank whose conditions hold, in loadout order, or null.
 		 */
 		private @Nullable Blank blank() {
 			Blank first = null;
@@ -394,7 +389,7 @@ public final class PowerDispatcher {
 				return;
 			}
 			switch (gate.outcome()) {
-				case DENIED, TWIN -> refusal(gate.stack(), gate.access());
+				case DENIED -> refusal(gate.stack(), gate.access());
 				case STAGE -> cue(Cue.REFUSE);
 				default -> {
 					Notice notice = gate.notice();

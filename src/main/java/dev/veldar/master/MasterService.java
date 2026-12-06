@@ -112,7 +112,7 @@ public final class MasterService {
 		LoadoutService.invalidateAll();
 	}
 
-	// A new genuine instance for target at the issued stage (1); empty when the id is already issued (reissue replaces it)
+	// A new master stack for target at the issued stage (1); empty when the id is already issued (reissue replaces it)
 	public static Optional<Issued> issue(MinecraftServer server, MasterDef def, NameAndId target) {
 		return issue(server, def, target, MasterRegistry.ISSUED_STAGE);
 	}
@@ -123,7 +123,7 @@ public final class MasterService {
 		return Optional.of(mint(server, def, target, stage));
 	}
 
-	// Replaces the entry: the previous instance becomes a silent twin wherever it is
+	// Issues another stack and replaces the registry entry for this master
 	public static Issued reissue(MinecraftServer server, MasterDef def, NameAndId target) {
 		return reissue(server, def, target, MasterRegistry.ISSUED_STAGE);
 	}

@@ -86,7 +86,7 @@ public record PowerTable(Map<Identifier, PowerDef> defs, Map<Identifier, List<Po
 
 	/**
 	 * The grants a stack carries: a master with a known id its file, an unknown id nothing, a player artifact nothing
-	 * until its crystals bring grants (0.7). Twins still list their grants; the dispatcher refuses them and the overlay
+	 * until its crystals bring grants (0.7). Invalid masters still list their grants; the dispatcher refuses them and the overlay
 	 * skips them.
 	 */
 	public List<PowerGrant> grants(ItemStack stack, @Nullable ArtifactData data) {

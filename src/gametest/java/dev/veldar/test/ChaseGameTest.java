@@ -837,7 +837,7 @@ public class ChaseGameTest {
 
 	// ----- What the viewers see
 
-	/** The tag and the steer are the bow's: a twin of the bow does not shoot at all, so it tags and turns nothing. */
+	/** The tag and the steer are the bow's: a stranger’s bow does not shoot at all, so it tags and turns nothing. */
 	@GameTest
 	public void aStrangersBowTagsNothing(GameTestHelper helper) {
 		scene(helper, s -> {

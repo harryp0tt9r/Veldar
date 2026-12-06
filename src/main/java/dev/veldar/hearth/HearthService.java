@@ -55,7 +55,7 @@ import dev.veldar.text.Texts;
  * its item like the lit one.
  * <p>
  * The lodestar points at the point while one is kept (R2): every lodestar stack carries LODESTONE_TRACKER(point,
- * tracked = false), none without a point. The Reconciler writes it when a stack is touched or swept; lighting and
+ * tracked = false), none without a point. The Reconciler writes it on touch, join and respawn; lighting and
  * putting out refresh online players at once. Any dimension works; in another one the client wobbles (vanilla).
  */
 public final class HearthService {

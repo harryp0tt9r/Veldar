@@ -129,7 +129,7 @@ public final class Chase {
 
 	/**
 	 * The bow made a projectile: if it is an arrow of the genuine bow in the main hand of a player whose loadout sounds the Гон,
-	 * it is tagged with the shooter. The bow stack is checked against the loadout's entry by instance, so a twin, a stranger's
+	 * it is tagged with the shooter. The bow stack is checked against the loadout's entry by instance, so an invalid master, a stranger's
 	 * bow or a bow in the off hand (the loadout lists the main hand only) tags nothing.
 	 */
 	public static void tag(LivingEntity shooter, ItemStack weapon, Projectile projectile) {

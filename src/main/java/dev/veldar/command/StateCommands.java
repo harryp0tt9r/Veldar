@@ -83,7 +83,7 @@ public final class StateCommands {
 			case ArtifactTarget.Held _ -> {
 				HeldItem hand = HeldItem.of(VeldarCommands.player(source));
 				switch (hand.kind()) {
-					case GENUINE -> stageOf(source, hand.def(), stage);
+					case ISSUED -> stageOf(source, hand.def(), stage);
 					case PLAYER_ARTIFACT -> {
 						ArtifactData data = hand.data();
 						if (data.stage() == stage) throw VeldarCommands.failure(CommandTexts.STAGE_SAME, hand.label(), CommandTexts.stageValue(stage));

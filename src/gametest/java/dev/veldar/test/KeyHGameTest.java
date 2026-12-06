@@ -265,7 +265,7 @@ public class KeyHGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Masters.byId(TestUtil.id("earth_rumble")).orElseThrow().item()));
 				DispatchReport blank = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(blank), List.of(), Component.literal("a blank walks no entry"));
-				assertCues(helper, blank, "and answers like a twin", Cue.REFUSE);
+				assertCues(helper, blank, "and is refused", Cue.REFUSE);
 				helper.assertTrue(CooldownService.ready(p, CANDLE) && CooldownService.ready(p, SURETY), "the armor was never reached");
 			} finally {
 				ManaTestUtil.done(p);
@@ -452,13 +452,6 @@ public class KeyHGameTest {
 				helper.assertValueEqual(on.cues(), List.of(Cue.ACK), Component.literal("on cue"));
 				helper.assertValueEqual(ManaService.centi(p), full, Component.literal("skill flips are free"));
 				helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "skill flips start no cooldown");
-
-				ItemStack twin = bow.copy();
-				TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3);
-				MasterService.promote(server, TestUtil.id("snake_tongue"), tuning, MasterService.PromoteSource.ADMIN, false);
-				p.setItemSlot(EquipmentSlot.MAINHAND, twin);
-				press(helper, p, PowerKey.H);
-				helper.assertTrue(Toggles.state(p, ATONEMENT), "a twin cannot flip");
 
 				FakePlayer stranger = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 				stranger.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", TestUtil.player(), 3));

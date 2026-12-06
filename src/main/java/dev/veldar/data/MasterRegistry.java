@@ -106,8 +106,7 @@ public final class MasterRegistry extends SavedData {
 	}
 
 	/**
-	 * Makes instance the genuine one for owner at the issued stage, replacing any earlier entry (that instance becomes a
-	 * twin). The revision continues from the earlier entry, so a reissue never repeats one.
+	 * Records the issue of a stack for owner at the issued stage. The revision continues from the earlier entry.
 	 */
 	public MasterEntry issue(Identifier id, Grant owner, UUID instance, long tick) {
 		return issue(id, owner, instance, tick, ISSUED_STAGE);
@@ -195,7 +194,7 @@ public final class MasterRegistry extends SavedData {
 		return Change.CHANGED;
 	}
 
-	// Who held the genuine instance last: no revision, no broadcast, dirty only when it changes
+	// Who held an issued stack of this master last: no revision, no broadcast, dirty only when it changes
 	public boolean noteHolder(Identifier id, Grant holder) {
 		MasterEntry e = entries.get(id);
 		if (e == null || e.lastHolder().equals(Optional.of(holder))) return false;
