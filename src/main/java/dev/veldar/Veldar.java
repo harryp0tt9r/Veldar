@@ -60,7 +60,6 @@ import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.TrailMemory;
 import dev.veldar.upgrade.UpgradeLoader;
 import dev.veldar.windfall.Berserk;
-import dev.veldar.windfall.Undercut;
 
 public class Veldar implements ModInitializer {
 	public static final String MOD_ID = "veldar";
@@ -98,11 +97,9 @@ public class Veldar implements ModInitializer {
 		Tocsin.init();
 		LodgeDebt.init();
 		// Сухота of the Суховей sword (stacks, cut and slowdown through the same damage chain, ash), Берсерк of the Бурелом axe
-		// (the rage: attack speed, the bonus and the price through the same chain) and its Подруб, kept for the axe's skill
-		// (a late listener of the block break, the falling trunk, the quicker chop of its own logs; granted to nobody now)
+		// (the rage: attack speed, the bonus and the price through the same chain)
 		Drought.init();
 		Berserk.init();
-		Undercut.init();
 		// The short marks of the powers (server memory, drawn every 10 ticks) and the first power that places them: the
 		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
 		TrailMemory.init();

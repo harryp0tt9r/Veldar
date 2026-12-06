@@ -9,8 +9,8 @@ import net.minecraft.resources.Identifier;
 
 /**
  * On or off per TOGGLE power (attachment veldar:toggles, saved and copied on death, D10). Only a state that differs from
- * the power's default is stored (PowerDef.defaultOn, true unless the file says otherwise: the Skript rule «absent = on»;
- * Подруб is off by default, 0.2.4), so a toggle nobody flipped, or flipped back, takes up no room and reads its default
+ * the power's default is stored (PowerDef.defaultOn, true unless the file says otherwise: the Skript rule «absent = on»),
+ * so a toggle nobody flipped, or flipped back, takes up no room and reads its default
  * as it is now; an id the table no longer knows is harmless. The one-argument forms are the 0.1 shape, a default of on.
  */
 public record PowerToggles(Map<Identifier, Boolean> states) {
