@@ -72,7 +72,7 @@ public class DispatchGameTest {
 	// leggings, and a conditional active on the boots
 	private static final Identifier LEAP = TestUtil.id("leap");
 	private static final Identifier ATONEMENT = TestUtil.id("atonement");
-	private static final Identifier UNDERCUT = TestUtil.id("undercut");
+	private static final Identifier TEST_TOGGLE = TestUtil.id("test_toggle");
 
 	private static DispatchReport press(GameTestHelper helper, ServerPlayer player, PowerKey key) {
 		DispatchReport report = KeyPressHandler.handle(player, key);
@@ -189,18 +189,18 @@ public class DispatchGameTest {
 			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", p.nameAndId(), 2));
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
-			helper.assertValueEqual(steps(report), List.of("undercut FIRED"), Component.literal("steps"));
-			helper.assertFalse(Toggles.state(p, UNDERCUT), "toggled off");
+			helper.assertValueEqual(steps(report), List.of("test_toggle FIRED"), Component.literal("steps"));
+			helper.assertFalse(Toggles.state(p, TEST_TOGGLE), "toggled off");
 			assertCues(helper, report, "off", Cue.INTERRUPT);
 			helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "a toggle has no cooldown");
-			helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("undercut FIRED"), Component.literal("again"));
-			helper.assertTrue(Toggles.state(p, UNDERCUT), "toggled on again");
+			helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("test_toggle FIRED"), Component.literal("again"));
+			helper.assertTrue(Toggles.state(p, TEST_TOGGLE), "toggled on again");
 			helper.assertTrue(VeldarAttachments.toggles(p).states().isEmpty(), "on stores nothing");
 		}, "dry_wind", "storm_petrel"));
 		helper.succeed();
 	}
 
-	// A toggle as the player gets it: no text, a cue (ACK on, INTERRUPT off), and for the Подруб the stroke of the axe first (0.2.11)
+	// A toggle as the player gets it: no text, a cue (ACK on, INTERRUPT off)
 	@GameTest
 	public void toggleLine(GameTestHelper helper) {
 		TestUtil.Connected connected = TestUtil.connect(helper);
@@ -212,14 +212,14 @@ public class DispatchGameTest {
 				press(helper, p, PowerKey.X);
 				List<Object> off = connected.sent();
 				helper.assertValueEqual(overlays(off), List.of(), Component.literal("no line when off"));
-				helper.assertValueEqual(sounds(off), List.of("minecraft:item.axe.strip 0.7 1.0", "minecraft:block.candle.extinguish 0.8 1.0"),
-					Component.literal("the axe strikes, then the puff of the INTERRUPT cue"));
+				helper.assertValueEqual(sounds(off), List.of("minecraft:block.candle.extinguish 0.8 1.0"),
+					Component.literal("the puff of the INTERRUPT cue"));
 				helper.assertValueEqual(chats(off), List.of(), Component.literal("no chat"));
 				press(helper, p, PowerKey.X);
 				List<Object> on = connected.sent();
 				helper.assertValueEqual(overlays(on), List.of(), Component.literal("no line when on"));
-				helper.assertValueEqual(sounds(on), List.of("minecraft:item.axe.strip 0.7 1.0", "minecraft:block.note_block.hat 0.5 1.2"),
-					Component.literal("and again, then the tick of the ACK cue"));
+				helper.assertValueEqual(sounds(on), List.of("minecraft:block.note_block.hat 0.5 1.2"),
+					Component.literal("the tick of the ACK cue"));
 			}, "storm_petrel"));
 		} finally {
 			connected.leave();
@@ -251,7 +251,7 @@ public class DispatchGameTest {
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", TestUtil.player()));
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", p.nameAndId()));
 				DispatchReport noPower = press(helper, p, PowerKey.X);
-				helper.assertValueEqual(steps(noPower), List.of("undercut DENIED"), Component.literal("the worn piece refused silently"));
+				helper.assertValueEqual(steps(noPower), List.of("test_toggle DENIED"), Component.literal("the worn piece refused silently"));
 				assertCues(helper, noPower, "no power cue", Cue.REFUSE);
 				helper.assertValueEqual(overlays(connected.sent()), List.of(), Component.literal("no line for the missing power"));
 				// A plain item and nothing worn: silence
@@ -268,7 +268,7 @@ public class DispatchGameTest {
 
 	/**
 	 * Armor X by priority (Skript KEY:23-37): empty hand looking at the floor -> the boots' active (leap); empty hand into
-	 * open air -> the helmet's toggle (atonement); a stick in the hand -> the leggings' toggle (undercut).
+	 * open air -> the helmet's toggle (atonement); a stick in the hand -> the leggings' toggle (test_toggle).
 	 */
 	@GameTest(skyAccess = true)
 	public void xArmorPriority(GameTestHelper helper) {
@@ -290,9 +290,9 @@ public class DispatchGameTest {
 				helper.assertFalse(Toggles.state(p, ATONEMENT), "the helmet's toggle off");
 				look(p, 90F);
 				p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
-				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("leap SKIPPED", "atonement SKIPPED", "undercut FIRED"),
+				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("leap SKIPPED", "atonement SKIPPED", "test_toggle FIRED"),
 					Component.literal("stick"));
-				helper.assertFalse(Toggles.state(p, UNDERCUT), "the leggings' toggle off");
+				helper.assertFalse(Toggles.state(p, TEST_TOGGLE), "the leggings' toggle off");
 				helper.assertFalse(Toggles.state(p, ATONEMENT), "the helmet's toggle still off");
 			} finally {
 				forget(p);
@@ -314,9 +314,9 @@ public class DispatchGameTest {
 			p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", TestUtil.player(), 2));
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
-			helper.assertValueEqual(steps(report), List.of("leap DENIED", "undercut FIRED"), Component.literal("steps"));
+			helper.assertValueEqual(steps(report), List.of("leap DENIED", "test_toggle FIRED"), Component.literal("steps"));
 			assertCues(helper, report, "only the toggle's cue, no silence", Cue.INTERRUPT);
-			helper.assertFalse(Toggles.state(p, UNDERCUT), "toggled off");
+			helper.assertFalse(Toggles.state(p, TEST_TOGGLE), "toggled off");
 		}, "starfall", "storm_petrel"));
 		helper.succeed();
 	}
@@ -333,7 +333,7 @@ public class DispatchGameTest {
 			assertCues(helper, report, "line", Cue.REFUSE);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			helper.assertValueEqual(report.chat(), List.of(), Component.literal("no hint for a player"));
-			helper.assertTrue(Toggles.state(p, UNDERCUT), "the armor was not reached");
+			helper.assertTrue(Toggles.state(p, TEST_TOGGLE), "the armor was not reached");
 		}, "great_serpent", "storm_petrel"));
 		helper.succeed();
 	}
@@ -351,7 +351,7 @@ public class DispatchGameTest {
 			helper.assertValueEqual(steps(report), List.of("bindweed TWIN"), Component.literal("steps"));
 			assertCues(helper, report, "line", Cue.REFUSE);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
-			helper.assertTrue(Toggles.state(p, UNDERCUT), "the armor was not reached");
+			helper.assertTrue(Toggles.state(p, TEST_TOGGLE), "the armor was not reached");
 		}, "great_serpent", "storm_petrel"));
 		helper.succeed();
 	}
@@ -372,11 +372,11 @@ public class DispatchGameTest {
 				assertCues(helper, report, "line", Cue.REFUSE);
 				helper.assertValueEqual(report.chat(), List.of(), Component.literal("no chat"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
-				helper.assertTrue(Toggles.state(p, UNDERCUT), "the armor was not reached");
+				helper.assertTrue(Toggles.state(p, TEST_TOGGLE), "the armor was not reached");
 				// With the hand empty the same press reaches the armor
 				p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("undercut FIRED"), Component.literal("empty hand"));
-				helper.assertFalse(Toggles.state(p, UNDERCUT), "toggled off");
+				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("test_toggle FIRED"), Component.literal("empty hand"));
+				helper.assertFalse(Toggles.state(p, TEST_TOGGLE), "toggled off");
 			} finally {
 				forget(p);
 			}
@@ -717,15 +717,15 @@ public class DispatchGameTest {
 			helper.assertTrue(KeyPressHandler.handle(p, PowerKey.X) == null, "a spectator is ignored");
 			helper.assertTrue(KeyPressHandler.handle(p, PowerKey.Z) == null, "also on Z");
 			helper.assertValueEqual(VeldarAttachments.runtime(p).pressesAccepted(), 0, Component.literal("nothing accepted"));
-			helper.assertTrue(Toggles.state(p, UNDERCUT), "nothing toggled");
+			helper.assertTrue(Toggles.state(p, TEST_TOGGLE), "nothing toggled");
 			p.setGameMode(GameType.SURVIVAL);
-			helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("undercut FIRED"), Component.literal("in survival"));
-			helper.assertFalse(Toggles.state(p, UNDERCUT), "toggled");
+			helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("test_toggle FIRED"), Component.literal("in survival"));
+			helper.assertFalse(Toggles.state(p, TEST_TOGGLE), "toggled");
 
 			p.setHealth(0F);
 			helper.assertTrue(KeyPressHandler.handle(p, PowerKey.X) == null, "a dead player is ignored");
 			helper.assertValueEqual(VeldarAttachments.runtime(p).pressesAccepted(), 1, Component.literal("one accepted"));
-			helper.assertFalse(Toggles.state(p, UNDERCUT), "still off");
+			helper.assertFalse(Toggles.state(p, TEST_TOGGLE), "still off");
 		}, "storm_petrel"));
 		helper.succeed();
 	}
@@ -799,7 +799,7 @@ public class DispatchGameTest {
 		helper.succeed();
 	}
 
-	// Toggles persist (D10): Подруб switched off stays off on the respawned player (copyOnDeath)
+	// Toggles persist (D10): switched off stays off on the respawned player (copyOnDeath)
 	@GameTest
 	@SuppressWarnings("removal") // the mock player is the only ServerPlayer that PlayerList.respawn accepts here
 	public void toggleState(GameTestHelper helper) {
@@ -809,11 +809,11 @@ public class DispatchGameTest {
 			ServerPlayer fresh = null;
 			try {
 				player.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", player.nameAndId()));
-				helper.assertValueEqual(steps(press(helper, player, PowerKey.X)), List.of("undercut FIRED"), Component.literal("flip"));
-				helper.assertValueEqual(VeldarAttachments.toggles(player).states(), Map.of(UNDERCUT, false), Component.literal("stored off"));
+				helper.assertValueEqual(steps(press(helper, player, PowerKey.X)), List.of("test_toggle FIRED"), Component.literal("flip"));
+				helper.assertValueEqual(VeldarAttachments.toggles(player).states(), Map.of(TEST_TOGGLE, false), Component.literal("stored off"));
 				fresh = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
 				helper.assertTrue(fresh != player, "a new player entity");
-				helper.assertFalse(Toggles.state(fresh, UNDERCUT), "still off after the respawn");
+				helper.assertFalse(Toggles.state(fresh, TEST_TOGGLE), "still off after the respawn");
 				helper.assertTrue(Toggles.state(fresh, ATONEMENT), "the other toggle stays on");
 			} finally {
 				ServerPlayer listed = fresh != null ? fresh : player;
@@ -1032,7 +1032,7 @@ public class DispatchGameTest {
 				helper.assertFalse(LoadoutService.isDirty(p), "no event");
 				DispatchReport x = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(x), List.of("bindweed FIRED"), Component.literal("the selected Полоз"));
-				helper.assertTrue(Toggles.state(p, UNDERCUT), "the worn Буревестник untouched");
+				helper.assertTrue(Toggles.state(p, TEST_TOGGLE), "the worn Буревестник untouched");
 				helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("rebuilt once"));
 
 				p.getInventory().setSelectedSlot(0);
