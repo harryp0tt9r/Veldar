@@ -15,7 +15,7 @@ import dev.veldar.path.PathCrawler;
 
 import org.jspecify.annotations.Nullable;
 
-/** A loaded-only walk along the shared path service, with replanning at cell centers for moving targets. */
+/** A loaded-only walk along the shared path service, with replanning at cell centers. */
 final class AdderCrawler {
 	private static final int GROUND_DROP = 3;
 	private static final double BITE_REACH_SQUARED = 1.0;
@@ -94,16 +94,21 @@ final class AdderCrawler {
 		while (remaining > MIN_MOVE) {
 			BlockPos from = cell;
 			if (from == null || !PathCrawler.standable(level, from)) break;
-			if (position.equals(Vec3.atBottomCenterOf(from)) && !targetCell.equals(destination) && !plan(from, targetCell)) break;
+			Vec3 start = Vec3.atBottomCenterOf(from);
+			boolean atCenter = position.equals(start);
+			if (atCenter && !targetCell.equals(destination) && !plan(from, targetCell)) break;
 			if (nextCell >= route.size()) break;
 
 			BlockPos to = route.get(nextCell);
-			if (!PathCrawler.standable(level, to) || !PathCrawler.clearsStep(level, from, to)) {
+			if (destination != null && (!PathCrawler.standable(level, to) || !PathCrawler.clearsStep(level, from, to))) {
 				destination = null;
-				break;
+				if (atCenter) continue;
 			}
 			Vec3 end = Vec3.atBottomCenterOf(to);
-			Vec3 waypoint = nextWaypoint(from, end);
+			// Until the center is reached, retrace the same horizontal and vertical legs of the old edge.
+			boolean retreating = destination == null;
+			Vec3 waypoint = retreating ? nextWaypoint(end, start) : nextWaypoint(start, end);
+			if (retreating && !retreatClear(waypoint)) break;
 			double distance = position.distanceTo(waypoint);
 			if (distance <= remaining) {
 				position = waypoint;
@@ -112,7 +117,7 @@ final class AdderCrawler {
 				position = position.lerp(waypoint, remaining / distance);
 				remaining = 0;
 			}
-			if (position.equals(end)) {
+			if (!retreating && position.equals(end)) {
 				cell = to;
 				nextCell++;
 				if (cell.equals(targetCell)) break;
@@ -122,9 +127,8 @@ final class AdderCrawler {
 	}
 
 	private boolean plan(BlockPos from, BlockPos targetCell) {
-		// The crawler can follow part of a longer route before its movement timer runs out.
-		int maxSteps = (int) Math.ceil(rules.search() * 2.0);
-		var search = PathCrawler.search(level, from, maxSteps, candidate -> candidate.equals(targetCell) ? targetCell : null, null);
+		// The acquisition radius selects a target. The shared node cap bounds the search around obstacles.
+		var search = PathCrawler.search(level, from, PathCrawler.MAX_NODES, candidate -> candidate.equals(targetCell) ? targetCell : null, null);
 		if (search.busy() || search.route() == null) return false;
 		destination = targetCell;
 		route = search.route().cells();
@@ -132,11 +136,21 @@ final class AdderCrawler {
 		return true;
 	}
 
-	private Vec3 nextWaypoint(BlockPos from, Vec3 end) {
+	private Vec3 nextWaypoint(Vec3 start, Vec3 end) {
 		// Keep the vertical leg on the lower side's column so a step never cuts through a block.
-		if (end.y > from.getY() && position.y < end.y) return new Vec3(from.getX() + 0.5, end.y, from.getZ() + 0.5);
-		if (end.y < from.getY() && (position.x != end.x || position.z != end.z)) return new Vec3(end.x, from.getY(), end.z);
+		if (end.y > start.y && position.y < end.y) return new Vec3(start.x, end.y, start.z);
+		if (end.y < start.y && (position.x != end.x || position.z != end.z)) return new Vec3(end.x, start.y, end.z);
 		return end;
+	}
+
+	private boolean retreatClear(Vec3 waypoint) {
+		// An axis-aligned leg spans at most one block. An obstruction at either end stops the retreat.
+		// At a shared face, the retreat starts on the side it moves into.
+		BlockPos first = BlockPos.containing(Math.nextAfter(position.x, waypoint.x),
+			Math.nextAfter(position.y, waypoint.y), Math.nextAfter(position.z, waypoint.z));
+		BlockPos last = BlockPos.containing(waypoint);
+		return PathCrawler.isAir(level, first) && PathCrawler.isAir(level, first.above())
+			&& (first.equals(last) || PathCrawler.isAir(level, last) && PathCrawler.isAir(level, last.above()));
 	}
 
 }

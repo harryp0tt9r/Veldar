@@ -1,10 +1,12 @@
 package dev.veldar.test;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.apache.commons.io.FileUtils;
@@ -447,6 +449,138 @@ public class AdderGameTest {
 		}
 	}
 
+	@GameTest(setupTicks = 36, maxTicks = 70)
+	public void obstaclesSearchRadiusDoesNotLimitTheRouteAroundWalls(GameTestHelper helper) throws IOException {
+		Scene scene = new Scene(helper, 290, 5, 20);
+		MinecraftServer server = scene.level.getServer();
+		List<String> selectedPacks = List.copyOf(server.getPackRepository().getSelectedIds());
+		Path pack = Files.createTempDirectory(Files.createDirectories(server.getWorldPath(LevelResource.DATAPACK_DIR)), "veldar-adder-detour-");
+		try {
+			scene.floor(2, 3);
+			for (int z = 0; z < 3; z++) scene.wall(1, z);
+			Zombie near = scene.zombie(2, 0, 0);
+			try {
+				PackFormat format = SharedConstants.getCurrentVersion().packVersion(PackType.SERVER_DATA);
+				Files.writeString(pack.resolve("pack.mcmeta"),
+					"{\"pack\":{\"description\":\"Adder detour GameTest\",\"min_format\":[%d,%d],\"max_format\":[%d,%d]}}"
+						.formatted(format.major(), format.minor(), format.major(), format.minor()));
+				Path def = pack.resolve("data/veldar/veldar/power/adder.json");
+				Files.createDirectories(def.getParent());
+				Files.writeString(def, """
+					{"kind":"active","params":{"search":3}}
+					""");
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "reload");
+				helper.assertValueEqual(Powers.def(Adder.POWER).orElseThrow().param("search", 0F), 3F, "/reload sets the enemy radius to three");
+				scene.fireIntoGround();
+			} finally {
+				FileUtils.deleteDirectory(pack.toFile());
+				server.getPackRepository().reload();
+				server.reloadResources(selectedPacks).join();
+			}
+
+			helper.runAfterDelay(15, () -> helper.assertValueEqual(near.getHealth(), HEALTH, "the eight-step bypass takes more than fifteen ticks"));
+			helper.runAfterDelay(16, () -> helper.assertValueEqual(near.getHealth(), HEALTH - 10,
+				"an enemy two blocks away is bitten after the eight-step bypass at search=3"));
+			helper.runAfterDelay(17, () -> {
+				near.discard();
+				scene.floor(2, 18);
+				for (int z = 3; z < 18; z++) scene.wall(1, z);
+				Zombie behindLongWall = scene.zombie(2, 0, 0);
+				helper.assertValueEqual(Powers.def(Adder.POWER).orElseThrow().param("search", 0F), 18F, "the default enemy radius is restored");
+				CooldownService.resetAll(scene.player);
+				scene.fireIntoGround();
+				Object crawler = scene.crawler();
+				helper.runAfterDelay(2, () -> helper.assertValueEqual(crawlerPosition(crawler), scene.at(0, 0, 1),
+					"the crawler starts along the 38-step route even at the default radius"));
+				helper.runAfterDelay(35, () -> {
+					helper.assertTrue(scene.crawler() == crawler, "the crawler still follows the detour at tick 35");
+					helper.assertValueEqual(crawlerPosition(crawler), scene.at(0, 0, 17).add(0, 0, 0.5), "the crawler uses each tick's movement");
+				});
+				helper.runAfterDelay(36, () -> {
+					try (scene) {
+						helper.assertTrue(scene.crawler() == null, "the crawler expires at tick 36");
+						helper.assertValueEqual(behindLongWall.getHealth(), HEALTH, "the crawler expires before it can bite");
+						helper.assertFalse(Chase.marked(behindLongWall), "the expired crawler lays no mark");
+					}
+					helper.succeed();
+				});
+			});
+		} catch (RuntimeException | Error | IOException failure) {
+			scene.close();
+			throw failure;
+		}
+	}
+
+	@GameTest(setupTicks = 40, maxTicks = 45)
+	public void obstaclesCrawlerRetreatsFromACellBlockedMidStep(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 300);
+		try {
+			scene.floor(4, 1);
+			Zombie target = scene.zombie(0, 0, 0);
+			scene.fireIntoGround(4, 0);
+			Object crawler = scene.crawler();
+			helper.runAfterDelay(1, () -> {
+				helper.assertValueEqual(crawlerPosition(crawler), scene.at(4, 0, 0).add(-0.5, 0, 0),
+					"the crawler has left the origin center and has yet to reach the next center");
+				scene.wall(3, 0);
+			});
+			helper.runAfterDelay(2, () -> helper.assertValueEqual(crawlerPosition(crawler), scene.at(4, 0, 0),
+				"the crawler retreats to the origin center when the next cell closes"));
+			for (int tick = 2; tick <= 14; tick++) {
+				helper.runAfterDelay(tick, () -> helper.assertFalse(BlockPos.containing(crawlerPosition(crawler)).equals(scene.base.offset(3, 0, 0)),
+					"the crawler stays out of the blocked cell"));
+			}
+			helper.runAfterDelay(4, () -> helper.assertValueEqual(crawlerPosition(crawler), scene.at(4, 0, 1),
+				"the crawler replans through the open row"));
+			helper.runAfterDelay(13, () -> helper.assertValueEqual(target.getHealth(), HEALTH, "the crawler must finish the bypass before biting"));
+			helper.runAfterDelay(14, () -> {
+				helper.assertValueEqual(target.getHealth(), HEALTH - 10, "the crawler bites after retreating and going around the wall");
+				target.discard();
+				for (int x = -2; x <= 4; x++) scene.block(x, -1, 1, false);
+				scene.block(3, 0, 0, false);
+				scene.block(3, 1, 0, false);
+				Zombie unreachable = scene.zombie(0, 0, 0);
+				CooldownService.resetAll(scene.player);
+				scene.fireIntoGround(4, 0);
+				Object stuck = scene.crawler();
+				helper.runAfterDelay(1, () -> {
+					helper.assertValueEqual(crawlerPosition(stuck), scene.at(4, 0, 0).add(-0.5, 0, 0), "the crawler starts down the only row");
+					scene.wall(3, 0);
+				});
+				helper.runAfterDelay(2, () -> helper.assertValueEqual(crawlerPosition(stuck), scene.at(4, 0, 0),
+					"the crawler retreats even if no alternate route remains"));
+				helper.runAfterDelay(6, () -> {
+					helper.assertTrue(scene.crawler() == stuck, "four stationary ticks leave the crawler active");
+					helper.assertValueEqual(crawlerPosition(stuck), scene.at(4, 0, 0), "the crawler waits at the origin center");
+				});
+				helper.runAfterDelay(7, () -> {
+					try (scene) {
+						helper.assertTrue(scene.crawler() == null, "the crawler expires on the fifth stationary tick");
+						helper.assertValueEqual(unreachable.getHealth(), HEALTH, "the closed passage prevents the bite");
+					}
+					helper.succeed();
+				});
+			});
+		} catch (RuntimeException | Error failure) {
+			scene.close();
+			throw failure;
+		}
+	}
+
+	private static Vec3 crawlerPosition(Object crawler) {
+		return (Vec3) readField(crawler, crawler.getClass(), "position");
+	}
+
+	private static Object readField(Object instance, Class<?> type, String name) {
+		try {
+			Field field = type.getDeclaredField(name);
+			field.setAccessible(true);
+			return field.get(instance);
+		} catch (ReflectiveOperationException failure) {
+			throw new AssertionError(failure);
+		}
+	}
+
 	private static final class Scene implements AutoCloseable {
 		final GameTestHelper helper;
 		final ServerLevel level;
@@ -502,6 +636,14 @@ public class AdderGameTest {
 
 		int crawlers() {
 			return Adder.activeCrawlers(level.getServer());
+		}
+
+		Object crawler() {
+			Object state = ((Map<?, ?>) readField(null, Adder.class, "STATES")).get(level.getServer());
+			if (state == null) return null;
+			return ((List<?>) readField(state, state.getClass(), "crawlers")).stream()
+				.filter(crawler -> readField(crawler, crawler.getClass(), "owner") == player)
+				.findFirst().orElse(null);
 		}
 
 		void floor(int endX, int endZ) {

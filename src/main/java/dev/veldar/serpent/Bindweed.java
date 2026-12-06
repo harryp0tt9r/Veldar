@@ -61,7 +61,7 @@ public final class Bindweed {
 	private static final double ARRIVAL = 3.5;
 	private static final double WALK_SPEED = 4.3;
 	private static final double WALK_MARGIN = 1.2;
-	private static final DustParticleOptions PATINA = new DustParticleOptions(VeinHeart.PATINA, 0.9F);
+	private static final DustParticleOptions PATINA = new DustParticleOptions(0x7CE3CE, 0.9F);
 	private static final Set<ServerPlayer> ACTIVE = new LinkedHashSet<>();
 
 	private record Target(BlockPos ore, BlockPos air, BindweedOres.Ore kind) {
