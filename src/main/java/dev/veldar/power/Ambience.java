@@ -38,10 +38,7 @@ public enum Ambience {
 	TOCSIN_BELL(sound("block.bell.use", 3.0F, 1.0F)),
 	RESCUE(sound("block.anvil.use", 1.0F, 1.25F)),
 	HEAVY_HIT(sound("block.chain.hit", 0.5F, 1.0F)),
-	// The Подруб (0.2.11): the stroke of the axe when the toggle flips, the creak before a tree falls (volume 1.5: about 24 blocks,
-	// as far as the warning reads) and the wheeze of Сухота at a mob's third stack (quiet)
-	UNDERCUT_FLIP(sound("item.axe.strip", 0.7F, 1.0F)),
-	UNDERCUT_CREAK(sound("entity.creaking.ambient", 1.5F, 0.6F)),
+	// The wheeze of Сухота at a mob's third stack (quiet)
 	DROUGHT_WHEEZE(sound("entity.wither_skeleton.ambient", 0.4F, 0.7F)),
 	// The Берсерк (0.2.13): a short high roar at the press (volume 1: about 16 blocks)
 	BERSERK_ROAR(sound("entity.ravager.roar", 1.0F, 1.4F)),
