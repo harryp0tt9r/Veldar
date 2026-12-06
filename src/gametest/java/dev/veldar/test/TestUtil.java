@@ -64,13 +64,13 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.power.GrantSource;
-import dev.veldar.power.ManaClass;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerCondition;
 import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerEffects;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
+import dev.veldar.power.PowerKind;
 import dev.veldar.power.table.PowerTable;
 import dev.veldar.power.table.PowerTables;
 
@@ -415,29 +415,6 @@ public final class TestUtil {
 		return new PowerTable(base.defs(), masters, base.rules(), base.revision());
 	}
 
-	/**
-	 * The grant the shipped axe had until it was switched off for play (0.2.13): the Подруб on H, stage 1, 160 ticks, 2 of the
-	 * Ether, class work. The tests of the Подруб put it back by hand; the shipped table does not have it.
-	 */
-	public static final PowerGrant AXE_UNDERCUT = new PowerGrant(Veldar.id("undercut"), GrantSource.MASTER, PowerKey.H, 10, List.of(), 1, 160,
-		Map.of(), 2, Optional.of(ManaClass.WORK));
-
-	// The table with the Подруб on the axe again, in front of its other grants
-	public static PowerTable withAxeUndercut(PowerTable base) {
-		return withMasterGrants(base, "windfall", grants -> {
-			if (grants.stream().anyMatch(g -> g.power().equals(AXE_UNDERCUT.power()))) return grants;
-			List<PowerGrant> out = new ArrayList<>();
-			out.add(AXE_UNDERCUT);
-			out.addAll(grants);
-			return out;
-		});
-	}
-
-	/** Runs body on the server's table with the Подруб on the axe again; the table is put back after. */
-	public static void withAxeUndercut(Runnable body) {
-		withTable(TestUtil::withAxeUndercut, body);
-	}
-
 	// Every grant of the power in the server's table, over all masters
 	public static List<PowerGrant> grantsOf(Identifier power) {
 		return PowerTables.server().allGrants().stream().filter(g -> g.power().equals(power)).toList();
@@ -450,20 +427,21 @@ public final class TestUtil {
 
 	/**
 	 * The armor-X shapes of the 0.1 table, which the 0.2 data does not have, for the tests of the dispatcher's walk: a
-	 * toggle on the helmet's X with an empty hand (atonement, priority 20), a toggle on the leggings' X (undercut,
-	 * priority 30) and a conditional active on the boots' X (leap, priority 10, an empty hand and a block in the
+	 * toggle on the helmet's X with an empty hand (atonement, priority 20), a test toggle on the leggings' X
+	 * (priority 30) and a conditional active on the boots' X (leap, priority 10, an empty hand and a block in the
 	 * crosshair, stage 2, 800 ticks). The helmet, leggings and boots keep their other grants; their own X grants are gone.
 	 * The sword has no X grant either (as in the 0.1 table), so a held Суховей leaves X to the armor.
 	 */
 	public static void withLegacyX(Runnable body) {
 		withTable(table -> {
-			// The 0.1 toggles read on until flipped (the shipped Подруб reads off since 0.2.4)
-			table = withDefaultOn(table, "undercut", true);
+			Map<Identifier, PowerDef> defs = new LinkedHashMap<>(table.defs());
+			defs.put(Veldar.id("test_toggle"), new PowerDef(Veldar.id("test_toggle"), PowerKind.TOGGLE, Map.of()));
+			table = new PowerTable(defs, table.masters(), table.rules(), table.revision());
 			table = withMasterGrants(table, "night_hag", grants -> replace(grants, "patrol", grant("atonement", PowerKey.X, 20, 1, 0,
 				PowerCondition.EMPTY_MAIN_HAND)));
 			table = withMasterGrants(table, "storm_petrel", grants -> {
 				List<PowerGrant> out = new ArrayList<>(grants);
-				out.add(grant("undercut", PowerKey.X, 30, 1, 0));
+				out.add(grant("test_toggle", PowerKey.X, 30, 1, 0));
 				return out;
 			});
 			table = withMasterGrants(table, "dry_wind", grants -> grants.stream().filter(g -> g.key() != PowerKey.X).toList());

@@ -69,12 +69,11 @@ import dev.veldar.mana.ManaService;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.text.AdminChannel;
 import dev.veldar.text.Cues.Cue;
-import dev.veldar.windfall.Undercut;
 
 /**
  * The obelisk is closed to everything that breaks blocks (0.2.7 run 2, docs/MASTER_POWERS.md «Обелиск смертника»): the block's
  * own properties and tags (hardness, blast resistance, pistons, dragons, withers, heightmaps, no replacing, no support), the
- * game's builders (portals, the End platform), the powers of the node (3x3, Ров, the Подруб's fall), the break by a player in
+ * game's builders (portals, the End platform), the powers of the node (3x3, Ров), the break by a player in
  * every mode, the admin's way out, /setblock, the hopper and the spawn protection of a dedicated server.
  */
 public class ObeliskGuardGameTest {
@@ -413,32 +412,6 @@ public class ObeliskGuardGameTest {
 				scene.close();
 			}
 		}, "earth_rumble");
-		helper.succeed();
-	}
-
-	/**
-	 * The code of the Подруб, which «Рубка целиком» (0.3.16) reuses: a trunk's fall looks for free cells to lie in (air or
-	 * replaceable), and the obelisk's halves are neither. The tree east of the owner would lie across the obelisk; it takes another
-	 * side, the obelisk stands, and no log lies in either of its cells.
-	 */
-	@GameTest(skyAccess = true, padding = 4)
-	public void theFallenTreeAvoidsIt(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
-			try (WindfallScene s = new WindfallScene(helper)) {
-				{
-					BlockPos base = s.tree();
-					BlockPos lower = s.at(6, 1, 3);
-					Grave grave = ObeliskTestUtil.make(s.level, s.player(), lower, ObeliskTestUtil.stack(Items.APPLE, 1));
-					UndercutGameTest.assertTaken(helper, s, base, "oak");
-					s.finish();
-					helper.assertValueEqual(Undercut.pending(s.player().getUUID()), 0, Component.literal("the tree is down"));
-					assertStands(helper, s.level, grave, "the fall");
-					helper.assertTrue(s.level.getBlockState(lower).is(GravesRegistry.GRAVE_BLOCK) && s.level.getBlockState(lower.above()).is(GravesRegistry.GRAVE_BLOCK),
-						"no log replaced either half");
-					helper.assertValueEqual(s.logs(), 5, Component.literal("the five logs lie somewhere else"));
-				}
-			}
-		}, "windfall");
 		helper.succeed();
 	}
 
