@@ -116,7 +116,13 @@ public final class SignRow {
 	/** The sprite the sign is drawn with: its own from the GUI atlas, or the question mark when the atlas has none. */
 	public static Identifier spriteOf(Sign sign) {
 		TextureAtlas gui = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.GUI);
-		Identifier sprite = sign.id().equals(SignIds.BINDWEED_WALL) ? Veldar.id("sign/bindweed") : sign.sprite();
+		Identifier id = sign.id();
+		Identifier sprite = sign.sprite();
+		if (id.equals(SignIds.BINDWEED_WALL)) sprite = Veldar.id("sign/bindweed");
+		if (id.equals(SignIds.BINDWEED_REFUSED) || id.equals(SignIds.ADDER_REFUSED)) sprite = Veldar.id("sign/bindweed_unavailable");
+		if (id.equals(SignIds.ADDER_WAIT) || id.equals(SignIds.ADDER_SEARCH)) sprite = Veldar.id("sign/bindweed_wait");
+		if (id.equals(SignIds.ADDER_STOPPED)) sprite = Veldar.id("sign/bindweed_stopped");
+		if (id.equals(SignIds.ADDER_HIT)) sprite = Veldar.id("sign/bindweed_arrived");
 		return gui.getSprite(sprite) == gui.missingSprite() ? UNKNOWN : sprite;
 	}
 

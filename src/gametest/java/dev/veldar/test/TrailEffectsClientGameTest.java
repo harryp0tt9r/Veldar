@@ -1,8 +1,8 @@
 package dev.veldar.test;
 
 import java.nio.file.Files;
+import java.util.concurrent.atomic.AtomicInteger;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,9 +23,11 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 
 import dev.veldar.Veldar;
 import dev.veldar.client.ClientAdder;
+import dev.veldar.client.ClientBindweed;
 import dev.veldar.client.ClientSigns;
 import dev.veldar.client.VeldarKeys;
 import dev.veldar.item.VeldarItems;
@@ -77,26 +79,51 @@ public final class TrailEffectsClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.GREAT_SERPENT)
 			&& mc.player.blockPosition().equals(bend.north(2)), 40);
 		context.getInput().lookAt(bend);
-		context.runOnClient(mc -> mc.particleEngine.clearParticles());
+		context.waitTicks(45);
+		AtomicInteger notices = new AtomicInteger();
+		ClientReceiveMessageEvents.GAME.register((message, overlay) -> notices.incrementAndGet());
 		context.getInput().pressKey(VeldarKeys.ABILITY);
-		context.waitFor(mc -> hasSign(SignIds.BINDWEED) && particles(mc) >= 1, 100);
+		context.waitFor(mc -> hasSign(SignIds.BINDWEED) && ClientBindweed.revealed(1) >= 2, 100);
 		long first = context.computeOnClient(mc -> mc.level.getGameTime());
-		int initial = context.computeOnClient(TrailEffectsClientGameTest::particles);
+		double initial = context.computeOnClient(mc -> ClientBindweed.revealed(1));
+		if (initial >= 3) throw new AssertionError("the route must start with the two near sparks");
 		shotAt(context, "bindweed_wave_start", first);
-		context.waitFor(mc -> mc.level.getGameTime() >= first + 12, 30);
+		context.waitFor(mc -> mc.level.getGameTime() >= first + 12 && ClientBindweed.revealed(1) > initial, 30);
 		shotAt(context, "bindweed_wave_early", first);
-		move(context, singleplayer, bend.east(1));
-		context.getInput().lookAt(ore.below());
-		context.waitFor(mc -> mc.level.getGameTime() >= first + 29, 45);
-		shotAt(context, "bindweed_wave_after_turn", first);
-		context.waitFor(mc -> mc.level.getGameTime() >= first + 50 && particles(mc) > initial, 45);
+		context.waitFor(mc -> ClientBindweed.revealed(1) >= 7.99, 60);
 		shotAt(context, "bindweed_wave_complete", first);
 
-		move(context, singleplayer, bend.east(7));
-		context.getInput().lookAt(ore);
-		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(entry -> entry.sign().id().equals(SignIds.BINDWEED_WALL)
-			&& entry.sign().number() == 2) && particles(mc) >= 8, 40);
+		context.getInput().holdKey(options -> options.keyUp);
+		try {
+			context.waitFor(mc -> mc.player.getZ() >= bend.getZ() + 0.35, 45);
+		} finally {
+			context.getInput().releaseKey(options -> options.keyUp);
+		}
+		context.getInput().lookAt(ore.below());
+		context.waitFor(mc -> ClientBindweed.revealed(1) > 8, 30);
+		shotAt(context, "bindweed_wave_after_turn", first);
+		context.getInput().holdKey(options -> options.keyUp);
+		try {
+			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(entry -> entry.sign().id().equals(SignIds.BINDWEED_WALL)
+				&& entry.sign().number() == 2) && ClientBindweed.hasArrivalMarker(), 75);
+		} finally {
+			context.getInput().releaseKey(options -> options.keyUp);
+		}
 		shotAt(context, "bindweed_sealed_wall", first);
+		context.getInput().holdKey(options -> options.keyDown);
+		try {
+			context.waitTicks(8);
+		} finally {
+			context.getInput().releaseKey(options -> options.keyDown);
+		}
+		context.waitTicks(2);
+		shotAt(context, "bindweed_wall_pointer", first);
+		context.runOnClient(mc -> {
+			if (!ClientBindweed.hasArrivalMarker() || ClientBindweed.revealed(1) >= 0) {
+				throw new AssertionError("the road clears while the stable wall marker remains");
+			}
+			if (notices.get() != 0) throw new AssertionError("Bindweed emitted automatic chat or action bar text");
+		});
 	}
 
 	private static void adder(ClientGameTestContext context, TestSingleplayerContext singleplayer, BlockPos origin) {
@@ -143,7 +170,7 @@ public final class TrailEffectsClientGameTest implements FabricClientGameTest {
 		move(context, singleplayer, viewpoint);
 		context.getInput().lookAt(origin.offset(5, 0, 4));
 		context.waitFor(mc -> ClientAdder.poses(1).stream().anyMatch(pose -> pose.head().x >= origin.getX() + 3.25
-			&& pose.head().x < origin.getX() + 7.75 && pose.head().z > origin.getZ() + 4), 35);
+			&& pose.head().x < origin.getX() + 7.75 && pose.head().z > origin.getZ() + 4), 50);
 		shotAt(context, "adder_around_wall", first);
 		context.waitFor(mc -> {
 			var near = ClientAdder.poses(0.25F);
@@ -154,8 +181,22 @@ public final class TrailEffectsClientGameTest implements FabricClientGameTest {
 		}, 12);
 
 		context.getInput().lookAt(origin.offset(8, 0, 3));
-		context.waitFor(mc -> ClientAdder.poses(1).stream().anyMatch(pose -> pose.head().y > origin.getY() + 0.6
-			&& pose.body().getLast().y < origin.getY() + 0.7), 35);
+		context.waitFor(mc -> {
+			var poses = ClientAdder.poses(1);
+			if (poses.isEmpty()) return false;
+			var visible = poses.getFirst();
+			var previous = ClientAdder.poses(0).getFirst();
+			for (int frame = 1; frame <= 20; frame++) {
+				var next = ClientAdder.poses(frame / 20F).getFirst();
+				for (int joint = 0; joint < next.body().size(); joint++) {
+					if (previous.body().get(joint).distanceTo(next.body().get(joint)) > 0.07) {
+						throw new AssertionError("a snake joint jumped between adjacent frames near the step");
+					}
+				}
+				previous = next;
+			}
+			return visible.head().y > origin.getY() + 0.6 && visible.body().getLast().y < origin.getY() + 0.7;
+		}, 35);
 		shotAt(context, "adder_climbs_with_tail_below", first);
 
 		context.getInput().lookAt(target);
@@ -215,11 +256,6 @@ public final class TrailEffectsClientGameTest implements FabricClientGameTest {
 
 	private static boolean hasSign(Identifier id) {
 		return ClientSigns.get().stream().anyMatch(entry -> entry.sign().id().equals(id));
-	}
-
-	private static int particles(Minecraft client) {
-		String debug = client.particleEngine.countParticles();
-		return Integer.parseInt(debug.substring(debug.indexOf("T ") + 2).trim());
 	}
 
 	private static void shotAt(ClientGameTestContext context, String name, long first) {

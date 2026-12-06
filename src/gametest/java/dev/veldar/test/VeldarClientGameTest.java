@@ -2976,7 +2976,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			check(context.computeOnClient(mc -> ManaHud.previewCenti() == 600 && ManaHud.flashTicks() == 0), "a neutral quote does not flash");
 			guiShot(context, 854, 480, "mana_gauge_cost_preview");
 
-			// A refusal shows the available Ether under the red outline of the amount needed.
+			// Bindweed shortfall goes to the signs. The flask still renders a quoted refusal for other powers.
 			context.waitTicks(35);
 			singleplayer.getServer().runOnServer(server -> {
 				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
@@ -2985,11 +2985,17 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			});
 			context.waitFor(mc -> ClientMana.get().centi() == 300 && ManaHud.previewTicks() == 0, 40);
 			context.getInput().pressKey(VeldarKeys.ABILITY);
+			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.BINDWEED_REFUSED)
+				&& shown.sign().number() == 6), 20);
+			check(context.computeOnClient(mc -> ManaHud.flashTicks() == 0 && ManaHud.previewTicks() == 0),
+				"Bindweed shortfall shows its sign without a flask quote");
+			guiShot(context, 854, 480, "bindweed_refusal");
+			context.runOnClient(mc -> ManaHud.quote(new PriceQuotePayload(600, PriceQuotePayload.REFUSED)));
 			context.waitFor(mc -> ManaHud.flashTicks() >= 4, 20);
 			guiShot(context, 854, 480, "mana_gauge_refusal_flash");
-			check(context.computeOnClient(mc -> ManaHud.previewCenti() == 600), "the refusal quotes the search cost");
-			context.waitTicks(40);
-			check(context.computeOnClient(mc -> ManaHud.flashTicks() == 0 && ManaHud.previewTicks() == 0), "the flash and the price are gone after their time");
+			check(context.computeOnClient(mc -> ManaHud.previewCenti() == 600), "a quoted refusal for another power still shows its cost");
+			context.waitFor(mc -> ManaHud.flashTicks() == 0 && ManaHud.previewTicks() == 0
+				&& ClientSigns.get().stream().noneMatch(shown -> shown.sign().id().equals(SignIds.BINDWEED_REFUSED)), 65);
 
 			singleplayer.getServer().runOnServer(server -> {
 				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
@@ -3000,11 +3006,12 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			context.getInput().pressKey(VeldarKeys.ABILITY);
 			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(BINDWEED)), 40);
 			singleplayer.getServer().runOnServer(server -> ManaService.set(singleplayer.getConnection().getServerPlayer(), 10));
-			context.waitFor(mc -> ManaHud.previewCenti() == 25 && ManaHud.flashTicks() > 0, 30);
-			check(context.computeOnClient(mc -> ClientSigns.get().stream().noneMatch(shown -> shown.sign().id().equals(BINDWEED)
-				|| SignIds.BINDWEED_FEEDBACK.contains(shown.sign().id()))), "a failed road debit clears the sign and uses only the flask");
+			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.BINDWEED_REFUSED)
+				&& shown.sign().number() == 1), 30);
+			check(context.computeOnClient(mc -> ClientSigns.get().stream().noneMatch(shown -> shown.sign().id().equals(BINDWEED))
+				&& ManaHud.flashTicks() == 0 && ManaHud.previewTicks() == 0), "the failed road debit clears the active sign and shows a refusal sign");
 			check(OVERLAY.isEmpty(), "Bindweed writes no action bar line for cooldown or failed payment: " + OVERLAY);
-			guiShot(context, 854, 480, "bindweed_dry_flask");
+			guiShot(context, 854, 480, "bindweed_dry_sign");
 			context.waitTicks(35);
 		} finally {
 			leaveBindweedScene(context, singleplayer, scene);

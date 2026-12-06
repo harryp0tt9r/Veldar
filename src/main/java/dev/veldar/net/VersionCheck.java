@@ -40,6 +40,11 @@ public final class VersionCheck {
 	private VersionCheck() {
 	}
 
+	/** The play protocol can change between development builds of the same mod version. */
+	public static String protocolVersion() {
+		return Veldar.version() + "+protocol.2";
+	}
+
 	// Sends the server's version; the task ends when the client's reply is in
 	public record VersionTask(String serverVersion) implements ConfigurationTask {
 		@Override
@@ -65,7 +70,7 @@ public final class VersionCheck {
 	// A client that can take the question gets the version task; one that cannot is turned away
 	public static void configure(boolean canAsk, Consumer<ConfigurationTask> addTask, Consumer<Component> disconnect) {
 		if (canAsk) {
-			addTask.accept(new VersionTask(Veldar.version()));
+			addTask.accept(new VersionTask(protocolVersion()));
 			return;
 		}
 		Veldar.LOGGER.info("[Veldar] клиент без мода не впущен");
@@ -74,9 +79,9 @@ public final class VersionCheck {
 
 	// The client's answer: the same version ends the task, any other turns the client away
 	public static void reply(String version, Consumer<Component> disconnect, Runnable complete) {
-		Optional<Component> refusal = compare(Veldar.version(), version);
+		Optional<Component> refusal = compare(protocolVersion(), version);
 		if (refusal.isPresent()) {
-			Veldar.LOGGER.info("[Veldar] клиент с версией мода {} не впущен (на сервере {})", printable(version), Veldar.version());
+			Veldar.LOGGER.info("[Veldar] клиент с версией мода {} не впущен (на сервере {})", printable(version), protocolVersion());
 			disconnect.accept(refusal.get());
 			return;
 		}

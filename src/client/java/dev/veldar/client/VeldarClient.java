@@ -17,6 +17,7 @@ import dev.veldar.grave.ObeliskRenderer;
 import dev.veldar.hud.HudConfig;
 import dev.veldar.net.MasterViewPayload;
 import dev.veldar.net.PowerTablePayload;
+import dev.veldar.net.VersionCheck;
 import dev.veldar.net.VersionHelloPayload;
 import dev.veldar.net.VersionReplyPayload;
 
@@ -37,6 +38,7 @@ public class VeldarClient implements ClientModInitializer {
 		// The marks of the Обход: kept per session, outlined by the client mixins, dropped with the connection
 		ClientPatrol.register();
 		ClientAdder.register();
+		ClientBindweed.register();
 		// The Ether: the payload receiver, the view object and the flask in its corner (ManaHud), the price quote, the signs
 		// row and its payload, and the settings command of the flask; all dropped with the connection
 		HudConfig.reload();
@@ -47,7 +49,7 @@ public class VeldarClient implements ClientModInitializer {
 		HudSettingsCommand.register();
 		// The version handshake: the server decides, the client only answers with its version
 		ClientConfigurationNetworking.registerGlobalReceiver(VersionHelloPayload.TYPE,
-			(payload, context) -> context.responseSender().sendPacket(new VersionReplyPayload(Veldar.version())));
+			(payload, context) -> context.responseSender().sendPacket(new VersionReplyPayload(VersionCheck.protocolVersion())));
 		StrangerPrediction.register();
 		VeldarKeys.register();
 		ArmorCooldownHud.register();

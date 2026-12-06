@@ -33,6 +33,8 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTable;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues.Cue;
 
 /**
@@ -101,8 +103,7 @@ public class ManaCostGameTest {
 	}
 
 	/**
-	 * A refusal spends nothing and starts nothing: 3.99 of 10 against a price of 6 -> the NOT_ENOUGH cue, the Ether as it
-	 * was, the cooldown ready, no payload, no accounting.
+	 * A shortfall on Bindweed displays its refusal sign. Ether and the cooldown are unchanged, with no mana payload or accounting.
 	 */
 	@GameTest
 	public void refusalSpendsNothing(GameTestHelper helper) {
@@ -114,7 +115,9 @@ public class ManaCostGameTest {
 				rig.clear();
 				DispatchReport report = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(report), List.of("bindweed NO_MANA"), Component.literal("steps"));
-				assertCues(helper, report, "the single refusal", Cue.NOT_ENOUGH);
+				assertCues(helper, report, "the refusal has no audio or text");
+				helper.assertTrue(SignService.signs(p).stream().anyMatch(sign -> sign.id().equals(SignIds.BINDWEED_REFUSED)
+					&& sign.number() == 6), "the refusal sign shows the cost in Ether");
 				helper.assertValueEqual(ManaService.centi(p), 399, Component.literal("nothing taken"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 				helper.assertValueEqual(rig.payloads(), List.of(), Component.literal("nothing told"));

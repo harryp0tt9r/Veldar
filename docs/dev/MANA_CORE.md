@@ -58,6 +58,8 @@ Rules and look for the player: [MANA_CORE.md](../MANA_CORE.md), «HUD: флак�
 | Sign row | left of the hotbar, first at `cx-148, H-19`, step -18, up to 6, wraps up by 18 at left edge 2; it never meets the gauge |
 | Armor cooldown row | `ArmorCooldownHud.layout` treats the gauge footprint as blocked and wraps up by 18: with the default number 1 icon per row beside the gauge at W 427, 2 at 480 (with percent 2 and 3); at W 320 the default number sits above the drop, so the first icon stays at y = H-19 and the next ones go up to y = H-55 (with percent the whole row lifts to H-55) |
 
+**Automatic ability feedback.** Show success, refusal, waiting and completion only as icons in the bottom-left sign row. Use that row for a brief timer or a number when the state needs one. Action bars, titles, toasts and unsolicited chat are unavailable for this feedback. Explicit commands use their command UI and diagnostics use logs. `PowerDispatcher` routes Вьюн and Подколодная through their signs, including access and stage refusals, mana shortfalls and cooldown. World effects and the live Ether gauge continue to reflect gameplay.
+
 **Text.**
 - Cream `FFF1D6` with a 1 px `1A120B` outline (4 offset draws, no shadow): readable on any background. Digits 7 rows inside the 9 px line, 6 px advance.
 - Modes: units (default) «14.6/67», percent «21%», off.

@@ -8,8 +8,6 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -36,7 +34,6 @@ import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaHooks;
 import dev.veldar.mana.ManaService;
-import dev.veldar.mana.PriceQuotes;
 import dev.veldar.net.BindweedRoadPayload;
 import dev.veldar.path.PathCrawler;
 import dev.veldar.power.EffectResult;
@@ -56,8 +53,6 @@ import dev.veldar.text.Cues.Cue;
 public final class Bindweed {
 	public static final Identifier POWER = Veldar.id("bindweed");
 	private static final int PERIOD = 10;
-	private static final int DRAW_PERIOD = 5;
-	private static final int REVEAL_TICKS = 50;
 	private static final int FEEDBACK_TICKS = 40;
 	private static final int LIFETIME = 1200;
 	private static final int IDLE_LIMIT = 300;
@@ -67,8 +62,6 @@ public final class Bindweed {
 	private static final double WALL_ARRIVAL = 1.8;
 	private static final double WALK_SPEED = 4.3;
 	private static final double WALK_MARGIN = 1.2;
-	private static final DustParticleOptions PATINA = new DustParticleOptions(0x7CE3CE, 0.9F);
-	private static final DustParticleOptions AMBER = new DustParticleOptions(0xFFBB55, 1.1F);
 	private static final Set<ServerPlayer> ACTIVE = new LinkedHashSet<>();
 
 	public static final class Session {
@@ -78,6 +71,7 @@ public final class Bindweed {
 		private final Vec3 origin;
 		private final PathCrawler.Route<Endpoint> route;
 		private final int started;
+		private final BindweedVisual visual;
 		private final double baseDrain;
 		private int lastProgress;
 		private int lastPickaxe;
@@ -93,6 +87,7 @@ public final class Bindweed {
 			this.origin = context.player().position();
 			this.route = route;
 			this.started = started;
+			this.visual = new BindweedVisual(level, route);
 			this.baseDrain = drain;
 			this.lastProgress = started;
 			this.lastPickaxe = started;
@@ -174,9 +169,12 @@ public final class Bindweed {
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, damage) -> {
 			if (entity instanceof ServerPlayer player) clear(player);
 		});
-		ServerPlayerEvents.LEAVE.register(Bindweed::clear);
-		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> clear(oldPlayer));
-		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> clear(player));
+		ServerPlayerEvents.LEAVE.register(Bindweed::leaveLevel);
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> {
+			leaveLevel(oldPlayer);
+			forgetViewer(player);
+		});
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> leaveLevel(player));
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> ACTIVE.removeIf(player -> {
 			Session road = session(player);
 			if (road == null || road.level.getServer() != server) return false;
@@ -195,7 +193,7 @@ public final class Bindweed {
 
 	/** X releases the running trail even when the item that started it has left the hand. */
 	public static boolean cancel(ServerPlayer player) {
-		if (!finish(player)) return false;
+		if (!finish(player, 0)) return false;
 		showFeedback(player, SignIds.BINDWEED_STOPPED);
 		return true;
 	}
@@ -243,9 +241,7 @@ public final class Bindweed {
 		clearFeedback(player, null);
 		SignService.set(player, SignIds.BINDWEED, LIFETIME, LIFETIME, blocks(oreDistance(player, target)));
 		chime(player, player.blockPosition(), false);
-		int last = route.cells().size() - 1;
-		sparks(created, Math.min(1, last), 1);
-		if (last > 1) sparks(created, 2, 1);
+		created.visual.publish(player.position(), 0, LIFETIME, 0);
 		return EffectResult.pending();
 	}
 
@@ -257,7 +253,6 @@ public final class Bindweed {
 			if (road == null || road.level.getServer() != server) continue;
 			int elapsed = now - road.started;
 			if (elapsed >= PERIOD && elapsed % PERIOD == 0) pass(player, road, now);
-			if (elapsed > 0 && elapsed % DRAW_PERIOD == 0 && session(player) == road) draw(road, elapsed);
 		}
 	}
 
@@ -269,7 +264,8 @@ public final class Bindweed {
 		Endpoint target = road.route.target();
 		Identifier end = outcome(player, road, now, target);
 		if (end != null) {
-			finish(player);
+			boolean reached = end.equals(SignIds.BINDWEED_ARRIVED) || end.equals(SignIds.BINDWEED_WALL);
+			finish(player, reached ? FEEDBACK_TICKS : 0);
 			showFeedback(player, end, end.equals(SignIds.BINDWEED_WALL) ? blocks(wallDistance(target)) : Sign.NO_NUMBER);
 			return;
 		}
@@ -278,13 +274,15 @@ public final class Bindweed {
 		int cost = (int) Math.floor(due + 1.0E-9);
 		road.drainRemainder = due - cost;
 		if (!ManaService.drain(player, POWER, cost)) {
-			finish(player);
-			PriceQuotes.refusedCenti(player, cost);
+			finish(player, 0);
+			refusalSign(player, (cost + 99) / 100);
 			return;
 		}
 
 		SignService.number(player, SignIds.BINDWEED, blocks(oreDistance(player, target)));
-		forecast(player, road, LIFETIME - (now - road.started), rate);
+		int elapsed = now - road.started;
+		forecast(player, road, LIFETIME - elapsed, rate);
+		road.visual.publish(player.position(), elapsed, LIFETIME - elapsed, road.nextCell);
 	}
 
 	private static @Nullable Identifier outcome(ServerPlayer player, Session road, int now, Endpoint target) {
@@ -300,9 +298,7 @@ public final class Bindweed {
 		double distance = endpointDistance(player, target);
 		if (distance <= (target.exposed() ? ARRIVAL : WALL_ARRIVAL) && seesFace(player, target)) {
 			chime(player, target.face(), true);
-			ring(road.level, target);
 			if (target.exposed()) return SignIds.BINDWEED_ARRIVED;
-			wallFeedback(player, target);
 			return SignIds.BINDWEED_WALL;
 		}
 		int previous = road.nextCell;
@@ -363,13 +359,6 @@ public final class Bindweed {
 		return Vec3.atCenterOf(target.face()).distanceTo(Vec3.atCenterOf(target.vein().pos()));
 	}
 
-	private static void wallFeedback(ServerPlayer player, Endpoint target) {
-		BlockPos offset = target.vein().pos().subtract(target.air());
-		Direction direction = Direction.getApproximateNearest(offset.getX(), offset.getY(), offset.getZ());
-		player.sendOverlayMessage(Component.translatable("veldar.bindweed.wall",
-			Component.translatable("veldar.bindweed.direction." + direction.getName()), blocks(wallDistance(target))));
-	}
-
 	private static int blocks(double distance) {
 		return (int) Math.ceil(distance);
 	}
@@ -390,9 +379,12 @@ public final class Bindweed {
 	}
 
 	private static EffectResult shortfall(ServerPlayer player, int centi) {
-		clearFeedback(player, null);
-		PriceQuotes.refused(player, (centi + 99) / 100);
+		refusalSign(player, (centi + 99) / 100);
 		return EffectResult.refused(Notice.cue(Cue.NOT_ENOUGH));
+	}
+
+	public static void refusalSign(ServerPlayer player, int price) {
+		showFeedback(player, SignIds.BINDWEED_REFUSED, price);
 	}
 
 	private static void showFeedback(ServerPlayer player, Identifier sign) {
@@ -410,16 +402,29 @@ public final class Bindweed {
 		}
 	}
 
+	private static void leaveLevel(ServerPlayer player) {
+		clear(player);
+		forgetViewer(player);
+	}
+
+	private static void forgetViewer(ServerPlayer player) {
+		for (ServerPlayer caster : ACTIVE) {
+			Session road = session(caster);
+			if (road != null) road.visual.forget(player);
+		}
+	}
+
 	private static void clear(ServerPlayer player) {
-		finish(player);
+		finish(player, 0);
 		clearFeedback(player, null);
 	}
 
-	private static boolean finish(ServerPlayer player) {
+	private static boolean finish(ServerPlayer player, int markerTicks) {
 		Session road = session(player);
 		if (road == null) return false;
 		VeldarAttachments.runtime(player).bindweed(null);
 		ACTIVE.remove(player);
+		road.visual.finish(markerTicks);
 		CooldownService.start(road.context);
 		SignService.remove(player, SignIds.BINDWEED);
 		BindweedRoadPayload.send(player, 0);
@@ -440,35 +445,4 @@ public final class Bindweed {
 		player.level().playSound(null, at, SoundEvents.COPPER_BULB_TURN_ON, SoundSource.PLAYERS, 0.45F, 1.2F);
 	}
 
-	private static void draw(Session road, int elapsed) {
-		int length = road.route.cells().size();
-		int window = Math.min(length, (int) Math.ceil(2 * WALK_SPEED));
-		int revealed = Math.min(window, 3 + (window - 3) * Math.min(elapsed, REVEAL_TICKS) / REVEAL_TICKS);
-		int edge = Math.min(length, road.nextCell + revealed);
-		for (int index = road.nextCell; index < edge; index++) sparks(road, index, 3);
-		if (edge == length) ring(road.level, road.route.target());
-	}
-
-	private static void sparks(Session road, int index, int count) {
-		Vec3 at = Vec3.atBottomCenterOf(road.route.cells().get(index));
-		road.level.sendParticles(PATINA, at.x, at.y + 0.25, at.z, count, 0.13, 0.06, 0.13, 0.0);
-	}
-
-	private static void ring(ServerLevel level, Endpoint target) {
-		BlockPos face = target.face();
-		BlockPos air = target.air();
-		int dx = air.getX() - face.getX();
-		int dy = air.getY() - face.getY();
-		int dz = air.getZ() - face.getZ();
-		Vec3 center = Vec3.atCenterOf(face).add(dx * 0.54, dy * 0.54, dz * 0.54);
-		for (int dot = 0; dot < 8; dot++) {
-			double angle = dot * Math.PI / 4;
-			double along = Math.cos(angle) * 0.33;
-			double across = Math.sin(angle) * 0.33;
-			double x = center.x + (dx != 0 ? 0 : along);
-			double y = center.y + (dy != 0 ? 0 : dx != 0 ? along : across);
-			double z = center.z + (dz != 0 ? 0 : across);
-			level.sendParticles(target.exposed() ? PATINA : AMBER, x, y, z, 1, 0, 0, 0, 0);
-		}
-	}
 }

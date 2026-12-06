@@ -20,7 +20,7 @@ import dev.veldar.net.AdderVisualPayload;
 /** Keeps the recent arc through the crawler's actual waypoints for both current and newly nearby viewers. */
 final class AdderVisual {
 	private static final double VIEW_RANGE_SQUARED = 32 * 32;
-	private static final double HISTORY_LENGTH = AdderVisualPayload.BODY_LENGTH + 1;
+	private static final double HISTORY_LENGTH = AdderVisualPayload.BODY_LENGTH + 6;
 	private final ServerLevel level;
 	private final UUID id = UUID.randomUUID();
 	private final Deque<Vec3> trail = new ArrayDeque<>();
@@ -62,7 +62,7 @@ final class AdderVisual {
 	}
 
 	void publish(double travel, boolean striking, boolean ending) {
-		if (trail.size() < 2) return;
+		if (trail.isEmpty()) return;
 		Vec3 head = trail.getFirst();
 		var frame = new AdderVisualPayload(id, level.dimension().identifier(), List.copyOf(trail),
 			(float) travel, (float) progress, striking, ending);

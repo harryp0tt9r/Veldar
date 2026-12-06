@@ -9,6 +9,8 @@ import java.util.function.Consumer;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.resources.Identifier;
@@ -27,12 +29,14 @@ import org.jspecify.annotations.Nullable;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.fabricmc.fabric.impl.networking.RegistrationPayload;
 
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.mana.ManaHooks;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
+import dev.veldar.net.BindweedVisualPayload;
 import dev.veldar.path.PathCrawler;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.KeyPressHandler;
@@ -100,7 +104,7 @@ public class BindweedGameTest {
 				press(helper, player, DispatchReport.Outcome.REFUSED, SignIds.BINDWEED_UNAVAILABLE);
 				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.IRON_NUGGET));
 				ManaService.set(player, 601);
-				press(helper, player, DispatchReport.Outcome.REFUSED, null);
+				press(helper, player, DispatchReport.Outcome.REFUSED, SignIds.BINDWEED_REFUSED);
 				helper.assertValueEqual(ManaService.centi(player), 601, "neither refusal spends");
 				helper.assertTrue(CooldownService.ready(player, Bindweed.POWER), "neither refusal locks");
 
@@ -517,7 +521,8 @@ public class BindweedGameTest {
 					try {
 						helper.assertValueEqual(ManaService.centi(player), 0, "a failed full debit takes only what was present");
 						assertEnded(helper, player, 610L, "dry flask");
-						helper.assertTrue(SignService.signs(player).isEmpty(), "a failed deduction uses only the flask");
+						helper.assertValueEqual(SignService.signs(player).stream().map(Sign::id).toList(), List.of(SignIds.BINDWEED_REFUSED),
+							"a failed deduction uses only the refusal sign");
 					} finally {
 						done(scene, player);
 					}
@@ -579,6 +584,55 @@ public class BindweedGameTest {
 			helper.assertTrue(player.teleportTo(nether, 0.5, 100, 0.5, Set.of(), 0, 0, false), "teleport succeeds");
 			helper.assertTrue(player.level() == nether, "the connected player changed dimension");
 		}, false, "world change");
+	}
+
+	@GameTest(setupTicks = 34, maxTicks = 45)
+	public void returningObserverReceivesTheSameStationaryRoute(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer caster = miner(helper, 2);
+			var connected = TestUtil.connect(helper);
+			ServerPlayer observer = connected.player();
+			var scene = new BlockScene(helper);
+			Runnable cleanup = () -> {
+				done(scene, caster);
+				connected.leave();
+			};
+			boolean started = false;
+			try {
+				tunnel(scene, 10);
+				scene.set(10, 1, 2, Blocks.IRON_ORE);
+				observer.connection.handleCustomPayload(new ServerboundCustomPayloadPacket(new RegistrationPayload(
+					RegistrationPayload.REGISTER, List.of(BindweedVisualPayload.TYPE.id()))));
+				connected.sent();
+				press(helper, caster, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
+				var first = visibleRoutes(connected).stream()
+					.filter(state -> state.cells().contains(caster.blockPosition())).findFirst().orElseThrow();
+				helper.assertValueEqual(first.progress(), 0, "the initial route reaches the observer");
+				var nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+				Vec3 at = observer.position();
+				helper.assertTrue(observer.teleportTo(nether, 0.5, 100, 0.5, Set.of(), 0, 0, false), "the observer leaves the Overworld");
+				helper.assertTrue(observer.teleportTo(helper.getLevel(), at.x, at.y, at.z, Set.of(), 0, 0, false), "the same observer returns");
+				helper.runAfterDelay(11, () -> {
+					try {
+						var returned = visibleRoutes(connected).stream().filter(state -> state.id().equals(first.id())).findFirst();
+						helper.assertTrue(returned.isPresent(), "the route survives the observer’s dimension round trip");
+						helper.assertValueEqual(returned.orElseThrow().progress(), first.progress(), "the caster did not move to cause the snapshot");
+					} finally {
+						cleanup.run();
+					}
+					helper.succeed();
+				});
+				started = true;
+			} finally {
+				if (!started) cleanup.run();
+			}
+		}, "great_serpent", "dry_wind");
+	}
+
+	private static List<BindweedVisualPayload> visibleRoutes(TestUtil.Connected connection) {
+		return TestUtil.Connected.only(connection.sent(), ClientboundCustomPayloadPacket.class).stream()
+			.map(ClientboundCustomPayloadPacket::payload).filter(BindweedVisualPayload.class::isInstance)
+			.map(BindweedVisualPayload.class::cast).filter(state -> !state.cells().isEmpty()).toList();
 	}
 
 	private static void verifySilentEnd(GameTestHelper helper, Consumer<TestUtil.Connected> end, boolean leaves, String reason) {

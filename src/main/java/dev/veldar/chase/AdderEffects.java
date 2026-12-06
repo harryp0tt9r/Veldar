@@ -5,6 +5,7 @@ import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
 
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -16,6 +17,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Dust, sound and the waiting sign for the next shot of the Snake Tongue. */
 public final class AdderEffects {
+	private static final int FEEDBACK_TICKS = 40;
 	private static final SoundEvent HISS = SoundEvents.CAT_SOUNDS.get(SoundSet.CLASSIC).adultSounds().hissSound().value();
 	private static final DustParticleOptions COIL = new DustParticleOptions(0x9DE655, 1.05F);
 
@@ -25,6 +27,37 @@ public final class AdderEffects {
 	public static void held(ServerPlayer player, int ticks) {
 		if (ticks > 0) SignService.set(player, SignIds.ADDER, ticks, ticks, Sign.NO_NUMBER);
 		else SignService.remove(player, SignIds.ADDER);
+	}
+
+	public static void refusalSign(ServerPlayer player, int price) {
+		feedback(player, SignIds.ADDER_REFUSED, price);
+	}
+
+	public static void waitSign(ServerPlayer player) {
+		feedback(player, SignIds.ADDER_WAIT, Sign.NO_NUMBER);
+	}
+
+	static void searching(ServerPlayer player, int ticks) {
+		SignService.set(player, SignIds.ADDER_SEARCH, 200, ticks, Sign.NO_NUMBER);
+	}
+
+	static void clearSearch(ServerPlayer player) {
+		SignService.remove(player, SignIds.ADDER_SEARCH);
+	}
+
+	static void ended(ServerPlayer player, boolean struck) {
+		feedback(player, struck ? SignIds.ADDER_HIT : SignIds.ADDER_STOPPED, Sign.NO_NUMBER);
+	}
+
+	static void clearFeedback(ServerPlayer player) {
+		for (Identifier sign : SignIds.ADDER_FEEDBACK) SignService.remove(player, sign);
+	}
+
+	private static void feedback(ServerPlayer player, Identifier result, int number) {
+		for (Identifier sign : SignIds.ADDER_FEEDBACK) {
+			if (!sign.equals(result)) SignService.remove(player, sign);
+		}
+		SignService.set(player, result, FEEDBACK_TICKS, FEEDBACK_TICKS, number);
 	}
 
 	static void hiss(ServerLevel level, Vec3 position, int age) {

@@ -62,8 +62,8 @@ public final class Adder {
 			float poisonDamage, int poisonPeriod, int poisonHits) {
 		static Rules read(PowerDef def) {
 			return new Rules(Math.clamp(def.param("search", 18F), 0F, 64F), Math.max(0F, def.param("bite", 10F)),
-				Math.clamp(def.param("crawl_speed", 0.5F), 0.01F, 1F),
-				Math.clamp(Math.round(def.param("crawl_ticks", 36F)), 1, 200),
+				Math.clamp(def.param("crawl_speed", 0.3F), 0.01F, 1F),
+				Math.clamp(Math.round(def.param("crawl_ticks", 60F)), 1, 200),
 				Math.clamp(Math.round(def.param("stuck_ticks", 5F)), 1, 200),
 				Math.clamp(Math.round(def.param("hold_ticks", 60F)), 0, 1200),
 				Math.clamp(def.param("hold_slow", 0.5F), 0F, 1F), Math.max(0F, def.param("poison_damage", 1F)),
@@ -110,6 +110,7 @@ public final class Adder {
 			int ticks = Math.clamp(Math.round(ctx.power().param("charge_ticks", 200F)), 1, 1200);
 			VeldarAttachments.runtime(player).adderChargeEnd(server.getTickCount() + ticks);
 			state(server).charged.add(player);
+			AdderEffects.clearFeedback(player);
 			AdderEffects.held(player, ticks);
 			return EffectResult.success();
 		});
@@ -152,6 +153,8 @@ public final class Adder {
 	// Invalidates work already fired even when the shooter returns to this level before the next tick.
 	private static void invalidateSession(ServerPlayer player) {
 		clearCharge(player);
+		AdderEffects.clearSearch(player);
+		AdderEffects.clearFeedback(player);
 		VeldarAttachments.runtime(player).invalidateAdderSession();
 	}
 
@@ -187,6 +190,17 @@ public final class Adder {
 		});
 	}
 
+	static void refreshSearchSign(ServerPlayer owner, AdderCrawler completedSearch) {
+		MinecraftServer server = owner.level().getServer();
+		int now = server.getTickCount();
+		int remaining = 0;
+		for (AdderCrawler crawler : state(server).crawlers) {
+			if (crawler != completedSearch) remaining = Math.max(remaining, crawler.searchRemaining(owner, now));
+		}
+		if (remaining > 0) AdderEffects.searching(owner, remaining);
+		else AdderEffects.clearSearch(owner);
+	}
+
 	public static int activeCrawlers(MinecraftServer server) {
 		State state = STATES.get(server);
 		return state == null ? 0 : state.crawlers.size();
@@ -198,6 +212,7 @@ public final class Adder {
 		state.charged.removeIf(player -> {
 			if (heldTicks(player) > 0) return false;
 			removeCharge(player);
+			AdderEffects.ended(player, false);
 			return true;
 		});
 		state.crawlers.removeIf(crawler -> !crawler.tick());
@@ -218,10 +233,10 @@ public final class Adder {
 			&& PathCrawler.loadedBlock(level, feet) != null;
 	}
 
-	static void bite(ServerPlayer owner, ServerLevel level, UUID session, Mob mob, Rules rules) {
-		if (!mob.hurtServer(level, venom(level, owner), rules.bite())) return;
+	static boolean bite(ServerPlayer owner, ServerLevel level, UUID session, Mob mob, Rules rules) {
+		if (!mob.hurtServer(level, venom(level, owner), rules.bite())) return false;
 		AdderEffects.bite(level, mob);
-		if (!mob.isAlive() || !ownerPresent(owner, level, session)) return;
+		if (!mob.isAlive() || !ownerPresent(owner, level, session)) return true;
 		Chase.lay(owner, mob);
 		int now = level.getServer().getTickCount();
 		state(level.getServer()).wounds.put(mob, new Wound(owner, level, session, now, rules));
@@ -231,6 +246,7 @@ public final class Adder {
 		} else if (speed != null) {
 			speed.addOrUpdateTransientModifier(new AttributeModifier(HOLD, -rules.hold(), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 		}
+		return true;
 	}
 
 	private static void tickWound(Mob mob, State state, Wound wound, int now) {

@@ -19,16 +19,49 @@ import dev.veldar.net.AdderVisualPayload;
 
 import org.jspecify.annotations.Nullable;
 
-/** Interpolates the last server tick along the traveled arc, including turns within the tick. */
+/** Plays back the traveled arc with a small buffer so bursts do not reset the rendered position. */
 public final class ClientAdder {
-	private static final int STALE_TICKS = 4;
-	private static final int ENDING_TICKS = 2;
+	private static final int BUFFER_TICKS = 2;
+	private static final int STALE_TICKS = 12;
+	private static final int STRIKE_TICKS = 2;
+	private static final double EPSILON = 1E-5;
 	private static final double[] JOINTS = {0, 4.5, 10, 16, 22, 27, 31, 35, 38, 42};
 	private static final Map<UUID, Frame> FRAMES = new HashMap<>();
 	private static @Nullable ClientLevel level;
 	private static long tick;
 
-	private record Frame(AdderVisualPayload data, long received) {
+	private static final class Frame {
+		AdderVisualPayload data;
+		long received;
+		double speed;
+		double length;
+		double previous;
+		double position;
+		long ended = -1;
+
+		Frame(AdderVisualPayload data) {
+			update(data);
+			previous = position = Math.max(0, data.progress() - data.travel());
+		}
+
+		void update(AdderVisualPayload incoming) {
+			data = incoming;
+			received = tick;
+			if (incoming.travel() > EPSILON) speed = Math.max(speed * 0.9, incoming.travel());
+			length = 0;
+			for (int i = 1; i < data.trail().size(); i++) length += data.trail().get(i - 1).distanceTo(data.trail().get(i));
+		}
+
+		boolean advance() {
+			previous = position;
+			long age = tick - received;
+			int buffered = data.ending() ? 0 : (int) Math.max(0, BUFFER_TICKS + 1 - age);
+			double target = data.progress() - buffered * speed;
+			double oldest = Math.max(0, data.progress() - length);
+			position = Math.max(oldest, Math.min(position + speed * 1.5, Math.max(position, target)));
+			if (data.ending() && data.progress() - position <= EPSILON && ended < 0) ended = tick;
+			return (ended >= 0 && tick - ended >= STRIKE_TICKS) || age > STALE_TICKS;
+		}
 	}
 
 	public record Pose(UUID id, Vec3 head, List<Vec3> body, boolean striking) {
@@ -43,13 +76,17 @@ public final class ClientAdder {
 			syncLevel(current);
 			if (current == null || !current.dimension().identifier().equals(payload.dimension())) return;
 			if (payload.trail().isEmpty()) FRAMES.remove(payload.id());
-			else FRAMES.put(payload.id(), new Frame(payload, tick));
+			else {
+				Frame frame = FRAMES.get(payload.id());
+				if (frame == null) FRAMES.put(payload.id(), new Frame(payload));
+				else frame.update(payload);
+			}
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> syncLevel(null));
 		ClientTickEvents.END_LEVEL_TICK.register(current -> {
 			syncLevel(current);
 			tick++;
-			FRAMES.values().removeIf(frame -> tick - frame.received() > (frame.data().ending() ? ENDING_TICKS : STALE_TICKS));
+			FRAMES.values().removeIf(Frame::advance);
 		});
 		LevelRenderEvents.COLLECT_SUBMITS.register(AdderRenderer::submit);
 	}
@@ -68,27 +105,36 @@ public final class ClientAdder {
 	}
 
 	private static Pose pose(Frame frame, float partialTick) {
-		var data = frame.data();
-		// Once the next client tick passes without a new frame, hold the last authoritative point.
-		double lag = tick - frame.received() <= 1 ? data.travel() * (1 - partialTick) : 0;
-		double distanceTraveled = data.progress() - lag;
-		double length = 0;
-		for (int i = 1; i < data.trail().size(); i++) length += data.trail().get(i - 1).distanceTo(data.trail().get(i));
-		double bodyLength = Math.clamp(length - lag, 0, AdderVisualPayload.BODY_LENGTH);
+		var data = frame.data;
+		double distanceTraveled = frame.previous + (frame.position - frame.previous) * partialTick;
+		double lag = Math.max(0, data.progress() - distanceTraveled);
+		double bodyLength = AdderVisualPayload.BODY_LENGTH;
+		double available = Math.max(0, frame.length - lag);
 		Vec3 head = sample(data.trail(), lag);
 		var joints = new ArrayList<Vec3>(JOINTS.length);
 		joints.add(head);
 		for (int i = 1; i < JOINTS.length; i++) {
 			double back = JOINTS[i] * bodyLength / JOINTS[JOINTS.length - 1];
 			double at = lag + back;
+			if (back > available) {
+				// Waiting at the impact point and the portion still emerging use the same coil at the origin.
+				joints.add(coil(data.trail().getLast(), back - available));
+				continue;
+			}
 			Vec3 center = sample(data.trail(), at);
-			Vec3 tangent = sample(data.trail(), at + 0.06).subtract(sample(data.trail(), Math.max(0, at - 0.06)));
-			Vec3 side = new Vec3(-tangent.z, 0, tangent.x).normalize();
-			double sway = (Math.sin(back * 7 - distanceTraveled * 6) - Math.sin(-distanceTraveled * 6))
-				* Math.min(back, 0.45) * 0.13;
+			Vec3 tangent = sample(data.trail(), at + 0.06).subtract(sample(data.trail(), Math.max(0, at - 0.06))).normalize();
+			Vec3 side = new Vec3(-tangent.z, 0, tangent.x);
+			double envelope = Math.min(Math.min(back, 0.45), Math.max(0, available - back));
+			double sway = (Math.sin(back * 7 - distanceTraveled * 6) - Math.sin(-distanceTraveled * 6)) * envelope * 0.13;
 			joints.add(center.add(side.scale(sway)));
 		}
-		return new Pose(data.id(), head, List.copyOf(joints), data.striking());
+		return new Pose(data.id(), head, List.copyOf(joints), data.striking() && lag <= EPSILON);
+	}
+
+	private static Vec3 coil(Vec3 origin, double back) {
+		double radius = 0.24;
+		double angle = back / radius;
+		return origin.add(radius * (1 - Math.cos(angle)), back * 0.025, radius * Math.sin(angle));
 	}
 
 	private static Vec3 sample(List<Vec3> trail, double back) {

@@ -54,6 +54,8 @@ import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerDispatcher;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 
 /** Exercises dispatch, both vanilla arrow callbacks, loaded ground routes and timed damage. */
 public class AdderGameTest {
@@ -66,10 +68,13 @@ public class AdderGameTest {
 		TestUtil.withMasters(helper, () -> {
 			scene.equip(1);
 			scene.press(Outcome.STAGE);
+			helper.assertTrue(SignService.has(scene.player, SignIds.ADDER_REFUSED), "stage refusal shows its icon");
 			helper.assertValueEqual(Adder.heldTicks(scene.player), 0, "stage one has no charge");
 			scene.equip(2);
 			ManaService.set(scene.player, 799);
 			scene.press(Outcome.NO_MANA);
+			helper.assertTrue(SignService.signs(scene.player).stream().anyMatch(sign -> sign.id().equals(SignIds.ADDER_REFUSED)
+				&& sign.number() == 8), "the refusal icon shows the cost in Ether");
 			helper.assertValueEqual(ManaService.centi(scene.player), 799, "an unaffordable press leaves Ether untouched");
 			helper.assertTrue(CooldownService.ready(scene.player, Adder.POWER), "an unaffordable press starts no lock");
 			helper.assertValueEqual(Adder.heldTicks(scene.player), 0, "an unaffordable press arms no arrow");
@@ -77,10 +82,12 @@ public class AdderGameTest {
 			scene.floor(2, 0);
 			ManaService.fill(scene.player);
 			scene.press(Outcome.FIRED);
+			helper.assertTrue(SignService.has(scene.player, SignIds.ADDER), "charging shows its icon");
 			helper.assertValueEqual(scene.spent(), 800L, "X takes eight Ether");
 			helper.assertValueEqual(Adder.heldTicks(scene.player), 200, "X arms exactly ten seconds");
 			helper.assertValueEqual(CooldownService.remainingTicks(scene.player, Adder.POWER), 200, "X locks exactly ten seconds");
 			scene.press(Outcome.ON_COOLDOWN);
+			helper.assertTrue(SignService.has(scene.player, SignIds.ADDER_WAIT), "the lock shows the wait icon");
 			helper.assertValueEqual(scene.spent(), 800L, "a locked press takes nothing");
 		}, "snake_tongue");
 		helper.runAfterDelay(199, () -> helper.assertValueEqual(Adder.heldTicks(scene.player), 1, "the charge lasts up to the last tick"));
@@ -128,7 +135,7 @@ public class AdderGameTest {
 				helper.assertValueEqual(scene.crawlers(), before + 1, "neither the same arrow nor the follow-up arrow releases another");
 			}, "snake_tongue");
 			helper.runAfterDelay(10, () -> helper.assertValueEqual(near.getHealth(), HEALTH, "the route takes time around the wall"));
-			helper.runAfterDelay(20, () -> {
+			helper.runAfterDelay(34, () -> {
 				try (scene) {
 					helper.assertValueEqual(near.getHealth(), HEALTH - 10, "the closest enemy is bitten after the corner and both steps");
 					helper.assertTrue(Chase.marked(near), "the bite lays След");
@@ -199,7 +206,7 @@ public class AdderGameTest {
 					scene.block(2, 0, 0, false);
 					scene.block(2, 1, 0, false);
 				});
-				helper.runAfterDelay(12, () -> {
+				helper.runAfterDelay(17, () -> {
 					helper.assertTrue(behind.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "the crawler retries during the five-tick wait and reaches the same target");
 					behind.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
 					helper.assertFalse(behind.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "unloading removes the transient modifier");
@@ -281,15 +288,15 @@ public class AdderGameTest {
 		try {
 			scene.floor(12, 12);
 			Zombie target = scene.zombie(12, 0, 12);
-			helper.assertValueEqual(scene.crawlers(), 0, "the other crawlers have expired");
+			helper.assertTrue(scene.crawler() == null, "the owner has no other crawler");
 			scene.fireIntoGround();
 
 			// A crawler that has not moved for five ticks expires. Surviving this check requires a route.
-			helper.runAfterDelay(6, () -> helper.assertValueEqual(scene.crawlers(), 1, "the crawler moves toward the diagonal target"));
-			helper.runAfterDelay(35, () -> helper.assertValueEqual(scene.crawlers(), 1, "the crawler still moves on tick 35"));
-			helper.runAfterDelay(36, () -> {
+			helper.runAfterDelay(6, () -> helper.assertTrue(scene.crawler() != null, "the crawler moves toward the diagonal target"));
+			helper.runAfterDelay(59, () -> helper.assertTrue(scene.crawler() != null, "the crawler still moves on tick 59"));
+			helper.runAfterDelay(60, () -> {
 				try (scene) {
-					helper.assertValueEqual(scene.crawlers(), 0, "the crawler expires after 36 ticks");
+					helper.assertTrue(scene.crawler() == null, "the crawler expires after 60 ticks");
 					helper.assertValueEqual(target.getHealth(), HEALTH, "the diagonal target is in search range but beyond 18 blocks of walking");
 					helper.assertFalse(Chase.marked(target), "the crawler did not reach the target");
 				}
@@ -449,7 +456,7 @@ public class AdderGameTest {
 		}
 	}
 
-	@GameTest(setupTicks = 36, maxTicks = 70)
+	@GameTest(setupTicks = 36, maxTicks = 100)
 	public void obstaclesSearchRadiusDoesNotLimitTheRouteAroundWalls(GameTestHelper helper) throws IOException {
 		Scene scene = new Scene(helper, 290, 5, 20);
 		MinecraftServer server = scene.level.getServer();
@@ -478,10 +485,10 @@ public class AdderGameTest {
 				server.reloadResources(selectedPacks).join();
 			}
 
-			helper.runAfterDelay(15, () -> helper.assertValueEqual(near.getHealth(), HEALTH, "the eight-step bypass takes more than fifteen ticks"));
-			helper.runAfterDelay(16, () -> helper.assertValueEqual(near.getHealth(), HEALTH - 10,
+			helper.runAfterDelay(26, () -> helper.assertValueEqual(near.getHealth(), HEALTH, "the eight-step bypass takes more than 26 ticks"));
+			helper.runAfterDelay(27, () -> helper.assertValueEqual(near.getHealth(), HEALTH - 10,
 				"an enemy two blocks away is bitten after the eight-step bypass at search=3"));
-			helper.runAfterDelay(17, () -> {
+			helper.runAfterDelay(28, () -> {
 				near.discard();
 				scene.floor(2, 18);
 				for (int z = 3; z < 18; z++) scene.wall(1, z);
@@ -490,15 +497,15 @@ public class AdderGameTest {
 				CooldownService.resetAll(scene.player);
 				scene.fireIntoGround();
 				Object crawler = scene.crawler();
-				helper.runAfterDelay(2, () -> helper.assertValueEqual(crawlerPosition(crawler), scene.at(0, 0, 1),
+				helper.runAfterDelay(2, () -> helper.assertTrue(crawlerPosition(crawler).distanceTo(scene.at(0, 0, 0).add(0, 0, 0.6)) < 1E-5,
 					"the crawler starts along the 38-step route even at the default radius"));
-				helper.runAfterDelay(35, () -> {
-					helper.assertTrue(scene.crawler() == crawler, "the crawler still follows the detour at tick 35");
-					helper.assertValueEqual(crawlerPosition(crawler), scene.at(0, 0, 17).add(0, 0, 0.5), "the crawler uses each tick's movement");
+				helper.runAfterDelay(59, () -> {
+					helper.assertTrue(scene.crawler() == crawler, "the crawler still follows the detour at tick 59");
+					helper.assertTrue(crawlerPosition(crawler).distanceTo(scene.at(0, 0, 17).add(0, 0, 0.7)) < 1E-5, "the crawler uses each tick at 0.3 blocks");
 				});
-				helper.runAfterDelay(36, () -> {
+				helper.runAfterDelay(60, () -> {
 					try (scene) {
-						helper.assertTrue(scene.crawler() == null, "the crawler expires at tick 36");
+						helper.assertTrue(scene.crawler() == null, "the crawler expires at tick 60");
 						helper.assertValueEqual(behindLongWall.getHealth(), HEALTH, "the crawler expires before it can bite");
 						helper.assertFalse(Chase.marked(behindLongWall), "the expired crawler lays no mark");
 					}
@@ -520,20 +527,20 @@ public class AdderGameTest {
 			scene.fireIntoGround(4, 0);
 			Object crawler = scene.crawler();
 			helper.runAfterDelay(1, () -> {
-				helper.assertValueEqual(crawlerPosition(crawler), scene.at(4, 0, 0).add(-0.5, 0, 0),
+				helper.assertTrue(crawlerPosition(crawler).distanceTo(scene.at(4, 0, 0).add(-0.3, 0, 0)) < 1E-5,
 					"the crawler has left the origin center and has yet to reach the next center");
 				scene.wall(3, 0);
 			});
 			helper.runAfterDelay(2, () -> helper.assertValueEqual(crawlerPosition(crawler), scene.at(4, 0, 0),
 				"the crawler retreats to the origin center when the next cell closes"));
-			for (int tick = 2; tick <= 14; tick++) {
+			for (int tick = 2; tick <= 22; tick++) {
 				helper.runAfterDelay(tick, () -> helper.assertFalse(BlockPos.containing(crawlerPosition(crawler)).equals(scene.base.offset(3, 0, 0)),
 					"the crawler stays out of the blocked cell"));
 			}
-			helper.runAfterDelay(4, () -> helper.assertValueEqual(crawlerPosition(crawler), scene.at(4, 0, 1),
+			helper.runAfterDelay(4, () -> helper.assertTrue(crawlerPosition(crawler).distanceTo(scene.at(4, 0, 0).add(0, 0, 0.6)) < 1E-5,
 				"the crawler replans through the open row"));
-			helper.runAfterDelay(13, () -> helper.assertValueEqual(target.getHealth(), HEALTH, "the crawler must finish the bypass before biting"));
-			helper.runAfterDelay(14, () -> {
+			helper.runAfterDelay(21, () -> helper.assertValueEqual(target.getHealth(), HEALTH, "the crawler must finish the bypass before biting"));
+			helper.runAfterDelay(22, () -> {
 				helper.assertValueEqual(target.getHealth(), HEALTH - 10, "the crawler bites after retreating and going around the wall");
 				target.discard();
 				for (int x = -2; x <= 4; x++) scene.block(x, -1, 1, false);
@@ -544,7 +551,7 @@ public class AdderGameTest {
 				scene.fireIntoGround(4, 0);
 				Object stuck = scene.crawler();
 				helper.runAfterDelay(1, () -> {
-					helper.assertValueEqual(crawlerPosition(stuck), scene.at(4, 0, 0).add(-0.5, 0, 0), "the crawler starts down the only row");
+					helper.assertTrue(crawlerPosition(stuck).distanceTo(scene.at(4, 0, 0).add(-0.3, 0, 0)) < 1E-5, "the crawler starts down the only row");
 					scene.wall(3, 0);
 				});
 				helper.runAfterDelay(2, () -> helper.assertValueEqual(crawlerPosition(stuck), scene.at(4, 0, 0),
@@ -565,6 +572,86 @@ public class AdderGameTest {
 			scene.close();
 			throw failure;
 		}
+	}
+
+	@GameTest(setupTicks = 59, maxTicks = 30)
+	public void aBlockedBiteEndsWithoutTheHitIcon(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 150);
+		scene.floor(2, 0);
+		Zombie target = scene.zombie(1, 0, 0);
+		target.setPermanentlyInvulnerable(true);
+		scene.fireIntoGround();
+		helper.runAfterDelay(9, () -> {
+			try (scene) {
+				helper.assertValueEqual(target.getHealth(), HEALTH, "the enemy refused the bite damage");
+				helper.assertTrue(scene.crawler() == null, "contact still ends the crawler");
+				helper.assertFalse(SignService.has(scene.player, SignIds.ADDER_HIT), "a blocked bite displays no success icon");
+				helper.assertTrue(SignService.has(scene.player, SignIds.ADDER_STOPPED), "a blocked bite displays the completion icon");
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(setupTicks = 60, maxTicks = 250)
+	public void lateTargetStartsItsOwnChaseClock(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 315, 13, 3);
+		scene.floor(12, 0);
+		scene.fireIntoGround();
+		helper.runAfterDelay(198, () -> {
+			helper.assertTrue(scene.crawler() != null, "the crawler is still waiting for a target");
+			helper.assertTrue(SignService.has(scene.player, SignIds.ADDER_SEARCH), "waiting shows the target search icon");
+			Zombie target = scene.zombie(11, 0, 0);
+			helper.runAfterDelay(3, () -> {
+				helper.assertTrue(scene.crawler() != null, "the acquired target is still being chased at spawn plus 200 ticks");
+				helper.assertValueEqual(target.getHealth(), HEALTH, "the target is still beyond biting distance");
+			});
+			helper.runAfterDelay(43, () -> {
+				try (scene) {
+					helper.assertValueEqual(target.getHealth(), HEALTH - 10, "the late target is bitten within its chase time");
+					helper.assertTrue(SignService.has(scene.player, SignIds.ADDER_HIT), "the bite shows only its result icon");
+				}
+				helper.succeed();
+			});
+		});
+	}
+
+	@GameTest(setupTicks = 62, maxTicks = 240)
+	public void crawlerWithoutATargetExpiresExactlyAtSpawnPlus200(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 315);
+		scene.floor(2, 0);
+		scene.fireIntoGround();
+		// GameTest callbacks run before the end-of-server-tick crawler scheduler.
+		helper.runAfterDelay(200, () -> helper.assertTrue(scene.crawler() != null, "the last waiting tick keeps the crawler"));
+		helper.runAfterDelay(201, () -> {
+			try (scene) {
+				helper.assertTrue(scene.crawler() == null, "the no-target clock expires at 200 server ticks from impact");
+				helper.assertFalse(SignService.has(scene.player, SignIds.ADDER_SEARCH), "expiry clears the searching icon");
+				helper.assertTrue(SignService.has(scene.player, SignIds.ADDER_STOPPED), "expiry shows the end icon");
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(setupTicks = 64, maxTicks = 240)
+	public void searchSignSurvivesTheEarlierCrawlersExpiry(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 315);
+		scene.floor(2, 0);
+		scene.fireIntoGround();
+		helper.runAfterDelay(15, () -> {
+			CooldownService.resetAll(scene.player);
+			scene.fireIntoGround(2, 0);
+		});
+		helper.runAfterDelay(201, () -> {
+			helper.assertTrue(scene.crawler() != null, "the newer crawler still searches");
+			helper.assertTrue(SignService.has(scene.player, SignIds.ADDER_SEARCH), "the search icon belongs to the newer crawler too");
+		});
+		helper.runAfterDelay(217, () -> {
+			try (scene) {
+				helper.assertTrue(scene.crawler() == null, "both crawlers have expired");
+				helper.assertFalse(SignService.has(scene.player, SignIds.ADDER_SEARCH), "the last search clears the icon");
+			}
+			helper.succeed();
+		});
 	}
 
 	private static Vec3 crawlerPosition(Object crawler) {
@@ -628,6 +715,7 @@ public class AdderGameTest {
 		void press(Outcome expected) {
 			var report = PowerDispatcher.dispatch(player, PowerKey.X, LoadoutService.verified(player));
 			helper.assertValueEqual(report.outcome(Adder.POWER).orElseThrow(), expected, "X outcome");
+			helper.assertTrue(report.actionBar().isEmpty() && report.chat().isEmpty(), "an Adder press has no automatic text");
 		}
 
 		long spent() {
@@ -635,15 +723,18 @@ public class AdderGameTest {
 		}
 
 		int crawlers() {
-			return Adder.activeCrawlers(level.getServer());
+			return ownerCrawlers().size();
 		}
 
 		Object crawler() {
+			return ownerCrawlers().stream().findFirst().orElse(null);
+		}
+
+		private List<?> ownerCrawlers() {
 			Object state = ((Map<?, ?>) readField(null, Adder.class, "STATES")).get(level.getServer());
-			if (state == null) return null;
+			if (state == null) return List.of();
 			return ((List<?>) readField(state, state.getClass(), "crawlers")).stream()
-				.filter(crawler -> readField(crawler, crawler.getClass(), "owner") == player)
-				.findFirst().orElse(null);
+				.filter(crawler -> readField(crawler, crawler.getClass(), "owner") == player).toList();
 		}
 
 		void floor(int endX, int endZ) {

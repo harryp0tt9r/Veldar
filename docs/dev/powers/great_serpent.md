@@ -12,14 +12,14 @@ Implementation notes for Claude and developers, split from [powers/great_serpent
 - `PowerKey.X` dispatches to `Bindweed`. Under `PathCrawler`'s existing admission limit, `BindweedSearch` picks the closest eligible ore in the spherical search radius. Discovery skips loaded chunk sections using palette checks and ranks them by minimum distance to the cast. The route and discovery both use `ServerChunkCache.getChunkNow`. `vyun/ores.json` maps the offhand item to ore. Stage and refinement parameters determine eligibility and tier pricing.
 - The trail session lives in `RuntimeState`. The server scheduler checks the route and takes `ManaService.drain` every 10 ticks from activation. The search and the road both use the cost multiplier of `ManaHooks`. Refusal after finding a route uses its actual length for the estimate.
 - `PathCrawler` checks walkable air, one-block steps, the world border and the loaded neighborhood for lava. For a known vein, the nearest reachable exposed face takes precedence. The fallback is a reachable barrier face toward that vein. The route length has a separate limit from the search radius.
-- The live sign shows the 60-second ring and distance to the vein. The flask forecasts the next 10 seconds of upkeep. The route emits two sparks on activation and reveals its near section over 50 ticks through a dedicated draw cadence.
+- The live sign shows the 60-second ring and distance to the vein. The flask forecasts the next 10 seconds of upkeep. `BindweedVisualPayload` sends the bounded route and any progress to nearby clients. `ClientBindweed` shows the first two sparks immediately and follows the cells with a 50-tick reveal on the first wave. The front advances along new cells as the player progresses, and the revealed sparks hold their positions.
 - The unload GameTest checks that losing a route chunk clears the trail before further drain. The estimate uses the nominal speed of 4.3 blocks per second.
 
 **Сторожкий (0.6.8, together with Перепись).** `PlayerBlockBreakEvents.BEFORE/AFTER` (scan of neighbors, ring of the broken blocks with their original state); `ServerLevel.setBlock` with item consumption per the block's loot table; `getEntities` check per cell; H via the hand dispatcher. The remainder rule in `PowerDispatcher`. Size M, two sounds, no icon.
 
 **Вьюн feedback and distances**
 
-- The live sign shows the remaining time and the distance. Brief signs mark arrival, a reached barrier, an empty search or mined ore, unknown ore, a stopped trail or a wait. On barrier arrival the sign shows the number of blocks remaining, an overlay shows the approximate direction and distance, and an amber ring marks the face. The arrival pass skips the road debit.
+- The live sign shows the remaining time and the distance. Brief signs mark arrival, a reached barrier, an empty search or mined ore, unknown ore, a stopped trail or a wait. On barrier arrival the sign shows the number of blocks remaining. A fixed amber marker on the face points toward the ore and lingers for two seconds. Refusals, including insufficient Ether, use the bottom-left sign row. The arrival pass skips the road debit.
 - The trail ends within 3.5 blocks of visible ore, within 1.8 blocks of a visible barrier face, on X, on failed payment, after 15 s without getting 2 blocks closer, after 60 s, beyond 64 blocks from the start, after more than 5 s without a pickaxe, or when the ore is taken. Death, world change and logout clear the trail and its signs. Ending the trail preserves the search charge and starts an 8 s lock.
 - Remainder-rule message of Засыпь (Полоз has no event powers of his own, so it shows only with crystal copies of event powers in another item): «Засыпь: оставь эфир на Заслон (нужно 14).»
 - Cap of Сердце жилы (if enabled): «жила не поддаётся: до утра».
@@ -61,3 +61,5 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 | Ore selection by the second hand | flag `vyun.pick_hand` |
 | Cooldown of 60 s after arrival (off) | flag `vyun.cooldown` |
 | No refinements (stage 3 unlocks all ores at once) | flag "stages only" |
+
+The visual renderer uses `veldar:bindweed_visual`. The configuration handshake identifies this play protocol as `+protocol.2`, so a pre-renderer client of the same mod version cannot pay for a trail it cannot see.

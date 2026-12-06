@@ -61,22 +61,21 @@ public class PriceQuoteGameTest {
 	}
 
 	/**
-	 * Вьюн (the Полоз pickaxe at stage 2, price 6): 3.99 of 10 is refused and the quote is 600, kind refused; at 6.00 the press
-	 * runs an empty search without a quote. During its lock the next press uses the wait sign. Ordinary cooldowns still quote.
+	 * Вьюн (the Полоз pickaxe at stage 2, price 6) uses signs for the shortfall and the lock. Ordinary cooldowns still quote.
 	 */
 	@GameTest
-	public void refusedPaymentsQuoteThePriceAndBindweedCooldownUsesItsSign(GameTestHelper helper) {
+	public void bindweedUsesSignsAndOrdinaryCooldownsStillQuote(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try (Recorder recorder = new Recorder()) {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
 				ManaService.set(p, 399);
 				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "REFUSED", Component.literal("the self-funded road refuses"));
-				helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(600, PriceQuotePayload.REFUSED)),
-					Component.literal("the Ether refused: the price, flagged refused"));
-				helper.assertTrue(recorder.quotes.getFirst().player() == p, "to the one who pressed");
+				helper.assertTrue(recorder.payloads().isEmpty(), "Bindweed refusal sends no flask quote");
+				var refused = SignService.signs(p).getFirst();
+				helper.assertValueEqual(refused.id(), SignIds.BINDWEED_REFUSED, "the shortfall displays the refusal sign");
+				helper.assertValueEqual(refused.number(), 6, "its number is the search price");
 
-				recorder.quotes.clear();
 				ManaService.set(p, 600);
 				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "FIRED", Component.literal("it works"));
 				helper.assertValueEqual(recorder.payloads(), List.of(), Component.literal("a press that works says nothing"));

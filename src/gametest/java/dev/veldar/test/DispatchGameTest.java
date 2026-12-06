@@ -51,6 +51,8 @@ import dev.veldar.power.PowerEffects;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
 import dev.veldar.power.Toggles;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues.Cue;
 
 /**
@@ -78,6 +80,12 @@ public class DispatchGameTest {
 		DispatchReport report = KeyPressHandler.handle(player, key);
 		if (report == null) helper.fail("press of " + key + " was not dispatched");
 		return report;
+	}
+
+	private static void assertBindweedFeedback(GameTestHelper helper, ServerPlayer player, DispatchReport report, Identifier sign) {
+		helper.assertTrue(SignService.has(player, sign), "Bindweed shows the expected sign");
+		helper.assertTrue(report.actionBar().isEmpty() && report.chat().isEmpty() && report.cues().isEmpty(),
+			"Bindweed reports its outcome through the sign alone");
 	}
 
 	private static List<String> steps(DispatchReport report) {
@@ -171,7 +179,7 @@ public class DispatchGameTest {
 				helper.assertValueEqual(steps(report), List.of("bindweed FIRED"), Component.literal("steps"));
 				helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 160, Component.literal("bindweed cooldown"));
 				helper.assertTrue(CooldownService.ready(p, PATROL), "the helmet's patrol untouched");
-				assertCues(helper, report, "the stub sounds the refusal", Cue.REFUSE);
+				helper.assertTrue(report.cues().isEmpty(), "Bindweed suppresses the stub’s cue");
 				helper.assertValueEqual(VeldarAttachments.runtime(p).pressesAccepted(), 1, Component.literal("accepted"));
 				helper.assertTrue(VeldarAttachments.runtime(p).lastReport() == report, "the report is kept");
 			} finally {
@@ -330,7 +338,7 @@ public class DispatchGameTest {
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("bindweed DENIED"), Component.literal("steps"));
-			assertCues(helper, report, "line", Cue.REFUSE);
+			assertBindweedFeedback(helper, p, report, SignIds.BINDWEED_REFUSED);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			helper.assertValueEqual(report.chat(), List.of(), Component.literal("no hint for a player"));
 			helper.assertTrue(Toggles.state(p, UNDERCUT), "the armor was not reached");
@@ -349,7 +357,7 @@ public class DispatchGameTest {
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("bindweed TWIN"), Component.literal("steps"));
-			assertCues(helper, report, "line", Cue.REFUSE);
+			assertBindweedFeedback(helper, p, report, SignIds.BINDWEED_REFUSED);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			helper.assertTrue(Toggles.state(p, UNDERCUT), "the armor was not reached");
 		}, "great_serpent", "storm_petrel"));
@@ -369,7 +377,7 @@ public class DispatchGameTest {
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 				DispatchReport report = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(report), List.of(), Component.literal("steps"));
-				assertCues(helper, report, "line", Cue.REFUSE);
+				assertBindweedFeedback(helper, p, report, SignIds.BINDWEED_REFUSED);
 				helper.assertValueEqual(report.chat(), List.of(), Component.literal("no chat"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 				helper.assertTrue(Toggles.state(p, UNDERCUT), "the armor was not reached");
@@ -394,7 +402,7 @@ public class DispatchGameTest {
 			MasterService.setStage(server, TestUtil.id("great_serpent"), 1);
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("bindweed STAGE"), Component.literal("steps"));
-			assertCues(helper, report, "line", Cue.REFUSE);
+			assertBindweedFeedback(helper, p, report, SignIds.BINDWEED_REFUSED);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			// The issued stage is 1: the same refusal without any setStage
 			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId()));
@@ -414,7 +422,7 @@ public class DispatchGameTest {
 				long end = CooldownService.state(p.getUUID()).endGameTime().get(BINDWEED);
 				DispatchReport second = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(second), List.of("bindweed ON_COOLDOWN"), Component.literal("second"));
-				assertCues(helper, second, "time left", Cue.REFUSE);
+				assertBindweedFeedback(helper, p, second, SignIds.BINDWEED_WAIT);
 				helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime().get(BINDWEED), end, Component.literal("end unchanged"));
 			} finally {
 				forget(p);
@@ -666,7 +674,7 @@ public class DispatchGameTest {
 					CooldownService.start(PowerContext.of(p, pick, Powers.grant(pick, BINDWEED).orElseThrow()));
 					DispatchReport refused = press(helper, p, PowerKey.X);
 					helper.assertValueEqual(steps(refused), List.of("bindweed REFUSED"), Component.literal("refused first"));
-					helper.assertValueEqual(refused.line(), "[Наследие] Здесь нечего добывать.", Component.literal("precheck notice, a text of the test"));
+					helper.assertTrue(refused.actionBar().isEmpty() && refused.chat().isEmpty(), "Bindweed precheck suppresses the test effect’s text");
 					helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 160, Component.literal("cooldown untouched"));
 					refuse[0] = false;
 					helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("bindweed ON_COOLDOWN"), Component.literal("then the cooldown"));
@@ -747,18 +755,24 @@ public class DispatchGameTest {
 				TestUtil.op(server, a.nameAndId(), LevelBasedPermissionSet.GAMEMASTER);
 				a.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", TestUtil.player()));
 				admin.sent();
+				assertBindweedFeedback(helper, a, press(helper, a, PowerKey.X), SignIds.BINDWEED_REFUSED);
+				helper.assertTrue(TestUtil.Connected.only(admin.sent(), ClientboundSystemChatPacket.class).isEmpty(),
+					"Bindweed denies with its sign even for an admin");
+
+				a.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", TestUtil.player(), 2));
+				admin.sent();
 				press(helper, a, PowerKey.X);
 				List<Object> first = admin.sent();
 				String name = a.getPlainTextName();
 				helper.assertValueEqual(overlays(first), List.of(), Component.literal("no line for the deny"));
 				helper.assertValueEqual(sounds(first), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("the deny sounds"));
-				helper.assertValueEqual(chats(first), List.of("[Наследие] Допустить себя: /veldar allow great_serpent " + name
+				helper.assertValueEqual(chats(first), List.of("[Наследие] Допустить себя: /veldar allow windfall " + name
 					+ ", ко всем сразу: /veldar allow all " + name), Component.literal("hint"));
 				// A click puts each command into the chat box, and both are commands of the tree (A61)
 				Component hint = TestUtil.Connected.only(first, ClientboundSystemChatPacket.class).stream().filter(packet -> !packet.overlay())
 					.findFirst().orElseThrow().content();
 				List<String> clicks = TestUtil.clickCommands(hint);
-				helper.assertValueEqual(clicks, List.of("/veldar allow great_serpent " + name, "/veldar allow all " + name),
+				helper.assertValueEqual(clicks, List.of("/veldar allow windfall " + name, "/veldar allow all " + name),
 					Component.literal("hint clicks"));
 				for (String click : clicks) helper.assertTrue(TestUtil.parses(server, server.createCommandSourceStack(), click), click + " parses");
 				press(helper, a, PowerKey.X);
@@ -778,7 +792,7 @@ public class DispatchGameTest {
 				press(helper, b, PowerKey.X);
 				helper.assertValueEqual(chats(other.sent()), List.of("[Наследие] Допустить себя: /veldar allow hand " + b.getPlainTextName()),
 					Component.literal("hand hint"));
-			}, "great_serpent");
+			}, "great_serpent", "windfall");
 		} finally {
 			TestUtil.deop(server, admin.player().nameAndId());
 			TestUtil.deop(server, other.player().nameAndId());
@@ -896,7 +910,7 @@ public class DispatchGameTest {
 		p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TestUtil.def("great_serpent").item()));
 		DispatchReport held = press(helper, p, PowerKey.X);
 		helper.assertValueEqual(steps(held), List.of(), Component.literal("no entries"));
-		assertCues(helper, held, "held blank", Cue.REFUSE);
+		assertBindweedFeedback(helper, p, held, SignIds.BINDWEED_REFUSED);
 		helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 
 		p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);

@@ -23,6 +23,8 @@ import dev.veldar.access.AccessResult;
 import dev.veldar.access.AccessService;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
+import dev.veldar.chase.Adder;
+import dev.veldar.chase.AdderEffects;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterRegistry;
@@ -34,6 +36,7 @@ import dev.veldar.master.Masters;
 import dev.veldar.power.DispatchReport.Outcome;
 import dev.veldar.power.DispatchReport.Step;
 import dev.veldar.serpent.Bindweed;
+import dev.veldar.sign.Sign;
 import dev.veldar.text.Cues;
 import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
@@ -168,11 +171,11 @@ public final class PowerDispatcher {
 				if (entry.slot() != PowerSlot.MAINHAND || !entry.power().id().equals(power)) continue;
 				Gate gate = gate(entry);
 				if (gate.outcome() == Outcome.SKIPPED) continue;
-				say(gate);
+				say(entry.power().id(), gate);
 				return;
 			}
 			Blank heldBlank = blankIn(PowerSlot.MAINHAND);
-			if (heldBlank != null) refusal(heldBlank.stack(), AccessResult.BLANK);
+			if (heldBlank != null) refusal(heldBlank);
 		}
 
 		// The walk of X, over the grants of the pressed key (X or H)
@@ -181,13 +184,13 @@ public final class PowerDispatcher {
 				if (entry.slot() != PowerSlot.MAINHAND) continue;
 				Gate gate = gate(entry);
 				if (gate.outcome() == Outcome.SKIPPED) continue;
-				say(gate);
+				say(entry.power().id(), gate);
 				return;
 			}
 			// A held blank has no entries: where its twin would be refused at step 1, the press stops at it too
 			Blank heldBlank = blankIn(PowerSlot.MAINHAND);
 			if (heldBlank != null) {
-				refusal(heldBlank.stack(), AccessResult.BLANK);
+				refusal(heldBlank);
 				return;
 			}
 			for (LoadoutEntry entry : loadout.entries(key)) {
@@ -198,7 +201,7 @@ public final class PowerDispatcher {
 					remember(entry, gate);
 					continue;
 				}
-				say(gate);
+				say(entry.power().id(), gate);
 				return;
 			}
 			ItemStack held = player.getMainHandItem();
@@ -226,7 +229,7 @@ public final class PowerDispatcher {
 					continue;
 				}
 				if (gate.outcome() == Outcome.FIRED) fired++;
-				say(gate);
+				say(entry.power().id(), gate);
 			}
 			if (fired > 0 || !line.isEmpty() || !chat.isEmpty() || !cues.isEmpty() || sayRemembered()) return;
 			cue(Cue.REFUSE);
@@ -289,8 +292,10 @@ public final class PowerDispatcher {
 			if (precheck.status() == EffectResult.Status.REFUSED) return new Gate(Outcome.REFUSED, ctx.stack(), access, precheck.notice().orElse(null));
 			if (!CooldownService.ready(player, power)) {
 				// The flask shows what the power would cost (the price quote of 0.2.5); a press that works says nothing
-				if (power.equals(Bindweed.POWER) && effect.managesPrice()) {
+				if (power.equals(Bindweed.POWER)) {
 					Bindweed.waitSign(player);
+				} else if (power.equals(Adder.POWER)) {
+					AdderEffects.waitSign(player);
 				} else {
 					PriceQuotes.cooldown(player, ManaService.cost(ctx));
 				}
@@ -319,7 +324,10 @@ public final class PowerDispatcher {
 		private @Nullable Gate manaRefusal(PowerContext ctx, AccessResult access, int cost) {
 			ManaService.Shortfall shortfall = ManaService.shortfall(player, ctx.grant(), cost);
 			if (shortfall == null) return null;
-			PriceQuotes.refused(player, cost);
+			Identifier power = ctx.power().id();
+			if (power.equals(Bindweed.POWER)) Bindweed.refusalSign(player, cost);
+			else if (power.equals(Adder.POWER)) AdderEffects.refusalSign(player, cost);
+			else PriceQuotes.refused(player, cost);
 			return new Gate(shortfall.lacking() ? Outcome.NO_MANA : Outcome.REMAINDER, ctx.stack(), access, Notice.cue(Cue.NOT_ENOUGH));
 		}
 
@@ -338,11 +346,11 @@ public final class PowerDispatcher {
 			Blank blank = blank();
 			if (remembered != null && rememberedEntry != null
 				&& (blank == null || before(rememberedEntry.grant(), rememberedEntry.slot(), blank.grant(), blank.slot()))) {
-				say(remembered);
+				say(rememberedEntry.power().id(), remembered);
 				return true;
 			}
 			if (blank == null) return false;
-			refusal(blank.stack(), AccessResult.BLANK);
+			refusal(blank);
 			return true;
 		}
 
@@ -379,7 +387,12 @@ public final class PowerDispatcher {
 		}
 
 		// The gate's notice: a refusal is a cue, anything else says what its notice says
-		private void say(Gate gate) {
+		private void say(Identifier power, Gate gate) {
+			if (hasAbilitySign(power)) {
+				if (gate.refused()) indicateRefusal(power);
+				if (gate.outcome() == Outcome.DENIED) denied(gate.stack(), false);
+				return;
+			}
 			switch (gate.outcome()) {
 				case DENIED, TWIN -> refusal(gate.stack(), gate.access());
 				case STAGE -> cue(Cue.REFUSE);
@@ -398,23 +411,38 @@ public final class PowerDispatcher {
 			}
 		}
 
+		private static boolean hasAbilitySign(Identifier power) {
+			return power.equals(Bindweed.POWER) || power.equals(Adder.POWER);
+		}
+
+		private void indicateRefusal(Identifier power) {
+			if (power.equals(Bindweed.POWER)) Bindweed.refusalSign(player, Sign.NO_NUMBER);
+			else AdderEffects.refusalSign(player, Sign.NO_NUMBER);
+		}
+
+		private void refusal(Blank blank) {
+			Identifier power = blank.grant().power();
+			if (hasAbilitySign(power)) indicateRefusal(power);
+			else refusal(blank.stack(), AccessResult.BLANK);
+		}
+
 		private void refusal(ItemStack stack, AccessResult access) {
 			if (!AccessService.refuses(access)) return;
 			cue(Cue.REFUSE);
-			if (access == AccessResult.DENIED) denied(stack);
+			if (access == AccessResult.DENIED) denied(stack, true);
 		}
 
 		/**
 		 * A stranger was refused: a log line, and for an admin (who has no bypass, D15) a chat hint with the commands that
 		 * would let them in, at most every DENY_HINT_WINDOW ticks.
 		 */
-		private void denied(ItemStack stack) {
+		private void denied(ItemStack stack, boolean allowAdminHint) {
 			ArtifactData data = Artifacts.data(stack);
 			Identifier master = data == null ? null : data.master().orElse(null);
 			String name = player.getPlainTextName();
 			Veldar.LOGGER.info("[Veldar] {}: {} не признал игрока (нет допуска)", name,
 				master != null ? master : BuiltInRegistries.ITEM.getKey(stack.getItem()));
-			if (!VeldarPermissions.isAdmin(player)) return;
+			if (!allowAdminHint || !VeldarPermissions.isAdmin(player)) return;
 			if (!VeldarAttachments.runtime(player).takeDenyHint(player.level().getServer().getTickCount(), DENY_HINT_WINDOW)) return;
 			Component hint = master != null
 				? Component.translatable(Texts.DENY_HINT, Texts.cmd(Texts.CMD_ALLOW, master.getPath(), name), Texts.cmd(Texts.CMD_ALLOW, Texts.TARGET_ALL, name))

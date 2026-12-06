@@ -31,7 +31,7 @@ import dev.veldar.net.VersionReplyPayload;
 import dev.veldar.text.Texts;
 
 /**
- * The version handshake (FT-C17): the same version joins, another one or none is turned away with a Russian reason that
+ * The version handshake (FT-C17): the same protocol build joins, another one or none is turned away with a Russian reason that
  * names the versions, also on a client without the mod's lang file (the server's text is the fallback). The server's
  * two handlers are driven directly, and a client without the mod meets BEFORE_CONFIGURE as Fabric runs it; the full
  * handshake runs in the client test, whose join proves it.
@@ -81,17 +81,17 @@ public class VersionGameTest {
 			Component.literal("missing"));
 		reasons.clear();
 		VersionCheck.configure(true, tasks::add, reason -> reasons.add(reason.getString()));
-		helper.assertValueEqual(tasks, List.of(new VersionCheck.VersionTask(Veldar.version())), Component.literal("the task"));
+		helper.assertValueEqual(tasks, List.of(new VersionCheck.VersionTask(VersionCheck.protocolVersion())), Component.literal("the task"));
 		helper.assertValueEqual(reasons, List.of(), Component.literal("no refusal with the channel"));
 
 		int[] completed = {0};
 		int accepted = VersionCheck.accepted();
-		VersionCheck.reply("0.0.1", reason -> reasons.add(reason.getString()), () -> completed[0]++);
-		helper.assertValueEqual(reasons, List.of("Версия мода «Наследие Велдаров» не совпадает: на сервере " + Veldar.version()
-			+ ", у вас 0.0.1. Поставьте версию сервера."), Component.literal("mismatch"));
+		VersionCheck.reply(Veldar.version(), reason -> reasons.add(reason.getString()), () -> completed[0]++);
+		helper.assertValueEqual(reasons, List.of("Версия мода «Наследие Велдаров» не совпадает: на сервере " + VersionCheck.protocolVersion()
+			+ ", у вас " + Veldar.version() + ". Поставьте версию сервера."), Component.literal("an older protocol of the same release version is refused"));
 		helper.assertValueEqual(completed[0], 0, Component.literal("a mismatch never ends the task"));
 		reasons.clear();
-		VersionCheck.reply(Veldar.version(), reason -> reasons.add(reason.getString()), () -> completed[0]++);
+		VersionCheck.reply(VersionCheck.protocolVersion(), reason -> reasons.add(reason.getString()), () -> completed[0]++);
 		helper.assertValueEqual(reasons, List.of(), Component.literal("the same version is let in"));
 		helper.assertValueEqual(completed[0], 1, Component.literal("the task ends"));
 		helper.assertValueEqual(VersionCheck.accepted(), accepted + 1, Component.literal("counted"));

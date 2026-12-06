@@ -14,10 +14,10 @@ Implementation notes for Claude and developers, split from [powers/snake_tongue.
 
 **Подколодная** (step 0.3.9, 1.05 steps, +0.05 for the 3 s hold; size M, on the edge of L; 1 sign).
 - The X dispatcher pays for the charge and starts the lock. The charge lives in `RuntimeState`. `MasterBowItem.createProjectile` transfers it to one arrow as a transient `veldar:arrow_tag` attachment. The arrow consumes the attachment at its first block or entity hit.
-- Step-by-step simulation of the snake on the path service `PathCrawler` shared with Вьюн: block passability, a step up and down by 1, chunk-loaded check, loaded chunks only. The target is taken from the shared node `CanAffect`.
+- Step-by-step simulation of the snake on the path service `PathCrawler` shared with Вьюн: block passability, a step up and down by 1, chunk-loaded check, loaded chunks only. The nearest enemy is selected using `CanAffect`. The crawler may wait until 200 server ticks from impact to find it. Target retries use the same `PathCrawler` admission limit as replanning and Вьюн. The separate chase clock starts on acquisition, with a default of 60 ticks at 0.3 blocks per tick. The five-tick stuck limit counts stationary, admitted work.
 - The bite lays a След through `Chase` and starts a poison timer. The `veldar:adder` damage type credits the shooter and bypasses the damage cooldown so an arrow hit or repeated bite cannot suppress the configured damage.
 - The bite applies the transient `veldar:snake_hold` modifier on `MOVEMENT_SPEED` using `ADD_MULTIPLIED_TOTAL`. A second bite refreshes the timers and the modifier. The hold and poison end independently.
-- Fallback (minus 0.7 steps): the snake without pathfinding, a homing projectile with an 18-block range, `PathCrawler` stays only for Вьюн. Cut first if 0.3 grows or 0.3.8 gives trouble.
+- `AdderVisualPayload` carries the authoritative traveled arc and retains exact turns. `ClientAdder` buffers two ticks of motion and samples all Plains Snake joints on the same arc. `AdderRenderer` submits that model locally. Waiting, results and refusals appear as bottom-left signs.
 
 **Искупление** (step 0.6.2, risky; size M, 1 sign «Отвод»).
 - «Сквозь своих»: mixin on `AbstractArrow.canHitEntity` (the method is protected, verified).

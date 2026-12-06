@@ -26,15 +26,24 @@ public final class SignIds {
 	public static final Identifier BINDWEED_EMPTY = Veldar.id("bindweed_empty");
 	public static final Identifier BINDWEED_UNAVAILABLE = Veldar.id("bindweed_unavailable");
 	public static final Identifier BINDWEED_STOPPED = Veldar.id("bindweed_stopped");
+	public static final Identifier BINDWEED_REFUSED = Veldar.id("bindweed_refused");
 	public static final Identifier BINDWEED_WAIT = Veldar.id("bindweed_wait");
 	public static final List<Identifier> BINDWEED_FEEDBACK = List.of(BINDWEED_ARRIVED, BINDWEED_WALL, BINDWEED_EMPTY,
-		BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_WAIT);
+		BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_REFUSED, BINDWEED_WAIT);
 
 	// «Подколодная»: the remaining time to loose a charged arrow
 	public static final Identifier ADDER = Veldar.id("adder");
 
+	public static final Identifier ADDER_WAIT = Veldar.id("adder_wait");
+	public static final Identifier ADDER_SEARCH = Veldar.id("adder_search");
+	public static final Identifier ADDER_REFUSED = Veldar.id("adder_refused");
+	public static final Identifier ADDER_STOPPED = Veldar.id("adder_stopped");
+	public static final Identifier ADDER_HIT = Veldar.id("adder_hit");
+	public static final List<Identifier> ADDER_FEEDBACK = List.of(ADDER_WAIT, ADDER_REFUSED, ADDER_STOPPED, ADDER_HIT);
+
 	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL, BERSERK, BINDWEED,
-		BINDWEED_ARRIVED, BINDWEED_WALL, BINDWEED_EMPTY, BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_WAIT, ADDER);
+		BINDWEED_ARRIVED, BINDWEED_WALL, BINDWEED_EMPTY, BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_REFUSED, BINDWEED_WAIT,
+		ADDER, ADDER_WAIT, ADDER_SEARCH, ADDER_REFUSED, ADDER_STOPPED, ADDER_HIT);
 
 	private SignIds() {
 	}
