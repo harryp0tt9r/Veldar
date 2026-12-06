@@ -204,12 +204,12 @@ public class PowersGameTest {
 		helper.assertTrue(VeldarAttachments.RUNTIME.copyOnDeath(), "runtime copied on death");
 		helper.assertTrue(VeldarAttachments.RUNTIME.initializer() != null, "runtime has an initializer");
 		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-		Identifier undercut = TestUtil.id("undercut");
-		helper.assertTrue(VeldarAttachments.toggles(p).isOn(undercut), "absent is on");
-		PowerToggles off = PowerToggles.EMPTY.with(undercut, false);
-		helper.assertFalse(off.isOn(undercut), "off");
+		Identifier testToggle = TestUtil.id("test_toggle");
+		helper.assertTrue(VeldarAttachments.toggles(p).isOn(testToggle), "absent is on");
+		PowerToggles off = PowerToggles.EMPTY.with(testToggle, false);
+		helper.assertFalse(off.isOn(testToggle), "off");
 		helper.assertTrue(off.isOn(TestUtil.id("atonement")), "the other one stays on");
-		helper.assertValueEqual(off.with(undercut, true), PowerToggles.EMPTY, Component.literal("on again stores nothing"));
+		helper.assertValueEqual(off.with(testToggle, true), PowerToggles.EMPTY, Component.literal("on again stores nothing"));
 		helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerToggles.CODEC, off), off, Component.literal("toggles round trip"));
 		helper.succeed();
 	}

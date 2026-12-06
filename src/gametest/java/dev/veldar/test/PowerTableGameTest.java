@@ -96,8 +96,7 @@ import dev.veldar.power.table.PowerTables;
  */
 public class PowerTableGameTest {
 	/**
-	 * The 33 powers of docs/MASTER_POWERS.md (the 30 and three named parts) and the Подруб, kept for the axe's skill and granted
-	 * to nobody, typed out on their own so a typo in a JSON
+	 * The 33 powers of docs/MASTER_POWERS.md (the 30 and three named parts), typed out on their own so a typo in a JSON
 	 * file fails here: master, power, name, kind, key, stage, cooldown in ticks (seconds x 20), Ether price, cost class
 	 * (null = free), conditions and the params of the definition. Priority is 10 x stage.
 	 */
@@ -112,10 +111,9 @@ public class PowerTableGameTest {
 	// The whole powers the docs silence during the combat clock (MASTER_POWERS.md «PvP»); the silent parts of the stubs have no flag
 	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin", "trench", "pitfall");
 
-	// The toggles that read off until their first flip (0.2.4): Подруб (windfall.md «по умолчанию выключен»); Отвод reads on
-	// Defined, but granted to nobody: the axe's Подруб gave stage 1 to the Берсерк (0.2.13), its code and tests stay for the skill
-	private static final Set<String> NOT_GRANTED = Set.of("undercut", "wide_dig");
-	private static final Set<String> OFF_BY_DEFAULT = Set.of("undercut");
+	// Defined, but granted to nobody until its skill step
+	private static final Set<String> NOT_GRANTED = Set.of("wide_dig");
+	private static final Set<String> OFF_BY_DEFAULT = Set.of();
 
 	private static final List<Row> TABLE = List.of(
 		row("iron_heart", "tocsin", "Набат", PowerKind.PASSIVE, PowerKey.NONE, 1, 24000, 0, null, List.of(),
@@ -174,10 +172,6 @@ public class PowerTableGameTest {
 		row("great_serpent", "wary", "Сторожкий", PowerKind.ACTIVE, PowerKey.H, 3, 400, 14, ManaClass.WORK, List.of(), Map.of()),
 		row("windfall", "berserk", "Берсерк", PowerKind.ACTIVE, PowerKey.X, 1, 400, 3, ManaClass.WORK, List.of(),
 			Map.of("ticks", 200F, "attack_speed", 0.25F, "damage_bonus", 0.3F, "damage_taken", 0.4F)),
-		row("windfall", "undercut", "Подруб", PowerKind.TOGGLE, PowerKey.H, 1, 160, 2, ManaClass.WORK, List.of(),
-			Map.ofEntries(Map.entry("min_height", 4F), Map.entry("max_logs", 40F), Map.entry("min_leaves", 8F), Map.entry("leaf_radius", 2F),
-				Map.entry("max_foreign", 2F), Map.entry("warn_ticks", 12F), Map.entry("step_ticks", 2F), Map.entry("damage", 6F), Map.entry("warn_radius", 24F),
-				Map.entry("chop_speed", 0.5F), Map.entry("kept_trunks", 4F), Map.entry("kept_ticks", 12000F))),
 		row("windfall", "smoke", "Дымокур", PowerKind.ACTIVE, PowerKey.H, 2, 300, 11, ManaClass.WORK, List.of(), Map.of()),
 		row("windfall", "once_human", "Был человек", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 0, null, List.of(), Map.of("mercy", 6F, "return", 8F)),
 		row("earth_rumble", "trench", "Ров", PowerKind.ACTIVE, PowerKey.X, 1, 160, 3, ManaClass.WORK, List.of(),
@@ -706,34 +700,33 @@ public class PowerTableGameTest {
 				restore(saved);
 				CooldownService.resetAll(p);
 				CooldownService.start(PowerContext.of(p, chest, Powers.grant(chest, bulwark).orElseThrow()));
-				Identifier undercut = TestUtil.id("undercut");
-				ItemStack axe = TestUtil.master(helper, "windfall", p.nameAndId(), 1);
-				p.setItemSlot(EquipmentSlot.MAINHAND, axe);
-				// An explicit off, as a save from before Подруб read off by default holds it
-				p.setAttached(VeldarAttachments.TOGGLES, PowerToggles.EMPTY.with(undercut, false));
+				Identifier atonement = TestUtil.id("atonement");
+				ItemStack bow = TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3);
+				p.setItemSlot(EquipmentSlot.MAINHAND, bow);
+				p.setAttached(VeldarAttachments.TOGGLES, PowerToggles.EMPTY.with(atonement, false));
 				TestUtil.withTable(table -> {
 					Map<Identifier, PowerDef> defs = new LinkedHashMap<>(table.defs());
 					defs.remove(bulwark);
-					defs.remove(undercut);
+					defs.remove(atonement);
 					Map<Identifier, List<PowerGrant>> masters = new LinkedHashMap<>();
 					table.masters().forEach((master, grants) -> masters.put(master, grants.stream()
-						.filter(g -> !g.power().equals(bulwark) && !g.power().equals(undercut)).toList()));
+						.filter(g -> !g.power().equals(bulwark) && !g.power().equals(atonement)).toList()));
 					return new PowerTable(defs, masters, table.rules(), table.revision());
 				}, () -> {
 					helper.assertTrue(Powers.def(bulwark).isEmpty(), "the power is gone");
 					helper.assertTrue(LoadoutService.get(p).find(bulwark).isEmpty(), "no entry for a removed power");
-					helper.assertTrue(LoadoutService.get(p).find(undercut).isEmpty(), "no entry for a removed toggle");
+					helper.assertTrue(LoadoutService.get(p).find(atonement).isEmpty(), "no entry for a removed toggle");
 					helper.assertTrue(CooldownService.state(p.getUUID()).endGameTime().containsKey(bulwark), "its cooldown entry waits");
-					helper.assertFalse(Toggles.state(p, undercut), "the stored state is untouched and read by nobody");
-					DispatchReport x = KeyPressHandler.handle(p, PowerKey.X);
-					helper.assertTrue(x != null && x.steps().stream().noneMatch(step -> step.power().equals(undercut)), "an X press walks no removed power: " + x);
+					helper.assertFalse(Toggles.state(p, atonement), "the stored state is untouched and read by nobody");
+					DispatchReport h = KeyPressHandler.handle(p, PowerKey.H);
+					helper.assertTrue(h != null && h.steps().stream().noneMatch(step -> step.power().equals(atonement)), "an H press walks no removed power: " + h);
 				});
 				helper.assertTrue(LoadoutService.get(p).find(bulwark).isPresent(), "back with the table");
 			} finally {
 				CooldownService.resetAll(p);
 				restore(saved);
 			}
-		}, "iron_heart", "windfall");
+		}, "iron_heart", "snake_tongue");
 		helper.succeed();
 	}
 
