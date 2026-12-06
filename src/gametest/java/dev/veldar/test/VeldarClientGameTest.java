@@ -201,7 +201,6 @@ import dev.veldar.text.Texts;
 import dev.veldar.trail.Mark;
 import dev.veldar.trail.TrailMemory;
 import dev.veldar.windfall.Berserk;
-import dev.veldar.windfall.Undercut;
 
 // Client game tests: `./gradlew runClientGameTest` (locally, and in CI under xvfb-run, see
 // .github/workflows/build.yml). Screenshots: build/run/clientGameTest/screenshots/
@@ -243,8 +242,6 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static final Identifier LEAP = Veldar.id("leap");
 	// 0.2.6: the Набат of the Железное Сердце (stage 1)
 	private static final Identifier TOCSIN = Veldar.id("tocsin");
-	// 0.2.4: Подруб, the toggle of Бурелом on H (stage 1)
-	private static final Identifier UNDERCUT = Veldar.id("undercut");
 	private static final Identifier CATCH_FALL = Veldar.id("catch_fall");
 	// 0.2.8: an id that is no player on any list, so only the stop and start hooks can take a fall of it away
 	private static final UUID LIFECYCLE_ID = UUID.fromString("3b2a7c10-6d4e-4f58-9a13-5c0e8b7d2f04");
@@ -347,7 +344,6 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			catchFall(context, singleplayer);
 			beatenPath(context, singleplayer);
 			trenchPress(context, singleplayer);
-			windfall(context, singleplayer);
 			berserk(context, singleplayer);
 			drought(context, singleplayer);
 			patrol(context, singleplayer);
@@ -360,8 +356,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(ManaStats.spentBy(reopenedPlayer).isEmpty(), "the Ether accounting kept past the server stop: " + ManaStats.spentBy(reopenedPlayer));
 		// 0.2.3: the combat clock that still ran when the world closed (combatSilence) went with the stop hook, not with the leave
 		check(CombatClock.snapshot().isEmpty(), "the combat clock kept past the server stop: " + CombatClock.snapshot());
-		// 0.2.11: the trees on their way down, the memory of laid logs and the stacks of Сухота are gone with the server
-		check(Undercut.pending() == 0 && Undercut.rememberedOwners() == 0, "trees or laid logs kept past the server stop: " + Undercut.pending() + ", " + Undercut.rememberedOwners());
+		// 0.2.11: the stacks of Сухота are gone with the server
 		check(Drought.carriers() == 0, "stacks kept past the server stop: " + Drought.carriers());
 		// 0.2.12: the След left on a living mob and the sessions of the Обход are gone with the server
 		check(Chase.size() == 0, "a След kept past the server stop: " + Chase.size());
@@ -583,181 +578,6 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.HEAD).is(VeldarItems.NIGHT_HAG), 20);
 		context.runOnClient(mc -> {
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
-			mc.particleEngine.clearParticles();
-			mc.gui.hud.setOverlayMessage(Component.empty(), false);
-		});
-	}
-
-	/**
-	 * 0.2.11: the Подруб as the player sees it. In survival, with the genuine Бурелом at stage 1 in his hand, the toggle is
-	 * switched on by a real press of H. A tree of five oak logs with a natural crown stands six blocks north of him; the server
-	 * breaks its bottom log as his client's break would. The bottom log goes with no item, the action bar reads «Берегись!
-	 * Бурелом валит дерево на север», and about a second later five logs lie in a row on the ground north of the stump while the
-	 * crown stays in the air (the screenshot is taken from the side). The Ether is 2 less and the 8 s pause runs. Standing by the
-	 * first log and looking at it, his own client reads the speed of breaking as 1.5, and 1.0 again when he looks at the sky.
-	 * Put back after: the blocks, the toggle, the pause, the Ether, the place.
-	 */
-	private static void windfall(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
-		// The numbers below are exact: regeneration stands still for the scene
-		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
-		PowerTable shipped = axeUndercutOn(singleplayer);
-		try {
-			windfallSteps(context, singleplayer);
-		} finally {
-			ManaHooks.setRegenPause(realPause);
-			axeUndercutOff(singleplayer, shipped);
-		}
-	}
-
-	// The shipped axe has no Подруб since 0.2.13 (off for play): the scenes of the Подруб give it back for their time
-	private static PowerTable axeUndercutOn(TestSingleplayerContext singleplayer) {
-		return singleplayer.getServer().computeOnServer(server -> {
-			PowerTable saved = PowerTables.server();
-			PowerEffects.reconcile(PowerTables.publish(TestUtil.withAxeUndercut(saved)));
-			LoadoutService.invalidateAll();
-			return saved;
-		});
-	}
-
-	private static void axeUndercutOff(TestSingleplayerContext singleplayer, PowerTable saved) {
-		singleplayer.getServer().runOnServer(server -> {
-			PowerTables.restore(saved);
-			PowerEffects.reconcile(saved);
-			LoadoutService.invalidateAll();
-		});
-	}
-
-	private static void windfallSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
-		record Start(double x, double y, double z, int baseX, int baseY, int baseZ) {
-		}
-		Start start = singleplayer.getServer().computeOnServer(server -> {
-			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			player.setGameMode(GameType.SURVIVAL);
-			ItemStack axe = MasterService.reissue(server, Masters.byId(Veldar.id("windfall")).orElseThrow(), player.nameAndId(), 1).stack();
-			player.getInventory().setItem(MASTER_SLOTS.get("windfall"), axe);
-			player.setAttached(VeldarAttachments.TOGGLES, null);
-			CooldownService.resetAll(player);
-			CombatClock.clear(player);
-			Undercut.forget(player.getUUID());
-			ManaService.fill(player);
-			player.setHealth(player.getMaxHealth());
-			check(!Toggles.state(player, UNDERCUT), "Подруб reads off before the first flip");
-			return new Start(player.getX(), player.getY(), player.getZ(), player.blockPosition().getX(), player.blockPosition().getY(), player.blockPosition().getZ() - 6);
-		});
-		selectHotbar(context, MASTER_SLOTS.get("windfall"));
-		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.WINDFALL), 20);
-		context.runOnClient(mc -> {
-			mc.gui.hud.getChat().clearMessages(false);
-			mc.gui.hud.setOverlayMessage(Component.empty(), false);
-			mc.options.setCameraType(CameraType.FIRST_PERSON);
-			mc.player.setYRot(180F);
-			mc.player.setXRot(10F);
-		});
-		OVERLAY.clear();
-		// The real H switches the toggle on (no line, a cue)
-		context.getInput().pressKey(VeldarKeys.THIRD);
-		context.waitTicks(10);
-		int ether = singleplayer.getServer().computeOnServer(server -> {
-			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			check(Toggles.state(player, UNDERCUT), "Подруб is on on the server");
-			return ManaService.centi(player);
-		});
-
-		// The tree: a floor of grass and room over it, five oak logs, a crown of natural leaves
-		singleplayer.getServer().runOnServer(server -> {
-			var level = server.overworld();
-			for (int dx = -4; dx <= 4; dx++) {
-				for (int dz = -13; dz <= 3; dz++) {
-					level.setBlock(new BlockPos(start.baseX() + dx, start.baseY() - 1, start.baseZ() + dz), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
-					for (int dy = 0; dy <= 9; dy++) level.setBlock(new BlockPos(start.baseX() + dx, start.baseY() + dy, start.baseZ() + dz), Blocks.AIR.defaultBlockState(), 2);
-				}
-			}
-			for (int dy = 0; dy < 5; dy++) level.setBlock(new BlockPos(start.baseX(), start.baseY() + dy, start.baseZ()), Blocks.OAK_LOG.defaultBlockState(), 3);
-			for (int dy = 3; dy <= 5; dy++) {
-				for (int dx = -2; dx <= 2; dx++) {
-					for (int dz = -2; dz <= 2; dz++) {
-						boolean corner = Math.abs(dx) == 2 && Math.abs(dz) == 2;
-						boolean column = dx == 0 && dz == 0 && dy < 5;
-						if (corner || column || (dy == 5 && (Math.abs(dx) == 2 || Math.abs(dz) == 2))) continue;
-						level.setBlock(new BlockPos(start.baseX() + dx, start.baseY() + dy, start.baseZ() + dz), Blocks.OAK_LEAVES.defaultBlockState(), 3);
-					}
-				}
-			}
-		});
-		context.waitTicks(10);
-		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
-		OVERLAY.clear();
-
-		// The break, as the game mode of the server sees it from the client's packet
-		singleplayer.getServer().runOnServer(server -> {
-			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			BlockPos base = new BlockPos(start.baseX(), start.baseY(), start.baseZ());
-			check(!player.gameMode.destroyBlock(base), "the Подруб took the break over");
-			check(server.overworld().getBlockState(base).isAir(), "the bottom log is gone");
-			check(server.overworld().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(base).inflate(8)).isEmpty(), "and left no item");
-			check(ManaService.centi(player) == ether - 200, "2 Ether paid: " + ManaService.centi(player) + " of " + ether);
-			check(!CooldownService.ready(player, UNDERCUT), "the pause runs");
-			check(Undercut.pending(player.getUUID()) == 1, "a tree is on its way down");
-		});
-		context.waitFor(mc -> OVERLAY.contains("[Наследие] Берегись! Бурелом валит дерево на север"), 20);
-		check(context.computeOnClient(mc -> mc.player.getCooldowns().getCooldownPercent(
-			CooldownService.probe(UNDERCUT), 0F) > 0F), "the axe shows the sweep of its pause on the client");
-		// About a second later the trunk lies north of the stump, a log on each of the five cells
-		boolean down = false;
-		for (int i = 0; i < 60 && !down; i++) {
-			context.waitTicks(2);
-			down = singleplayer.getServer().computeOnServer(server -> Undercut.pending(singleplayer.getConnection().getServerPlayer().getUUID()) == 0);
-		}
-		check(down, "the tree came down within 120 ticks");
-		singleplayer.getServer().runOnServer(server -> {
-			var level = server.overworld();
-			for (int i = 1; i <= 5; i++) {
-				var log = level.getBlockState(new BlockPos(start.baseX(), start.baseY(), start.baseZ() - i));
-				check(log.is(Blocks.OAK_LOG) && log.getValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS) == net.minecraft.core.Direction.Axis.Z, "a log along z on cell " + i + ": " + log);
-			}
-			for (int dy = 0; dy < 5; dy++) check(!level.getBlockState(new BlockPos(start.baseX(), start.baseY() + dy, start.baseZ())).is(Blocks.OAK_LOG), "the column is gone at " + dy);
-			check(level.getBlockState(new BlockPos(start.baseX(), start.baseY() + 4, start.baseZ())).isAir() && level.getBlockState(new BlockPos(start.baseX(), start.baseY() + 4, start.baseZ() + 1)).is(Blocks.OAK_LEAVES),
-				"the crown stays in the air");
-		});
-		// The view from the side: five blocks west of the trunk, level with its middle
-		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().teleportTo(start.baseX() - 4.5, start.baseY(), start.baseZ() - 2.5));
-		context.waitFor(mc -> Math.abs(mc.player.getX() - (start.baseX() - 4.5)) < 0.5, 20);
-		context.runOnClient(mc -> {
-			mc.player.setYRot(-80F);
-			mc.player.setXRot(9F);
-		});
-		context.waitTicks(6);
-		check(OVERLAY.contains("[Наследие] Берегись! Бурелом валит дерево на север"), "the warning is still on the action bar");
-		context.takeScreenshot("windfall_trunk_lying");
-
-		// His own log: looked at with the axe in his hand, it breaks half as fast again, as his own client reads it
-		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().teleportTo(start.baseX() + 2.5, start.baseY(), start.baseZ() - 0.5));
-		context.waitFor(mc -> Math.abs(mc.player.getX() - (start.baseX() + 2.5)) < 0.5, 20);
-		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(new BlockPos(start.baseX(), start.baseY(), start.baseZ() - 1))));
-		context.waitFor(mc -> Math.abs(mc.player.getAttributeValue(Attributes.BLOCK_BREAK_SPEED) - 1.5) < 1.0E-6, 40);
-		check(singleplayer.getServer().computeOnServer(server -> singleplayer.getConnection().getServerPlayer().getAttribute(Attributes.BLOCK_BREAK_SPEED).hasModifier(Undercut.CHOP)),
-			"the server has the modifier too");
-		context.runOnClient(mc -> mc.player.setXRot(-80F));
-		context.waitFor(mc -> Math.abs(mc.player.getAttributeValue(Attributes.BLOCK_BREAK_SPEED) - 1.0) < 1.0E-6, 40);
-
-		// Put back
-		singleplayer.getServer().runOnServer(server -> {
-			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			var level = server.overworld();
-			for (int dx = -4; dx <= 4; dx++) {
-				for (int dz = -13; dz <= 3; dz++) {
-					for (int dy = 0; dy <= 9; dy++) level.setBlock(new BlockPos(start.baseX() + dx, start.baseY() + dy, start.baseZ() + dz), Blocks.AIR.defaultBlockState(), 2);
-				}
-			}
-			for (var item : level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(player.blockPosition()).inflate(20))) item.discard();
-			player.setAttached(VeldarAttachments.TOGGLES, null);
-			CooldownService.resetAll(player);
-			ManaService.fill(player);
-			player.teleportTo(start.x(), start.y(), start.z());
-		});
-		context.waitFor(mc -> Math.abs(mc.player.getX() - start.x()) < 0.5 && Math.abs(mc.player.getZ() - start.z()) < 0.5, 20);
-		context.runOnClient(mc -> {
-			mc.player.setXRot(0F);
 			mc.particleEngine.clearParticles();
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
 		});
@@ -2110,14 +1930,14 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	/**
 	 * 0.2.1: the power table reaches the client with the join: not EMPTY, the very table the server published (revision and
-	 * all), with the 34 powers (the 33 of the docs and the Подруб kept for the axe's skill) and the 10 master files.
+	 * all), with the 33 powers and the 10 master files.
 	 */
 	private static void powerTableSync(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		context.waitFor(mc -> ClientPowerTable.get() != PowerTable.EMPTY, 40);
 		PowerTable client = context.computeOnClient(mc -> ClientPowerTable.get());
 		PowerTable server = singleplayer.getServer().computeOnServer(s -> PowerTables.server());
 		check(client.revision() > 0, "the client's table is a published one: revision " + client.revision());
-		check(client.defs().size() == 34 && client.masters().size() == 10, "34 powers and 10 master files: " + client.defs().size() + ", " + client.masters().size());
+		check(client.defs().size() == 33 && client.masters().size() == 10, "33 powers and 10 master files: " + client.defs().size() + ", " + client.masters().size());
 		check(client.equals(server), "the client holds what the server published");
 		check(client != server, "a copy, not the server's own object");
 	}
@@ -2473,34 +2293,21 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(context.computeOnClient(mc -> KeyMappingHelper.getBoundKeyOf(VeldarKeys.THIRD).getValue()) == InputConstants.KEY_H, "key H is bound to H");
 	}
 
-	/**
-	 * 0.2.4: the real H. Бурелом (stage 1) in the hand with Подруб never flipped reads off; H sends one press, the server
-	 * flips Подруб on, writes nothing and spends no Ether and starts no cooldown, and the worn
-	 * armor (which has H powers of its own) is not reached because a master is in the hand. A second press flips it off
-	 * and leaves nothing stored: a toggle back at its default takes up no room. Put back after.
-	 */
+	/** A real H press flips Отвод without spending Ether or starting a cooldown; the second press restores its default. */
 	private static void keyH(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
-		PowerTable shipped = axeUndercutOn(singleplayer);
-		try {
-			keyHSteps(context, singleplayer);
-		} finally {
-			axeUndercutOff(singleplayer, shipped);
-		}
-	}
-
-	private static void keyHSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		Identifier atonement = Veldar.id("atonement");
 		int[] before = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			ItemStack axe = MasterService.reissue(server, Masters.byId(Veldar.id("windfall")).orElseThrow(), player.nameAndId(), 1).stack();
-			player.getInventory().setItem(MASTER_SLOTS.get("windfall"), axe);
+			ItemStack bow = MasterService.reissue(server, Masters.byId(Veldar.id("snake_tongue")).orElseThrow(), player.nameAndId(), 3).stack();
+			player.getInventory().setItem(MASTER_SLOTS.get("snake_tongue"), bow);
 			player.setAttached(VeldarAttachments.TOGGLES, null);
 			CooldownService.resetAll(player);
 			ManaService.fill(player);
-			check(!Toggles.state(player, UNDERCUT), "Подруб reads off before the first flip");
+			check(Toggles.state(player, atonement), "Отвод reads on before the first flip");
 			return new int[] {ManaService.centi(player), player.getInventory().getSelectedSlot()};
 		});
-		selectHotbar(context, MASTER_SLOTS.get("windfall"));
-		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.WINDFALL), 20);
+		selectHotbar(context, MASTER_SLOTS.get("snake_tongue"));
+		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.SNAKE_TONGUE), 20);
 		context.waitTicks(20);
 		context.runOnClient(mc -> {
 			mc.gui.hud.getChat().clearMessages(false);
@@ -2513,31 +2320,30 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		waitForAccepted(context, singleplayer, accepted + 1);
 		check(OVERLAY.isEmpty(), "no line for the flip: " + OVERLAY);
 		check(context.computeOnClient(mc -> VeldarKeys.sent()) == sent + 1, "one press sent for H");
-		DispatchReport on = lastReport(singleplayer);
-		check(on.key() == PowerKey.H && on.fired().equals(List.of(UNDERCUT)) && on.steps().size() == 1, "H flipped Подруб and walked nothing else: " + on);
+		DispatchReport off = lastReport(singleplayer);
+		check(off.key() == PowerKey.H && off.fired().equals(List.of(atonement)) && off.steps().size() == 1, "H flipped Отвод and walked nothing else: " + off);
 		check(singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			return Toggles.state(player, UNDERCUT) && ManaService.centi(player) == before[0] && CooldownService.state(player.getUUID()).isEmpty();
-		}), "Подруб is on on the server; the flip took no Ether and started no cooldown");
-		context.takeScreenshot("press_h_undercut_on");
+			return !Toggles.state(player, atonement) && ManaService.centi(player) == before[0] && CooldownService.state(player.getUUID()).isEmpty();
+		}), "Отвод is off on the server; the flip took no Ether and started no cooldown");
+		context.takeScreenshot("press_h_atonement_off");
 
 		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 		OVERLAY.clear();
-		int acceptedOn = pressesAccepted(singleplayer);
+		int acceptedOff = pressesAccepted(singleplayer);
 		context.getInput().pressKey(VeldarKeys.THIRD);
-		waitForAccepted(context, singleplayer, acceptedOn + 1);
+		waitForAccepted(context, singleplayer, acceptedOff + 1);
 		check(OVERLAY.isEmpty(), "and none for the flip back: " + OVERLAY);
 		check(singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			return !Toggles.state(player, UNDERCUT) && VeldarAttachments.toggles(player).states().isEmpty();
-		}), "Подруб is off again and nothing is stored for a toggle at its default");
+			return Toggles.state(player, atonement) && VeldarAttachments.toggles(player).states().isEmpty();
+		}), "Отвод is on again and nothing is stored for a toggle at its default");
 
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			player.setAttached(VeldarAttachments.TOGGLES, null);
 			CooldownService.resetAll(player);
 		});
-		// The selected slot is the client's to change
 		selectHotbar(context, before[1]);
 		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 	}
