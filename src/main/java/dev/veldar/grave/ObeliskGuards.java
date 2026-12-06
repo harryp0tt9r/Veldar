@@ -36,8 +36,8 @@ import dev.veldar.text.Cues;
  * survival player cannot (the block's hardness is -1 and its blast resistance high; pistons, dragons, withers, portals and the
  * End platform leave it alone by the block's properties, the tags and the portal mixins). What the code adds:
  * <ul>
- * <li>an ALL guard in the node of the powers that break blocks (BlockGuards): 3x3 digging, the Ров, the Подруб's felling and
- * every later power meet «обелиск» on either half;</li>
+ * <li>an ALL guard in the node of the powers that break blocks (BlockGuards): 3x3 digging, the Ров and every later power
+ * meet «обелиск» on either half;</li>
  * <li>a gate in the phase of PlayerBlockBreakEvents.BEFORE that runs ahead of the default one (the Hearth's, HearthService.GATE):
  * creative mode breaks even a block of hardness -1, so only an admin in creative mode may break an obelisk, and a creative
  * player who is no admin is refused. The admin's break is the one way out: the record and its blocks go, the stacks leave through

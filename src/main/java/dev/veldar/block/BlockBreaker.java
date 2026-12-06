@@ -30,7 +30,7 @@ import dev.veldar.artifact.Artifacts;
 
 /**
  * The block node (0.2.10): the one place where a power breaks blocks besides the one the player broke himself. The Сердце
- * жилы, the 3x3 digging and the Ров use it now; the Подруб, the Обкоп, the Западня and the Засыпь will.
+ * жилы, the 3x3 digging and the Ров use it now; the Обкоп, the Западня and the Засыпь will.
  * <p>
  * A power submits a job (submit): a Plan that gives the blocks to break, a delay and a period in ticks. The jobs run at the
  * end of the server tick (END_SERVER_TICK), so the break the player is making has finished (AFTER fires before the centre's

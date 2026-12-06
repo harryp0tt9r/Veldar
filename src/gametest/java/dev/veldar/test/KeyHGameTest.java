@@ -32,6 +32,7 @@ import dev.veldar.data.PowerToggles;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
+import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.KeyPressPayload;
 import dev.veldar.power.DispatchReport;
@@ -53,15 +54,15 @@ import dev.veldar.text.Cues.Cue;
 
 /**
  * The key H (0.2.4): the walk of X over the H grants (the main hand first, a master held in it keeps the press from the
- * armor, then the worn pieces by priority, the same explanation step), the toggles on it (Подруб reads off until the first
- * press, Отвод on; a flip is free, stored as a deviation from the default, kept through a death), the key on the wire
+ * armor, then the worn pieces by priority, the same explanation step), the toggles on it (a flip is free, stored as a
+ * deviation from the default, kept through a death), the key on the wire
  * (the name «h»; O and P still send nothing) and the help line. Presses go through KeyPressHandler.handle as the payload
  * receiver calls it, on the shipped table with the shipped prices.
  */
 public class KeyHGameTest {
-	private static final Identifier UNDERCUT = TestUtil.id("undercut");
 	private static final Identifier ATONEMENT = TestUtil.id("atonement");
 	private static final Identifier SURETY = TestUtil.id("surety");
+	private static final Identifier TEST_TOGGLE = TestUtil.id("test_toggle");
 	private static final Identifier CANDLE = TestUtil.id("candle");
 
 	// A press told by sound alone: exactly these cues were asked for, no action bar line, no chat
@@ -87,44 +88,14 @@ public class KeyHGameTest {
 		ManaService.fill(player);
 	}
 
-	// The shipped axe has no Подруб since 0.2.13 (off for play): these tests give it back for their step
-	private static void withAxe(GameTestHelper helper, Runnable body, String... paths) {
-		TestUtil.withAxeUndercut(() -> TestUtil.withMasters(helper, body, paths));
-	}
-
-	/** Подруб never flipped reads off and Отвод on, from the files; the flip is the first press and the second brings back the default. */
-	@GameTest
-	public void undercutFlipsFromOff(GameTestHelper helper) {
-		withAxe(helper, () -> {
-			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			try {
-				helper.assertFalse(Toggles.state(p, UNDERCUT), "an untouched Подруб reads off");
-				helper.assertTrue(Toggles.state(p, ATONEMENT), "an untouched Отвод reads on");
-				helper.assertTrue(VeldarAttachments.toggles(p).states().isEmpty(), "and nothing is stored for either");
-				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", p.nameAndId(), 1));
-				DispatchReport on = press(helper, p, PowerKey.H);
-				helper.assertValueEqual(steps(on), List.of("undercut FIRED"), Component.literal("H walked the axe's toggle"));
-				helper.assertValueEqual(on.cues(), List.of(Cue.ACK), Component.literal("on is a tick"));
-				helper.assertValueEqual(on.line(), "", Component.literal("and no text"));
-				helper.assertTrue(Toggles.state(p, UNDERCUT), "Подруб is on");
-				helper.assertValueEqual(VeldarAttachments.toggles(p).states(), Map.of(UNDERCUT, true), Component.literal("stored as a deviation from the default"));
-				DispatchReport off = press(helper, p, PowerKey.H);
-				helper.assertValueEqual(off.cues(), List.of(Cue.INTERRUPT), Component.literal("off is a puff"));
-				helper.assertValueEqual(off.line(), "", Component.literal("and no text"));
-				helper.assertFalse(Toggles.state(p, UNDERCUT), "Подруб is off again");
-				helper.assertTrue(VeldarAttachments.toggles(p).states().isEmpty(), "and a toggle back at its default is stored as nothing");
-				helper.assertTrue(Toggles.state(p, ATONEMENT), "Отвод was never touched");
-			} finally {
-				ManaTestUtil.done(p);
-			}
-		}, "windfall");
-		helper.succeed();
+	private static void withMasters(GameTestHelper helper, Runnable body, String... paths) {
+		TestUtil.withMasters(helper, body, paths);
 	}
 
 	/** Отвод of Змееуст at stage 3: on until the first press, the lines name the sign, below stage 3 H changes nothing. */
 	@GameTest
 	public void atonementFlipsFromOn(GameTestHelper helper) {
-		withAxe(helper, () -> {
+		withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				ItemStack bow = TestUtil.master(helper, "snake_tongue", p.nameAndId(), 2);
@@ -142,7 +113,6 @@ public class KeyHGameTest {
 				helper.assertValueEqual(VeldarAttachments.toggles(p).states(), Map.of(ATONEMENT, false), Component.literal("stored as a deviation"));
 				helper.assertValueEqual(press(helper, p, PowerKey.H).cues(), List.of(Cue.ACK), Component.literal("and on again"));
 				helper.assertTrue(VeldarAttachments.toggles(p).states().isEmpty(), "back at the default, stored as nothing");
-				helper.assertTrue(Toggles.state(p, UNDERCUT) == false, "Подруб was not touched by Отвод");
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -150,39 +120,42 @@ public class KeyHGameTest {
 		helper.succeed();
 	}
 
-	/**
-	 * A flip is free: Подруб's grant has a price (2 Ether, class work) that the power pays when it fells a tree, never the
-	 * flip. With a full flask nothing is taken and nothing is counted, with an empty one the press still flips, and no
-	 * cooldown starts in either case.
-	 */
+	/** A flip is free with a full or an empty flask even when the grant has a price and cooldown. */
 	@GameTest
 	public void flipSpendsNothingAndStartsNoCooldown(GameTestHelper helper) {
-		withAxe(helper, () -> {
+		TestUtil.withTable(table -> {
+			PowerGrant grant = table.masterGrants(TestUtil.id("snake_tongue")).stream()
+				.filter(g -> g.power().equals(ATONEMENT)).findFirst().orElseThrow();
+			PowerGrant priced = new PowerGrant(grant.power(), grant.source(), grant.key(), grant.priority(),
+				grant.conditions(), grant.minStage(), 160, grant.params(), 2, Optional.of(ManaClass.WORK));
+			return TestUtil.withMasterGrants(table, "snake_tongue", grants -> TestUtil.replace(grants, "atonement", priced));
+		}, () -> withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
-				ItemStack axe = TestUtil.master(helper, "windfall", p.nameAndId(), 1);
-				p.setItemSlot(EquipmentSlot.MAINHAND, axe);
-				PowerGrant grant = Powers.grant(axe, UNDERCUT).orElseThrow();
-				helper.assertTrue(grant.mana() == 2 && grant.manaClass().equals(Optional.of(ManaClass.WORK)), "the grant has a price to spare: " + grant);
+				ItemStack bow = TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3);
+				p.setItemSlot(EquipmentSlot.MAINHAND, bow);
+				PowerGrant grant = Powers.grant(bow, ATONEMENT).orElseThrow();
+				helper.assertTrue(grant.mana() == 2 && grant.manaClass().equals(Optional.of(ManaClass.WORK))
+					&& grant.cooldownTicks() == 160, "the toggle grant has a price and a cooldown");
 				ManaService.fill(p);
 				int full = ManaService.centi(p);
 				press(helper, p, PowerKey.H);
 				press(helper, p, PowerKey.H);
 				helper.assertValueEqual(ManaService.centi(p), full, Component.literal("a full flask stays full"));
-				helper.assertValueEqual(ManaStats.spentCenti(p.getUUID(), UNDERCUT), 0L, Component.literal("nothing counted as spent"));
+				helper.assertValueEqual(ManaStats.spentCenti(p.getUUID(), ATONEMENT), 0L, Component.literal("nothing counted as spent"));
 				helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "no cooldown started");
-				helper.assertTrue(CooldownService.ready(p, UNDERCUT), "and the power is ready");
+				helper.assertTrue(CooldownService.ready(p, ATONEMENT), "and the power is ready");
 				ManaService.set(p, 0);
 				DispatchReport empty = press(helper, p, PowerKey.H);
-				helper.assertValueEqual(steps(empty), List.of("undercut FIRED"), Component.literal("an empty flask still flips"));
-				helper.assertValueEqual(empty.cues(), List.of(Cue.ACK), Component.literal("with no word of Ether"));
+				helper.assertValueEqual(steps(empty), List.of("atonement FIRED"), Component.literal("an empty flask still flips"));
+				helper.assertValueEqual(empty.cues(), List.of(Cue.INTERRUPT), Component.literal("with no word of Ether"));
 				helper.assertValueEqual(empty.line(), "", Component.literal("not even a line"));
 				helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("and takes nothing more"));
 				helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "still no cooldown");
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "windfall");
+		}, "snake_tongue"));
 		helper.succeed();
 	}
 
@@ -193,7 +166,7 @@ public class KeyHGameTest {
 	 */
 	@GameTest
 	public void heldMasterKeepsHFromTheArmor(GameTestHelper helper) {
-		withAxe(helper, () -> {
+		withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 3));
@@ -228,8 +201,8 @@ public class KeyHGameTest {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 3));
 
 				// A master in the hand: its toggle answers, the armor is not reached
-				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", p.nameAndId(), 1));
-				helper.assertValueEqual(steps(press(helper, p, PowerKey.H)), List.of("undercut FIRED"), Component.literal("the axe's toggle only"));
+				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3));
+				helper.assertValueEqual(steps(press(helper, p, PowerKey.H)), List.of("atonement FIRED"), Component.literal("the bow's toggle only"));
 				helper.assertTrue(CooldownService.ready(p, CANDLE) && CooldownService.ready(p, SURETY), "no armor power started");
 				// A master that is not awake enough: the refusal is said, the armor is not reached
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", p.nameAndId(), 1));
@@ -250,14 +223,14 @@ public class KeyHGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "night_hag", "iron_heart", "windfall", "dry_wind", "great_serpent", "earth_rumble");
+		}, "night_hag", "iron_heart", "snake_tongue", "dry_wind", "great_serpent", "earth_rumble");
 		helper.succeed();
 	}
 
 	/** Nothing on the key says nothing; an artifact in the hand with no power on it says so; only refusals are said at last. */
 	@GameTest
 	public void explanationStep(GameTestHelper helper) {
-		withAxe(helper, () -> {
+		withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				DispatchReport nothing = press(helper, p, PowerKey.H);
@@ -311,32 +284,31 @@ public class KeyHGameTest {
 		helper.succeed();
 	}
 
-	/** The state of a toggle is the player's, kept through a death: Подруб switched on and Отвод switched off are still so on the respawned player. */
+	/** Toggle states belong to the player and survive a respawn. */
 	@GameTest
 	@SuppressWarnings("removal") // the mock player is the only ServerPlayer that PlayerList.respawn accepts here
 	public void flippedTogglesSurviveARespawn(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
-		withAxe(helper, () -> {
+		withMasters(helper, () -> {
 			ServerPlayer player = helper.makeMockServerPlayerInLevel();
 			ServerPlayer fresh = null;
 			try {
-				player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", player.nameAndId(), 1));
-				helper.assertValueEqual(steps(press(helper, player, PowerKey.H)), List.of("undercut FIRED"), Component.literal("Подруб on"));
 				player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", player.nameAndId(), 3));
 				helper.assertValueEqual(steps(press(helper, player, PowerKey.H)), List.of("atonement FIRED"), Component.literal("Отвод off"));
-				helper.assertValueEqual(VeldarAttachments.toggles(player).states(), Map.of(UNDERCUT, true, ATONEMENT, false), Component.literal("both stored"));
+				Toggles.set(player, TEST_TOGGLE, false);
+				helper.assertValueEqual(VeldarAttachments.toggles(player).states(), Map.of(TEST_TOGGLE, false, ATONEMENT, false), Component.literal("both stored"));
 				PowerToggles saved = TestUtil.nbtRoundTrip(helper, PowerToggles.CODEC, VeldarAttachments.toggles(player));
-				helper.assertValueEqual(saved.states(), Map.of(UNDERCUT, true, ATONEMENT, false), Component.literal("and written to NBT as they are"));
+				helper.assertValueEqual(saved.states(), Map.of(TEST_TOGGLE, false, ATONEMENT, false), Component.literal("and written to NBT as they are"));
 				fresh = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
 				helper.assertTrue(fresh != player, "a new player entity");
-				helper.assertTrue(Toggles.state(fresh, UNDERCUT), "Подруб still on after the respawn");
+				helper.assertFalse(Toggles.state(fresh, TEST_TOGGLE), "the second toggle is still off after the respawn");
 				helper.assertFalse(Toggles.state(fresh, ATONEMENT), "Отвод still off");
 			} finally {
 				ServerPlayer listed = fresh != null ? fresh : player;
 				listed.getInventory().clearContent();
 				server.getPlayerList().remove(listed);
 			}
-		}, "windfall", "snake_tongue");
+		}, "snake_tongue");
 		helper.succeed();
 	}
 
@@ -347,7 +319,7 @@ public class KeyHGameTest {
 	 */
 	@GameTest
 	public void defaultComesFromTheFile(GameTestHelper helper) {
-		Identifier id = TestUtil.id("undercut");
+		Identifier id = TestUtil.id("test_toggle");
 		PowerDef off = PowerDef.fileCodec(id).parse(JsonOps.INSTANCE, JsonParser.parseString("{\"kind\":\"toggle\",\"default_on\":false}")).getOrThrow();
 		PowerDef bare = PowerDef.fileCodec(id).parse(JsonOps.INSTANCE, JsonParser.parseString("{\"kind\":\"toggle\"}")).getOrThrow();
 		helper.assertFalse(off.defaultOn(), "default_on: false");
@@ -356,21 +328,20 @@ public class KeyHGameTest {
 		helper.assertTrue(PowerDef.fileCodec(id).parse(JsonOps.INSTANCE, JsonParser.parseString("{\"kind\":\"toggle\",\"default_on\":\"no\"}")).isError(), "a word is no boolean");
 		helper.assertValueEqual(off.withDefaultOn(true), bare, Component.literal("withDefaultOn changes nothing else"));
 
-		withAxe(helper, () -> {
+		TestUtil.withTable(table -> TestUtil.withDefaultOn(table, "atonement", false), () -> withMasters(helper, () -> {
 			FakePlayer untouched = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			FakePlayer flipped = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
-				flipped.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", flipped.nameAndId(), 1));
+				flipped.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", flipped.nameAndId(), 3));
+				helper.assertFalse(Toggles.state(flipped, ATONEMENT), "the file sets the initial state to off");
 				press(helper, flipped, PowerKey.H);
-				helper.assertTrue(Toggles.state(flipped, UNDERCUT) && !Toggles.state(untouched, UNDERCUT), "one flipped it on, the other never touched it");
-				TestUtil.withTable(table -> TestUtil.withDefaultOn(table, "undercut", true), () -> {
-					helper.assertTrue(Toggles.state(untouched, UNDERCUT), "a table that says on: the untouched toggle reads on");
-					helper.assertTrue(Toggles.state(flipped, UNDERCUT), "and the flipped one is as it was");
+				helper.assertTrue(Toggles.state(flipped, ATONEMENT) && !Toggles.state(untouched, ATONEMENT), "one flipped it on, the other never touched it");
+				TestUtil.withTable(table -> TestUtil.withDefaultOn(table, "atonement", true), () -> {
+					helper.assertTrue(Toggles.state(untouched, ATONEMENT), "a table that says on: the untouched toggle reads on");
+					helper.assertTrue(Toggles.state(flipped, ATONEMENT), "the stored on state stays on");
 				});
-				TestUtil.withTable(table -> TestUtil.withDefaultOn(table, "atonement", false), () -> {
-					helper.assertFalse(Toggles.state(untouched, ATONEMENT), "a table that says off for Отвод: the untouched toggle reads off");
-				});
-				helper.assertTrue(!Toggles.state(untouched, UNDERCUT) && Toggles.state(untouched, ATONEMENT), "the shipped table is back");
+				helper.assertFalse(Toggles.state(untouched, ATONEMENT), "the table with a default of off is back");
+				helper.assertTrue(Toggles.state(flipped, ATONEMENT), "the stored on state still overrides the default");
 				// An id the table does not have reads on with nothing stored, and a stored off for it is kept
 				Identifier gone = TestUtil.id("no_such_toggle");
 				helper.assertTrue(Toggles.defaultOn(gone) && Toggles.state(untouched, gone), "an id the table does not have reads on");
@@ -382,7 +353,7 @@ public class KeyHGameTest {
 				ManaTestUtil.done(flipped);
 				ManaTestUtil.done(untouched);
 			}
-		}, "windfall");
+		}, "snake_tongue"));
 
 		PowerDef passive = new PowerDef(TestUtil.id("odd"), PowerKind.PASSIVE, Map.of()).withDefaultOn(false);
 		PowerTableValidator.Result result = PowerTableValidator.validate(Map.of(passive.id(), passive, id, bare.withDefaultOn(false)), Map.of(), PowerRules.DEFAULT,
@@ -390,7 +361,7 @@ public class KeyHGameTest {
 		helper.assertValueEqual(result.errors(), 0, Component.literal("no error: " + result.problems()));
 		helper.assertTrue(result.problems().stream().anyMatch(p -> p.level() == PowerTableValidator.Level.WARN && p.message().contains("veldar:odd")),
 			"a warning names the passive: " + result.problems());
-		helper.assertTrue(result.problems().stream().noneMatch(p -> p.message().contains("veldar:undercut")), "and not the toggle: " + result.problems());
+		helper.assertTrue(result.problems().stream().noneMatch(p -> p.message().contains("veldar:test_toggle")), "and not the toggle: " + result.problems());
 		helper.succeed();
 	}
 
