@@ -43,9 +43,8 @@ import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
 
 /**
- * Берсерк, stage 1 of the Бурелом axe (plan step 0.2.11, written after the streams were merged; docs/powers/windfall.md). It took
- * the place of the Подруб, whose code waits in Undercut for the axe's skill «Рубка целиком» (0.3.16). X with the axe in the main
- * hand: the dispatcher checks that, takes the 3 Ether and starts the 20 s lock.
+ * Берсерк, stage 1 of the Бурелом axe (plan step 0.2.11, written after the streams were merged; docs/powers/windfall.md).
+ * X with the axe in the main hand: the dispatcher checks that, takes the 3 Ether and starts the 20 s lock.
  * <ul>
  * <li><b>The rage.</b> One per player, in server memory, for 200 ticks (10 s) from the press. It ends at its time, or when the
  * player dies or leaves; a change of world keeps it.</li>

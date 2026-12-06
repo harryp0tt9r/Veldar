@@ -307,6 +307,40 @@ public class MemoryHooksGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(maxTicks = 45)
+	public void windfallBreaksOnlyTheHitLog(GameTestHelper helper) {
+		BlockPos stump = at(helper, 3, 2, 3);
+		ServerLevel level = helper.getLevel();
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer player = ManaTestUtil.survivor(helper);
+			try {
+				hand(player, TestUtil.master(helper, "windfall", player.nameAndId(), 1));
+				level.setBlockAndUpdate(stump.below(), Blocks.DIRT.defaultBlockState());
+				for (int height = 0; height < 5; height++) {
+					level.setBlockAndUpdate(stump.above(height), Blocks.OAK_LOG.defaultBlockState());
+				}
+				BlockPos crown = stump.above(4);
+				for (BlockPos leaf : BlockPos.betweenClosed(crown.offset(-1, 0, -1), crown.offset(1, 0, 1))) {
+					if (!leaf.equals(crown)) level.setBlockAndUpdate(leaf, Blocks.OAK_LEAVES.defaultBlockState());
+				}
+
+				helper.assertTrue(player.gameMode.destroyBlock(stump), "the axe breaks the bottom log normally");
+				helper.assertValueEqual(MemoryHooks.pending(player, MemoryCounter.TREES_FELLED), 1,
+					Component.literal("the chop still counts towards the tree memory"));
+			} finally {
+				done(player);
+			}
+		}, "windfall");
+		helper.runAfterDelay(30, () -> {
+			helper.assertTrue(level.getBlockState(stump).isAir(), "the stump is empty");
+			for (int height = 1; height < 5; height++) {
+				helper.assertValueEqual(level.getBlockState(stump.above(height)), Blocks.OAK_LOG.defaultBlockState(),
+					Component.literal("each remaining log stays upright in its original block"));
+			}
+			helper.succeed();
+		});
+	}
+
 	// Бурелом: a log that stands on the ground counts; chopped from the bottom a trunk is one tree, not one per log
 	@GameTest
 	public void axeCountsTreesOnce(GameTestHelper helper) {
