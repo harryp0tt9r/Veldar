@@ -9,7 +9,7 @@ import dev.veldar.item.VeldarTags;
 
 /**
  * Who an offensive power may strike, trap or mark (docs/MASTER_POWERS.md, «Кто «враг» для сил»): the shared node every
- * such power asks (Подхват's ring, Подруб, Обход, Подколодная, Перекличка, Отвод). A power that meets someone who is no
+ * such power asks (Подхват's ring, Обход, Подколодная, Перекличка, Отвод). A power that meets someone who is no
  * enemy goes round or refuses without a cooldown and without Ether.
  * <p>
  * An enemy is a hostile mob, by the vanilla marker interface Enemy (on 26.3 the Monster family, the illagers and raiders,

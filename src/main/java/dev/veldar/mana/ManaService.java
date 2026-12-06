@@ -250,8 +250,7 @@ public final class ManaService {
 	 * Why a work power or an event may not take this many whole units now, or null when it may (nothing is taken here): the
 	 * player holds less than the price (lacking), or, for a work power only, paying would leave the Ether under the remainder
 	 * rule's floor (the floor is cut to what the reserve can hold above the price). The one place the rule lives: the
-	 * dispatcher words the refusal of a key press from it, and a power that acts without a key (the Подруб on a break) asks
-	 * it before it acts.
+	 * dispatcher words the refusal of a key press from it.
 	 */
 	public record Shortfall(boolean lacking, int floorCenti, @Nullable Remainder remainder) {
 	}
