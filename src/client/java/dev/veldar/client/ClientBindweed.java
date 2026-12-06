@@ -39,10 +39,34 @@ public final class ClientBindweed {
 	private static final double VIEW_RANGE_SQUARED = 32 * 32;
 	private static final Vec3 UP = new Vec3(0, 1, 0);
 	private static final Vec3 SOUTH = new Vec3(0, 0, 1);
+	private static final List<MarkerSpark> FACE_SPARKS = List.of(
+		new MarkerSpark(-0.15, 0.04, 0.049, 0.93),
+		new MarkerSpark(-0.10, 0.11, 0.030, 0.81),
+		new MarkerSpark(-0.19, 0.12, 0.022, 0.62),
+		new MarkerSpark(-0.03, 0.16, 0.026, 0.69),
+		new MarkerSpark(0.10, 0.11, 0.034, 0.84),
+		new MarkerSpark(0.16, 0.03, 0.047, 0.98),
+		new MarkerSpark(0.11, -0.08, 0.033, 0.77),
+		new MarkerSpark(0.06, -0.15, 0.023, 0.65),
+		new MarkerSpark(-0.08, -0.12, 0.037, 0.86)
+	);
+	private static final List<MarkerSpark> DIRECTION_SPARKS = List.of(
+		new MarkerSpark(-0.16, -0.12, 0.026, 0.69),
+		new MarkerSpark(-0.12, -0.04, 0.037, 0.84),
+		new MarkerSpark(-0.07, 0.04, 0.028, 0.78),
+		new MarkerSpark(0.16, -0.10, 0.032, 0.75),
+		new MarkerSpark(0.10, -0.03, 0.042, 0.88),
+		new MarkerSpark(0.08, 0.06, 0.026, 0.78),
+		new MarkerSpark(0.00, 0.14, 0.050, 1.00),
+		new MarkerSpark(0.04, 0.21, 0.021, 0.65)
+	);
 	private static final Map<UUID, Trail> TRAILS = new HashMap<>();
 	private static @Nullable ClientLevel level;
 
 	private record Spark(int cell, double along, Vec3 point, double radius, double brightness) {
+	}
+
+	private record MarkerSpark(double right, double up, double radius, double brightness) {
 	}
 
 	private record Fade(int start, double front) {
@@ -234,13 +258,13 @@ public final class ClientBindweed {
 			if (spark.along() >= front) break;
 			double brightness = trail.visibility(spark, front, partial) * spark.brightness();
 			if (brightness < 1 / 255.0 || spark.point().distanceToSqr(camera) > VIEW_RANGE_SQUARED) continue;
-			drawSpark(pose, out, spark.point().subtract(camera), right.scale(spark.radius()), up.scale(spark.radius()), brightness);
+			drawSpark(pose, out, spark.point().subtract(camera), right.scale(spark.radius()), up.scale(spark.radius()), PATINA, brightness);
 		}
 	}
 
-	private static void drawSpark(PoseStack.Pose pose, VertexConsumer out, Vec3 at, Vec3 right, Vec3 up, double brightness) {
-		int core = color(PATINA, brightness);
-		int halo = color(PATINA, brightness * 0.32);
+	private static void drawSpark(PoseStack.Pose pose, VertexConsumer out, Vec3 at, Vec3 right, Vec3 up, int rgb, double brightness) {
+		int core = color(rgb, brightness);
+		int halo = color(rgb, brightness * 0.32);
 		Vec3 previous = right;
 		for (int side = 1; side <= GLOW_SIDES; side++) {
 			Vec3 next = radial(right, up, side * Math.TAU / GLOW_SIDES);
@@ -248,7 +272,7 @@ public final class ClientBindweed {
 			Vec3 innerEnd = at.add(next.scale(0.35));
 			// A fan of feathered sectors gives each spark a soft core and a transparent rim.
 			quad(pose, out, at, core, innerStart, halo, innerEnd, halo, at, core);
-			quad(pose, out, innerStart, halo, at.add(previous), PATINA, at.add(next), PATINA, innerEnd, halo);
+			quad(pose, out, innerStart, halo, at.add(previous), rgb, at.add(next), rgb, innerEnd, halo);
 			previous = next;
 		}
 	}
@@ -258,46 +282,24 @@ public final class ClientBindweed {
 		Vec3 center = Vec3.atCenterOf(marker.face()).add(normal.scale(0.508)).subtract(camera);
 		double distanceSquared = center.lengthSqr();
 		if (distanceSquared > VIEW_RANGE_SQUARED || center.dot(normal) >= 0) return;
-		Vec3 right = (normal.y == 0 ? UP : SOUTH).cross(normal);
+		Vec3 toward = marker.towardOre().getUnitVec3();
+		boolean alongFace = marker.barrier() && toward.dot(normal) == 0;
+		Vec3 referenceUp = normal.y == 0 ? UP : SOUTH;
+		Vec3 right = (alongFace ? toward : referenceUp).cross(normal);
 		Vec3 up = normal.cross(right);
 		double approach = smoothstep((Math.sqrt(distanceSquared) - 0.35) / 1.15);
 		double scale = 0.44 + 0.56 * approach;
 		double brightness = 0.50 + 0.40 * approach;
-		double radius = 0.17 * scale;
-		double width = 0.024 * scale;
 		int rgb = marker.barrier() ? AMBER : PATINA;
-		for (int arc = 0; arc < 4; arc++) {
-			double angle = arc * Math.TAU / 4 - 0.49;
-			for (int part = 0; part < 3; part++) {
-				Vec3 from = radial(right, up, angle + part * 0.33);
-				Vec3 to = radial(right, up, angle + (part + 1) * 0.33);
-				stroke(pose, out, rgb, center.add(from.scale(radius)), center.add(to.scale(radius)),
-					from.scale(width), to.scale(width), part == 0 ? 0 : brightness, part == 2 ? 0 : brightness);
-			}
-		}
-		if (!marker.barrier()) return;
-		Vec3 toward = marker.towardOre().getUnitVec3();
-		Vec3 across = toward.cross(normal);
-		if (across.lengthSqr() == 0) return;
-		Vec3 tip = center.add(toward.scale(0.065 * scale));
-		Vec3 base = center.subtract(toward.scale(0.030 * scale));
-		for (int sign = -1; sign <= 1; sign += 2) {
-			Vec3 end = base.add(across.scale(sign * 0.060 * scale));
-			Vec3 armWidth = tip.subtract(end).cross(normal).normalize().scale(0.019 * scale);
-			stroke(pose, out, rgb, end, tip, armWidth, armWidth, brightness * 0.30, brightness);
+		for (MarkerSpark spark : alongFace ? DIRECTION_SPARKS : FACE_SPARKS) {
+			Vec3 at = center.add(right.scale(spark.right() * scale)).add(up.scale(spark.up() * scale));
+			double radius = spark.radius() * scale;
+			drawSpark(pose, out, at, right.scale(radius), up.scale(radius), rgb, brightness * spark.brightness());
 		}
 	}
 
 	private static Vec3 radial(Vec3 right, Vec3 up, double angle) {
 		return right.scale(Math.cos(angle)).add(up.scale(Math.sin(angle)));
-	}
-
-	private static void stroke(PoseStack.Pose pose, VertexConsumer out, int rgb, Vec3 from, Vec3 to,
-			Vec3 fromWidth, Vec3 toWidth, double start, double end) {
-		int startColor = color(rgb, start);
-		int endColor = color(rgb, end);
-		quad(pose, out, from, startColor, to, endColor, to.add(toWidth), rgb, from.add(fromWidth), rgb);
-		quad(pose, out, from, startColor, to, endColor, to.subtract(toWidth), rgb, from.subtract(fromWidth), rgb);
 	}
 
 	private static double smoothstep(double fraction) {
