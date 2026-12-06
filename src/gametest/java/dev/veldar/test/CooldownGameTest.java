@@ -370,14 +370,14 @@ public class CooldownGameTest {
 	public void notSavedToDisk(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-		p.setAttached(VeldarAttachments.TOGGLES, PowerToggles.EMPTY.with(TestUtil.id("undercut"), false));
+		p.setAttached(VeldarAttachments.TOGGLES, PowerToggles.EMPTY.with(TestUtil.id("atonement"), false));
 		CooldownService.start(PowerContext.of(p, new ItemStack(Items.STICK), grantOf(BINDWEED)));
 		TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, TestUtil.regs(helper));
 		p.saveWithoutId(out);
 		CompoundTag tag = out.buildResult();
 		String text = tag.toString();
 		helper.assertTrue(text.contains("veldar:toggles"), "the attachments are saved: " + text);
-		helper.assertTrue(text.contains("veldar:undercut"), "the toggle is saved");
+		helper.assertTrue(text.contains("veldar:atonement"), "the toggle is saved");
 		helper.assertFalse(text.contains("veldar:bindweed") || text.contains("veldar:power") || text.contains("veldar:cooldowns"),
 			"no cooldown in the saved player: " + text);
 		CompoundTag attachments = tag.getCompoundOrEmpty("fabric:attachments");
