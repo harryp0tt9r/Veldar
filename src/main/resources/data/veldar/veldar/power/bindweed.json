@@ -6,7 +6,9 @@
 		"search_cost_high": 12,
 		"drain_per_s": 0.5,
 		"max_path": 32,
+		"search_radius": 32,
 		"drain_per_s_stage_3": 0.375,
-		"max_path_stage_3": 48
+		"max_path_stage_3": 48,
+		"search_radius_stage_3": 48
 	}
 }

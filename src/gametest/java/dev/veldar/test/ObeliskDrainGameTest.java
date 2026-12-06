@@ -313,7 +313,8 @@ public class ObeliskDrainGameTest {
 		try (Scene s = new Scene(helper)) {
 			TestUtil.Connected c = s.owner;
 			Vec3 centre = new Vec3(s.lower.getX() + 0.5, s.lower.getY() + 0.5, s.lower.getZ() + 0.5);
-			s.put(c, 20, 0);
+			Vec3 outside = centre.add(0, 20, 0);
+			c.player().snapTo(outside.x, outside.y, outside.z);
 			s.pass();
 			helper.assertValueEqual(played.size(), 0, Component.literal("outside: no effect"));
 			s.put(c, 3, 0);
@@ -324,20 +325,20 @@ public class ObeliskDrainGameTest {
 			s.pass();
 			helper.assertValueEqual(played.size(), 0, Component.literal("staying: no effect"));
 			now[0] += 600;
-			s.put(c, 20, 0);
+			c.player().snapTo(outside.x, outside.y, outside.z);
 			s.pass();
 			s.put(c, 3, 0);
 			s.pass();
 			helper.assertValueEqual(played.size(), 0, Component.literal("back within 30 seconds: no second effect"));
 			now[0] += 1300;
-			s.put(c, 20, 0);
+			c.player().snapTo(outside.x, outside.y, outside.z);
 			s.pass();
 			s.put(c, 3, 0);
 			s.pass();
 			helper.assertValueEqual(played.size(), 1, Component.literal("back after the minute: the effect again"));
 			played.clear();
 			// An exempt player is not «entering»: he is not drained, so he gets nothing; and the creative one neither
-			s.put(c, 20, 0);
+			c.player().snapTo(outside.x, outside.y, outside.z);
 			s.pass();
 			now[0] += 5000;
 			c.player().setGameMode(GameType.CREATIVE);

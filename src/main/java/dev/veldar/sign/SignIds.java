@@ -21,19 +21,20 @@ public final class SignIds {
 
 	// «Вьюн»: distance to the vein and the remaining time on the road
 	public static final Identifier BINDWEED = Veldar.id("bindweed");
+	public static final Identifier BINDWEED_WALL = Veldar.id("bindweed_wall");
 	public static final Identifier BINDWEED_ARRIVED = Veldar.id("bindweed_arrived");
 	public static final Identifier BINDWEED_EMPTY = Veldar.id("bindweed_empty");
 	public static final Identifier BINDWEED_UNAVAILABLE = Veldar.id("bindweed_unavailable");
 	public static final Identifier BINDWEED_STOPPED = Veldar.id("bindweed_stopped");
 	public static final Identifier BINDWEED_WAIT = Veldar.id("bindweed_wait");
-	public static final List<Identifier> BINDWEED_FEEDBACK = List.of(BINDWEED_ARRIVED, BINDWEED_EMPTY,
+	public static final List<Identifier> BINDWEED_FEEDBACK = List.of(BINDWEED_ARRIVED, BINDWEED_WALL, BINDWEED_EMPTY,
 		BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_WAIT);
 
 	// «Подколодная»: the remaining time to loose a charged arrow
 	public static final Identifier ADDER = Veldar.id("adder");
 
 	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL, BERSERK, BINDWEED,
-		BINDWEED_ARRIVED, BINDWEED_EMPTY, BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_WAIT, ADDER);
+		BINDWEED_ARRIVED, BINDWEED_WALL, BINDWEED_EMPTY, BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_WAIT, ADDER);
 
 	private SignIds() {
 	}

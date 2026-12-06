@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
 
@@ -85,8 +86,12 @@ final class BindweedOres {
 		return table.ores();
 	}
 
-	static Map.@Nullable Entry<String, Ore> at(BlockState state) {
-		return table.byBlock().get(state.getBlock());
+	static Map<Block, Ore> matching(Predicate<Map.Entry<String, Ore>> accepts) {
+		Map<Block, Ore> result = new HashMap<>();
+		table.byBlock().forEach((block, entry) -> {
+			if (accepts.test(entry)) result.put(block, entry.getValue());
+		});
+		return result;
 	}
 
 	static @Nullable String oreFor(ItemStack item, Map<String, Ore> snapshot) {

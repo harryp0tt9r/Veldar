@@ -294,6 +294,9 @@ public class CatchFallGameTest {
 					Zombie inside = s.spawn(EntityTypes.ZOMBIE, row[1] - 0.15, 0.0);
 					Zombie outside = s.spawn(EntityTypes.ZOMBIE, 0.0, -(row[1] + 0.15));
 					Skeleton west = s.spawn(EntityTypes.SKELETON, -(row[1] - 0.15), 0.0);
+					EntityAccess.await(helper, s.level, inside);
+					EntityAccess.await(helper, s.level, outside);
+					EntityAccess.await(helper, s.level, west);
 					s.client(s.wearer, 0, 0).fall(row[0]);
 					String what = "a fall of " + row[0];
 					near(helper, HEALTH - inside.getHealth(), row[2], 1.0E-4, what + ": the zombie inside");

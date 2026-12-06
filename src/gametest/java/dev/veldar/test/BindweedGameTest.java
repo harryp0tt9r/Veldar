@@ -120,41 +120,174 @@ public class BindweedGameTest {
 		helper.succeed();
 	}
 
-	@GameTest(setupTicks = 9)
-	public void buriedOreAndUnsafeStepsYieldAnEmptySearch(GameTestHelper helper) {
+	@GameTest(setupTicks = 9, maxTicks = 50)
+	public void nearerSealedOreWinsAndTheWallEndsTheTrailWithoutAnotherCharge(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			BlockScene scene = new BlockScene(helper);
+			FakePlayer player = miner(helper, 2);
+			boolean started = false;
+			try {
+				tunnel(scene, 10);
+				BlockPos exposed = scene.set(10, 1, 2, Blocks.IRON_ORE);
+				scene.cube(5, 0, 3, 3, 4, 4, Blocks.STONE);
+				BlockPos sealed = scene.set(6, 1, 5, Blocks.DEEPSLATE_IRON_ORE);
+				BlockPos wall = scene.abs(6, 1, 3);
+				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
+				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 6, "the nearer sealed iron is the target");
+				helper.assertValueEqual(spent(player), 600L, "the target tier is charged once");
+
+				move(helper, player, 6);
+				helper.runAfterDelay(11, () -> {
+					try {
+						assertEnded(helper, player, 600L, "wall reached");
+						Sign sign = SignService.signs(player).getFirst();
+						helper.assertValueEqual(sign.id(), SignIds.BINDWEED_WALL, "the wall gets its own result");
+						helper.assertValueEqual(sign.number(), 2, "two blocks from the marked wall to ore");
+						helper.assertTrue(scene.is(wall, Blocks.STONE), "the trail preserves the barrier");
+						helper.assertTrue(scene.is(sealed, Blocks.DEEPSLATE_IRON_ORE), "the trail preserves the buried ore");
+						helper.assertTrue(scene.is(exposed, Blocks.IRON_ORE), "the farther ore is untouched");
+					} finally {
+						done(scene, player);
+					}
+					helper.succeed();
+				});
+				started = true;
+			} finally {
+				if (!started) done(scene, player);
+			}
+		}, "great_serpent", "dry_wind");
+	}
+
+	@GameTest(setupTicks = 13, maxTicks = 50)
+	public void reachingTheCeilingFaceStopsTheTrailWithoutAnotherCharge(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			BlockScene scene = new BlockScene(helper);
+			FakePlayer player = miner(helper, 2);
+			boolean started = false;
+			try {
+				tunnel(scene, 10);
+				scene.cube(5, 3, 1, 3, 3, 3, Blocks.STONE);
+				BlockPos ceiling = scene.abs(6, 3, 2);
+				BlockPos ore = scene.set(6, 4, 2, Blocks.IRON_ORE);
+				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
+				move(helper, player, 6);
+				helper.runAfterDelay(11, () -> {
+					try {
+						assertEnded(helper, player, 600L, "the miner reached the ceiling marker");
+						Sign sign = SignService.signs(player).getFirst();
+						helper.assertValueEqual(sign.id(), SignIds.BINDWEED_WALL, "the roof gets the barrier result");
+						helper.assertValueEqual(sign.number(), 1, "one block from ceiling to ore");
+						helper.assertTrue(scene.is(ceiling, Blocks.STONE), "the ceiling remains intact");
+						helper.assertTrue(scene.is(ore, Blocks.IRON_ORE), "the ore remains intact");
+					} finally {
+						done(scene, player);
+					}
+					helper.succeed();
+				});
+				started = true;
+			} finally {
+				if (!started) done(scene, player);
+			}
+		}, "great_serpent", "dry_wind");
+	}
+
+	@GameTest(setupTicks = 17, maxTicks = 50)
+	public void aDiagonalVeinMarksTheReachableSideWallBeforeTheDrop(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			BlockScene scene = new BlockScene(helper);
+			FakePlayer player = miner(helper, 2);
+			boolean started = false;
+			try {
+				scene.cube(1, -4, 1, 2, 7, 12, Blocks.AIR);
+				scene.cube(2, 0, 2, 1, 1, 5, Blocks.STONE);
+				scene.cube(3, 0, 1, 3, 4, 12, Blocks.STONE);
+				BlockPos wall = scene.abs(3, 1, 6);
+				BlockPos ore = scene.set(4, 1, 11, Blocks.IRON_ORE);
+				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
+				Vec3 end = helper.absoluteVec(new Vec3(2.5, 1, 6.5));
+				player.snapTo(end.x, end.y, end.z);
+				helper.runAfterDelay(11, () -> {
+					try {
+						assertEnded(helper, player, 600L, "the miner reached the wall beside the ledge");
+						Sign sign = SignService.signs(player).getFirst();
+						helper.assertValueEqual(sign.id(), SignIds.BINDWEED_WALL, "the side wall gets the barrier result");
+						helper.assertValueEqual(sign.number(), 6, "distance from the ledge wall to the vein");
+						helper.assertTrue(scene.is(wall, Blocks.STONE), "the wall remains intact");
+						helper.assertTrue(scene.is(ore, Blocks.IRON_ORE), "the ore remains intact");
+					} finally {
+						done(scene, player);
+					}
+					helper.succeed();
+				});
+				started = true;
+			} finally {
+				if (!started) done(scene, player);
+			}
+		}, "great_serpent", "dry_wind");
+	}
+
+	@GameTest(setupTicks = 31)
+	public void offhandFiltersOutCloserOre(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer player = miner(helper, 2);
 			try (BlockScene scene = new BlockScene(helper)) {
 				tunnel(scene, 10);
-				scene.set(9, 1, 2, Blocks.STONE);
-				scene.set(9, 2, 2, Blocks.STONE);
-				scene.set(10, 1, 2, Blocks.IRON_ORE);
-				scene.set(10, 2, 2, Blocks.STONE);
-				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED_EMPTY);
-				helper.assertValueEqual(spent(player), 200L, "empty 6 costs ceil(6/4)");
-				helper.assertFalse(SignService.has(player, SignIds.BINDWEED), "a buried ore never starts a sign");
-				helper.assertValueEqual(CooldownService.remainingTicks(player, Bindweed.POWER), 160, "empty search starts the lock");
-
-				scene.set(9, 1, 2, Blocks.AIR);
-				scene.set(9, 2, 2, Blocks.AIR);
-				scene.set(6, 1, 3, Blocks.LAVA);
-				BlockPos origin = scene.abs(2, 1, 2);
-				BlockPos goal = scene.abs(8, 1, 2);
-				var lava = PathCrawler.search(scene.level, origin, 32, cell -> cell.equals(goal) ? cell : null, null);
-				helper.assertTrue(!lava.busy() && lava.route() == null, "an adjacent lava block cuts the only route");
-
-				scene.set(6, 1, 3, Blocks.STONE);
-				scene.set(6, 0, 2, Blocks.AIR);
-				scene.set(6, -1, 2, Blocks.AIR);
-				scene.set(6, -2, 2, Blocks.AIR);
-				scene.set(6, -3, 2, Blocks.AIR);
-				scene.set(6, -4, 2, Blocks.STONE);
-				var drop = PathCrawler.search(scene.level, origin, 32, cell -> cell.equals(goal) ? cell : null, null);
-				helper.assertTrue(!drop.busy() && drop.route() == null, "a drop over three blocks cuts the route");
+				scene.set(5, 1, 3, Blocks.COAL_ORE);
+				scene.set(10, 1, 2, Blocks.DEEPSLATE_IRON_ORE);
+				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
+				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 9, "raw iron selects the farther deepslate iron");
 			} finally {
 				done(player);
 			}
 		}, "great_serpent", "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest(setupTicks = 33, padding = 48)
+	public void searchRadiusMeasuresTheOreFromTheCastRatherThanThePathToItsFace(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer player = miner(helper, 2);
+			try (BlockScene scene = new BlockScene(helper)) {
+				tunnel(scene, 35);
+				scene.set(35, 1, 2, Blocks.IRON_ORE);
+				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED_EMPTY);
+				helper.assertValueEqual(spent(player), 200L, "ore 33 blocks away is out of radius despite its reachable face");
+				helper.assertValueEqual(CooldownService.remainingTicks(player, Bindweed.POWER), 160, "empty search still starts the lock");
+
+				CooldownService.resetAll(player);
+				scene.set(34, 1, 2, Blocks.IRON_ORE);
+				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
+				helper.assertValueEqual(spent(player), 800L, "ore exactly 32 blocks away starts the normal trail");
+			} finally {
+				done(player);
+			}
+		}, "great_serpent", "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest(setupTicks = 37)
+	public void unsafeStepsCutTheWalkableRoute(GameTestHelper helper) {
+		try (BlockScene scene = new BlockScene(helper)) {
+			tunnel(scene, 10);
+			scene.set(6, 1, 3, Blocks.LAVA);
+			BlockPos origin = scene.abs(2, 1, 2);
+			BlockPos goal = scene.abs(8, 1, 2);
+			var lava = PathCrawler.search(scene.level, origin, 32, cell -> cell.equals(goal) ? cell : null, null);
+			helper.assertTrue(!lava.busy() && lava.route() == null, "an adjacent lava block cuts the only route");
+
+			scene.set(6, 1, 3, Blocks.STONE);
+			scene.set(6, 0, 2, Blocks.AIR);
+			scene.set(6, -1, 2, Blocks.AIR);
+			scene.set(6, -2, 2, Blocks.AIR);
+			scene.set(6, -3, 2, Blocks.AIR);
+			scene.set(6, -4, 2, Blocks.STONE);
+			var drop = PathCrawler.search(scene.level, origin, 32, cell -> cell.equals(goal) ? cell : null, null);
+			helper.assertTrue(!drop.busy() && drop.route() == null, "a drop over three blocks cuts the route");
+		}
 		helper.succeed();
 	}
 
@@ -175,7 +308,7 @@ public class BindweedGameTest {
 		helper.succeed();
 	}
 
-	@GameTest(setupTicks = 13, maxTicks = 330)
+	@GameTest(setupTicks = 13, maxTicks = 330, padding = 48)
 	public void standingStillEndsAnActiveTrailWithoutRefund(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
@@ -184,6 +317,7 @@ public class BindweedGameTest {
 			try {
 				tunnel(scene, 10);
 				scene.set(10, 1, 2, Blocks.COAL_ORE);
+				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.COAL));
 				ManaService.set(player, ManaService.maxCenti(player));
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				helper.runAfterDelay(301, () -> {
@@ -278,12 +412,19 @@ public class BindweedGameTest {
 				registry.setStage(master, 3);
 				player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
+				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 4, "nearby gold wins over the farther diamond");
+				helper.assertValueEqual(spent(player), 800L, "the nearer ore's tier determines the price");
+				Bindweed.cancel(player);
+				CooldownService.resetAll(player);
+				ManaService.fill(player);
+				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.DIAMOND));
+				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 41, "stage three reaches diamond around 40 blocks away");
-				helper.assertValueEqual(spent(player), 1200L, "the valuable ore wins over the nearby gold");
+				helper.assertValueEqual(spent(player), 2000L, "the specific high-tier cast costs twelve");
 				helper.runAfterDelay(41, () -> {
 					try {
 						helper.assertTrue(Bindweed.active(player), "the long trail stays live");
-						helper.assertValueEqual(spent(player), 1275L, "two seconds of stage-three road cost 0.75");
+						helper.assertValueEqual(spent(player), 2075L, "two seconds of stage-three road cost 0.75");
 					} finally {
 						cleanUp.run();
 					}
@@ -332,7 +473,7 @@ public class BindweedGameTest {
 		}, "great_serpent", "dry_wind");
 	}
 
-	@GameTest(setupTicks = 35)
+	@GameTest(setupTicks = 35, padding = 48)
 	public void oreAcrossTheWorldBorderDoesNotStartATrail(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer player = miner(helper, 2);
@@ -343,6 +484,7 @@ public class BindweedGameTest {
 			try (BlockScene scene = new BlockScene(helper)) {
 				tunnel(scene, 10);
 				BlockPos ore = scene.set(10, 1, 2, Blocks.IRON_ORE);
+				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
 				border.setCenter(ore.getX() - 16, ore.getZ() + 0.5);
 				border.setSize(32);
 				helper.assertTrue(border.isWithinBounds(ore.west()), "the last air cell is inside the border");

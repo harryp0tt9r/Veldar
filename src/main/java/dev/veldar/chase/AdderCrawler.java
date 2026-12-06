@@ -25,6 +25,7 @@ final class AdderCrawler {
 	private final UUID session;
 	private final Vec3 impact;
 	private final Adder.Rules rules;
+	private final AdderVisual visual;
 	private @Nullable Mob target;
 	private @Nullable BlockPos cell;
 	private @Nullable BlockPos destination;
@@ -40,24 +41,36 @@ final class AdderCrawler {
 		this.session = session;
 		this.impact = impact;
 		this.rules = rules;
+		this.visual = new AdderVisual(level);
 		this.position = impact;
 	}
 
 	boolean tick() {
-		if (!Adder.ownerPresent(owner, level, session) || age >= rules.crawlTicks()) return false;
-		if (age++ == 0 && !findOriginAndTarget()) return false;
-		if (target == null || cell == null || !Adder.targetPresent(level, target)) return false;
-		if (tryBite()) return false;
+		if (!Adder.ownerPresent(owner, level, session) || age >= rules.crawlTicks()) return stop();
+		if (age++ == 0 && !findOriginAndTarget()) return stop();
+		if (target == null || cell == null || !Adder.targetPresent(level, target)) return stop();
+		if (tryBite()) {
+			visual.publish(0, true, true);
+			return false;
+		}
 
-		Vec3 before = position;
 		double distance = walk(target.blockPosition());
 		if (distance > MIN_MOVE) {
 			still = 0;
-			AdderEffects.movement(level, position, position.subtract(before).normalize(), age);
+			AdderEffects.hiss(level, position, age);
 		} else {
 			still++;
 		}
-		return !tryBite() && still < rules.stuckTicks() && age < rules.crawlTicks();
+		boolean struck = tryBite();
+		boolean active = !struck && still < rules.stuckTicks() && age < rules.crawlTicks();
+		if (active || struck || distance > MIN_MOVE) visual.publish(distance, struck, !active);
+		else visual.stop();
+		return active;
+	}
+
+	private boolean stop() {
+		visual.stop();
+		return false;
 	}
 
 	private boolean tryBite() {
@@ -73,6 +86,7 @@ final class AdderCrawler {
 		cell = ground(BlockPos.containing(impact));
 		if (cell == null) return false;
 		position = Vec3.atBottomCenterOf(cell);
+		visual.append(position);
 		double rangeSquared = rules.search() * rules.search();
 		target = level.getEntitiesOfClass(Mob.class, new AABB(impact, impact).inflate(rules.search()),
 			mob -> Adder.targetPresent(level, mob) && mob.distanceToSqr(impact) <= rangeSquared)
@@ -117,6 +131,7 @@ final class AdderCrawler {
 				position = position.lerp(waypoint, remaining / distance);
 				remaining = 0;
 			}
+			visual.append(position);
 			if (!retreating && position.equals(end)) {
 				cell = to;
 				nextCell++;

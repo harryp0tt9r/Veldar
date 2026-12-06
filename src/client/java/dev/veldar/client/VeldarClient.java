@@ -36,6 +36,7 @@ public class VeldarClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientPowerTable.clear());
 		// The marks of the Обход: kept per session, outlined by the client mixins, dropped with the connection
 		ClientPatrol.register();
+		ClientAdder.register();
 		// The Ether: the payload receiver, the view object and the flask in its corner (ManaHud), the price quote, the signs
 		// row and its payload, and the settings command of the flask; all dropped with the connection
 		HudConfig.reload();

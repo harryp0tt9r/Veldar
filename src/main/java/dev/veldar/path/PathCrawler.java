@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -56,6 +58,15 @@ public final class PathCrawler {
 	 */
 	public static <T> Search<T> search(ServerLevel level, BlockPos origin, int maxLength,
 			Function<BlockPos, @Nullable T> target, @Nullable ToIntFunction<T> priority) {
+		return search(level, origin, maxLength, () -> target, priority, found -> false);
+	}
+
+	/**
+	 * Prepare a target under the same per-tick admission limit as the walk. A null preparation skips the walk.
+	 * During the walk, keep the best fallback and stop at the first preferred endpoint.
+	 */
+	public static <T> Search<T> search(ServerLevel level, BlockPos origin, int maxLength,
+			Supplier<@Nullable Function<BlockPos, @Nullable T>> prepare, @Nullable ToIntFunction<T> priority, Predicate<T> complete) {
 		if (!admit(level.getServer())) return new Search<>(true, null);
 		// Adjacent feet, head and lava checks overlap. Cache only for this synchronous search.
 		var blocks = new Long2ObjectOpenHashMap<BlockState>();
@@ -68,6 +79,8 @@ public final class PathCrawler {
 			return state;
 		};
 		if (!standable(level, read, origin)) return new Search<>(false, null);
+		var target = prepare.get();
+		if (target == null) return new Search<>(false, null);
 
 		ArrayDeque<Node> pending = new ArrayDeque<>();
 		Set<BlockPos> visited = new HashSet<>();
@@ -83,7 +96,7 @@ public final class PathCrawler {
 			Node node = pending.remove();
 			T found = target.apply(node.cell());
 			if (found != null) {
-				if (priority == null) return new Search<>(false, route(node, found));
+				if (priority == null || complete.test(found)) return new Search<>(false, route(node, found));
 				int score = priority.applyAsInt(found);
 				if (best == null || score > bestPriority) {
 					best = node;

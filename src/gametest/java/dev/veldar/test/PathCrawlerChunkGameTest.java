@@ -51,6 +51,7 @@ public class PathCrawlerChunkGameTest {
 			level.getChunk(there.x(), there.z());
 			floor(level, start, 0, 1, 0, 2);
 			level.setBlock(lava, Blocks.LAVA.defaultBlockState(), Block.UPDATE_CLIENTS);
+			level.setBlock(start.east(10), Blocks.IRON_ORE.defaultBlockState(), Block.UPDATE_CLIENTS);
 		} catch (RuntimeException | Error failure) {
 			close.run();
 			throw failure;
@@ -68,17 +69,21 @@ public class PathCrawlerChunkGameTest {
 					helper.assertTrue(along.route() == null, "the route cannot enter a cell with an unchecked lava neighbor");
 					helper.assertTrue(chunks.getChunkNow(there.x(), there.z()) == null, "search added no chunk ticket");
 
-					chunks.addTicketWithRadius(TicketType.FORCED, there, 0);
-					level.getChunk(there.x(), there.z());
-					helper.assertTrue(level.getBlockState(lava).is(Blocks.LAVA), "the unloaded chunk hid a lava neighbor");
-					level.setBlock(lava, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-					floor(level, start, 2, 10, 0, 0);
-					level.setBlock(start.east(10), Blocks.IRON_ORE.defaultBlockState(), Block.UPDATE_CLIENTS);
 					player.snapTo(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
 					TestUtil.withMasters(helper, () -> {
 						player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", player.nameAndId(), 2));
 						player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
 						ManaService.fill(player);
+						KeyPressHandler.handle(player, PowerKey.X);
+						helper.assertTrue(SignService.has(player, SignIds.BINDWEED_EMPTY), "ore discovery ignores the unloaded destination");
+						helper.assertTrue(chunks.getChunkNow(there.x(), there.z()) == null, "ore discovery added no chunk ticket");
+						CooldownService.resetAll(player);
+
+						chunks.addTicketWithRadius(TicketType.FORCED, there, 0);
+						level.getChunk(there.x(), there.z());
+						helper.assertTrue(level.getBlockState(lava).is(Blocks.LAVA), "the unloaded chunk hid a lava neighbor");
+						level.setBlock(lava, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+						floor(level, start, 2, 10, 0, 0);
 						KeyPressHandler.handle(player, PowerKey.X);
 						helper.assertTrue(Bindweed.active(player), "with both chunks loaded, X starts the trail across the edge");
 					}, "great_serpent");

@@ -22,6 +22,7 @@ import dev.veldar.Veldar;
 import dev.veldar.hud.HudRect;
 import dev.veldar.hud.HudRows;
 import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignIds;
 
 /**
  * The signs row (docs/MASTER_POWERS.md, «Свои знаки»; docs/dev/MANA_CORE.md, «Sign row»): what hangs on the player, as 16x16 pixel
@@ -115,7 +116,7 @@ public final class SignRow {
 	/** The sprite the sign is drawn with: its own from the GUI atlas, or the question mark when the atlas has none. */
 	public static Identifier spriteOf(Sign sign) {
 		TextureAtlas gui = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.GUI);
-		Identifier sprite = sign.sprite();
+		Identifier sprite = sign.id().equals(SignIds.BINDWEED_WALL) ? Veldar.id("sign/bindweed") : sign.sprite();
 		return gui.getSprite(sprite) == gui.missingSprite() ? UNKNOWN : sprite;
 	}
 
