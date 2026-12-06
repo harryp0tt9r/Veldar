@@ -13,15 +13,7 @@ Implementation notes for Claude and developers, split from [powers/windfall.md](
 - Tests: `BerserkGameTest` (13 server tests: press, lock, no Ether, no axe, ring and roar, the 10 s, speed follows the axe, death and leaving, the blow on enemies and not on others, a real blow, the price from mobs and not from players/fall/lava/creative, a real mob hit, lang); client screenshot `berserk_rage` after a real X press.
 - Memory: the counter `trees_felled` is defined in `MemoryRules`; no game event bumps any master counter yet.
 
-**«Рубка целиком»** (the axe's skill at the Горнило, step 0.3.16; the former Подруб, stage 1 until 26.10). The code below is written and tested (0.2.11, `windfall/Undercut.java`, `TreeScan`, `Side`, `UndercutRules`, `power/undercut.json`), but no master file grants it: the tests put the grant back by hand (`TestUtil.withAxeUndercut`). The skill step re-grants it through the 0.3.2 skill switch (H while crouching).
-
-**Подруб, as written** (step 0.2.11 together with Сухота, step weight 1.25; size M, no signs)
-- Event `PlayerBlockBreakEvents.BEFORE` in a late phase (after every listener that may veto the break; `AFTER` would run after vanilla spawned the drops), with the toggle on and `!isShiftKeyDown()`; the commit pays, starts the cooldown, removes the bottom log without a drop and answers false. The 8 s pause was the grant `cooldown 160`, not a power param; no master file grants the power now. The toggle is on H: check that the shared node `Toggles` accepts the H key (the H key is introduced in 0.2).
-- The tree checks are the same as in the Skript version: a natural log, a crown of at least 8 leaves, a height of at least 4, natural ground, at most 2 foreign blocks nearby.
-- The trunk is laid out as blocks (log axis along the line) on the first free cell above the ground along the line; if there is no room, the log drops as an item. The logs land one at a time, every 2 ticks, ordinary ones, matching the number of logs in the trunk.
-- Damage along the line (6): shared node `CanAffect`. A side whose landing cells hold a player or a non-enemy (villager, animal, pet, golem, armor stand, boss) is skipped and the next of the eight sides is tried, nearest to the direction away from the player first; only with no free side is the break vanilla, with no cooldown and no Эфир spent.
-- Speed-up: transient modifier `veldar:windfall_chop` on the `BLOCK_BREAK_SPEED` attribute (+50%); the attribute exists, verified from the bytecode; this is not a potion effect. Applied while the player's gaze is on the logs of this trunk (checked once every 2 ticks), removed after 10 ticks.
-- Add-on (L, not in the plan): `FallingBlockEntity.fall(...)` with horizontal velocity.
+The axe has no tree-felling mechanic: breaking a log with it follows the vanilla single-block path.
 
 **Дымокур** (step 0.3.13 together with Поводырь, step weight 1.45; size M, 1 sign «В дыму»)
 - Key H (X went to the Берсерк). The smoke lives in trail memory: server memory only, particles every 10 ticks, limit of 64 marks per player and 256 per server, density drops when more than 6 players are nearby.
@@ -42,7 +34,6 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 
 | Key or flag | What it configures |
 |---|---|
-| `windfall.chop_speed` | speed-up of trunk breaking (+50%); 0 restores the normal speed |
 | `grant.cooldown` | lock of Дымокур (the same key as for Подколодная) |
 | `#veldar:risen`, `#veldar:bosses` | tags of the risen and of bosses |
 

@@ -25,7 +25,7 @@ import net.minecraft.resources.Identifier;
  * a single entry as an object and several as a list. Empty for every power that is not class П.
  * <p>
  * defaultOn is the state a TOGGLE reads for a player who never flipped it (0.2.4; default_on in the file, true when
- * absent: the Skript rule «absent = on»). Подруб is off until the first press of H, Отвод is on. Other kinds ignore it.
+ * absent: the Skript rule «absent = on»). Other kinds ignore it.
  * skill makes a TOGGLE answer only H while sneaking (0.3.2).
  */
 public record PowerDef(Identifier id, PowerKind kind, Map<String, Float> params, Optional<Identifier> property, Optional<String> strength,
