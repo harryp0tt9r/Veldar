@@ -64,7 +64,8 @@ public final class TrailEffectsClientGameTest implements FabricClientGameTest {
 				int x = cell.getX() - origin.getX();
 				int y = cell.getY() - origin.getY();
 				int z = cell.getZ() - origin.getZ();
-				boolean corridor = (x == 0 && z >= 0 && z < 6) || (z == 6 && x >= 0 && x < 8) || (x == 1 && z == 5);
+				// Make the bend a route cell so pausing there gives the server a position to sample.
+				boolean corridor = (x == 0 && z >= 0 && z < 6) || (z == 6 && x >= 0 && x < 8);
 				var block = corridor && y >= 0 && y <= 1 ? Blocks.AIR.defaultBlockState() : Blocks.DEEPSLATE.defaultBlockState();
 				if (corridor && y == 2 && (x == 0 && (z == 0 || z == 5) || z == 6 && (x == 3 || x == 7))) {
 					block = Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 7);
