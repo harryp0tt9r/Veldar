@@ -1,0 +1,10 @@
+{
+	"ether.critical": {
+		"sounds": [
+			{
+				"name": "veldar:ether/critical",
+				"stream": true
+			}
+		]
+	}
+}
