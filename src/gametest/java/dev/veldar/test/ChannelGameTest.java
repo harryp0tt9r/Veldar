@@ -48,6 +48,7 @@ import dev.veldar.data.HearthData;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.HearthBlock;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaHooks;
@@ -1178,6 +1179,33 @@ public class ChannelGameTest {
 			helper.assertTrue(s.channel() == null, "arrived");
 			// The burst of the arrival is seen from both ends by the observer, and the traveller has seen no column dust of his own
 			helper.assertTrue(ChannelScene.particles(watcher.sent()).stream().noneMatch(p -> dust(p, 1.2F)), "the ring never reached the observer");
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void approachModelWaitsForTheLastColumn(GameTestHelper helper) {
+		try (ChannelScene s = new ChannelScene(helper, 3)) {
+			var other = s.observer(3.5, 1, 3.5).player();
+			// Use a trusted copy solely to exercise two concurrent senders of the same column.
+			MasterService.allow(s.server, ChannelScene.LODESTAR, other.nameAndId());
+			other.setItemSlot(EquipmentSlot.MAINHAND, s.star.copy());
+			ManaService.set(other, 1000);
+			CombatClock.clear(other);
+			s.pressX();
+			s.ticks(9);
+			helper.assertFalse(s.level.getBlockState(s.hearth).getValue(HearthBlock.APPROACHING), "model waits for the column");
+			s.ticks(1);
+			helper.assertTrue(s.level.getBlockState(s.hearth).getValue(HearthBlock.APPROACHING), "same tick as the first column");
+			KeyPressHandler.handle(other, PowerKey.X);
+			for (int tick = 0; tick < 10; tick++) ChannelService.tick(other);
+			helper.assertTrue(ChannelService.of(other) != null && ChannelService.of(other).columnPasses() > 0, "second column is live");
+			ChannelService.end(s.player, ChannelService.Reason.CANCEL, false);
+			ChannelService.tick(other);
+			helper.assertTrue(s.level.getBlockState(s.hearth).getValue(HearthBlock.APPROACHING), "first cancellation keeps the second column lit");
+			for (int tick = 11; tick < 50; tick++) ChannelService.tick(other);
+			helper.assertFalse(s.level.getBlockState(s.hearth).getValue(HearthBlock.APPROACHING), "last arrival restores the idle model");
+			helper.assertTrue(other.position().distanceToSqr(s.arrival) < 1.0E-6, "second traveller arrives normally");
 		}
 		helper.succeed();
 	}

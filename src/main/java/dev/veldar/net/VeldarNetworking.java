@@ -27,6 +27,7 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(PowerTablePayload.TYPE, PowerTablePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ManaPayload.TYPE, ManaPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PatrolMarksPayload.TYPE, PatrolMarksPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PatrolHelmetPayload.TYPE, PatrolHelmetPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(SignsPayload.TYPE, SignsPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PriceQuotePayload.TYPE, PriceQuotePayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
@@ -56,6 +57,18 @@ public final class VeldarNetworking {
 	public static void sendPatrol(ServerPlayer player, PatrolMarksPayload payload) {
 		if (player instanceof FakePlayer) return;
 		if (ServerPlayNetworking.canSend(player, PatrolMarksPayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
+	public static void broadcastPatrolHelmet(ServerPlayer presser, int ticks) {
+		PatrolHelmetPayload payload = new PatrolHelmetPayload(presser.getId(), ticks);
+		for (ServerPlayer observer : PlayerLookup.tracking(presser)) sendPatrolHelmet(observer, payload);
+		sendPatrolHelmet(presser, payload);
+	}
+
+	private static void sendPatrolHelmet(ServerPlayer player, PatrolHelmetPayload payload) {
+		if (!(player instanceof FakePlayer) && ServerPlayNetworking.canSend(player, PatrolHelmetPayload.TYPE)) {
+			ServerPlayNetworking.send(player, payload);
+		}
 	}
 
 	// The player's own signs, to that player alone

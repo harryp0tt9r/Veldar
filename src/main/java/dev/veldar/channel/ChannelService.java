@@ -89,8 +89,13 @@ public final class ChannelService {
 		// Before the state of the player is dropped (the Ether first, then the save): the refund is saved with him
 		ServerPlayerEvents.LEAVE.register(player -> end(player, Reason.LEAVE));
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> end(player, Reason.WORLD));
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> CHANNELS.clear());
-		ServerLifecycleEvents.SERVER_STARTING.register(server -> CHANNELS.clear());
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> reset());
+		ServerLifecycleEvents.SERVER_STARTING.register(server -> reset());
+	}
+
+	private static void reset() {
+		CHANNELS.clear();
+		HearthApproachVisuals.reset();
 	}
 
 	// ----- Start
@@ -186,12 +191,15 @@ public final class ChannelService {
 				if (CHANNELS.remove(channel.player().getUUID(), channel)) giveBack(channel.player(), channel);
 			}
 		}
+		HearthApproachVisuals.update(server, CHANNELS.values());
 	}
 
 	/** One tick of one player's channel, what the scheduler does for every channelling player (a test drives it by hand). */
 	public static void tick(ServerPlayer player) {
 		Channel channel = of(player);
-		if (channel != null) step(player.level().getServer(), channel);
+		MinecraftServer server = player.level().getServer();
+		if (channel != null) step(server, channel);
+		HearthApproachVisuals.update(server, CHANNELS.values());
 	}
 
 	private static void step(MinecraftServer server, Channel channel) {

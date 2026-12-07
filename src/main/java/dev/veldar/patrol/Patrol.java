@@ -72,6 +72,7 @@ public final class Patrol {
 	public static final Identifier POWER = Veldar.id("patrol");
 	// The dust colour of the Ночница (docs/MASTER_POWERS.md): moon
 	public static final int MOON = 0xB9C6F2;
+	private static final int HELMET_REFRESH = 10;
 
 	/** One Обход: whose, where, for how long, who sees it, and what it showed at the last look. */
 	private static final class Session {
@@ -168,6 +169,7 @@ public final class Patrol {
 		if (old != null) release(server, old, session);
 		look(server, level, presser, session, now);
 		tellPress(level, presser);
+		showHelmet(presser, rules.ticks());
 		return session.marks;
 	}
 
@@ -187,7 +189,9 @@ public final class Patrol {
 				end(server, session);
 				continue;
 			}
-			tellTick(level, presser, now - session.start);
+			long age = now - session.start;
+			if (age % HELMET_REFRESH == 0) showHelmet(presser, session.end - now);
+			tellTick(level, presser, age);
 			if (now >= session.nextLook) look(server, level, presser, session, now);
 		}
 	}
@@ -246,6 +250,8 @@ public final class Patrol {
 	// The session is over: its viewers are told to forget it (the client forgets it by itself when the time is up)
 	private static void end(MinecraftServer server, Session session) {
 		SESSIONS.remove(session.presser, session);
+		ServerPlayer presser = server.getPlayerList().getPlayer(session.presser);
+		if (presser != null) VeldarNetworking.broadcastPatrolHelmet(presser, 0);
 		release(server, session, null);
 	}
 
@@ -268,6 +274,10 @@ public final class Patrol {
 		MinecraftServer server = player.level().getServer();
 		endOf(server, player.getUUID());
 		for (Session session : SESSIONS.values()) session.viewers.remove(player.getUUID());
+	}
+
+	private static void showHelmet(ServerPlayer presser, long remaining) {
+		VeldarNetworking.broadcastPatrolHelmet(presser, (int) Math.min(HELMET_REFRESH + 3, remaining));
 	}
 
 	// ----- The tell

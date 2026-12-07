@@ -179,7 +179,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 			level.sendParticles(COLUMN, x, y, z, 3, 0.12, 0.3, 0.12, 0.0);
 			if (h % 3 == 0) level.sendParticles(ParticleTypes.END_ROD, x, y, z, 1, 0.05, 0.2, 0.05, 0.0);
 		}
-		channel.noteColumn();
+		channel.noteColumn(point);
 	}
 
 	@Override

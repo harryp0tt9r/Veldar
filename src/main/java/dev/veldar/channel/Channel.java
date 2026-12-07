@@ -2,6 +2,10 @@ package dev.veldar.channel;
 
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.core.GlobalPos;
+
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -24,6 +28,7 @@ public final class Channel {
 	private int duration;
 	private int age;
 	private int columnPasses;
+	private @Nullable GlobalPos columnTarget;
 
 	Channel(ServerPlayer player, PowerContext context, ChannelBehaviour behaviour, UUID instance, int charged, int duration) {
 		this.player = player;
@@ -88,7 +93,12 @@ public final class Channel {
 		return columnPasses;
 	}
 
-	void noteColumn() {
+	@Nullable GlobalPos columnTarget() {
+		return columnTarget;
+	}
+
+	void noteColumn(GlobalPos target) {
+		columnTarget = target;
 		columnPasses++;
 	}
 }
