@@ -15,7 +15,7 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 
 /**
- * Tab veldar:artifacts: the Hearth, the crucible and its pedestal, and a blank item for each master.
+ * Tab veldar:artifacts: the Hearth, the crucible and its pedestal, a blank item for each master, and the veladium ingot.
  */
 public final class VeldarCreativeTab {
 	public static final ResourceKey<CreativeModeTab> KEY = ResourceKey.create(Registries.CREATIVE_MODE_TAB, Veldar.id("artifacts"));
@@ -33,6 +33,7 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.CRUCIBLE);
 				output.accept(VeldarItems.PEDESTAL);
 				for (MasterDef def : Masters.all()) output.accept(def.item());
+				output.accept(VeldarItems.VELADIUM_INGOT);
 			})
 			.build());
 	}

@@ -42,7 +42,7 @@ public final class VersionCheck {
 
 	/** The play protocol can change between development builds of the same mod version. */
 	public static String protocolVersion() {
-		return Veldar.version() + "+protocol.2";
+		return Veldar.version() + "+protocol.3";
 	}
 
 	// Sends the server's version; the task ends when the client's reply is in

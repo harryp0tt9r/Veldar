@@ -269,6 +269,7 @@ public class LangGameTest {
 		keys.add(GravesRegistry.GRAVE_BLOCK.getDescriptionId());
 		keys.add(GraveMenu.TITLE_KEY);
 		keys.add(VeldarItems.LAST_HEARTH.getDescriptionId());
+		keys.add(VeldarItems.VELADIUM_INGOT.getDescriptionId());
 		for (int line = 1; line <= HearthBlockItem.DESC_LINES; line++) keys.add(HearthBlockItem.descKey(line));
 		keys.add(VeldarCreativeTab.TITLE_KEY);
 		keys.add(VeldarTags.ARTIFACT_IMMUNE.getTranslationKey());

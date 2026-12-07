@@ -673,7 +673,7 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(tab.getDisplayName().getString(), "Наследие Велдаров", Component.literal("tab title"));
 		tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
 		List<ItemStack> items = List.copyOf(tab.getDisplayItems());
-		helper.assertValueEqual(items.size(), 3 + Masters.all().size(), Component.literal("Hearth + crucible + pedestal + 10 masters"));
+		helper.assertValueEqual(items.size(), 4 + Masters.all().size(), Component.literal("Hearth + crucible + pedestal + 10 masters + ingot"));
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
 		helper.assertTrue(items.get(1).is(VeldarItems.CRUCIBLE), "the crucible comes second");
 		helper.assertTrue(items.get(2).is(VeldarItems.PEDESTAL), "the pedestal comes third");
@@ -684,6 +684,11 @@ public class MasterItemsGameTest {
 			helper.assertFalse(stack.has(VeldarComponents.ARTIFACT), def.path() + " is blank");
 			helper.assertFalse(stack.isEnchanted(), def.path() + " has no issue enchantments");
 		}
+		ItemStack ingot = items.getLast();
+		helper.assertTrue(ingot.is(VeldarItems.VELADIUM_INGOT), "the veladium ingot follows the masters");
+		helper.assertTrue(Artifacts.data(ingot) == null, "veladium is an ordinary item");
+		helper.assertTrue(asset("items/veladium_ingot.json") && asset("models/item/veladium_ingot.json")
+			&& asset("textures/item/veladium_ingot.png"), "the ingot has its complete visual resources");
 		helper.succeed();
 	}
 
