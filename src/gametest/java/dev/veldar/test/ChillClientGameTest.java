@@ -57,7 +57,7 @@ public final class ChillClientGameTest implements FabricClientGameTest {
 			zone(context, singleplayer, 400, 5000, ManaRulesZones.FROST, ManaPayload.FLAG_BED_WARM, "chill_035_bed_warm");
 			sixSigns(context, singleplayer);
 			vanillaPowderSnow(context, singleplayer);
-			criticalAudio(context, singleplayer);
+			coldAudio(context, singleplayer);
 			narrowAndHidden(context);
 			checkScreenshots();
 		} finally {
@@ -123,51 +123,64 @@ public final class ChillClientGameTest implements FabricClientGameTest {
 		});
 	}
 
-	private static void criticalAudio(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+	private static void coldAudio(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		// The real server must not replace the injected zones with a low-reserve reminder.
 		singleplayer.getServer().runOnServer(server -> ManaService.fill(singleplayer.getConnection().getServerPlayer()));
 		context.waitFor(mc -> ClientMana.get() != null && ClientMana.get().centi() == ClientMana.get().maxCenti(), 30);
 		context.waitTicks(32);
 		double master = context.computeOnClient(mc -> mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).get());
 		double ambient = context.computeOnClient(mc -> mc.options.getSoundSourceOptionInstance(SoundSource.AMBIENT).get());
-		List<SoundInstance> starts = new ArrayList<>();
+		List<SoundInstance> beds = new ArrayList<>();
+		List<SoundInstance> entries = new ArrayList<>();
 		SoundEventListener listener = (sound, definition, range) -> {
 			// The engine also notifies listeners periodically while the same loop plays.
-			if (sound.getIdentifier().equals(Veldar.id("ether.critical")) && !starts.contains(sound)) starts.add(sound);
+			if (sound.getIdentifier().equals(Veldar.id("ether.critical")) && !beds.contains(sound)) beds.add(sound);
+			if (sound.getIdentifier().equals(Veldar.id("ether.void_entry"))) entries.add(sound);
 		};
 		context.runOnClient(mc -> {
 			mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(1.0);
 			mc.options.getSoundSourceOptionInstance(SoundSource.AMBIENT).set(1.0);
 			mc.getSoundManager().addListener(listener);
-			setEther(440, ManaRulesZones.FROST);
+			setEther(5000, ManaRulesZones.WARM);
 		});
 		try {
-			context.waitTicks(35);
-			check(context.computeOnClient(mc -> starts.isEmpty()), "Frost never starts the void loop");
+			context.waitTicks(4);
+			check(context.computeOnClient(mc -> beds.isEmpty() && entries.isEmpty()), "warm Ether is silent");
+			context.runOnClient(mc -> setEther(1499, ManaRulesZones.CHILL));
+			context.waitFor(mc -> beds.size() == 1 && beds.getFirst().getVolume() > 0.18F, 30);
+			float chillGain = context.computeOnClient(mc -> beds.getFirst().getVolume());
+			context.runOnClient(mc -> setEther(440, ManaRulesZones.FROST));
+			context.waitFor(mc -> beds.getFirst().getVolume() > chillGain + 0.09F, 30);
+			check(context.computeOnClient(mc -> beds.size() == 1 && entries.isEmpty()), "frost deepens the bed before the void accent");
 			context.runOnClient(mc -> setEther(72, ManaRulesZones.VOID));
-			context.waitTicks(24);
-			check(context.computeOnClient(mc -> starts.size() == 1 && starts.getFirst().getVolume() > 0.18F),
-				"Void fades in one voice");
+			context.waitFor(mc -> entries.size() == 1 && beds.getFirst().getVolume() > 0.55F, 30);
 			for (int i = 0; i < 4; i++) {
 				context.runOnClient(mc -> setEther(105, ManaRulesZones.FROST));
 				context.waitTicks(2);
 				context.runOnClient(mc -> setEther(95, ManaRulesZones.VOID));
 				context.waitTicks(2);
 			}
-			check(context.computeOnClient(mc -> starts.size() == 1 && mc.getSoundManager().isActive(starts.getFirst())),
-				"crossing the threshold inside the release reuses the same voice");
-			context.runOnClient(mc -> setEther(650, ManaRulesZones.CHILL));
-			context.waitFor(mc -> !mc.getSoundManager().isActive(starts.getFirst()), 70);
+			check(context.computeOnClient(mc -> beds.size() == 1 && entries.size() == 1 && mc.getSoundManager().isActive(beds.getFirst())),
+				"rapid crossings reuse the bed and do not replay the void accent");
+			context.runOnClient(mc -> setEther(440, ManaRulesZones.FROST));
+			context.waitTicks(36);
+			context.runOnClient(mc -> setEther(95, ManaRulesZones.VOID));
+			context.waitFor(mc -> entries.size() == 2, 20);
+			check(context.computeOnClient(mc -> beds.size() == 1), "a new void accent plays after a sustained recovery");
+
+			context.runOnClient(mc -> setEther(5000, ManaRulesZones.WARM));
+			context.waitFor(mc -> !mc.getSoundManager().isActive(beds.getFirst()), 70);
+			context.waitTicks(34);
 			context.runOnClient(mc -> {
 				mc.options.getSoundSourceOptionInstance(SoundSource.AMBIENT).set(0.0);
 				setEther(60, ManaRulesZones.VOID);
 			});
 			context.waitTicks(20);
-			check(context.computeOnClient(mc -> starts.size() == 1), "muted ambience starts no voice");
+			check(context.computeOnClient(mc -> beds.size() == 1 && entries.size() == 2), "muted ambience starts neither sound");
 			context.runOnClient(mc -> mc.options.getSoundSourceOptionInstance(SoundSource.AMBIENT).set(1.0));
-			context.waitFor(mc -> starts.size() == 2 && starts.getLast().getVolume() > 0.18F, 60);
+			context.waitFor(mc -> beds.size() == 2 && entries.size() == 3 && beds.getLast().getVolume() > 0.55F, 60);
 			context.runOnClient(mc -> setEther(5000, ManaRulesZones.WARM));
-			context.waitFor(mc -> !mc.getSoundManager().isActive(starts.getLast()), 70);
+			context.waitFor(mc -> !mc.getSoundManager().isActive(beds.getLast()), 70);
 		} finally {
 			context.runOnClient(mc -> {
 				mc.getSoundManager().removeListener(listener);

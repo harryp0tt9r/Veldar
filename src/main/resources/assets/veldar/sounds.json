@@ -6,5 +6,8 @@
 				"stream": true
 			}
 		]
+	},
+	"ether.void_entry": {
+		"sounds": ["veldar:ether/void_entry"]
 	}
 }

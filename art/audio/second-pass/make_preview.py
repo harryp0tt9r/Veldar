@@ -130,13 +130,26 @@ def ability_clips():
 def critical():
     duration = 14.0
     t = seconds(duration)
-    bed = ((.024 * np.sin(2 * np.pi * 53 * t) + .018 * np.sin(2 * np.pi * 106 * t)
-            + .009 * np.sin(2 * np.pi * 159 * t)) * (.56 + .44 * np.cos(2 * np.pi * t / duration)))
+    swell = .57 + .30 * np.cos(2 * np.pi * t / duration) + .13 * np.sin(4 * np.pi * t / duration)
+    bed = swell * (.026 * np.sin(2 * np.pi * 53 * t) + .032 * np.sin(2 * np.pi * 106 * t)
+                   + .023 * np.sin(2 * np.pi * 159 * t) + .008 * np.sin(2 * np.pi * 213 * t))
     events = []
-    for moment, pitch, amount in ((.35, 67, .46), (3.91, 56, .26), (8.22, 61, .38), (11.54, 53, .28)):
-        pulse = modes(1.51, pitch, ((1, .53, .23), (1.99, .33, .18), (2.99, .11, .13)), .042)
+    for moment, pitch, amount in ((.42, 72, .6), (3.89, 61, .38), (8.19, 65, .56), (11.54, 54, .38)):
+        pulse = modes(1.70, pitch, ((1, .53, .26), (1.99, .42, .22), (2.99, .16, .15), (3.98, .07, .08)), .048)
         events.append((moment, pulse, amount))
-    return finish(bed + mix(duration, *events), .30, .10)
+    return finish(bed + mix(duration, *events), .35, .10)
+
+
+def void_entry():
+    duration = 1.64
+    t = seconds(duration)
+    # A descending resonant body, followed by a softer answer on the same pitch family.
+    phase = 2 * np.pi * (55 * t + 5.4 * (1 - np.exp(-6 * t)))
+    descent = (.86 * np.sin(phase) + .52 * np.sin(2 * phase) + .25 * np.sin(3 * phase)
+               + .10 * np.sin(4.02 * phase)) * decay(duration, .055, .27)
+    answer = modes(1.19, 57, ((1, .55, .28), (1.99, .42, .21), (3.01, .17, .14)), .044)
+    overtone = modes(1.27, 154, ((1, .68, .25), (1.48, .15, .16), (2, .07, .12)), .11)
+    return finish(mix(duration, (0, descent, .92), (.28, answer, .74), (.14, overtone, .21)), .40, .09)
 
 
 def pcm(data):
@@ -204,6 +217,7 @@ def main():
     encode(after, OUT / "Veldar-audio-preview-v2.mp3", "libmp3lame", "3")
     write_comparison(after)
     clips["ether.critical"] = [critical()]
+    clips["ether.void_entry"] = [void_entry()]
     definitions = {}
     folder = OUT / "ogg"
     with zipfile.ZipFile(OUT / "Veldar-audio-preview-v2.zip", "w", zipfile.ZIP_DEFLATED) as pack:

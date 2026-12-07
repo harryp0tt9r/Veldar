@@ -6,7 +6,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 
@@ -32,18 +31,7 @@ public final class ChillOverlay {
 	}
 
 	private static void tick(Minecraft client) {
-		if (client.isPaused()) return;
-		ticks++;
-		LocalPlayer player = client.player;
-		if (player == null || !player.isAlive() || player.isCreative() || player.isSpectator()) return;
-		ClientMana.View mana = ClientMana.forPlayer(player);
-		if (mana == null) return;
-		int period = switch (mana.zone()) {
-			case ManaRules.ZONE_CHILL -> 160;
-			case ManaRules.ZONE_FROST -> 100;
-			default -> 0;
-		};
-		if (period != 0 && ticks % period == 0) player.playSound(SoundEvents.PLAYER_BREATH, 0.20F, 0.7F);
+		if (!client.isPaused()) ticks++;
 	}
 
 	public static float alpha(ClientMana.View mana, float partial, boolean reduceMotion) {
