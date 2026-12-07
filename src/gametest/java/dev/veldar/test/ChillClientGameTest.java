@@ -7,7 +7,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.SoundEventListener;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.GameType;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -21,6 +24,8 @@ import dev.veldar.client.ClientSigns;
 import dev.veldar.client.ManaHud;
 import dev.veldar.client.SignRow;
 import dev.veldar.hud.HudConfig;
+import dev.veldar.hud.HudRect;
+import dev.veldar.mana.ManaService;
 import dev.veldar.net.ManaPayload;
 import dev.veldar.net.SignsPayload;
 import dev.veldar.sign.Sign;
@@ -52,6 +57,8 @@ public final class ChillClientGameTest implements FabricClientGameTest {
 			zone(context, singleplayer, 400, 5000, ManaRulesZones.FROST, ManaPayload.FLAG_BED_WARM, "chill_035_bed_warm");
 			sixSigns(context, singleplayer);
 			vanillaPowderSnow(context, singleplayer);
+			criticalAudio(context, singleplayer);
+			narrowAndHidden(context);
 			checkScreenshots();
 		} finally {
 			ClientSigns.clear();
@@ -114,6 +121,104 @@ public final class ChillClientGameTest implements FabricClientGameTest {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			check(player.getTicksFrozen() == 0, "the separate vanilla client fixture does not alter server freezing state");
 		});
+	}
+
+	private static void criticalAudio(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+		// The real server must not replace the injected zones with a low-reserve reminder.
+		singleplayer.getServer().runOnServer(server -> ManaService.fill(singleplayer.getConnection().getServerPlayer()));
+		context.waitFor(mc -> ClientMana.get() != null && ClientMana.get().centi() == ClientMana.get().maxCenti(), 30);
+		context.waitTicks(32);
+		double master = context.computeOnClient(mc -> mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).get());
+		double ambient = context.computeOnClient(mc -> mc.options.getSoundSourceOptionInstance(SoundSource.AMBIENT).get());
+		List<SoundInstance> starts = new ArrayList<>();
+		SoundEventListener listener = (sound, definition, range) -> {
+			// The engine also notifies listeners periodically while the same loop plays.
+			if (sound.getIdentifier().equals(Veldar.id("ether.critical")) && !starts.contains(sound)) starts.add(sound);
+		};
+		context.runOnClient(mc -> {
+			mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(1.0);
+			mc.options.getSoundSourceOptionInstance(SoundSource.AMBIENT).set(1.0);
+			mc.getSoundManager().addListener(listener);
+			setEther(440, ManaRulesZones.FROST);
+		});
+		try {
+			context.waitTicks(35);
+			check(context.computeOnClient(mc -> starts.isEmpty()), "Frost never starts the void loop");
+			context.runOnClient(mc -> setEther(72, ManaRulesZones.VOID));
+			context.waitTicks(24);
+			check(context.computeOnClient(mc -> starts.size() == 1 && starts.getFirst().getVolume() > 0.18F),
+				"Void fades in one voice");
+			for (int i = 0; i < 4; i++) {
+				context.runOnClient(mc -> setEther(105, ManaRulesZones.FROST));
+				context.waitTicks(2);
+				context.runOnClient(mc -> setEther(95, ManaRulesZones.VOID));
+				context.waitTicks(2);
+			}
+			check(context.computeOnClient(mc -> starts.size() == 1 && mc.getSoundManager().isActive(starts.getFirst())),
+				"crossing the threshold inside the release reuses the same voice");
+			context.runOnClient(mc -> setEther(650, ManaRulesZones.CHILL));
+			context.waitFor(mc -> !mc.getSoundManager().isActive(starts.getFirst()), 70);
+			context.runOnClient(mc -> {
+				mc.options.getSoundSourceOptionInstance(SoundSource.AMBIENT).set(0.0);
+				setEther(60, ManaRulesZones.VOID);
+			});
+			context.waitTicks(20);
+			check(context.computeOnClient(mc -> starts.size() == 1), "muted ambience starts no voice");
+			context.runOnClient(mc -> mc.options.getSoundSourceOptionInstance(SoundSource.AMBIENT).set(1.0));
+			context.waitFor(mc -> starts.size() == 2 && starts.getLast().getVolume() > 0.18F, 60);
+			context.runOnClient(mc -> setEther(5000, ManaRulesZones.WARM));
+			context.waitFor(mc -> !mc.getSoundManager().isActive(starts.getLast()), 70);
+		} finally {
+			context.runOnClient(mc -> {
+				mc.getSoundManager().removeListener(listener);
+				mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(master);
+				mc.options.getSoundSourceOptionInstance(SoundSource.AMBIENT).set(ambient);
+			});
+		}
+	}
+
+	private static void narrowAndHidden(ClientGameTestContext context) {
+		int width = context.computeOnClient(mc -> mc.getWindow().getScreenWidth());
+		int height = context.computeOnClient(mc -> mc.getWindow().getScreenHeight());
+		HudConfig original = HudConfig.current();
+		try {
+			context.getInput().resizeWindow(640, 360);
+			context.runOnClient(mc -> {
+				HudConfig.DEFAULT.with(HudConfig.Setting.DISPLAY, "always").with(HudConfig.Setting.TEXT, "off")
+					.with(HudConfig.Setting.CORNER, "bottom_left").with(HudConfig.Setting.OFFSET_X, "72").apply();
+				ClientSigns.receive(new SignsPayload(masters(6).stream().map(ClientSigns.Shown::sign).toList()));
+				setEther(430, ManaRulesZones.FROST);
+			});
+			context.waitTicks(3);
+			check(context.computeOnClient(mc -> {
+				int w = mc.getWindow().getGuiScaledWidth(), h = mc.getWindow().getGuiScaledHeight();
+				var blocked = ManaHud.footprint(w, h);
+				if (blocked == null || blocked.isEmpty()) return false;
+				var visible = SignRow.withCold(ClientSigns.get(), ManaRulesZones.FROST, false);
+				return SignRow.layout(visible, w, h, blocked).stream()
+					.noneMatch(slot -> HudRect.meetsAny(blocked, slot.x(), slot.y(), 16, 16));
+			}), "narrow signs avoid the flask");
+			context.takeScreenshot("ether_compact_signs");
+			context.runOnClient(mc -> mc.gui.hud.toggle());
+			try {
+				context.waitTicks(2);
+				int before = context.computeOnClient(mc -> ManaHud.draws());
+				context.takeScreenshot("ether_f1_hidden");
+				check(context.computeOnClient(mc -> ManaHud.draws() == before), "F1 hides the flask");
+			} finally {
+				context.runOnClient(mc -> mc.gui.hud.toggle());
+			}
+		} finally {
+			context.runOnClient(mc -> {
+				original.apply();
+				ClientSigns.clear();
+			});
+			context.getInput().resizeWindow(width, height);
+		}
+	}
+
+	private static void setEther(int centi, byte zone) {
+		ManaHud.receive(new ManaPayload(centi, 5000, 0, zone, (byte) 0));
 	}
 
 	private static List<ClientSigns.Shown> masters(int count) {

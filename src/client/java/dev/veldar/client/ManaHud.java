@@ -35,6 +35,7 @@ import dev.veldar.hud.HudNumbers;
 import dev.veldar.hud.HudRect;
 import dev.veldar.hud.ManaHudLayout;
 import dev.veldar.master.Masters;
+import dev.veldar.mana.ManaRules;
 import dev.veldar.net.BindweedRoadPayload;
 import dev.veldar.net.ManaPayload;
 import dev.veldar.net.PriceQuotePayload;
@@ -69,12 +70,12 @@ public final class ManaHud {
 	private static final Identifier SHINE = Veldar.id("mana/drop_shine");
 
 	// The palette of the design
-	public static final int OUTLINE = 0x1A120B;
+	public static final int OUTLINE = 0x18202C;
 	public static final int RIM = 0xA88C6A;
 	public static final int EMPTY = 0x3A2A20;
 	// The Ether is blue (0.2.14, docs/MANA_CORE.md): a vertical gradient from the top of the glass to the bottom
-	public static final int FILL_TOP = 0x6FD3F7;
-	public static final int FILL_BOTTOM = 0x2F78E8;
+	public static final int FILL_TOP = 0x6DDCCE;
+	public static final int FILL_BOTTOM = 0x287BB5;
 	public static final int GLINT = 0xE3F7FF;
 	// The second wind's spark stays gold
 	public static final int SPARK = 0xFFD27A;
@@ -92,6 +93,8 @@ public final class ManaHud {
 	public static final int EFFECTS_EASE = 6;
 	private static final int BINDWEED_PERIOD = 40;
 	private static final int BINDWEED_TINT = 0x69F2BC;
+	private static final int CRITICAL_TINT = 0xAB9AD8;
+	private static final int CRITICAL_PERIOD = 92;
 	// The faded flask keeps this much of its brightness
 	public static final float FADED = 0.35F;
 	// The slice of a price: cream at half strength; the wash of a refusal: red at a quarter
@@ -444,6 +447,7 @@ public final class ManaHud {
 			for (int row = surface; row < h; row++) {
 				int color = fillAt(row, h);
 				if (row == surface) color = mix(color, GLINT, 0.4F);
+				if (zone == ManaRules.ZONE_VOID) color = mix(color, CRITICAL_TINT, 0.45F);
 				if (row == surface) {
 					color = bright(color, pulse);
 					if (glintTicks > 0 && !still) color = GLINT;
@@ -459,8 +463,8 @@ public final class ManaHud {
 			}
 		}
 
-		marks(g, shape, fade, rows, level);
-		cold(g, shape, fade, still);
+		marks(g, shape, fade);
+		coldRim(g, shape, fade, still, partial);
 		if (previewTicks > 0) preview(g, shape, fade, level);
 		g.blitSprite(RenderPipelines.GUI_TEXTURED, SHINE, 0, 0, ManaHudLayout.DROP_W, ManaHudLayout.DROP_H, argb(0xFFFFFF, fade));
 
@@ -494,29 +498,37 @@ public final class ManaHud {
 		}
 	}
 
-	private static void cold(GuiGraphicsExtractor g, DropShape shape, float fade, boolean still) {
-		if (zone == 0) return;
+	private static void coldRim(GuiGraphicsExtractor g, DropShape shape, float fade, boolean still, float partial) {
+		if (zone == ManaRules.ZONE_WARM) return;
 		int inset = DropShape.BORDER;
-		for (int row = 1; row < Math.min(8, shape.height()); row++) {
-			int x = inset + shape.left(row) - 1;
-			g.fill(x, inset + row, x + 1, inset + row + 1, argb(0xCDE8F7, fade));
-			if ((row & 1) == 0) g.fill(x + 1, inset + row, x + 2, inset + row + 1, argb(0xCDE8F7, fade));
-		}
-		if (zone == 2 && (still || ((ticks / 10) & 1) == 0)) {
-			for (int row = 0; row < shape.height(); row++) {
-				g.fill(inset + shape.left(row), inset + row, inset + shape.right(row), inset + row + 1, argb(0xE3F7FF, 0x30, fade));
+		int shoulder = shape.surfaceRow(shape.rows(0.75));
+		if (zone != ManaRules.ZONE_VOID) {
+			int light = argb(0xCDE8F7, fade * (zone == ManaRules.ZONE_FROST ? 0.94F : 0.62F));
+			int x = inset + shape.left(shoulder) - 1;
+			int y = inset + shoulder;
+			g.fill(x, y, x + 1, y + 3, light);
+			if (zone == ManaRules.ZONE_FROST) {
+				int opposite = inset + shape.right(shoulder);
+				g.fill(opposite, y, opposite + 1, y + 3, light);
 			}
+			return;
 		}
-		if (zone == 3) {
-			float pulse = still ? 0.8F : 0.7F + 0.2F * (0.5F + 0.5F * Mth.sin((float) (ticks * Math.PI * 2.0 / 60.0)));
-			for (int row = 0; row < shape.height(); row++) {
-				g.fill(inset + shape.left(row), inset + row, inset + shape.right(row), inset + row + 1, argb(0x140D08, pulse * fade));
-			}
+
+		// A shallow, slow change on the glass rim. Leave the well clear even at one row or zero.
+		float phase = (float) ((ticks % CRITICAL_PERIOD + partial) * Math.PI * 2.0 / CRITICAL_PERIOD);
+		float accent = still ? 0.86F : 0.86F + 0.12F * Mth.sin(phase);
+		int tint = argb(CRITICAL_TINT, fade * accent);
+		for (int row = Math.max(0, shape.height() - 6); row < shape.height(); row++) {
+			int y = inset + row;
+			int left = inset + shape.left(row) - 1;
+			int right = inset + shape.right(row);
+			g.fill(left, y, left + 1, y + 1, tint);
+			g.fill(right, y, right + 1, y + 1, tint);
 		}
 	}
 
 	// The lines of the glass: 30% across, 10% half across, the quarters on the rim, the cheapest ready event outside the left rim
-	private static void marks(GuiGraphicsExtractor g, DropShape shape, float fade, int rows, float level) {
+	private static void marks(GuiGraphicsExtractor g, DropShape shape, float fade) {
 		int inset = DropShape.BORDER;
 		int cream = argb(zone > 0 ? 0xCDE8F7 : CREAM, fade);
 		int dark = argb(NOTCH_DARK, fade);
@@ -580,7 +592,7 @@ public final class ManaHud {
 
 	private static void number(GuiGraphicsExtractor g, Font font, HudConfig config, ManaHudLayout.Layout layout, float fade) {
 		String text;
-		int color = zone == 3 ? 0xA0A0A0 : CREAM;
+		int color = zone == ManaRules.ZONE_VOID ? 0xD1C3E8 : CREAM;
 		if (previewTicks > 0) {
 			text = previewText();
 			if (previewRefused || centi < previewCenti) color = REFUSAL;

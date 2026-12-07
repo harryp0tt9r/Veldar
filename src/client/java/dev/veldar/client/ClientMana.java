@@ -3,6 +3,9 @@ package dev.veldar.client;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -36,25 +39,37 @@ public final class ClientMana {
 		}
 	}
 
-	private static volatile @Nullable View view;
+	private record Sample(View view, @Nullable LocalPlayer owner, @Nullable ClientLevel level) {
+	}
+
+	private static volatile @Nullable Sample sample;
 
 	private ClientMana() {
 	}
 
 	public static @Nullable View get() {
-		return view;
+		Sample current = sample;
+		return current == null ? null : current.view();
+	}
+
+	/** Local ambient audio must not reuse a sample from the previous world or player. */
+	static @Nullable View forPlayer(LocalPlayer player) {
+		Sample current = sample;
+		return current != null && current.owner() == player && current.level() == player.level() ? current.view() : null;
 	}
 
 	public static boolean received() {
-		return view != null;
+		return sample != null;
 	}
 
 	static void set(ManaPayload payload) {
-		view = new View(payload.centi(), payload.maxCenti(), payload.rateCentiPerSec(), payload.zone(), payload.flags());
+		Minecraft client = Minecraft.getInstance();
+		View view = new View(payload.centi(), payload.maxCenti(), payload.rateCentiPerSec(), payload.zone(), payload.flags());
+		sample = new Sample(view, client.player, client.level);
 	}
 
 	static void clear() {
-		view = null;
+		sample = null;
 	}
 
 	// «Эфир: 14.6 из 67» in the given color, from the same function as the flask's number

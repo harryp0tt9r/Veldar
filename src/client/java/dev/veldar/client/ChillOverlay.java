@@ -35,14 +35,15 @@ public final class ChillOverlay {
 		if (client.isPaused()) return;
 		ticks++;
 		LocalPlayer player = client.player;
-		ClientMana.View mana = ClientMana.get();
-		if (player == null || mana == null || player.isCreative() || player.isSpectator() || mana.zone() == ManaRules.ZONE_WARM) return;
+		if (player == null || !player.isAlive() || player.isCreative() || player.isSpectator()) return;
+		ClientMana.View mana = ClientMana.forPlayer(player);
+		if (mana == null) return;
 		int period = switch (mana.zone()) {
 			case ManaRules.ZONE_CHILL -> 160;
 			case ManaRules.ZONE_FROST -> 100;
-			default -> 60;
+			default -> 0;
 		};
-		if (ticks % period == 0) player.playSound(SoundEvents.PLAYER_BREATH, mana.zone() == ManaRules.ZONE_VOID ? 0.35F : 0.20F, 0.7F);
+		if (period != 0 && ticks % period == 0) player.playSound(SoundEvents.PLAYER_BREATH, 0.20F, 0.7F);
 	}
 
 	public static float alpha(ClientMana.View mana, float partial, boolean reduceMotion) {
