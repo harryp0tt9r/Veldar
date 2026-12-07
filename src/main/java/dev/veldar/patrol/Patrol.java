@@ -28,6 +28,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
@@ -36,8 +37,6 @@ import dev.veldar.net.PatrolMarksPayload;
 import dev.veldar.net.VeldarNetworking;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.EffectResult;
-import dev.veldar.power.Notice;
-import dev.veldar.text.Cues.Cue;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerEffects;
@@ -105,6 +104,18 @@ public final class Patrol {
 		PowerEffects.register(POWER, Patrol::press);
 		VeldarScheduler.every(1, "patrol", Patrol::pass);
 		ServerPlayerEvents.LEAVE.register(Patrol::onLeave);
+		EntityTrackingEvents.START_TRACKING.register((entity, viewer) -> {
+			if (!(entity instanceof ServerPlayer wearer)) return;
+			Session session = SESSIONS.get(wearer.getUUID());
+			if (session == null || !session.level.equals(wearer.level().dimension())) return;
+			long remaining = session.end - now(wearer.level().getServer());
+			if (remaining > 0) VeldarNetworking.sendPatrolHelmet(viewer, wearer.getId(), (int) remaining);
+		});
+		EntityTrackingEvents.STOP_TRACKING.register((entity, viewer) -> {
+			if (entity instanceof ServerPlayer wearer && SESSIONS.containsKey(wearer.getUUID())) {
+				VeldarNetworking.sendPatrolHelmet(viewer, wearer.getId(), 0);
+			}
+		});
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) endOf(player.level().getServer(), player.getUUID());
 		});
@@ -140,12 +151,12 @@ public final class Patrol {
 
 	/**
 	 * The effect of X. Always succeeds: the dispatcher spends the Ether and starts the lock whether anyone is near or not (the
-	 * marks may come in during the 6 s). No text: the glowing enemies and the chime tell, and the ACK cue answers the press.
+	 * marks may come in during the 6 s). The glowing enemies and one low chime tell the player.
 	 */
 	private static EffectResult press(PowerContext ctx) {
 		ServerPlayer presser = ctx.player();
 		start(presser);
-		return EffectResult.success(Notice.cue(Cue.ACK));
+		return EffectResult.success();
 	}
 
 	/**
@@ -168,6 +179,7 @@ public final class Patrol {
 		if (old != null) release(server, old, session);
 		look(server, level, presser, session, now);
 		tellPress(level, presser);
+		VeldarNetworking.broadcastPatrolHelmet(presser, rules.ticks());
 		return session.marks;
 	}
 
@@ -246,6 +258,8 @@ public final class Patrol {
 	// The session is over: its viewers are told to forget it (the client forgets it by itself when the time is up)
 	private static void end(MinecraftServer server, Session session) {
 		SESSIONS.remove(session.presser, session);
+		ServerPlayer presser = server.getPlayerList().getPlayer(session.presser);
+		if (presser != null) VeldarNetworking.broadcastPatrolHelmet(presser, 0);
 		release(server, session, null);
 	}
 

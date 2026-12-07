@@ -21,7 +21,7 @@ public final class VeldarBlocks {
 	 */
 	public static final Block LAST_HEARTH = Registry.register(BuiltInRegistries.BLOCK, LAST_HEARTH_KEY,
 		new HearthBlock(BlockBehaviour.Properties.of().setId(LAST_HEARTH_KEY).mapColor(MapColor.METAL)
-			.strength(3.5F, 3_600_000F).sound(SoundType.LODESTONE).pushReaction(PushReaction.IMMOVEABLE)));
+			.strength(3.5F, 3_600_000F).noOcclusion().sound(SoundType.LODESTONE).pushReaction(PushReaction.IMMOVEABLE)));
 
 	public static final ResourceKey<Block> CRUCIBLE_KEY = ResourceKey.create(Registries.BLOCK, Veldar.id("crucible"));
 	public static final ResourceKey<Block> PEDESTAL_KEY = ResourceKey.create(Registries.BLOCK, Veldar.id("pedestal"));

@@ -1,7 +1,10 @@
 {
 	"variants": {
-		"": {
+		"approaching=false": {
 			"model": "veldar:block/last_hearth"
+		},
+		"approaching=true": {
+			"model": "veldar:block/last_hearth_approach"
 		}
 	}
 }

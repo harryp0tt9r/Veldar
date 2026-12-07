@@ -48,6 +48,7 @@ import dev.veldar.data.HearthData;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.HearthBlock;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaHooks;
@@ -365,7 +366,7 @@ public class ChannelGameTest {
 			s.drain();
 			s.player.releaseUsingItem();
 			gaveBack(helper, s, "released at 30");
-			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
+			helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("the line"));
 			atStart(helper, s, "he is still where he stood");
 			// The next ticks find nothing to carry
 			s.ticks(30);
@@ -384,7 +385,7 @@ public class ChannelGameTest {
 			s.player.stopUsingItem();
 			s.ticks(1);
 			gaveBack(helper, s, "the use stopped");
-			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
+			helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("the line"));
 		}
 		helper.succeed();
 	}
@@ -462,7 +463,7 @@ public class ChannelGameTest {
 				helper.assertTrue(s.player.hurtServer(s.level, s.level.damageSources().generic(), 1.0F), "the hit lands");
 				helper.assertTrue(s.player.getHealth() < health, "and takes health: " + s.player.getHealth());
 				gaveBack(helper, s, (held ? "held" : "key") + " hit");
-				helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
+				helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("the line"));
 				atStart(helper, s, "nowhere new");
 				s.ticks(40);
 				atStart(helper, s, "and nothing carries him later");
@@ -497,7 +498,7 @@ public class ChannelGameTest {
 			helper.assertTrue(CombatClock.inCombat(attacker.player()), "the attacker's clock runs");
 			helper.assertFalse(CombatClock.inCombat(s.player), "the victim's does not");
 			gaveBack(helper, s, "a player's blow");
-			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
+			helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("the line"));
 		} finally {
 			server.getGameRules().set(GameRules.PVP, pvp, server);
 		}
@@ -565,7 +566,7 @@ public class ChannelGameTest {
 				s.player.teleportTo(nether, 40.5, 100.0, -40.5, Set.of(), s.player.getYRot(), s.player.getXRot(), true);
 				helper.assertTrue(s.player.level() == nether, "in the Nether");
 				gaveBack(helper, s, "the portal");
-				helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
+				helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("the line"));
 			} finally {
 				s.player.teleportTo(s.level, s.start.x, s.start.y, s.start.z, Set.of(), s.player.getYRot(), s.player.getXRot(), true);
 			}
@@ -587,8 +588,8 @@ public class ChannelGameTest {
 			s.drain();
 			DispatchReport second = s.pressX();
 			helper.assertValueEqual(steps(second), List.of("hearth_path REFUSED"), Component.literal("the second press"));
-			helper.assertValueEqual(second.cues(), List.of(Cue.INTERRUPT), Component.literal("says cancelled"));
-			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("on the action bar once, not twice"));
+			helper.assertValueEqual(second.cues(), List.of(Cue.HEARTH_CANCEL), Component.literal("says cancelled"));
+			helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("on the action bar once, not twice"));
 			gaveBack(helper, s, "the second X");
 			s.ticks(40);
 			atStart(helper, s, "and nothing carries him");
@@ -598,8 +599,8 @@ public class ChannelGameTest {
 			// The held key is a second start as well
 			s.drain();
 			DispatchReport hold = s.hold();
-			helper.assertValueEqual(hold.cues(), List.of(Cue.INTERRUPT), Component.literal("the held key cancels the channel of X"));
-			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("once here too"));
+			helper.assertValueEqual(hold.cues(), List.of(Cue.HEARTH_CANCEL), Component.literal("the held key cancels the channel of X"));
+			helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("once here too"));
 			gaveBack(helper, s, "the held key over X");
 		}
 		helper.succeed();
@@ -615,7 +616,7 @@ public class ChannelGameTest {
 			s.player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
 			s.ticks(1);
 			gaveBack(helper, s, "an empty hand");
-			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the line"));
+			helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("the line"));
 			s.player.setItemSlot(EquipmentSlot.MAINHAND, s.star);
 			s.pressX();
 			s.ticks(10);
@@ -768,7 +769,7 @@ public class ChannelGameTest {
 			s.drain();
 			s.ticks(1);
 			gaveBack(helper, s, "combat at the end");
-			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the interrupt of the silence"));
+			helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("the interrupt of the silence"));
 			atStart(helper, s, "he stays");
 		}
 		helper.succeed();
@@ -817,7 +818,7 @@ public class ChannelGameTest {
 					try {
 						s.ticks(1);
 						gaveBack(helper, s, c.what());
-						helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the interrupt of " + c.what()));
+						helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("the interrupt of " + c.what()));
 						atStart(helper, s, c.what());
 					} finally {
 						c.mend().run();
@@ -842,7 +843,7 @@ public class ChannelGameTest {
 			helper.assertValueEqual(cues(s), List.of(Cue.ACK), Component.literal("the owner hears the stage change"));
 			s.ticks(1);
 			gaveBack(helper, s, "stage 0");
-			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the interrupt of the stage"));
+			helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("the interrupt of the stage"));
 		}
 		helper.succeed();
 	}
@@ -860,7 +861,7 @@ public class ChannelGameTest {
 			cues(s);
 			s.ticks(20);
 			gaveBack(helper, s, "loss of access");
-			helper.assertValueEqual(cues(s), List.of(Cue.INTERRUPT), Component.literal("the interrupt after losing access"));
+			helper.assertValueEqual(cues(s), List.of(Cue.HEARTH_CANCEL), Component.literal("the interrupt after losing access"));
 			atStart(helper, s, "he stays");
 		}
 		helper.succeed();
@@ -1182,13 +1183,43 @@ public class ChannelGameTest {
 		helper.succeed();
 	}
 
+	@GameTest
+	public void approachModelWaitsForTheLastColumn(GameTestHelper helper) {
+		try (ChannelScene s = new ChannelScene(helper, 3)) {
+			var observer = s.observer(3.5, 1, 3.5);
+			var other = observer.player();
+			// Use a trusted copy solely to exercise two concurrent senders of the same column.
+			MasterService.allow(s.server, ChannelScene.LODESTAR, other.nameAndId());
+			other.setItemSlot(EquipmentSlot.MAINHAND, s.star.copy());
+			ManaService.set(other, 1000);
+			CombatClock.clear(other);
+			s.pressX();
+			s.ticks(9);
+			helper.assertFalse(s.level.getBlockState(s.hearth).getValue(HearthBlock.APPROACHING), "model waits for the column");
+			s.ticks(1);
+			helper.assertTrue(s.level.getBlockState(s.hearth).getValue(HearthBlock.APPROACHING), "same tick as the first column");
+			helper.assertValueEqual(ChannelScene.sounds(observer.sent(), "veldar:hearth.approach").size(), 1, Component.literal("one crackle on activation"));
+			KeyPressHandler.handle(other, PowerKey.X);
+			for (int tick = 0; tick < 10; tick++) ChannelService.tick(other);
+			helper.assertTrue(ChannelService.of(other) != null && ChannelService.of(other).columnPasses() > 0, "second column is live");
+			helper.assertTrue(ChannelScene.sounds(observer.sent(), "veldar:hearth.approach").isEmpty(), "second column does not restart the crackle");
+			ChannelService.end(s.player, ChannelService.Reason.CANCEL, false);
+			ChannelService.tick(other);
+			helper.assertTrue(s.level.getBlockState(s.hearth).getValue(HearthBlock.APPROACHING), "first cancellation keeps the second column lit");
+			for (int tick = 11; tick < 50; tick++) ChannelService.tick(other);
+			helper.assertFalse(s.level.getBlockState(s.hearth).getValue(HearthBlock.APPROACHING), "last arrival restores the idle model");
+			helper.assertTrue(other.position().distanceToSqr(s.arrival) < 1.0E-6, "second traveller arrives normally");
+		}
+		helper.succeed();
+	}
+
 	private static boolean dust(ClientboundLevelParticlesPacket packet, float scale) {
 		return packet.particle() instanceof DustParticleOptions d && d.getScale() == scale;
 	}
 
 	/**
 	 * The traveller's ring and sparks and the rising sound are his alone: the sparks grow with every second (1, then 3, then 5
-	 * at the feet), the anchor's charge sounds at the start and at 20 and 40 ticks with a pitch higher each time, and the
+	 * at the feet), the Hearth's charge sounds at the start and at 20 and 40 ticks with a pitch higher each time, and the
 	 * observer hears none of it.
 	 */
 	@GameTest
@@ -1199,11 +1230,11 @@ public class ChannelGameTest {
 			s.ticks(49);
 			List<Object> mine = s.drain();
 			List<Object> theirs = watcher.sent();
-			List<ClientboundSoundPacket> rising = ChannelScene.sounds(mine, "minecraft:block.respawn_anchor.charge");
+			List<ClientboundSoundPacket> rising = ChannelScene.sounds(mine, "veldar:hearth.charge");
 			helper.assertValueEqual(rising.size(), 3, Component.literal("a sound at the start and every second after"));
 			helper.assertTrue(rising.get(0).getPitch() < rising.get(1).getPitch() && rising.get(1).getPitch() < rising.get(2).getPitch(),
 				"the pitch rises: " + rising.stream().map(ClientboundSoundPacket::getPitch).toList());
-			helper.assertTrue(ChannelScene.sounds(theirs, "minecraft:block.respawn_anchor.charge").isEmpty(), "the observer hears none of it");
+			helper.assertTrue(ChannelScene.sounds(theirs, "veldar:hearth.charge").isEmpty(), "the observer hears none of it");
 			List<Integer> sparks = ChannelScene.particles(mine).stream().filter(p -> p.particle() == ParticleTypes.END_ROD && Math.abs(p.xDist() - 0.45F) < 1.0E-4)
 				.map(ClientboundLevelParticlesPacket::count).toList();
 			helper.assertTrue(sparks.size() >= 10, "sparks every fourth tick: " + sparks);
@@ -1219,7 +1250,7 @@ public class ChannelGameTest {
 
 	/**
 	 * The arrival is seen and heard at both ends: the observer near the Hearth gets an amethyst flash where the traveller left
-	 * and one where he arrives, the lodestone's click at the Hearth, and the traveller hears the click too.
+	 * and one where he arrives, the arrival note at the Hearth, and the traveller hears the click too.
 	 */
 	@GameTest
 	public void theArrivalFlashesAtBothEnds(GameTestHelper helper) {
@@ -1230,15 +1261,17 @@ public class ChannelGameTest {
 			s.drain();
 			watcher.sent();
 			s.ticks(1);
-			List<ClientboundLevelParticlesPacket> flashes = ChannelScene.particles(watcher.sent()).stream()
+			List<Object> heardByWatcher = watcher.sent();
+			List<ClientboundLevelParticlesPacket> flashes = ChannelScene.particles(heardByWatcher).stream()
 				.filter(p -> p.particle() instanceof ColorParticleOption o && o.getType() == ParticleTypes.FLASH).toList();
 			helper.assertValueEqual(flashes.size(), 2, Component.literal("a flash at each end"));
 			helper.assertTrue(flashes.stream().anyMatch(p -> Math.abs(p.x() - s.start.x) < 1.0E-6 && Math.abs(p.z() - s.start.z) < 1.0E-6), "where he left");
 			helper.assertTrue(flashes.stream().anyMatch(p -> Math.abs(p.x() - s.arrival.x) < 1.0E-6 && Math.abs(p.z() - s.arrival.z) < 1.0E-6), "where he arrives");
 			helper.assertTrue(flashes.stream().allMatch(p -> Math.abs(((ColorParticleOption) p.particle()).getRed() - AMETHYST_RED) < 0.01), "in the amethyst");
-			helper.assertValueEqual(ChannelScene.sounds(watcher.sent(), "minecraft:item.lodestone_compass.lock").size(), 0, Component.literal("drained already"));
+			helper.assertValueEqual(ChannelScene.sounds(heardByWatcher, "veldar:hearth.arrive").size(), 1, Component.literal("the observer hears the arrival"));
+			helper.assertValueEqual(ChannelScene.sounds(heardByWatcher, "veldar:hearth.depart").size(), 1, Component.literal("the observer hears the departure"));
 			List<Object> mine = s.drain();
-			helper.assertValueEqual(ChannelScene.sounds(mine, "minecraft:item.lodestone_compass.lock").size(), 1, Component.literal("the traveller hears the click at the Hearth"));
+			helper.assertValueEqual(ChannelScene.sounds(mine, "veldar:hearth.arrive").size(), 1, Component.literal("the traveller hears the click at the Hearth"));
 			helper.assertValueEqual(CueLog.heard(s.player), List.of(), Component.literal("and no cue"));
 		}
 		helper.succeed();

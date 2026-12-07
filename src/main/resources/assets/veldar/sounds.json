@@ -8,6 +8,75 @@
 		]
 	},
 	"ether.void_entry": {
-		"sounds": ["veldar:ether/void_entry"]
+		"sounds": [
+			"veldar:ether/void_entry"
+		]
+	},
+	"adder.bite": {
+		"sounds": [
+			"veldar:adder/bite"
+		]
+	},
+	"adder.crawl": {
+		"sounds": [
+			"veldar:adder/crawl_1",
+			"veldar:adder/crawl_2",
+			"veldar:adder/crawl_3"
+		]
+	},
+	"adder.release": {
+		"sounds": [
+			"veldar:adder/release"
+		]
+	},
+	"adder.timeout": {
+		"sounds": [
+			"veldar:adder/timeout"
+		]
+	},
+	"bindweed.arrive": {
+		"sounds": [
+			"veldar:bindweed/arrive"
+		]
+	},
+	"bindweed.start": {
+		"sounds": [
+			"veldar:bindweed/start"
+		]
+	},
+	"bindweed.wall": {
+		"sounds": [
+			"veldar:bindweed/wall"
+		]
+	},
+	"hearth.approach": {
+		"sounds": [
+			"veldar:hearth/approach"
+		]
+	},
+	"hearth.arrive": {
+		"sounds": [
+			"veldar:hearth/arrive"
+		]
+	},
+	"hearth.cancel": {
+		"sounds": [
+			"veldar:hearth/cancel"
+		]
+	},
+	"hearth.charge": {
+		"sounds": [
+			"veldar:hearth/charge"
+		]
+	},
+	"hearth.depart": {
+		"sounds": [
+			"veldar:hearth/depart"
+		]
+	},
+	"patrol.start": {
+		"sounds": [
+			"veldar:patrol/start"
+		]
 	}
 }

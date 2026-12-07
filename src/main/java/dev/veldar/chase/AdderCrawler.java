@@ -12,6 +12,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.path.PathCrawler;
+import dev.veldar.power.Ambience;
 
 import org.jspecify.annotations.Nullable;
 
@@ -81,7 +82,7 @@ final class AdderCrawler {
 		double distance = walk(target.blockPosition());
 		if (distance > MIN_MOVE) {
 			still = 0;
-			AdderEffects.hiss(level, position, chasing);
+			AdderEffects.moved(level, position, chasing);
 		} else if (!budgetBusy) {
 			still++;
 		}
@@ -102,6 +103,7 @@ final class AdderCrawler {
 		if (Adder.ownerPresent(owner, level, session)) {
 			if (target == null) Adder.refreshSearchSign(owner, this);
 			AdderEffects.ended(owner, struck);
+			if (!struck && cell != null) Ambience.ADDER_TIMEOUT.playAt(level, position);
 		}
 		return false;
 	}
@@ -119,6 +121,7 @@ final class AdderCrawler {
 		if (cell == null) return false;
 		position = Vec3.atBottomCenterOf(cell);
 		visual.append(position);
+		Ambience.ADDER_RELEASE.playAt(level, position);
 		return true;
 	}
 
