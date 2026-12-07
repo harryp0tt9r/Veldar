@@ -232,7 +232,7 @@ public class BindweedGameTest {
 		}, "great_serpent", "dry_wind");
 	}
 
-	@GameTest(setupTicks = 31)
+	@GameTest(setupTicks = 31, padding = 48)
 	public void offhandFiltersOutCloserOre(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer player = miner(helper, 2);

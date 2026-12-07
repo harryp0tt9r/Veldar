@@ -41,6 +41,8 @@ public final class VeldarItems {
 	// The only master without enchantments: an enchanted COMMON item renders aqua by itself, the lodestar needs RARE
 	public static final Item LODESTAR = register("lodestar", LodestarItem::new, master().rarity(Rarity.RARE));
 
+	public static final Item VELADIUM_INGOT = register("veladium_ingot", Item::new, new Item.Properties());
+
 	public static final ResourceKey<Item> LAST_HEARTH_KEY = ResourceKey.create(Registries.ITEM, Veldar.id("last_hearth"));
 
 	public static final Item LAST_HEARTH = Registry.register(BuiltInRegistries.ITEM, LAST_HEARTH_KEY,
