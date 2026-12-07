@@ -25,7 +25,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -252,7 +251,7 @@ public class PatrolGameTest {
 			List<Zombie> zombies = new ArrayList<>();
 			for (int i = 0; i < 14; i++) zombies.add(s.zombie(2 + i, 0, 0));
 			DispatchReport report = s.press(s.player());
-			helper.assertValueEqual(report.cues(), List.of(Cue.ACK), Component.literal("a tick answers the press"));
+			helper.assertValueEqual(report.cues(), List.of(), Component.literal("only the bell answers the press"));
 			helper.assertValueEqual(report.line(), "", Component.literal("and no text"));
 			helper.assertValueEqual(ManaService.centi(s.player()), 800, Component.literal("2 Ether"));
 			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), PATROL), 400, Component.literal("the lock of 20 s"));
@@ -266,12 +265,12 @@ public class PatrolGameTest {
 		helper.succeed();
 	}
 
-	/** The press always spends and locks, also when nobody is near; a tick answers it and no text says it is quiet. A second press is the lock's. */
+	/** The press always spends and locks, also when nobody is near; the bell answers it and no text says it is quiet. A second press is the lock's. */
 	@GameTest
 	public void pressAlwaysSpendsAndLocks(GameTestHelper helper) {
 		scene(helper, s -> {
 			DispatchReport report = s.press(s.player());
-			helper.assertValueEqual(report.cues(), List.of(Cue.ACK), Component.literal("the same tick when it is quiet"));
+			helper.assertValueEqual(report.cues(), List.of(), Component.literal("only the bell when it is quiet"));
 			helper.assertValueEqual(report.line(), "", Component.literal("and no text"));
 			helper.assertValueEqual(ManaService.centi(s.player()), 800, Component.literal("it took 2"));
 			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), PATROL), 400, Component.literal("and locked"));
@@ -673,9 +672,9 @@ public class PatrolGameTest {
 				helper.assertTrue(Math.abs(across - 1.2) < 0.01 && point.y() > s.player().getY() && point.y() < s.player().getY() + 0.5, "a point of the ring: " + across);
 			}
 			List<ClientboundSoundPacket> bells = TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-				.filter(packet -> packet.getSound().value().location().equals(SoundEvents.NOTE_BLOCK_BELL.value().location())).toList();
+				.filter(packet -> packet.getSound().value().location().equals(Veldar.id("patrol.start"))).toList();
 			helper.assertValueEqual(bells.size(), 1, Component.literal("one bell"));
-			helper.assertTrue(bells.getFirst().getPitch() < 1.0F, "low");
+			helper.assertValueEqual(bells.getFirst().getPitch(), 1.0F, Component.literal("the authored bell at its original pitch"));
 			helper.assertValueEqual(Math.round(bells.getFirst().getVolume() * 16.0F), 24, Component.literal("heard 24 blocks"));
 			// The sparks over the head
 			double head = s.player().getY() + s.player().getBbHeight();
@@ -770,23 +769,20 @@ public class PatrolGameTest {
 		helper.succeed();
 	}
 
-	/** The press is told by a cue played to the presser alone, never by a line: the recorder of Cues sees ACK, the lang files hold no patrol line. */
+	/** The owner gets the spatial bell on its own, and no printed notice. */
 	@GameTest
-	public void pressPlaysTheAckCueAndSendsNoText(GameTestHelper helper) {
-		List<Cue> heard = new ArrayList<>();
-		BiConsumer<ServerPlayer, Cue> before = Cues.setRecorder((player, cue) -> heard.add(cue));
-		try {
-			scene(helper, s -> {
-				s.zombie(4, 0, 0);
-				DispatchReport report = s.press(s.player());
-				helper.assertValueEqual(heard, List.of(Cue.ACK), Component.literal("the cue was played"));
-				helper.assertValueEqual(report.cues(), List.of(Cue.ACK), Component.literal("and reported"));
-				helper.assertValueEqual(report.line(), "", Component.literal("no action bar line"));
-				helper.assertTrue(report.chat().isEmpty(), "no chat");
-			});
-		} finally {
-			Cues.setRecorder(before);
-		}
+	public void pressPlaysOneBellAndSendsNoText(GameTestHelper helper) {
+		scene(helper, s -> {
+			s.zombie(4, 0, 0);
+			s.owner.sent();
+			DispatchReport report = s.press(s.player());
+			List<Identifier> heard = TestUtil.Connected.only(s.owner.sent(), ClientboundSoundPacket.class).stream()
+				.map(packet -> packet.getSound().value().location()).toList();
+			helper.assertValueEqual(heard, List.of(Veldar.id("patrol.start")), Component.literal("the bell alone"));
+			helper.assertValueEqual(report.cues(), List.of(), Component.literal("no additional cue"));
+			helper.assertValueEqual(report.line(), "", Component.literal("no action bar line"));
+			helper.assertTrue(report.chat().isEmpty(), "no chat");
+		});
 		try {
 			for (String language : List.of("ru_ru", "en_us")) {
 				String file = "assets/" + Veldar.MOD_ID + "/lang/" + language + ".json";

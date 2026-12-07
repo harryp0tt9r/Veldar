@@ -12,8 +12,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.BlockGetter;
@@ -47,6 +45,7 @@ import dev.veldar.serpent.BindweedSearch.Endpoint;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
+import dev.veldar.power.Ambience;
 import dev.veldar.text.Cues.Cue;
 
 /** The Great Serpent's trail to a vein or its enclosing wall. The search is paid up front, and the trail is paid in half-second passes. */
@@ -240,7 +239,7 @@ public final class Bindweed {
 		forecast(player, created, LIFETIME, roadRate * multiplier);
 		clearFeedback(player, null);
 		SignService.set(player, SignIds.BINDWEED, LIFETIME, LIFETIME, blocks(oreDistance(player, target)));
-		chime(player, player.blockPosition(), false);
+		Ambience.BINDWEED_START.play(player);
 		created.visual.publish(player.position(), 0, LIFETIME, 0);
 		return EffectResult.pending();
 	}
@@ -297,7 +296,8 @@ public final class Bindweed {
 
 		double distance = endpointDistance(player, target);
 		if (distance <= (target.exposed() ? ARRIVAL : WALL_ARRIVAL) && seesFace(player, target)) {
-			chime(player, target.face(), true);
+			Ambience cue = target.exposed() ? Ambience.BINDWEED_ARRIVE : Ambience.BINDWEED_WALL;
+			cue.playFor(player, Vec3.atCenterOf(target.face()));
 			if (target.exposed()) return SignIds.BINDWEED_ARRIVED;
 			return SignIds.BINDWEED_WALL;
 		}
@@ -438,11 +438,6 @@ public final class Bindweed {
 			road.forecast = cost;
 			BindweedRoadPayload.send(player, cost);
 		}
-	}
-
-	private static void chime(ServerPlayer player, BlockPos at, boolean arriving) {
-		player.level().playSound(null, at, SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 0.65F, arriving ? 1.35F : 1.10F);
-		player.level().playSound(null, at, SoundEvents.COPPER_BULB_TURN_ON, SoundSource.PLAYERS, 0.45F, 1.2F);
 	}
 
 }

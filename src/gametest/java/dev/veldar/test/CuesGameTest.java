@@ -17,9 +17,9 @@ import dev.veldar.text.Cues.Cue;
 
 // The cues that took the place of the one-line notices (27.10): the sounds, the rate limit, the one-player delivery
 public class CuesGameTest {
-	// The sound each cue plays: a vanilla id, a volume and a pitch (the table of the report)
+	// The sound each cue plays: a registered id, a volume and a pitch (the table of the report)
 	@GameTest
-	public void cuesAreVanillaSounds(GameTestHelper helper) {
+	public void cuesResolveRegisteredSounds(GameTestHelper helper) {
 		Set<Identifier> seen = new HashSet<>();
 		for (Cue cue : Cue.values()) {
 			Ambience.Sound sound = cue.sound();
@@ -27,7 +27,7 @@ public class CuesGameTest {
 			helper.assertTrue(sound.volume() > 0.0F && sound.volume() <= 1.0F, "the volume of " + cue + " is a quiet one: " + sound.volume());
 			helper.assertTrue(seen.add(sound.id()), "a cue of its own sound: " + cue);
 		}
-		helper.assertValueEqual(Cue.values().length, 5, Component.literal("the cues"));
+		helper.assertValueEqual(Cue.values().length, 6, Component.literal("the cues"));
 		helper.succeed();
 	}
 

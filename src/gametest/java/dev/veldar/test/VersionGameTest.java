@@ -48,6 +48,7 @@ public class VersionGameTest {
 			"Версия мода «Наследие Велдаров» не совпадает: на сервере 0.1.10, у вас 0.1.9. Поставьте версию сервера.",
 			Component.literal("mismatch reason"));
 		helper.assertTrue(VersionCheck.compare("0.1.10", "0.1.10-dev").isPresent(), "a suffix is another version");
+		helper.assertTrue(VersionCheck.compare("0.3.9.1", "0.3.9").isPresent(), "a local subversion has its own handshake");
 
 		Optional<Component> missing = VersionCheck.compare("0.1.10", null);
 		helper.assertTrue(missing.isPresent(), "no mod is refused");
@@ -134,7 +135,7 @@ public class VersionGameTest {
 			new VersionHelloPayload("0.1.10"), Component.literal("hello"));
 		helper.assertValueEqual(TestUtil.streamRoundTrip(VersionReplyPayload.STREAM_CODEC, new VersionReplyPayload("0.1.9")),
 			new VersionReplyPayload("0.1.9"), Component.literal("reply"));
-		helper.assertTrue(Veldar.version().matches("\\d+\\.\\d+\\.\\d+"), "a version from gradle.properties: " + Veldar.version());
+		helper.assertTrue(Veldar.version().matches("\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?"), "a version from gradle.properties: " + Veldar.version());
 		helper.assertValueEqual(VersionCheck.KEY.id(), "veldar:version_check", Component.literal("task key"));
 		helper.succeed();
 	}

@@ -111,7 +111,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		ServerPlayer player = ctx.player();
 		// A second start while one runs is the cancel: the price comes back, no cooldown starts, the dispatcher says the line
 		if (ChannelService.end(player, ChannelService.Reason.CANCEL, false)) {
-			return EffectResult.refused(Notice.cue(Objects.requireNonNull(ChannelService.Reason.CANCEL.cue())));
+			return EffectResult.refused(Notice.cue(interruptCue()));
 		}
 		Target target = check(player);
 		return target.ok() ? EffectResult.PROCEED : EffectResult.refused(Notice.cue(Cue.REFUSE));
@@ -179,7 +179,12 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 			level.sendParticles(COLUMN, x, y, z, 3, 0.12, 0.3, 0.12, 0.0);
 			if (h % 3 == 0) level.sendParticles(ParticleTypes.END_ROD, x, y, z, 1, 0.05, 0.2, 0.05, 0.0);
 		}
-		channel.noteColumn();
+		channel.noteColumn(point);
+	}
+
+	@Override
+	public Cue interruptCue() {
+		return Cue.HEARTH_CANCEL;
 	}
 
 	@Override

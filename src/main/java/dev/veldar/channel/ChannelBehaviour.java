@@ -3,6 +3,7 @@ package dev.veldar.channel;
 import org.jspecify.annotations.Nullable;
 
 import dev.veldar.power.PowerContext;
+import dev.veldar.text.Cues.Cue;
 
 /**
  * What one channelled power does round the lifetime ChannelService gives it: how long it runs, what it shows while it
@@ -35,6 +36,10 @@ public interface ChannelBehaviour {
 	 * no cooldown starts. The cooldown starts when this returns true.
 	 */
 	boolean complete(Channel channel);
+
+	default Cue interruptCue() {
+		return Cue.INTERRUPT;
+	}
 
 	// After the cooldown started: what the player hears and sees on arrival
 	default void arrived(Channel channel) {

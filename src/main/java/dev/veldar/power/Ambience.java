@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.Identifier;
@@ -16,19 +17,25 @@ import net.minecraft.world.phys.Vec3;
 import dev.veldar.Veldar;
 
 /**
- * The sounds of the powers, by vanilla sound id: play to one player, or playAt for everyone near a point. MEMORY and
+ * The sounds of the powers, by sound id: play to one player, or playAt for everyone near a point. MEMORY and
  * HEARTH_BIND are in use, and the sounds of the Железное Сердце (0.2.6), of the Подхват (0.2.8), of the Сердце жилы and of the Ров (0.2.10)
  * and of «К огню» (0.2.13). The
  * sounds named after the 22 Skript powers went with them in 0.2.1: the masters' signature sounds (docs/MASTER_POWERS.md)
  * come with their powers.
  */
 public enum Ambience {
-	// «К огню» (0.2.13): the lodestone's click where the traveller arrives (everyone near the Hearth), the amethyst bell where
-	// he left (everyone near), and the anchor charge that rises second by second for the channelling player alone (the pitch
-	// goes through the scale of play)
-	HEARTH_PATH(sound("item.lodestone_compass.lock", 1.0F, 1.0F)),
-	HEARTH_PATH_DEPART(sound("block.amethyst_block.resonate", 0.8F, 1.3F)),
-	HEARTH_PATH_CHANNEL(sound("block.respawn_anchor.charge", 0.6F, 1.0F)),
+	HEARTH_PATH(custom("hearth.arrive", 0.95F)),
+	HEARTH_PATH_DEPART(custom("hearth.depart", 0.65F)),
+	HEARTH_PATH_CHANNEL(custom("hearth.charge", 0.72F)),
+	HEARTH_APPROACH(custom("hearth.approach", 0.85F)),
+	HEARTH_CANCEL(custom("hearth.cancel", 0.73F)),
+	BINDWEED_START(custom("bindweed.start", 0.85F)),
+	BINDWEED_WALL(custom("bindweed.wall", 0.95F)),
+	BINDWEED_ARRIVE(custom("bindweed.arrive", 0.85F)),
+	ADDER_RELEASE(custom("adder.release", 0.72F)),
+	ADDER_CRAWL(custom("adder.crawl", 0.62F)),
+	ADDER_BITE(custom("adder.bite", 0.92F)),
+	ADDER_TIMEOUT(custom("adder.timeout", 0.7F)),
 	// Skript tvedir_bind
 	HEARTH_BIND(sound("block.respawn_anchor.set_spawn", 0.7F, 1.0F)),
 	// A memory tier rose (REG:248)
@@ -47,7 +54,7 @@ public enum Ambience {
 	CHASE_MARK(sound("block.mud.break", 0.9F, 0.8F)),
 	CHASE_STEER(sound("block.fire.extinguish", 0.5F, 1.7F)),
 	// The Обход (0.2.12): a low small bell at the press (volume 1.5: about 24 blocks, the card's reach)
-	PATROL_CHIME(sound("block.note_block.bell", 1.5F, 0.6F)),
+	PATROL_CHIME(custom("patrol.start", 1.5F)),
 	WICKET_CREAK(sound("block.creaking_heart.idle", 1.0F, 0.8F)),
 	// The Подхват (0.2.8): the ground smash of a landing (the heavy one from ten blocks), louder with height through the
 	// volume scale of playAt; the amethyst chime of a bounce, higher with height through the pitch scale
@@ -76,23 +83,43 @@ public enum Ambience {
 		return new Sound(Identifier.withDefaultNamespace(path), volume, pitch);
 	}
 
+	private static Sound custom(String path, float volume) {
+		return new Sound(Veldar.id(path), volume, 1F);
+	}
+
+	public static void registerSounds() {
+		for (Ambience ambience : values()) {
+			for (Sound sound : ambience.sounds) {
+				if (sound.id().getNamespace().equals(Veldar.MOD_ID)) {
+					Registry.register(BuiltInRegistries.SOUND_EVENT, sound.id(), SoundEvent.createVariableRangeEvent(sound.id()));
+				}
+			}
+		}
+	}
+
 	public List<Sound> sounds() {
 		return sounds;
 	}
 
 	// Heard by this player only, at the player's position
 	public void play(ServerPlayer player) {
-		for (Sound sound : sounds) {
-			resolve(sound.id()).ifPresent(holder -> player.connection.send(new ClientboundSoundPacket(holder, SoundSource.PLAYERS,
-				player.getX(), player.getY(), player.getZ(), sound.volume(), sound.pitch(), player.getRandom().nextLong())));
-		}
+		play(player, 1F, 1F);
 	}
 
 	// Heard by this player only, at the player's position, with the volume and the pitch of each sound multiplied by the scales
 	public void play(ServerPlayer player, float volumeScale, float pitchScale) {
+		playFor(player, player.position(), volumeScale, pitchScale);
+	}
+
+	public void playFor(ServerPlayer player, Vec3 at) {
+		playFor(player, at, 1F, 1F);
+	}
+
+	private void playFor(ServerPlayer player, Vec3 at, float volumeScale, float pitchScale) {
+		if (player.connection == null) return;
 		for (Sound sound : sounds) {
 			resolve(sound.id()).ifPresent(holder -> player.connection.send(new ClientboundSoundPacket(holder, SoundSource.PLAYERS,
-				player.getX(), player.getY(), player.getZ(), sound.volume() * volumeScale, sound.pitch() * pitchScale, player.getRandom().nextLong())));
+				at.x, at.y, at.z, sound.volume() * volumeScale, sound.pitch() * pitchScale, player.getRandom().nextLong())));
 		}
 	}
 

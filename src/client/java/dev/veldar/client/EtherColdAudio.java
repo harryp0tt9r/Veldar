@@ -86,7 +86,7 @@ final class EtherColdAudio {
 
 			if (zone == ManaRules.ZONE_VOID) {
 				if (outsideVoid == REARM_TICKS) {
-					voidEntry = SimpleSoundInstance.forLocalAmbience(VOID_ENTRY, 1F, 0.64F);
+					voidEntry = SimpleSoundInstance.forLocalAmbience(VOID_ENTRY, 1F, 0.68F);
 					sounds.play(voidEntry);
 				}
 				outsideVoid = 0;
@@ -150,9 +150,9 @@ final class EtherColdAudio {
 
 		private static float pitchFor(int zone) {
 			return switch (zone) {
-				case ManaRules.ZONE_CHILL -> 1.17F;
-				case ManaRules.ZONE_FROST -> 1.06F;
-				default -> 0.93F;
+				case ManaRules.ZONE_CHILL -> 0.92F;
+				case ManaRules.ZONE_FROST -> 1.0F;
+				default -> 1.07F;
 			};
 		}
 	}
