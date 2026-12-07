@@ -44,7 +44,7 @@ public class VeldarClient implements ClientModInitializer {
 		HudConfig.reload();
 		ManaHud.register();
 		ChillOverlay.register();
-		CriticalEtherAudio.register();
+		EtherColdAudio.register();
 		ClientSigns.register();
 		SignRow.register();
 		HudSettingsCommand.register();
