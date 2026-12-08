@@ -165,7 +165,7 @@ public final class SmallCrucibleRites {
 		}
 		craft.crucible.setChanged();
 		finish(craft);
-		level.playSound(null, craft.center.pos(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, .85F, 1.15F);
+		level.playSound(null, craft.center.pos(), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.BLOCKS, .65F, 1.25F);
 	}
 
 	private static boolean valid(Craft craft, ServerLevel level) {
