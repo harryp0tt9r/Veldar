@@ -39,6 +39,8 @@ import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SmallCrucibleRecipe;
 
 public final class CrucibleBlockEntity extends BlockEntity {
+	private static final String STRIKE_REVISION_KEY = "strike_revision";
+	private static final UUID NO_STRIKE_REVISION = new UUID(0, 0);
 	private static final Codec<Stock> STOCK_CODEC = RecordCodecBuilder.create(i -> i.group(
 		UUIDUtil.CODEC.fieldOf("player").forGetter(Stock::player),
 		ItemStack.OPTIONAL_CODEC.listOf().fieldOf("items").forGetter(Stock::items)
@@ -54,6 +56,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	private boolean contentsDropped;
 	private @Nullable SmallCrucibleAnimation smallAnimation;
 	private int riteRise;
+	private UUID strikeRevision = UUID.randomUUID();
 
 	public CrucibleBlockEntity(BlockPos pos, BlockState state) {
 		super(CrucibleBlockEntities.CRUCIBLE, pos, state);
@@ -69,6 +72,19 @@ public final class CrucibleBlockEntity extends BlockEntity {
 
 	public void setSmallAnimation(@Nullable SmallCrucibleAnimation next) {
 		smallAnimation = next;
+		invalidateStrike();
+	}
+
+	public UUID strikeRevision() {
+		return strikeRevision;
+	}
+
+	public boolean hasStrikeRevision() {
+		return !strikeRevision.equals(NO_STRIKE_REVISION);
+	}
+
+	public void invalidateStrike() {
+		strikeRevision = UUID.randomUUID();
 		if (level instanceof ServerLevel serverLevel) serverLevel.getChunkSource().blockChanged(worldPosition);
 	}
 
@@ -139,6 +155,11 @@ public final class CrucibleBlockEntity extends BlockEntity {
 		return Optional.of(taken);
 	}
 
+	void restoreFailedStrike(ItemStack stack) {
+		if (!item.isEmpty()) throw new IllegalStateException("center changed while dropping its display item");
+		setItem(stack);
+	}
+
 	public void syncAfterRite(UUID nonce) {
 		if (!CrucibleRiteService.claimMatches(this, nonce)) throw new IllegalStateException("crucible claim lost");
 		setChanged();
@@ -148,6 +169,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	}
 
 	private void setItem(ItemStack next) {
+		strikeRevision = UUID.randomUUID();
 		item = next.isEmpty() ? ItemStack.EMPTY : next.copy();
 		setChanged();
 		if (level instanceof ServerLevel serverLevel) {
@@ -222,10 +244,12 @@ public final class CrucibleBlockEntity extends BlockEntity {
 				if (stock.items().isEmpty()) throw new IllegalStateException("empty crucible stock " + stock.player());
 				decoded.put(stock.player(), stock.items().stream().map(ItemStack::copy).toList());
 			}
+			if (level instanceof ServerLevel && !ItemStack.matches(item, loadedItem)) strikeRevision = UUID.randomUUID();
 			item = loadedItem.copy();
 			stocks = Map.copyOf(decoded);
 			riteRise = CrucibleCodecs.readOrDefault(input, "rite_rise", com.mojang.serialization.Codec.INT, 0);
 			if (level != null && level.isClientSide()) {
+				strikeRevision = input.read(STRIKE_REVISION_KEY, UUIDUtil.CODEC).orElse(NO_STRIKE_REVISION);
 				smallAnimation = input.read(SmallCrucibleAnimation.KEY, SmallCrucibleAnimation.CODEC).orElse(null);
 			}
 		} catch (RuntimeException error) {
@@ -239,6 +263,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 		CompoundTag tag = new CompoundTag();
 		tag.store("item", ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), item.copy());
 		tag.putInt("rite_rise", riteRise);
+		if (!item.isEmpty()) tag.store(STRIKE_REVISION_KEY, UUIDUtil.CODEC, strikeRevision);
 		if (smallAnimation != null) tag.store(SmallCrucibleAnimation.KEY, SmallCrucibleAnimation.CODEC, smallAnimation);
 		return tag;
 	}

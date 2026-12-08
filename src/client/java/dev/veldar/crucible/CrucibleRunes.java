@@ -1,5 +1,7 @@
 package dev.veldar.crucible;
 
+import java.util.WeakHashMap;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
@@ -10,54 +12,93 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 final class CrucibleRunes {
-	static final CrucibleRunes CENTER = new CrucibleRunes("crucible", 2);
-	static final CrucibleRunes PEDESTAL = new CrucibleRunes("pedestal", 4);
+	static final CrucibleRunes CENTER = new CrucibleRunes("crucible", 3, 5.25F, 10.75F, 2.25F, 11.75F);
+	static final CrucibleRunes PEDESTAL = new CrucibleRunes("pedestal", 4.5F, 5, 11.75F, 1.75F, 14.75F);
 
-	private static final float BOTTOM = 3 / 16F;
-	private static final float TOP = 12 / 16F;
-	private static final float UV_RIGHT = 16 / 32F;
-	private static final float UV_BOTTOM = 12 / 32F;
+	private static final float PANEL_U = 20 / 32F;
+	private static final float PANEL_V = 13 / 32F;
+	private static final float WELL_V = 12 / 32F;
 	private static final float OFFSET = 1 / 1024F;
+	private static final double FADE_TICKS = 6;
 
+	private record Afterglow(double lastFrame, float brightness) {}
+
+	private final WeakHashMap<BlockEntity, Afterglow> lastLit = new WeakHashMap<>();
 	private final RenderType renderType;
 	private final float inset;
+	private final float bottom;
+	private final float top;
+	private final float wellInset;
+	private final float wellY;
 
-	private CrucibleRunes(String block, int inset) {
+	private CrucibleRunes(String block, float inset, float bottom, float top, float wellInset, float wellY) {
 		this.renderType = RenderTypes.entityTranslucentEmissive(
 			Identifier.fromNamespaceAndPath("veldar", "textures/block/" + block + "_emissive.png"));
 		this.inset = inset / 16F;
+		this.bottom = bottom / 16F;
+		this.top = top / 16F;
+		this.wellInset = wellInset / 16F;
+		this.wellY = wellY / 16F + OFFSET;
 	}
 
-	void submit(PoseStack stack, SubmitNodeCollector collector, float brightness) {
-		int alpha = Math.round(brightness * 255);
-		if (alpha == 0) return;
-		int color = (alpha << 24) | 0xFFFFFF;
+	float interpolate(BlockEntity entity, boolean active, double frame, float brightness) {
+		if (active) {
+			lastLit.put(entity, new Afterglow(frame, brightness));
+			return brightness;
+		}
+		Afterglow previous = lastLit.get(entity);
+		if (previous == null) return 0;
+		double elapsed = frame - previous.lastFrame();
+		if (elapsed < 0 || elapsed >= FADE_TICKS) {
+			lastLit.remove(entity);
+			return 0;
+		}
+		return previous.brightness() * (float) (1 - CrucibleItemPose.ease(elapsed / FADE_TICKS));
+	}
+
+	void submit(PoseStack stack, SubmitNodeCollector collector, float brightness, float wellBrightness) {
+		int panelAlpha = Math.round(brightness * 255);
+		int wellAlpha = Math.round(wellBrightness * 255);
+		if (panelAlpha == 0 && wellAlpha == 0) return;
 		collector.submitCustomGeometry(stack, renderType, (pose, out) -> {
-			float lo = inset;
-			float hi = 1 - inset;
-			float near = lo - OFFSET;
-			float far = hi + OFFSET;
-			face(pose, out, Direction.NORTH, hi, near, lo, near, color);
-			face(pose, out, Direction.EAST, far, hi, far, lo, color);
-			face(pose, out, Direction.SOUTH, lo, far, hi, far, color);
-			face(pose, out, Direction.WEST, near, lo, near, hi, color);
+			if (panelAlpha > 0) {
+				float lo = inset;
+				float hi = 1 - inset;
+				float near = lo - OFFSET;
+				float far = hi + OFFSET;
+				int color = (panelAlpha << 24) | 0xFFFFFF;
+				face(pose, out, Direction.NORTH, hi, near, lo, near, color);
+				face(pose, out, Direction.EAST, far, hi, far, lo, color);
+				face(pose, out, Direction.SOUTH, lo, far, hi, far, color);
+				face(pose, out, Direction.WEST, near, lo, near, hi, color);
+			}
+			if (wellAlpha > 0) {
+				float lo = wellInset;
+				float hi = 1 - wellInset;
+				int color = (wellAlpha << 24) | 0xFFFFFF;
+				vertex(pose, out, Direction.UP, lo, wellY, lo, PANEL_U, 0, color);
+				vertex(pose, out, Direction.UP, lo, wellY, hi, PANEL_U, WELL_V, color);
+				vertex(pose, out, Direction.UP, hi, wellY, hi, 1, WELL_V, color);
+				vertex(pose, out, Direction.UP, hi, wellY, lo, 1, 0, color);
+			}
 		});
 	}
 
-	private static void face(PoseStack.Pose pose, VertexConsumer out, Direction normal,
+	private void face(PoseStack.Pose pose, VertexConsumer out, Direction normal,
 			float leftX, float leftZ, float rightX, float rightZ, int color) {
-		vertex(pose, out, normal, leftX, TOP, leftZ, 0, 0, color);
-		vertex(pose, out, normal, leftX, BOTTOM, leftZ, 0, UV_BOTTOM, color);
-		vertex(pose, out, normal, rightX, BOTTOM, rightZ, UV_RIGHT, UV_BOTTOM, color);
-		vertex(pose, out, normal, rightX, TOP, rightZ, UV_RIGHT, 0, color);
+		vertex(pose, out, normal, leftX, top, leftZ, 0, 0, color);
+		vertex(pose, out, normal, leftX, bottom, leftZ, 0, PANEL_V, color);
+		vertex(pose, out, normal, rightX, bottom, rightZ, PANEL_U, PANEL_V, color);
+		vertex(pose, out, normal, rightX, top, rightZ, PANEL_U, 0, color);
 	}
 
 	private static void vertex(PoseStack.Pose pose, VertexConsumer out, Direction normal,
 			float x, float y, float z, float u, float v, int color) {
 		out.addVertex(pose, x, y, z).setColor(color).setUv(u, v)
 			.setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT)
-			.setNormal(pose, normal.getStepX(), 0, normal.getStepZ());
+			.setNormal(pose, normal.getStepX(), normal.getStepY(), normal.getStepZ());
 	}
 }

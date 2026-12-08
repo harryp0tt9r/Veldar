@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
+import dev.veldar.crucible.CrucibleItemStrike;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.table.PowerTables;
@@ -34,10 +35,13 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(BindweedVisualPayload.TYPE, BindweedVisualPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AdderVisualPayload.TYPE, AdderVisualPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(CrucibleStrikePayload.TYPE, CrucibleStrikePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundConfiguration().register(VersionHelloPayload.TYPE, VersionHelloPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundConfiguration().register(VersionReplyPayload.TYPE, VersionReplyPayload.STREAM_CODEC);
 		// Play handlers already run on the server thread
 		ServerPlayNetworking.registerGlobalReceiver(KeyPressPayload.TYPE, (payload, context) -> KeyPressHandler.handle(context.player(), payload.key()));
+		ServerPlayNetworking.registerGlobalReceiver(CrucibleStrikePayload.TYPE,
+			(payload, context) -> CrucibleItemStrike.strike(context.player(), payload.pos(), payload.revision()));
 	}
 
 	// Players without the channel (test mock players) get nothing

@@ -1,5 +1,7 @@
 package dev.veldar.crucible;
 
+import static dev.veldar.crucible.CrucibleItemPose.ease;
+import static dev.veldar.crucible.CrucibleItemPose.offeringTime;
 import static dev.veldar.crucible.SmallCrucibleAnimation.ABSORPTION_END;
 import static dev.veldar.crucible.SmallCrucibleAnimation.ACTIVATION_END;
 import static dev.veldar.crucible.SmallCrucibleAnimation.TRANSFORMATION_END;
@@ -13,6 +15,7 @@ import org.joml.Vector3f;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -20,9 +23,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-
 final class SmallCrucibleEffects {
-	private static final int MAGIC = 0xB05BFA;
+	private static final int SHADE = 0x7136AA;
+	private static final int MAGIC = 0xAF68F1;
 	private static final int ACCENT = 0xE2B8FF;
 	private static final int VIEW_DISTANCE_SQUARED = 24 * 24;
 	private static final int MAX_VISIBLE_CENTERS = 12;
@@ -33,19 +36,33 @@ final class SmallCrucibleEffects {
 	private SmallCrucibleEffects() {
 	}
 
-	static double ease(double fraction) {
-		double t = Math.clamp(fraction, 0, 1);
-		return t * t * (3 - 2 * t);
-	}
-
-	static float runeBrightness(double progress) {
+	static float centerRune(double progress) {
 		double ignition = ease(progress / ACTIVATION_END);
-		double peak = ease((progress - TRANSFORMATION_END) / (1 - TRANSFORMATION_END));
-		return (float) (0.82 * ignition + 0.18 * peak);
+		double charge = ease((progress - ACTIVATION_END) / (TRANSFORMATION_END - ACTIVATION_END));
+		double release = 1 - ease((progress - 0.97) / 0.03);
+		return (float) ((0.60 * ignition + 0.40 * charge) * release);
 	}
 
-	static double offeringTime(double progress, int index, int count) {
-		return (progress - ACTIVATION_END) / (ABSORPTION_END - ACTIVATION_END) * count - index;
+	static float wellBrightness(double progress) {
+		double ignition = ease(progress / ACTIVATION_END);
+		double charge = ease((progress - ACTIVATION_END) / (ABSORPTION_END - ACTIVATION_END));
+		double release = 1 - ease((progress - 0.97) / 0.03);
+		return (float) ((0.26 * ignition + 0.52 * charge) * release);
+	}
+
+	static float pedestalRune(double progress, double time) {
+		double ignition = ease((progress - 0.05) / (ACTIVATION_END - 0.05));
+		double charge = ease(time / 0.25);
+		double release = 1 - ease((time - 0.65) / 0.35);
+		return (float) ((0.40 * ignition + 0.60 * charge) * release);
+	}
+
+	static int particleDetail() {
+		return switch (Minecraft.getInstance().options.particles().get()) {
+			case ALL -> 2;
+			case DECREASED -> 1;
+			case MINIMAL -> 0;
+		};
 	}
 
 	static boolean withinParticleBudget(Level level, BlockPos center, Vec3 cameraPos) {
@@ -60,65 +77,82 @@ final class SmallCrucibleEffects {
 	}
 
 	static void submit(PoseStack stack, SubmitNodeCollector collector, CameraRenderState camera, BlockPos center,
-			SmallCrucibleAnimation animation, double progress) {
-		if (progress < ACTIVATION_END || progress >= 1) return;
+			SmallCrucibleAnimation animation, double progress, Vec3 itemAnchor, int detail) {
 		Vec3 right = new Vec3(new Vector3f(1, 0, 0).rotate(camera.orientation));
 		Vec3 up = new Vec3(new Vector3f(0, 1, 0).rotate(camera.orientation));
 		collector.submitCustomGeometry(stack, RenderTypes.debugQuads(), (pose, out) -> {
-			if (progress < ABSORPTION_END) {
-				drawOffering(pose, out, center, animation, progress, right, up);
-			} else if (progress < TRANSFORMATION_END) {
-				drawConvergence(pose, out, progress, right, up);
-			} else {
-				drawAccent(pose, out, progress, right, up);
+			drawWell(pose, out, progress, right, up, detail);
+			if (progress >= ACTIVATION_END && progress < ABSORPTION_END) {
+				drawOffering(pose, out, center, animation, progress, itemAnchor, right, up, detail);
+			} else if (progress >= ABSORPTION_END && progress < TRANSFORMATION_END) {
+				drawConvergence(pose, out, progress, itemAnchor, right, up, detail);
+			} else if (progress >= TRANSFORMATION_END) {
+				drawAccent(pose, out, progress, itemAnchor, right, up, detail);
 			}
 		});
 	}
 
+	private static void drawWell(PoseStack.Pose pose, VertexConsumer out, double progress,
+			Vec3 right, Vec3 up, int detail) {
+		double glow = wellBrightness(progress);
+		for (int dot = 0; dot < detail + 1; dot++) {
+			double cycle = (progress * 5 + dot / 3.0) % 1;
+			double angle = progress * 12 + dot * 2.40;
+			Vec3 at = new Vec3(0.5 + 0.15 * Math.cos(angle), 0.76 + 0.36 * cycle, 0.5 + 0.15 * Math.sin(angle));
+			square(pose, out, at, right, up, 0.018 + 0.006 * dot, dot == 0 ? MAGIC : SHADE,
+				glow * ease(cycle * 4) * ease((1 - cycle) * 4));
+		}
+	}
+
 	private static void drawOffering(PoseStack.Pose pose, VertexConsumer out, BlockPos center,
-			SmallCrucibleAnimation animation, double progress, Vec3 right, Vec3 up) {
+			SmallCrucibleAnimation animation, double progress, Vec3 target, Vec3 right, Vec3 up, int detail) {
 		int count = animation.offerings().size();
 		double sequence = offeringTime(progress, 0, count);
 		int index = (int) sequence;
 		if (index < 0 || index >= count) return;
 		BlockPos offering = animation.offerings().get(index);
-		Vec3 from = new Vec3(offering.getX() - center.getX() + 0.5,
-			offering.getY() - center.getY() + 1.44, offering.getZ() - center.getZ() + 0.5);
-		Vec3 to = new Vec3(0.5, 0.98, 0.5);
+		Vec3 from = CrucibleItemPose.pedestal(progress, index, count)
+			.add(offering.getX() - center.getX(), offering.getY() - center.getY(), offering.getZ() - center.getZ());
 		double flight = (sequence - index - 0.25) / 0.52;
-		for (int dot = 0; dot < 5; dot++) {
-			double t = flight - dot * 0.080;
+		int dots = detail == 2 ? 5 : 3;
+		for (int dot = 0; dot < dots; dot++) {
+			double t = flight - dot * (detail == 2 ? 0.080 : 0.14);
 			if (t <= 0 || t >= 1) continue;
-			Vec3 at = from.lerp(to, t).add(0, 0.24 * Math.sin(t * Math.PI), 0);
-			double fade = ease(t * 11) * ease((1 - t) * 9);
+			Vec3 at = from.lerp(target, t).add(0, 0.17 * Math.sin(t * Math.PI), 0);
+			double fade = ease(t * 11) * ease((1 - t) * 16);
 			square(pose, out, at, right, up, 0.048 - dot * 0.004,
-				dot == 0 ? ACCENT : MAGIC, fade * (1 - dot * 0.10));
+				dot == 0 ? ACCENT : dot % 2 == 0 ? MAGIC : SHADE, fade * (1 - dot * 0.10));
 		}
 	}
 
-	private static void drawConvergence(PoseStack.Pose pose, VertexConsumer out, double progress, Vec3 right, Vec3 up) {
+	private static void drawConvergence(PoseStack.Pose pose, VertexConsumer out, double progress,
+			Vec3 target, Vec3 right, Vec3 up, int detail) {
 		double phase = (progress - ABSORPTION_END) / (TRANSFORMATION_END - ABSORPTION_END);
-		for (int dot = 0; dot < 8; dot++) {
-			double time = phase * 1.52 - dot * 0.075;
+		int dots = detail == 2 ? 8 : 4;
+		for (int dot = 0; dot < dots; dot++) {
+			double time = phase * 1.52 - dot * (detail == 2 ? 0.075 : 0.15);
 			if (time <= 0 || time >= 1) continue;
 			double orbit = dot * 2.40 + time * 2.75;
-			double radius = 0.56 * (1 - ease(time));
-			Vec3 at = new Vec3(0.5 + radius * Math.cos(orbit), 1.76 - 0.78 * ease(time),
-				0.5 + radius * Math.sin(orbit));
+			double distance = 1 - ease(time);
+			double radius = 0.56 * distance;
+			Vec3 at = target.add(radius * Math.cos(orbit), -(dot % 2 == 0 ? 0.42 : 0.16) * distance,
+				radius * Math.sin(orbit));
 			square(pose, out, at, right, up, 0.036, dot % 3 == 0 ? ACCENT : MAGIC,
-				ease(time * 10) * ease((1 - time) * 7));
+				ease(time * 10) * ease((1 - time) * 13));
 		}
 	}
 
-	private static void drawAccent(PoseStack.Pose pose, VertexConsumer out, double progress, Vec3 right, Vec3 up) {
+	private static void drawAccent(PoseStack.Pose pose, VertexConsumer out, double progress,
+			Vec3 target, Vec3 right, Vec3 up, int detail) {
 		double phase = (progress - TRANSFORMATION_END) / (1 - TRANSFORMATION_END);
 		double spread = ease(phase);
 		double opacity = ease(phase * 9) * (1 - spread);
-		for (int dot = 0; dot < 9; dot++) {
-			double angle = dot * Math.TAU / 9;
-			double radius = 0.06 + spread * (0.52 + 0.10 * (dot % 3));
-			Vec3 at = new Vec3(0.5 + radius * Math.cos(angle), 1.23 + spread * 0.42 + 0.07 * (dot % 3),
-				0.5 + radius * Math.sin(angle));
+		int dots = detail == 2 ? 9 : 5;
+		for (int dot = 0; dot < dots; dot++) {
+			double angle = dot * Math.TAU / dots;
+			double radius = spread * (0.50 + 0.11 * (dot % 3));
+			Vec3 at = target.add(radius * Math.cos(angle), spread * (0.12 + 0.18 * (dot % 3)),
+				radius * Math.sin(angle));
 			square(pose, out, at, right, up, 0.055 - spread * 0.029, dot % 2 == 0 ? ACCENT : MAGIC, opacity);
 		}
 	}

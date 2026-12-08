@@ -14,10 +14,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 
 import dev.veldar.VeldarPermissions;
+import dev.veldar.access.AccessService;
+import dev.veldar.artifact.Artifacts;
+import dev.veldar.data.MasterRegistry;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.rite.crucible.CrucibleRiteService;
@@ -28,6 +32,7 @@ public final class CrucibleService {
 
 	public static void init() {
 		PlayerBlockBreakEvents.BEFORE.register(HearthService.GATE, CrucibleService::beforeBreak);
+		CrucibleLighting.init();
 	}
 
 	private static boolean beforeBreak(Level level, Player player, BlockPos pos, BlockState state, @Nullable BlockEntity blockEntity) {
@@ -54,6 +59,23 @@ public final class CrucibleService {
 	private static int mergeSpace(Inventory inventory, ItemStack slot, ItemStack stack) {
 		if (!slot.isStackable() || !ItemStack.isSameItemSameComponents(slot, stack)) return 0;
 		return Math.max(0, inventory.getMaxStackSize(slot) - slot.getCount());
+	}
+
+	static boolean dropDisplayedItem(ServerLevel level, CrucibleBlockEntity crucible, ServerPlayer player, boolean admin,
+			Vec3 anchor) {
+		return crucible.takeItem(player.getUUID(), admin).map(taken -> {
+			ItemEntity item = new ItemEntity(level, anchor.x, anchor.y, anchor.z, taken);
+			item.setDeltaMovement(0, 0.15, 0);
+			item.setDefaultPickUpDelay();
+			var artifact = Artifacts.data(taken);
+			if (artifact != null && artifact.master().isPresent()) {
+				var entry = AccessService.masterEntry(artifact, MasterRegistry.get(level.getServer()));
+				if (entry != null) entry.owner().ifPresent(owner -> item.setTarget(owner.id()));
+			}
+			if (level.addFreshEntity(item)) return true;
+			crucible.restoreFailedStrike(taken);
+			return false;
+		}).orElse(false);
 	}
 
 	static void dropContents(ServerLevel level, CrucibleBlockEntity crucible) {

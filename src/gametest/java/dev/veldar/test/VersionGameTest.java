@@ -87,9 +87,10 @@ public class VersionGameTest {
 
 		int[] completed = {0};
 		int accepted = VersionCheck.accepted();
-		VersionCheck.reply(Veldar.version(), reason -> reasons.add(reason.getString()), () -> completed[0]++);
+		String previousProtocol = Veldar.version() + "+protocol.3";
+		VersionCheck.reply(previousProtocol, reason -> reasons.add(reason.getString()), () -> completed[0]++);
 		helper.assertValueEqual(reasons, List.of("Версия мода «Наследие Велдаров» не совпадает: на сервере " + VersionCheck.protocolVersion()
-			+ ", у вас " + Veldar.version() + ". Поставьте версию сервера."), Component.literal("an older protocol of the same release version is refused"));
+			+ ", у вас " + previousProtocol + ". Поставьте версию сервера."), Component.literal("an older protocol of the same release version is refused"));
 		helper.assertValueEqual(completed[0], 0, Component.literal("a mismatch never ends the task"));
 		reasons.clear();
 		VersionCheck.reply(VersionCheck.protocolVersion(), reason -> reasons.add(reason.getString()), () -> completed[0]++);
