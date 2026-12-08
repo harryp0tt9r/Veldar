@@ -59,9 +59,11 @@ public final class CrucibleRenderer implements BlockEntityRenderer<CrucibleBlock
 		state.itemRise = CrucibleItemPose.centerRise(progress, entity.getRiteRise());
 		state.itemAnchor = CrucibleItemPose.center(progress, entity.getRiteRise());
 		state.itemRotation = CrucibleItemPose.centerYaw(progress);
-		state.runeBrightness = CrucibleRunes.CENTER.interpolate(entity, small != null,
-			level.getGameTime() + (double) partialTicks, SmallCrucibleEffects.centerRune(progress));
-		state.wellBrightness = SmallCrucibleEffects.wellBrightness(progress);
+		boolean legacyLit = small == null && CrucibleLighting.isLit(entity.getBlockState());
+		float glow = legacyLit ? 0.75F : SmallCrucibleEffects.centerRune(progress);
+		state.runeBrightness = CrucibleRunes.CENTER.interpolate(entity, small != null || legacyLit,
+			level.getGameTime() + (double) partialTicks, glow);
+		state.wellBrightness = legacyLit ? state.runeBrightness * 0.6F : SmallCrucibleEffects.wellBrightness(progress);
 		state.particleDetail = 0;
 		state.particleAnimation = null;
 		if (small != null && progress < 1 && cameraPos != null

@@ -20,7 +20,6 @@ import dev.veldar.net.CrucibleStrikePayload;
 
 public final class ClientCrucibleStrike {
 	private static final double ITEM_SCALE = .65;
-	private static final double TARGET_PADDING = .015;
 
 	private ClientCrucibleStrike() {
 	}
@@ -69,7 +68,9 @@ public final class ClientCrucibleStrike {
 			Vec3 anchor = CrucibleItemStrike.anchor(crucible, level.getGameTime(), partialTick);
 			AABB envelope = AABB.ofSize(anchor, 2 * CrucibleItemStrike.MAX_HORIZONTAL_RADIUS,
 				2 * CrucibleItemStrike.MAX_VERTICAL_RADIUS, 2 * CrucibleItemStrike.MAX_HORIZONTAL_RADIUS);
-			if (!envelope.contains(eye) && !envelope.contains(end) && envelope.clip(eye, end).isEmpty()) return false;
+			Vec3 entry = envelope.contains(eye) ? eye : envelope.clip(eye, end).orElse(null);
+			Vec3 exit = envelope.contains(end) ? end : envelope.clip(end, eye).orElse(null);
+			if (entry == null || exit == null) return false;
 			ItemStackRenderState state = new ItemStackRenderState();
 			minecraft.getItemModelResolver().updateForTopItem(state, crucible.getItem(), ItemDisplayContext.FIXED,
 				level, null, pos.hashCode());
@@ -77,10 +78,9 @@ public final class ClientCrucibleStrike {
 			SmallCrucibleAnimation animation = crucible.getSmallAnimation();
 			double progress = animation == null ? -1 : animation.progress(level.getGameTime(), partialTick);
 			float inverseYaw = (float) Math.toRadians(-CrucibleItemPose.centerYaw(progress));
-			Vec3 localEye = eye.subtract(anchor).yRot(inverseYaw).scale(1 / ITEM_SCALE);
-			Vec3 localEnd = end.subtract(anchor).yRot(inverseYaw).scale(1 / ITEM_SCALE);
-			AABB model = state.getModelBoundingBox().inflate(TARGET_PADDING / ITEM_SCALE);
-			return model.contains(localEye) || model.clip(localEye, localEnd).isPresent();
+			Vec3 localEye = entry.subtract(anchor).yRot(inverseYaw).scale(1 / ITEM_SCALE);
+			Vec3 localEnd = exit.subtract(anchor).yRot(inverseYaw).scale(1 / ITEM_SCALE);
+			return CrucibleItemHit.intersects(state, localEye, localEnd);
 		}
 	}
 }

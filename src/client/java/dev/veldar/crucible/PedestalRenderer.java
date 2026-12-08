@@ -54,13 +54,14 @@ public final class PedestalRenderer implements BlockEntityRenderer<PedestalBlock
 		int count = participating ? small.offerings().size() : 0;
 		state.itemAnchor = CrucibleItemPose.pedestal(progress, index, count);
 		state.itemScale = ITEM_SCALE;
-		float glow = 0;
+		boolean legacyLit = small == null && CrucibleLighting.isLit(entity.getBlockState());
+		float glow = legacyLit ? 0.70F : 0;
 		if (participating) {
 			double time = CrucibleItemPose.offeringTime(progress, index, count);
 			state.itemScale *= (float) (1 - CrucibleItemPose.ease((time - 0.62) / 0.38));
 			glow = SmallCrucibleEffects.pedestalRune(progress, time);
 		}
-		state.runeBrightness = CrucibleRunes.PEDESTAL.interpolate(entity, participating,
+		state.runeBrightness = CrucibleRunes.PEDESTAL.interpolate(entity, participating || legacyLit,
 			level.getGameTime() + (double) partialTicks, glow);
 		this.itemModelResolver.updateForTopItem(state.item, entity.getItemForRender(), ItemDisplayContext.FIXED,
 			level, null, pos.hashCode());

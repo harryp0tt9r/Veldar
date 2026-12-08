@@ -16,6 +16,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.VeldarPermissions;
+import dev.veldar.access.AccessService;
 
 public final class CrucibleItemStrike {
 	// Model bounds are checked on the client. The server verifies an independent envelope limited to the cup's column.
@@ -55,6 +56,8 @@ public final class CrucibleItemStrike {
 		// Check to the depth of the displayed item even when the broad server envelope starts in front of a thin wall.
 		Vec3 itemDepth = eye.add(look.scale(Math.clamp(anchor.subtract(eye).dot(look), eye.distanceTo(hit), reach)));
 		if (!clearPath(level, player, eye, itemDepth)) return false;
+		var held = player.getMainHandItem();
+		if (AccessService.isMasterStack(held) && !AccessService.canUse(player, held).granted()) return false;
 
 		return CrucibleService.dropDisplayedItem(level, crucible, player, admin, anchor);
 	}
