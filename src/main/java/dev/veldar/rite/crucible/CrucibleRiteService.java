@@ -122,10 +122,7 @@ public final class CrucibleRiteService {
 	public static void tick(CrucibleBlockEntity crucible) {
 		if (!(crucible.getLevel() instanceof ServerLevel level)) return;
 		GlobalPos centre = GlobalPos.of(level.dimension(), crucible.getBlockPos());
-		if (crucible.getSmallAnimation() != null) {
-			SmallCrucibleRites.tick(level, centre);
-			return;
-		}
+		if (SmallCrucibleRites.tick(level, centre)) return;
 		Rite rite = RITES.get(centre);
 		if (rite == null) return;
 		AbortFlag flag = FLAGS.get(rite.owner.getUUID());

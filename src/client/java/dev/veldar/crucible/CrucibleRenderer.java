@@ -20,9 +20,9 @@ import org.jspecify.annotations.Nullable;
 
 public final class CrucibleRenderer implements BlockEntityRenderer<CrucibleBlockEntity, CrucibleRenderer.State> {
 	public static final class State extends BlockEntityRenderState {
-		final ItemStackRenderState item = new ItemStackRenderState();
-		int itemLightCoords;
-		float itemRise;
+		public ItemStackRenderState item = new ItemStackRenderState();
+		public int itemLightCoords;
+		public float itemRise;
 		float itemRotation;
 		float runeBrightness;
 		double smallProgress;

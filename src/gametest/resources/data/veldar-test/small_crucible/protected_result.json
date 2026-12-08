@@ -1,0 +1,5 @@
+{
+  "primary": "minecraft:clay_ball",
+  "offerings": ["minecraft:amethyst_shard"],
+  "result": { "id": "veldar:last_hearth" }
+}

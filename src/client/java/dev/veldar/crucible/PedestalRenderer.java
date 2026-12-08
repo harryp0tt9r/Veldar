@@ -19,8 +19,8 @@ public final class PedestalRenderer implements BlockEntityRenderer<PedestalBlock
 	private static final float ITEM_SCALE = 0.60F;
 
 	public static final class State extends BlockEntityRenderState {
-		final ItemStackRenderState item = new ItemStackRenderState();
-		int itemLightCoords;
+		public ItemStackRenderState item = new ItemStackRenderState();
+		public int itemLightCoords;
 		float itemRise;
 		float itemScale;
 		float runeBrightness;

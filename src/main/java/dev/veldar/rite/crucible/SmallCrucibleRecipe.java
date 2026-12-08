@@ -14,6 +14,7 @@ import net.minecraft.world.item.crafting.Ingredient;
 
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.master.Masters;
+import dev.veldar.protect.Protection;
 
 public record SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings, ItemStackTemplate result, int duration,
 		boolean allowExtras) {
@@ -36,13 +37,15 @@ public record SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings
 			&& Masters.byId(BuiltInRegistries.ITEM.getKey(stack.getItem())).isEmpty();
 	}
 
+	static boolean canCraftWith(ItemStack stack) {
+		return isOrdinary(stack) && !Protection.needsKeeping(stack);
+	}
+
 	Optional<List<Integer>> match(ItemStack center, List<ItemStack> pedestals) {
-		if (center.getCount() != 1 || !isOrdinary(center) || !primary.test(center)) return Optional.empty();
+		if (center.getCount() != 1 || !canCraftWith(center) || !primary.test(center)) return Optional.empty();
 		int occupied = 0;
 		for (ItemStack stack : pedestals) {
-			if (stack.isEmpty()) continue;
-			if (!isOrdinary(stack)) return Optional.empty();
-			occupied++;
+			if (!stack.isEmpty()) occupied++;
 		}
 		if (occupied < offerings.size() || (!allowExtras && occupied != offerings.size())) return Optional.empty();
 
@@ -60,7 +63,7 @@ public record SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings
 		if (ingredientIndex == offerings.size()) return true;
 		Ingredient ingredient = offerings.get(ingredientIndex);
 		for (int i = 0; i < stacks.size(); i++) {
-			if (used[i] || stacks.get(i).isEmpty() || !ingredient.test(stacks.get(i))) continue;
+			if (used[i] || !ingredient.test(stacks.get(i)) || !canCraftWith(stacks.get(i))) continue;
 			used[i] = true;
 			if (matchOffering(ingredientIndex + 1, stacks, used)) return true;
 			used[i] = false;

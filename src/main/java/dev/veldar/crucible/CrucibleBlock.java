@@ -61,7 +61,7 @@ public final class CrucibleBlock extends BaseEntityBlock {
 		if (!(level instanceof ServerLevel serverLevel)) return InteractionResult.SUCCESS;
 		boolean ordinary = SmallCrucibleRecipe.isOrdinary(crucible.getItem());
 		if (player.isSecondaryUseActive() && held.isEmpty()) {
-			if (ordinary) {
+			if (ordinary || CrucibleRiteService.isClaimedBySmallRite(crucible)) {
 				return SmallCrucibleRites.toggle((ServerPlayer) player, crucible) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 			}
 			if (!CrucibleRiteService.shiftCancel((ServerPlayer) player, crucible)) crucible.sendOfferingBeams(serverLevel);
@@ -70,7 +70,9 @@ public final class CrucibleBlock extends BaseEntityBlock {
 		if (!crucible.getItem().isEmpty()) {
 			if (CrucibleRiteService.isClaimed(crucible)) {
 				if (ordinary && !held.isEmpty()) return InteractionResult.CONSUME;
-				if (!ordinary) player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
+				if (!CrucibleRiteService.isClaimedBySmallRite(crucible)) {
+					player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
+				}
 				return InteractionResult.FAIL;
 			}
 			if (ordinary && !held.isEmpty()) return InteractionResult.CONSUME;

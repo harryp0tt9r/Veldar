@@ -1,0 +1,5 @@
+{
+  "primary": "minecraft:shulker_box",
+  "offerings": ["minecraft:amethyst_shard"],
+  "result": { "id": "minecraft:light_gray_shulker_box" }
+}

@@ -225,8 +225,9 @@ public final class CrucibleBlockEntity extends BlockEntity {
 			item = loadedItem.copy();
 			stocks = Map.copyOf(decoded);
 			riteRise = CrucibleCodecs.readOrDefault(input, "rite_rise", com.mojang.serialization.Codec.INT, 0);
-			smallAnimation = level != null && level.isClientSide()
-				? input.read(SmallCrucibleAnimation.KEY, SmallCrucibleAnimation.CODEC).orElse(null) : null;
+			if (level != null && level.isClientSide()) {
+				smallAnimation = input.read(SmallCrucibleAnimation.KEY, SmallCrucibleAnimation.CODEC).orElse(null);
+			}
 		} catch (RuntimeException error) {
 			Veldar.LOGGER.error("Invalid crucible data at {} in {}", worldPosition, level != null ? level.dimension() : "unbound", error);
 			throw error;

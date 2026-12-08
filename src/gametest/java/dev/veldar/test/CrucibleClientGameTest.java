@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -30,6 +31,8 @@ import dev.veldar.item.VeldarBlocks;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.VersionCheck;
+import dev.veldar.rite.crucible.CrucibleRiteService;
+import dev.veldar.rite.crucible.SmallCrucibleRites;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class CrucibleClientGameTest implements FabricClientGameTest {
@@ -156,7 +159,63 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			check(context.computeOnClient(mc -> mc.getConnection() != null && mc.player != null), "the second client connection is live");
 		}
 		legacy033World(context);
+		smallRiteLateTrackingAndRestart(context);
 		check(VersionCheck.accepted() >= 2, "both client joins completed the existing version handshake");
+	}
+
+	private static void smallRiteLateTrackingAndRestart(ClientGameTestContext context) {
+		TestWorldSave save;
+		BlockPos centre;
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+			singleplayer.getConnection().waitForChunksRender();
+			centre = singleplayer.getServer().computeOnServer(server -> {
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				BlockPos spawn = player.blockPosition();
+				BlockPos pos = new BlockPos((spawn.getX() & ~15) + 8, spawn.getY() + 2, (spawn.getZ() & ~15) + 8);
+				var level = server.overworld();
+				level.setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, true);
+				level.setBlock(pos, VeldarBlocks.CRUCIBLE.defaultBlockState(), 3);
+				for (Direction side : Direction.Plane.HORIZONTAL) {
+					level.setBlock(pos.relative(side, 2), VeldarBlocks.PEDESTAL.defaultBlockState(), 3);
+				}
+				var crucible = (CrucibleBlockEntity) level.getBlockEntity(pos);
+				var offering = (PedestalBlockEntity) level.getBlockEntity(pos.north(2));
+				check(crucible.placeOrdinaryItem(new ItemStack(Items.COBBLED_DEEPSLATE)), "ordinary restart fixture has its primary");
+				check(offering.placeItem(new ItemStack(Items.AMETHYST_SHARD, 2)), "ordinary restart fixture has a legacy stack");
+				player.setGameMode(GameType.SPECTATOR);
+				player.teleportTo(pos.getX() + 512.5, pos.getY() + 4, pos.getZ() + 0.5);
+				return pos;
+			});
+			context.waitFor(mc -> mc.player.getX() > centre.getX() + 400 && mc.level.getBlockEntity(centre) == null, 100);
+			singleplayer.getServer().computeOnServer(server -> {
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				var crucible = (CrucibleBlockEntity) server.overworld().getBlockEntity(centre);
+				check(SmallCrucibleRites.start(player, crucible), "small rite starts while the client is out of tracking range");
+				player.teleportTo(centre.getX() + 2.5, centre.getY() + 1, centre.getZ() + 2.5);
+				return null;
+			});
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+				&& crucible.getSmallAnimation() != null
+				&& mc.level.getBlockEntity(centre.north(2)) instanceof PedestalBlockEntity pedestal
+				&& pedestal.getSmallAnimation() != null && pedestal.getSmallAnimation().offeringIndex() == 0, 100);
+			check(singleplayer.getServer().computeOnServer(server ->
+				CrucibleRiteService.isClaimed(server.overworld().getBlockEntity(centre))),
+				"the rite is still active before stopping the world");
+			save = singleplayer.getWorldSave();
+		}
+		try (TestSingleplayerContext singleplayer = save.open()) {
+			singleplayer.getConnection().waitForChunksRender();
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+				&& crucible.getItemForRender().is(Items.COBBLED_DEEPSLATE) && crucible.getSmallAnimation() == null
+				&& mc.level.getBlockEntity(centre.north(2)) instanceof PedestalBlockEntity offering
+				&& ItemStack.matches(offering.getItemForRender(), new ItemStack(Items.AMETHYST_SHARD, 2))
+				&& offering.getSmallAnimation() == null, 100);
+			check(singleplayer.getServer().computeOnServer(server -> {
+				var level = server.overworld();
+				return !CrucibleRiteService.isClaimed(level.getBlockEntity(centre)) && Direction.Plane.HORIZONTAL.stream()
+					.noneMatch(side -> CrucibleRiteService.isClaimed(level.getBlockEntity(centre.relative(side, 2))));
+			}), "the reopened world leaves all five slots unlocked");
+		}
 	}
 
 	private static void legacy033World(ClientGameTestContext context) {

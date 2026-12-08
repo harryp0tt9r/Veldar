@@ -4,6 +4,7 @@ import java.util.List;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -12,6 +13,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
@@ -19,11 +21,13 @@ import net.minecraft.world.level.block.Blocks;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.mana.ManaService;
+import dev.veldar.master.Masters;
 import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SmallCrucibleRites;
 
@@ -207,6 +211,53 @@ public class SmallCrucibleGameTest {
 			player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 			helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "output is available after freeing the hand");
 			helper.assertTrue(ItemStack.matches(player.getMainHandItem(), new ItemStack(Items.POLISHED_ANDESITE, 2)), "output is delivered once");
+			helper.succeed();
+		});
+	}
+
+	@GameTest
+	public void recipesPreserveProtectedItemsAndTheirContainers(GameTestHelper helper) {
+		CrucibleBlockEntity crucible = build(helper, CENTER);
+		PedestalBlockEntity offering = CrucibleTestUtil.pedestal(helper, CENTER.north(2));
+		ServerPlayer player = player(helper);
+		Item master = Masters.byId(Veldar.id("dry_wind")).orElseThrow().item();
+		ItemStack shulker = new ItemStack(Items.SHULKER_BOX);
+		shulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(master))));
+		ItemStack held = shulker.copy();
+		helper.assertTrue(crucible.placeOrdinaryItem(held), "the shulker fits the regular slot");
+		put(helper, offering, Items.AMETHYST_SHARD, 1);
+		helper.assertFalse(SmallCrucibleRites.start(player, crucible), "a matching shulker cannot consume a protected master");
+		helper.assertTrue(ItemStack.matches(crucible.takeItem(player.getUUID(), false).orElseThrow(), shulker),
+			"the shulker and its master are available for pickup");
+		putPrimary(helper, crucible, Items.CLAY_BALL);
+		helper.assertFalse(SmallCrucibleRites.start(player, crucible), "a recipe cannot issue the unique Hearth item");
+		helper.assertTrue(offering.getItem().is(Items.AMETHYST_SHARD) && crucible.getItem().is(Items.CLAY_BALL),
+			"protected recipe refusal preserves the inputs");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 70)
+	public void editingCenterNbtCancelsAndReleasesClaims(GameTestHelper helper) {
+		CrucibleBlockEntity crucible = build(helper, CENTER);
+		PedestalBlockEntity offering = CrucibleTestUtil.pedestal(helper, CENTER.north(2));
+		ServerPlayer player = player(helper);
+		putPrimary(helper, crucible, Items.COBBLED_DEEPSLATE);
+		put(helper, offering, Items.AMETHYST_SHARD, 1);
+		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "rite starts before center mutation");
+		helper.runAfterDelay(5, () -> {
+			BlockPos absolute = helper.absolutePos(CENTER);
+			var server = helper.getLevel().getServer();
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),
+				"data remove block " + absolute.getX() + " " + absolute.getY() + " " + absolute.getZ() + " item");
+			helper.assertTrue(crucible.getItem().isEmpty(), "data command cleared the original block entity");
+		});
+		helper.runAfterDelay(30, () -> {
+			helper.assertFalse(CrucibleRiteService.isClaimed(crucible), "all claims release after changing center NBT");
+			helper.assertTrue(crucible.getItem().isEmpty(), "ritual does not recreate a removed input or place a result");
+			helper.assertTrue(offering.getItem().is(Items.AMETHYST_SHARD), "the offering is preserved");
+			helper.assertTrue(crucible.getSmallAnimation() == null && offering.getSmallAnimation() == null, "client projection resets");
+			putPrimary(helper, crucible, Items.COBBLED_DEEPSLATE);
+			helper.assertTrue(SmallCrucibleRites.start(player, crucible), "the released layout can be claimed again");
 			helper.succeed();
 		});
 	}

@@ -146,8 +146,9 @@ public final class PedestalBlockEntity extends BlockEntity {
 		try {
 			item = CrucibleCodecs.readOrDefault(input, "item", ItemStack.OPTIONAL_CODEC, ItemStack.EMPTY).copy();
 			riteHidden = false;
-			smallAnimation = level != null && level.isClientSide()
-				? input.read(SmallCrucibleAnimation.KEY, SmallCrucibleAnimation.CODEC).orElse(null) : null;
+			if (level != null && level.isClientSide()) {
+				smallAnimation = input.read(SmallCrucibleAnimation.KEY, SmallCrucibleAnimation.CODEC).orElse(null);
+			}
 		} catch (RuntimeException error) {
 			dev.veldar.Veldar.LOGGER.error("Invalid pedestal data at {} in {}", worldPosition, level != null ? level.dimension() : "unbound", error);
 			throw error;

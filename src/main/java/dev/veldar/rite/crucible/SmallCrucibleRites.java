@@ -107,7 +107,7 @@ public final class SmallCrucibleRites {
 			List<PedestalBlockEntity> pedestals, List<ItemStack> snapshots, Identifier recipeId,
 			SmallCrucibleRecipe recipe, List<Integer> matched) {
 		ItemStack result = recipe.result().create();
-		if (!SmallCrucibleRecipe.isOrdinary(result)) return false;
+		if (!SmallCrucibleRecipe.canCraftWith(result)) return false;
 		UUID nonce = UUID.randomUUID();
 		List<BlockPos> positions = pedestals.stream().map(BlockEntity::getBlockPos).toList();
 		if (!CrucibleRiteService.tryClaim(center, nonce, positions)) return false;
@@ -126,17 +126,17 @@ public final class SmallCrucibleRites {
 		return true;
 	}
 
-	static void tick(ServerLevel level, GlobalPos center) {
+	static boolean tick(ServerLevel level, GlobalPos center) {
 		Craft craft = ACTIVE.get(center);
-		if (craft == null) return;
+		if (craft == null) return false;
 		long elapsed = level.getGameTime() - craft.start;
 		if (elapsed >= craft.recipe.duration()) {
 			commit(craft, level);
-			return;
+			return true;
 		}
 		if (elapsed % 20 == 0 && !valid(craft, level)) {
 			finish(craft);
-			return;
+			return true;
 		}
 		int count = craft.offerings.size();
 		double progress = (double) elapsed / craft.recipe.duration();
@@ -144,6 +144,7 @@ public final class SmallCrucibleRites {
 			BlockPos pos = craft.offerings.get(craft.sounded++);
 			level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.BLOCKS, .55F, .9F);
 		}
+		return true;
 	}
 
 	private static void commit(Craft craft, ServerLevel level) {
@@ -171,6 +172,7 @@ public final class SmallCrucibleRites {
 		SmallCrucibleRecipe current = SmallCrucibleRecipes.current().get(craft.recipeId);
 		if (craft.player.level() != level || craft.player.isRemoved() || !craft.player.isAlive()
 			|| current == null || !craft.recipe.equals(current)
+			|| current != craft.recipe && !sameMatchingOfferings(craft, current)
 			|| loadedEntity(level, craft.center.pos()) != craft.crucible
 			|| !CrucibleRiteService.claimMatches(craft.crucible, craft.nonce)
 			|| !ItemStack.matches(craft.primary, craft.crucible.getItem())) return false;
@@ -181,6 +183,13 @@ public final class SmallCrucibleRites {
 				|| !ItemStack.matches(craft.snapshots.get(i), pedestal.getItem())) return false;
 		}
 		return true;
+	}
+
+	private static boolean sameMatchingOfferings(Craft craft, SmallCrucibleRecipe recipe) {
+		// Vanilla may rebind the same HolderSet when a reload changes tag membership.
+		return recipe.match(craft.primary, craft.snapshots)
+			.map(indices -> indices.stream().map(i -> craft.pedestals.get(i).getBlockPos()).toList())
+			.filter(craft.offerings::equals).isPresent();
 	}
 
 	private static @Nullable BlockEntity loadedEntity(ServerLevel level, BlockPos pos) {
