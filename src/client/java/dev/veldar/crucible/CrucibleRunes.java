@@ -15,12 +15,15 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 final class CrucibleRunes {
-	static final CrucibleRunes CENTER = new CrucibleRunes("crucible", 3, 5.25F, 10.75F, 2.25F, 11.75F);
-	static final CrucibleRunes PEDESTAL = new CrucibleRunes("pedestal", 4.5F, 5, 11.75F, 1.75F, 14.75F);
+	static final CrucibleRunes CENTER = new CrucibleRunes("crucible", 2, 12, 0.5F);
+	static final CrucibleRunes PEDESTAL = new CrucibleRunes("pedestal", 4, 16, 0);
 
-	private static final float PANEL_U = 20 / 32F;
-	private static final float PANEL_V = 13 / 32F;
-	private static final float WELL_V = 12 / 32F;
+	private static final float PANEL_U = 16 / 32F;
+	private static final float PANEL_V = 12 / 32F;
+	private static final float PANEL_BOTTOM = 3 / 16F;
+	private static final float PANEL_TOP = 12 / 16F;
+	private static final float WELL_INSET = 2 / 16F;
+	private static final float WELL_TEXTURE_SIZE = 16 / 32F;
 	private static final float OFFSET = 1 / 1024F;
 	private static final double FADE_TICKS = 6;
 
@@ -29,19 +32,15 @@ final class CrucibleRunes {
 	private final WeakHashMap<BlockEntity, Afterglow> lastLit = new WeakHashMap<>();
 	private final RenderType renderType;
 	private final float inset;
-	private final float bottom;
-	private final float top;
-	private final float wellInset;
 	private final float wellY;
+	private final float wellV;
 
-	private CrucibleRunes(String block, float inset, float bottom, float top, float wellInset, float wellY) {
+	private CrucibleRunes(String block, float inset, float wellY, float wellV) {
 		this.renderType = RenderTypes.entityTranslucentEmissive(
 			Identifier.fromNamespaceAndPath("veldar", "textures/block/" + block + "_emissive.png"));
 		this.inset = inset / 16F;
-		this.bottom = bottom / 16F;
-		this.top = top / 16F;
-		this.wellInset = wellInset / 16F;
 		this.wellY = wellY / 16F + OFFSET;
+		this.wellV = wellV;
 	}
 
 	float interpolate(BlockEntity entity, boolean active, double frame, float brightness) {
@@ -76,23 +75,23 @@ final class CrucibleRunes {
 				face(pose, out, Direction.WEST, near, lo, near, hi, color);
 			}
 			if (wellAlpha > 0) {
-				float lo = wellInset;
-				float hi = 1 - wellInset;
+				float hi = 1 - WELL_INSET;
+				float wellBottomV = wellV + WELL_TEXTURE_SIZE;
 				int color = (wellAlpha << 24) | 0xFFFFFF;
-				vertex(pose, out, Direction.UP, lo, wellY, lo, PANEL_U, 0, color);
-				vertex(pose, out, Direction.UP, lo, wellY, hi, PANEL_U, WELL_V, color);
-				vertex(pose, out, Direction.UP, hi, wellY, hi, 1, WELL_V, color);
-				vertex(pose, out, Direction.UP, hi, wellY, lo, 1, 0, color);
+				vertex(pose, out, Direction.UP, WELL_INSET, wellY, WELL_INSET, PANEL_U, wellV, color);
+				vertex(pose, out, Direction.UP, WELL_INSET, wellY, hi, PANEL_U, wellBottomV, color);
+				vertex(pose, out, Direction.UP, hi, wellY, hi, 1, wellBottomV, color);
+				vertex(pose, out, Direction.UP, hi, wellY, WELL_INSET, 1, wellV, color);
 			}
 		});
 	}
 
 	private void face(PoseStack.Pose pose, VertexConsumer out, Direction normal,
 			float leftX, float leftZ, float rightX, float rightZ, int color) {
-		vertex(pose, out, normal, leftX, top, leftZ, 0, 0, color);
-		vertex(pose, out, normal, leftX, bottom, leftZ, 0, PANEL_V, color);
-		vertex(pose, out, normal, rightX, bottom, rightZ, PANEL_U, PANEL_V, color);
-		vertex(pose, out, normal, rightX, top, rightZ, PANEL_U, 0, color);
+		vertex(pose, out, normal, leftX, PANEL_TOP, leftZ, 0, 0, color);
+		vertex(pose, out, normal, leftX, PANEL_BOTTOM, leftZ, 0, PANEL_V, color);
+		vertex(pose, out, normal, rightX, PANEL_BOTTOM, rightZ, PANEL_U, PANEL_V, color);
+		vertex(pose, out, normal, rightX, PANEL_TOP, rightZ, PANEL_U, 0, color);
 	}
 
 	private static void vertex(PoseStack.Pose pose, VertexConsumer out, Direction normal,
