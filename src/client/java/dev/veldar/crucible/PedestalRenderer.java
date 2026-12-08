@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.level.LightLayer;
@@ -70,7 +71,7 @@ public final class PedestalRenderer implements BlockEntityRenderer<PedestalBlock
 		poseStack.pushPose();
 		poseStack.translate(0.5F, 1.18F + state.itemRise, 0.5F);
 		poseStack.scale(state.itemScale, state.itemScale, state.itemScale);
-		state.item.submit(poseStack, collector, state.itemLightCoords, 0, 0);
+		state.item.submit(poseStack, collector, state.itemLightCoords, OverlayTexture.NO_OVERLAY, 0);
 		poseStack.popPose();
 	}
 }

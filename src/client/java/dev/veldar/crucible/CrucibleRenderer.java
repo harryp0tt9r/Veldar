@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.level.LightLayer;
@@ -84,7 +85,7 @@ public final class CrucibleRenderer implements BlockEntityRenderer<CrucibleBlock
 		poseStack.translate(0.5F, 1.21F + state.itemRise, 0.5F);
 		if (state.itemRotation != 0) poseStack.rotateDegrees(Axis.YP, state.itemRotation);
 		poseStack.scale(0.65F, 0.65F, 0.65F);
-		state.item.submit(poseStack, collector, state.itemLightCoords, 0, 0);
+		state.item.submit(poseStack, collector, state.itemLightCoords, OverlayTexture.NO_OVERLAY, 0);
 		poseStack.popPose();
 	}
 }

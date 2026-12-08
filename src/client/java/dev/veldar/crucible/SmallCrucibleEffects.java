@@ -87,7 +87,7 @@ final class SmallCrucibleEffects {
 		Vec3 to = new Vec3(0.5, 0.98, 0.5);
 		double flight = (sequence - index - 0.25) / 0.52;
 		for (int dot = 0; dot < 5; dot++) {
-			double t = flight - dot * 0.047;
+			double t = flight - dot * 0.080;
 			if (t <= 0 || t >= 1) continue;
 			Vec3 at = from.lerp(to, t).add(0, 0.24 * Math.sin(t * Math.PI), 0);
 			double fade = ease(t * 11) * ease((1 - t) * 9);
