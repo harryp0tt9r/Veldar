@@ -4,7 +4,7 @@
     "model_format": "java_block",
     "box_uv": false
   },
-  "name": "Small Crucible",
+  "name": "Small Crucible shallow rift",
   "model_identifier": "veldar:block/crucible",
   "resolution": {
     "width": 32,
@@ -12,7 +12,7 @@
   },
   "elements": [
     {
-      "name": "Stone plinth",
+      "name": "Часть исходного корпуса",
       "from": [
         0,
         0,
@@ -23,62 +23,6 @@
         3,
         16
       ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            12,
-            16,
-            17
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            0,
-            12,
-            16,
-            17
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            0,
-            12,
-            16,
-            17
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            0,
-            12,
-            16,
-            17
-          ],
-          "texture": 0
-        },
-        "up": {
-          "uv": [
-            16,
-            0,
-            32,
-            16
-          ],
-          "texture": 0
-        },
-        "down": {
-          "uv": [
-            16,
-            0,
-            32,
-            16
-          ],
-          "texture": 0
-        }
-      },
       "origin": [
         8,
         8,
@@ -86,12 +30,68 @@
       ],
       "box_uv": false,
       "type": "cube",
-      "uuid": "f3da9f16-2372-56df-a7f2-a059b2ecb340",
+      "uuid": "4a4ad93d-e1f3-5047-9e74-8d81aa8e574e",
       "export": true,
-      "visibility": true
+      "visibility": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            12.0,
+            16.0,
+            17.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0.0,
+            12.0,
+            16.0,
+            17.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0.0,
+            12.0,
+            16.0,
+            17.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0.0,
+            12.0,
+            16.0,
+            17.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16.0,
+            0.0,
+            32.0,
+            16.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16.0,
+            0.0,
+            32.0,
+            16.0
+          ],
+          "texture": 0
+        }
+      }
     },
     {
-      "name": "Carved body and niche floor",
+      "name": "Часть исходного корпуса",
       "from": [
         2,
         3,
@@ -102,62 +102,6 @@
         12,
         14
       ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            16,
-            12
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            16,
-            12
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            0,
-            0,
-            16,
-            12
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            16,
-            12
-          ],
-          "texture": 0
-        },
-        "up": {
-          "uv": [
-            16,
-            16,
-            32,
-            32
-          ],
-          "texture": 0
-        },
-        "down": {
-          "uv": [
-            16,
-            16,
-            32,
-            32
-          ],
-          "texture": 0
-        }
-      },
       "origin": [
         8,
         8,
@@ -165,12 +109,384 @@
       ],
       "box_uv": false,
       "type": "cube",
-      "uuid": "f74628b8-11b5-5b1e-85ff-eca79fcb0d3f",
+      "uuid": "a745155d-c8f3-5567-83fd-ed3e76f4f70e",
       "export": true,
-      "visibility": true
+      "visibility": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            12.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            12.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            12.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            12.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16.0,
+            16.0,
+            32.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16.0,
+            16.0,
+            32.0,
+            32.0
+          ],
+          "texture": 0
+        }
+      }
     },
     {
-      "name": "North lip",
+      "name": "Часть исходного корпуса",
+      "from": [
+        1,
+        10,
+        1
+      ],
+      "to": [
+        3,
+        12,
+        3
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "e678c940-9d84-5f02-9522-e4fbe592f3cf",
+      "export": true,
+      "visibility": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Часть исходного корпуса",
+      "from": [
+        1,
+        10,
+        13
+      ],
+      "to": [
+        3,
+        12,
+        15
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "3644ce73-1652-5f39-a0e0-4c46ecfb7b9c",
+      "export": true,
+      "visibility": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Часть исходного корпуса",
+      "from": [
+        13,
+        10,
+        1
+      ],
+      "to": [
+        15,
+        12,
+        3
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "218916f0-40a3-589f-a4ce-161dfa0269eb",
+      "export": true,
+      "visibility": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Часть исходного корпуса",
+      "from": [
+        13,
+        10,
+        13
+      ],
+      "to": [
+        15,
+        12,
+        15
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "838222af-4957-53bb-8b33-9fa877ca2f9f",
+      "export": true,
+      "visibility": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0.0,
+            26.0,
+            8.0,
+            32.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Верхняя плита и вставка",
       "from": [
         0,
         12,
@@ -179,13 +495,32 @@
       "to": [
         16,
         16,
-        3
+        4
       ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "d549bd24-e6a0-5a1b-93e1-10a996ca3446",
+      "export": true,
+      "visibility": true,
       "faces": {
         "north": {
           "uv": [
             0,
-            17,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            17.0,
             16,
             22
           ],
@@ -194,25 +529,16 @@
         "east": {
           "uv": [
             0,
-            17,
-            3,
-            22
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            0,
-            22,
+            17.0,
             16,
-            26
+            22
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            13,
-            17,
+            0,
+            17.0,
             16,
             22
           ],
@@ -223,57 +549,48 @@
             16,
             0,
             32,
-            3
+            4
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            16,
             0,
-            32,
-            3
+            17.0,
+            16,
+            22
           ],
           "texture": 0
         }
-      },
-      "origin": [
-        8,
-        8,
-        8
-      ],
-      "box_uv": false,
-      "type": "cube",
-      "uuid": "6538ce1d-c6fd-5ae9-bf75-e6043ab6c190",
-      "export": true,
-      "visibility": true
+      }
     },
     {
-      "name": "South lip",
+      "name": "Верхняя плита и вставка",
       "from": [
         0,
         12,
-        13
+        12
       ],
       "to": [
         16,
         16,
         16
       ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "bdb546af-cbe8-5bc0-8bdc-a7a5c9ec41a0",
+      "export": true,
+      "visibility": true,
       "faces": {
         "north": {
           "uv": [
             0,
-            22,
-            16,
-            26
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            13,
-            17,
+            17.0,
             16,
             22
           ],
@@ -282,7 +599,16 @@
         "south": {
           "uv": [
             0,
-            17,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            17.0,
             16,
             22
           ],
@@ -291,8 +617,8 @@
         "west": {
           "uv": [
             0,
-            17,
-            3,
+            17.0,
+            16,
             22
           ],
           "texture": 0
@@ -300,7 +626,7 @@
         "up": {
           "uv": [
             16,
-            13,
+            12,
             32,
             16
           ],
@@ -308,70 +634,70 @@
         },
         "down": {
           "uv": [
+            0,
+            17.0,
             16,
-            13,
-            32,
-            16
+            22
           ],
           "texture": 0
         }
-      },
-      "origin": [
-        8,
-        8,
-        8
-      ],
-      "box_uv": false,
-      "type": "cube",
-      "uuid": "30228bda-73b2-5ce0-bc62-6ff28d2ce3f5",
-      "export": true,
-      "visibility": true
+      }
     },
     {
-      "name": "West lip",
+      "name": "Верхняя плита и вставка",
       "from": [
         0,
         12,
-        3
+        4
       ],
       "to": [
-        3,
+        4,
         16,
-        13
+        12
       ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "c3a559fd-cd0d-52c9-903d-c8b81232f346",
+      "export": true,
+      "visibility": true,
       "faces": {
         "north": {
           "uv": [
-            3,
-            17,
-            13,
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            17.0,
+            16,
             22
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            3,
-            22,
-            13,
-            26
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            3,
-            17,
-            13,
+            0,
+            17.0,
+            16,
             22
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            3,
-            17,
-            13,
+            0,
+            17.0,
+            16,
             22
           ],
           "texture": 0
@@ -379,166 +705,166 @@
         "up": {
           "uv": [
             16,
-            3,
-            19,
-            13
+            4,
+            20,
+            12
           ],
           "texture": 0
         },
         "down": {
+          "uv": [
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Верхняя плита и вставка",
+      "from": [
+        12,
+        12,
+        4
+      ],
+      "to": [
+        16,
+        16,
+        12
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "89e6f15c-71f2-517e-8be6-ed07f401bc29",
+      "export": true,
+      "visibility": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            28,
+            4,
+            32,
+            12
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Верхняя плита и вставка",
+      "from": [
+        4,
+        12,
+        4
+      ],
+      "to": [
+        12,
+        15,
+        12
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "f096f092-210a-57df-bece-3bb28410491e",
+      "export": true,
+      "visibility": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            17.0,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "up": {
           "uv": [
             16,
-            3,
-            19,
-            13
-          ],
-          "texture": 0
-        }
-      },
-      "origin": [
-        8,
-        8,
-        8
-      ],
-      "box_uv": false,
-      "type": "cube",
-      "uuid": "255297d5-e4e8-5d1b-a913-a267bccf66a9",
-      "export": true,
-      "visibility": true
-    },
-    {
-      "name": "East lip",
-      "from": [
-        13,
-        12,
-        3
-      ],
-      "to": [
-        16,
-        16,
-        13
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            3,
-            17,
-            13,
-            22
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            3,
-            17,
-            13,
-            22
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            3,
-            17,
-            13,
-            22
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            3,
-            22,
-            13,
-            26
-          ],
-          "texture": 0
-        },
-        "up": {
-          "uv": [
-            29,
-            3,
+            16,
             32,
-            13
-          ],
-          "texture": 0
-        },
-        "down": {
-          "uv": [
-            29,
-            3,
-            32,
-            13
-          ],
-          "texture": 0
-        }
-      },
-      "origin": [
-        8,
-        8,
-        8
-      ],
-      "box_uv": false,
-      "type": "cube",
-      "uuid": "e83bd4af-96c9-597a-8369-3a693deb48fd",
-      "export": true,
-      "visibility": true
-    },
-    {
-      "name": "Graphite clasp north-west",
-      "from": [
-        1,
-        10,
-        1
-      ],
-      "to": [
-        3,
-        12,
-        3
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "up": {
-          "uv": [
-            0,
-            26,
-            8,
             32
           ],
           "texture": 0
@@ -546,260 +872,13 @@
         "down": {
           "uv": [
             0,
-            26,
-            8,
-            32
+            17.0,
+            16,
+            22
           ],
           "texture": 0
         }
-      },
-      "origin": [
-        8,
-        8,
-        8
-      ],
-      "box_uv": false,
-      "type": "cube",
-      "uuid": "969185bf-a3fc-540b-8d7d-a912df7f995e",
-      "export": true,
-      "visibility": true
-    },
-    {
-      "name": "Graphite clasp south-west",
-      "from": [
-        1,
-        10,
-        13
-      ],
-      "to": [
-        3,
-        12,
-        15
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "up": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "down": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        }
-      },
-      "origin": [
-        8,
-        8,
-        8
-      ],
-      "box_uv": false,
-      "type": "cube",
-      "uuid": "e076a364-beec-536f-9aee-58722a3d4c2a",
-      "export": true,
-      "visibility": true
-    },
-    {
-      "name": "Graphite clasp north-east",
-      "from": [
-        13,
-        10,
-        1
-      ],
-      "to": [
-        15,
-        12,
-        3
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "up": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "down": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        }
-      },
-      "origin": [
-        8,
-        8,
-        8
-      ],
-      "box_uv": false,
-      "type": "cube",
-      "uuid": "5878f6f3-9411-59d8-9f6e-000559f05ad5",
-      "export": true,
-      "visibility": true
-    },
-    {
-      "name": "Graphite clasp south-east",
-      "from": [
-        13,
-        10,
-        13
-      ],
-      "to": [
-        15,
-        12,
-        15
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "up": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        },
-        "down": {
-          "uv": [
-            0,
-            26,
-            8,
-            32
-          ],
-          "texture": 0
-        }
-      },
-      "origin": [
-        8,
-        8,
-        8
-      ],
-      "box_uv": false,
-      "type": "cube",
-      "uuid": "0033d794-5e3f-5942-97ce-167938ebbd6f",
-      "export": true,
-      "visibility": true
+      }
     },
     {
       "name": "Emissive north (preview)",
@@ -1116,23 +1195,104 @@
       "uuid": "0cdbff63-75ed-571f-bb5d-141c9065f578",
       "export": false,
       "visibility": false
+    },
+    {
+      "name": "Свечение верхней руны (превью)",
+      "from": [
+        4,
+        15.015625,
+        4
+      ],
+      "to": [
+        12,
+        15.015625,
+        12
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "e2901c47-c750-59f1-a657-4d8a674be5f8",
+      "export": false,
+      "visibility": false,
+      "faces": {
+        "north": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": null
+        },
+        "south": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": null
+        },
+        "east": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": null
+        },
+        "up": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": null
+        }
+      }
     }
   ],
   "outliner": [
-    "f3da9f16-2372-56df-a7f2-a059b2ecb340",
-    "f74628b8-11b5-5b1e-85ff-eca79fcb0d3f",
-    "6538ce1d-c6fd-5ae9-bf75-e6043ab6c190",
-    "30228bda-73b2-5ce0-bc62-6ff28d2ce3f5",
-    "255297d5-e4e8-5d1b-a913-a267bccf66a9",
-    "e83bd4af-96c9-597a-8369-3a693deb48fd",
-    "969185bf-a3fc-540b-8d7d-a912df7f995e",
-    "e076a364-beec-536f-9aee-58722a3d4c2a",
-    "5878f6f3-9411-59d8-9f6e-000559f05ad5",
-    "0033d794-5e3f-5942-97ce-167938ebbd6f",
+    "4a4ad93d-e1f3-5047-9e74-8d81aa8e574e",
+    "a745155d-c8f3-5567-83fd-ed3e76f4f70e",
+    "e678c940-9d84-5f02-9522-e4fbe592f3cf",
+    "3644ce73-1652-5f39-a0e0-4c46ecfb7b9c",
+    "218916f0-40a3-589f-a4ce-161dfa0269eb",
+    "838222af-4957-53bb-8b33-9fa877ca2f9f",
+    "d549bd24-e6a0-5a1b-93e1-10a996ca3446",
+    "bdb546af-cbe8-5bc0-8bdc-a7a5c9ec41a0",
+    "c3a559fd-cd0d-52c9-903d-c8b81232f346",
+    "89e6f15c-71f2-517e-8be6-ed07f401bc29",
+    "f096f092-210a-57df-bece-3bb28410491e",
     "eee85e70-8082-5a7e-9abd-6a6eef8527af",
     "ce773872-627c-5990-acfb-d27611a6d2a4",
     "0083c153-3154-570e-97c3-8e26a3cd79cc",
-    "0cdbff63-75ed-571f-bb5d-141c9065f578"
+    "0cdbff63-75ed-571f-bb5d-141c9065f578",
+    "e2901c47-c750-59f1-a657-4d8a674be5f8"
   ],
   "textures": [
     {
@@ -1153,7 +1313,7 @@
       "saved": true,
       "visible": true,
       "uuid": "0cf152b7-04bb-5c43-92dc-6385631dcf8a",
-      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAADpklEQVR4nL1XX2vTMRRNSxhI57ZS2KbrRoVi+yTODVbwwW/ghxIf/DrzZeCDUFDoYGX6ILRSXKeb2rLSzrZWZDg56U68SZPSIXrGjyQ3ae7/e7PEk6fPLtUVFhcX1fn5uQohtheiX4emT05OFL5isah6vZ7dLD9/bcZHjx+aEWeI4XCoCoWCqlQqqlQqqRupm3ZvNOyr4+Nju+beh+ZHM561v9o93KFxWTqddiQD883NbYdWffnWCjM/P+8IC6b1et3MU6mUEZBIpQbeery/srJi1klutFotNRgMLPN2u602FtaiAgGwmgQ0IhN+obWE7na7ZgIrQEsy385vqvqPd6pWbljawvq6CgHWwOUYYR0o4iObzdo53Lm0tDQWQAlMMN9vOLSeOpu4GIFE8/umjoHnTBCSCJ80qp/MfLe8q4o7eYd55csr1Sp3xmfvZuxl0IR+JVPMyQT3hiwCICscC4DRQePQMD7cP1BraxuGbpi/79g4+Dw8imontYcQiC2sZRZJaE5wEH9SCGh/ejpOH2mN0dyfDADgd2laKYhPkwJaAWQawvcUgowBGRsMXIkQoxhwFhZBYDou8IWQQErCFT4QSKwJzG2fGS0UDMK00B6acQ0hJJ3APs9hlOWVqSUBmixaE0FYuCoe02o9D8uSO6eT9jyifFraySxgttAKmjksAaHgI5qOGmDkZfAf/ciLcddkKQ6vKbD2mcOPrGiSOUG6TCvQyISjtIhvHccCKgCkpAworuXIi+gi6f9rteNuIKVI8/ewlr2DrfxvoNHPIcnPi1+OlGixhN/vJfAm8Nv5rIAyE0EoTe/XcJnPfnqFaoBErVZz1hQ6iR/iY78GU36SsV9MQrkNoRgfMcDiEnraYZkuoWAMaQjNsC/jB6nKxwsEx5yCavlDWeFiVVCacloAzwqNS+XTKfRGlO1V7rEYyTUgaTgf6gdWAPUPQCGZtnQLId2n/YLjY1pF80HNaQk+RGLvAsC+iv8npKK62WzaxfLysnl4yPloNHLoEqCHXr2AXyFjVkg82C7Zf806nZ7a2rqvqtU3Kpdzn+D9ft/Zz2TGtX91ddX4GAxigcaa4guA+EheXFwqflIrMOSXyWRULpdz9uVveHnoQSILGeINrV6mqvYP7+29CF4yyz7KOoOafpZBzhriFCKtE/YAmlE+f8fMG40jOyfoFlglBDStb4PvTsMCIzaz29nxM18GYeLe/R1jx9i/5RQs9lzLZm9FfzcLfgN11IdjRscxQAAAAABJRU5ErkJggg=="
+      "source": "data:image/png;base64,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"
     },
     {
       "name": "crucible_emissive.png",
@@ -1173,7 +1333,7 @@
       "saved": true,
       "visible": true,
       "uuid": "159e69ed-d6e1-5d70-b671-e1df6af13bee",
-      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAtUlEQVR4nGNgGAU4wI7sX/8f7/r/n4HGgAmX5R9e/WWQdWNkRBajiwN2QC2PWM3JiC5Gc7Aj+9f/FaHf/xMSo1kIfEDzJbbQoKkDIqAWweJ7z4ktGA6idlpgxCYICnIBMWZwiCA7ihahwYhLAhbvIIdo+7MyHJ39g6ZRMQpGwSgYBaNgwAAjLQzdWfXhzqU756+A2KWrHANoYQfRDmEYaNAdtn/DoHYEIz0cMGjSxCgYBYMSAAAWV2xYKBIfrgAAAABJRU5ErkJggg=="
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAmUlEQVR4nGNgGArgQPf3j4sLHj4ZEMsXFzx8QlfLD3R//0h3y2cW3rqELgayGNkxxOghBzBiE0T2tay0GK9DKSc/NSwj2gHYHBI7QV6GgQaACV9wgiwFhQA2B1ErCvACQumAGoAFl8UwNi3jfxSMglEwCkYBXcDSysfPQXhAgnvpULCciVaWY2PTHSwdClEw/CwfBaOAgUQAAPeGZEfiOtbeAAAAAElFTkSuQmCC"
     }
   ],
   "display": {

@@ -27,6 +27,7 @@ final class SmallCrucibleEffects {
 	private static final int SHADE = 0x7136AA;
 	private static final int MAGIC = 0xAF68F1;
 	private static final int ACCENT = 0xE2B8FF;
+	private static final double WELL_SPARK_START_Y = CrucibleShapes.CRUCIBLE_WELL_Y / 16.0 + 0.04;
 	private static final int VIEW_DISTANCE_SQUARED = 24 * 24;
 	private static final int MAX_VISIBLE_CENTERS = 12;
 	private static final Set<BlockPos> VISIBLE_CENTERS = new HashSet<>();
@@ -98,7 +99,7 @@ final class SmallCrucibleEffects {
 		for (int dot = 0; dot < detail + 1; dot++) {
 			double cycle = (progress * 5 + dot / 3.0) % 1;
 			double angle = progress * 12 + dot * 2.40;
-			Vec3 at = new Vec3(0.5 + 0.15 * Math.cos(angle), 0.76 + 0.36 * cycle, 0.5 + 0.15 * Math.sin(angle));
+			Vec3 at = new Vec3(0.5 + 0.15 * Math.cos(angle), WELL_SPARK_START_Y + 0.36 * cycle, 0.5 + 0.15 * Math.sin(angle));
 			square(pose, out, at, right, up, 0.018 + 0.006 * dot, dot == 0 ? MAGIC : SHADE,
 				glow * ease(cycle * 4) * ease((1 - cycle) * 4));
 		}

@@ -19,6 +19,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -37,6 +38,25 @@ import dev.veldar.rite.crucible.SmallCrucibleRites;
 public class SmallCrucibleGameTest {
 	private static final BlockPos CENTER = new BlockPos(5, 1, 5);
 	private static final List<Direction> SIDES = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
+
+	@GameTest
+	public void centreRayHitsTheRecessAndRimAtTheirVisibleHeights(GameTestHelper helper) {
+		CrucibleBlockEntity crucible = build(helper, CENTER);
+		BlockPos pos = crucible.getBlockPos();
+		var level = helper.getLevel();
+		var state = crucible.getBlockState();
+		Vec3 recess = Vec3.atBottomCenterOf(pos);
+		Vec3 rim = recess.add(-7 / 16.0, 0, 0);
+		for (VoxelShape shape : List.of(state.getShape(level, pos), state.getCollisionShape(level, pos))) {
+			var recessHit = shape.clip(recess.add(0, 2, 0), recess, pos);
+			var rimHit = shape.clip(rim.add(0, 2, 0), rim, pos);
+			helper.assertTrue(recessHit != null && recessHit.getLocation().y == pos.getY() + 15 / 16.0,
+				"the middle of the insert is one model unit below the rim");
+			helper.assertTrue(rimHit != null && rimHit.getLocation().y == pos.getY() + 1,
+				"the full-width rim reaches the top of the block");
+		}
+		helper.succeed();
+	}
 
 	@GameTest
 	public void itemStrikeChecksReachViewOcclusionAndSlotRevision(GameTestHelper helper) {

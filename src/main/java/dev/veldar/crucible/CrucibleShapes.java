@@ -5,7 +5,10 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class CrucibleShapes {
-	// Cuboids follow the visible model, including the open surface of each recess.
+	// The dimensions of the recessed top are in model units (sixteenths of a block).
+	public static final int CRUCIBLE_WELL_INSET = 4;
+	public static final int CRUCIBLE_WELL_Y = 15;
+
 	public static final VoxelShape CRUCIBLE = Shapes.or(
 		Block.box(0, 0, 0, 16, 2, 16),
 		Block.box(0.75, 2, 0.75, 15.25, 2.75, 15.25),
@@ -25,18 +28,12 @@ public final class CrucibleShapes {
 		Block.box(12.375, 4.25, 1.375, 14.625, 11.25, 3.625),
 		Block.box(1.375, 4.25, 12.375, 3.625, 11.25, 14.625),
 		Block.box(12.375, 4.25, 12.375, 14.625, 11.25, 14.625),
-		Block.box(1.125, 11.75, 1.125, 14.875, 14.5, 3.75),
-		Block.box(1.125, 11.75, 12.25, 14.875, 14.5, 14.875),
-		Block.box(1.125, 11.75, 3.75, 3.75, 14.5, 12.25),
-		Block.box(12.25, 11.75, 3.75, 14.875, 14.5, 12.25),
-		Block.box(0.5, 14.5, 0.5, 15.5, 15.5, 3.25),
-		Block.box(0.5, 14.5, 12.75, 15.5, 15.5, 15.5),
-		Block.box(0.5, 14.5, 3.25, 3.25, 15.5, 12.75),
-		Block.box(12.75, 14.5, 3.25, 15.5, 15.5, 12.75),
-		Block.box(0.25, 14.375, 0.25, 3.5, 16.0, 3.5),
-		Block.box(12.5, 14.375, 0.25, 15.75, 16.0, 3.5),
-		Block.box(0.25, 14.375, 12.5, 3.5, 16.0, 15.75),
-		Block.box(12.5, 14.375, 12.5, 15.75, 16.0, 15.75)
+		Block.box(2, 11.75, 2, 14, 12, 14),
+		Block.box(0, 12, 0, 16, CRUCIBLE_WELL_Y, 16),
+		Block.box(0, CRUCIBLE_WELL_Y, 0, 16, 16, CRUCIBLE_WELL_INSET),
+		Block.box(0, CRUCIBLE_WELL_Y, 16 - CRUCIBLE_WELL_INSET, 16, 16, 16),
+		Block.box(0, CRUCIBLE_WELL_Y, CRUCIBLE_WELL_INSET, CRUCIBLE_WELL_INSET, 16, 16 - CRUCIBLE_WELL_INSET),
+		Block.box(16 - CRUCIBLE_WELL_INSET, CRUCIBLE_WELL_Y, CRUCIBLE_WELL_INSET, 16, 16, 16 - CRUCIBLE_WELL_INSET)
 	).optimize();
 
 	public static final VoxelShape PEDESTAL = Shapes.or(

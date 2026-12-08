@@ -15,14 +15,14 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 final class CrucibleRunes {
-	static final CrucibleRunes CENTER = new CrucibleRunes("crucible", 2, 12, 0.5F);
-	static final CrucibleRunes PEDESTAL = new CrucibleRunes("pedestal", 4, 16, 0);
+	static final CrucibleRunes CENTER = new CrucibleRunes("crucible", 2,
+		CrucibleShapes.CRUCIBLE_WELL_INSET, CrucibleShapes.CRUCIBLE_WELL_Y, 0.5F);
+	static final CrucibleRunes PEDESTAL = new CrucibleRunes("pedestal", 4, 2, 16, 0);
 
 	private static final float PANEL_U = 16 / 32F;
 	private static final float PANEL_V = 12 / 32F;
 	private static final float PANEL_BOTTOM = 3 / 16F;
 	private static final float PANEL_TOP = 12 / 16F;
-	private static final float WELL_INSET = 2 / 16F;
 	private static final float WELL_TEXTURE_SIZE = 16 / 32F;
 	private static final float OFFSET = 1 / 1024F;
 	private static final double FADE_TICKS = 6;
@@ -32,13 +32,15 @@ final class CrucibleRunes {
 	private final WeakHashMap<BlockEntity, Afterglow> lastLit = new WeakHashMap<>();
 	private final RenderType renderType;
 	private final float inset;
+	private final float wellInset;
 	private final float wellY;
 	private final float wellV;
 
-	private CrucibleRunes(String block, float inset, float wellY, float wellV) {
+	private CrucibleRunes(String block, float inset, float wellInset, float wellY, float wellV) {
 		this.renderType = RenderTypes.entityTranslucentEmissive(
 			Identifier.fromNamespaceAndPath("veldar", "textures/block/" + block + "_emissive.png"));
 		this.inset = inset / 16F;
+		this.wellInset = wellInset / 16F;
 		this.wellY = wellY / 16F + OFFSET;
 		this.wellV = wellV;
 	}
@@ -75,13 +77,13 @@ final class CrucibleRunes {
 				face(pose, out, Direction.WEST, near, lo, near, hi, color);
 			}
 			if (wellAlpha > 0) {
-				float hi = 1 - WELL_INSET;
+				float hi = 1 - wellInset;
 				float wellBottomV = wellV + WELL_TEXTURE_SIZE;
 				int color = (wellAlpha << 24) | 0xFFFFFF;
-				vertex(pose, out, Direction.UP, WELL_INSET, wellY, WELL_INSET, PANEL_U, wellV, color);
-				vertex(pose, out, Direction.UP, WELL_INSET, wellY, hi, PANEL_U, wellBottomV, color);
+				vertex(pose, out, Direction.UP, wellInset, wellY, wellInset, PANEL_U, wellV, color);
+				vertex(pose, out, Direction.UP, wellInset, wellY, hi, PANEL_U, wellBottomV, color);
 				vertex(pose, out, Direction.UP, hi, wellY, hi, 1, wellBottomV, color);
-				vertex(pose, out, Direction.UP, hi, wellY, WELL_INSET, 1, wellV, color);
+				vertex(pose, out, Direction.UP, hi, wellY, wellInset, 1, wellV, color);
 			}
 		});
 	}

@@ -258,6 +258,7 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 					item -> dev.veldar.artifact.Artifacts.isMaster(item.getItem())).size() == 1),
 				"the real owner click drops exactly one artifact");
 
+			double eyeY = centre.getY() + 1.65;
 			singleplayer.getServer().computeOnServer(server -> {
 				var level = server.overworld();
 				var crucible = (CrucibleBlockEntity) level.getBlockEntity(centre);
@@ -267,12 +268,12 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 				ItemStack stored = drop.getItem().copy();
 				drop.discard();
 				check(crucible.placeItem(level, player.getUUID(), stored), "restage the same artifact");
-				player.teleportTo(centre.getX() + .5, centre.getY() + 2.45 - player.getEyeHeight(), centre.getZ() + 3.5);
+				player.teleportTo(centre.getX() + .5, eyeY - player.getEyeHeight(), centre.getZ() + 3.5);
 				return null;
 			});
-			context.waitFor(mc -> mc.player.getEyeY() > centre.getY() + 2.2
+			context.waitFor(mc -> Math.abs(mc.player.getEyeY() - eyeY) < .02
 				&& mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible && !crucible.getItem().isEmpty(), 40);
-			// The sight line crosses the lower transparent corner of the FIXED sprite before hitting the far rim.
+			// The shallower sight line crosses the lower transparent corner of the FIXED sprite before hitting the new rim.
 			aim(context, centre, idle.add(.30, -.20, 0));
 			context.waitFor(mc -> mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
 				&& hit.getBlockPos().equals(centre) && hit.getLocation().z < centre.getZ() + .47, 40);
