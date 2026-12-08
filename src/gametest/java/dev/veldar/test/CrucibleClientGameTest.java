@@ -8,11 +8,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -24,6 +28,7 @@ import dev.veldar.Veldar;
 import dev.veldar.access.AccessResult;
 import dev.veldar.access.AccessService;
 import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.crucible.CrucibleItemPose;
 import dev.veldar.crucible.CrucibleRenderer;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.crucible.PedestalRenderer;
@@ -160,7 +165,101 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 		}
 		legacy033World(context);
 		smallRiteLateTrackingAndRestart(context);
+		leftClickAboveRim(context);
 		check(VersionCheck.accepted() >= 2, "both client joins completed the existing version handshake");
+	}
+
+	private static void leftClickAboveRim(ClientGameTestContext context) {
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+			singleplayer.getConnection().waitForChunksRender();
+			BlockPos centre = singleplayer.getServer().computeOnServer(server -> {
+				var level = server.overworld();
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				BlockPos pos = player.blockPosition().above(4);
+				for (BlockPos cell : BlockPos.betweenClosed(pos.offset(-4, 0, -4), pos.offset(4, 4, 4))) {
+					level.setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+				}
+				level.setBlockAndUpdate(pos, VeldarBlocks.CRUCIBLE.defaultBlockState());
+				for (Direction side : Direction.Plane.HORIZONTAL) {
+					level.setBlockAndUpdate(pos.relative(side, 2), VeldarBlocks.PEDESTAL.defaultBlockState());
+				}
+				player.setGameMode(GameType.CREATIVE);
+				check(!dev.veldar.VeldarPermissions.isAdmin(player), "the owner test world has no admin bypass");
+				player.getAbilities().flying = true;
+				player.onUpdateAbilities();
+				player.teleportTo(pos.getX() + 0.5, pos.getY() + CrucibleItemPose.CENTER_Y - player.getEyeHeight(), pos.getZ() + 3.5);
+				var crucible = (CrucibleBlockEntity) level.getBlockEntity(pos);
+				check(crucible.placeOrdinaryItem(new ItemStack(Items.COBBLED_DEEPSLATE)), "block primary is stored");
+				var offering = (PedestalBlockEntity) level.getBlockEntity(pos.north(2));
+				check(offering.placeItem(new ItemStack(Items.AMETHYST_SHARD)), "offering is stored");
+				check(SmallCrucibleRites.start(player, crucible), "rite starts");
+				return pos;
+			});
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+				&& crucible.getSmallAnimation() != null
+				&& crucible.getSmallAnimation().progress(mc.level.getGameTime(), 0) >= .16
+				&& crucible.getBlockState().getLightEmission() == 11
+				&& mc.level.getBlockState(centre.north(2)).getLightEmission() == 5
+				&& mc.level.getBrightness(LightLayer.BLOCK, centre.above()) >= 8, 100);
+			Vec3 idle = Vec3.atLowerCornerOf(centre).add(CrucibleItemPose.center(-1, 0));
+			pressAttackInAir(context, centre, idle.add(0, .32, 0));
+			check(singleplayer.getServer().computeOnServer(server -> {
+				var level = server.overworld();
+				var crucible = (CrucibleBlockEntity) level.getBlockEntity(centre);
+				return CrucibleRiteService.isClaimed(crucible) && crucible.getItem().is(Items.COBBLED_DEEPSLATE)
+					&& level.getEntitiesOfClass(ItemEntity.class, new AABB(centre).inflate(3)).isEmpty();
+			}), "a real left click on the raised model cannot extract an active primary");
+
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+				&& crucible.getItem().is(Items.POLISHED_DEEPSLATE), 220);
+			pressAttackInAir(context, centre, idle);
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+				&& crucible.getItem().isEmpty(), 40);
+			pressAttackInAir(context, centre, idle);
+			check(singleplayer.getServer().computeOnServer(server -> {
+				var level = server.overworld();
+				return level.getBlockState(centre).is(VeldarBlocks.CRUCIBLE)
+					&& level.getEntitiesOfClass(ItemEntity.class, new AABB(centre).inflate(3),
+						item -> item.getItem().is(Items.POLISHED_DEEPSLATE)).size() == 1;
+			}), "repeated real left click drops one result and leaves the casing untouched");
+
+			NameAndId stranger = new NameAndId(new UUID(0, 616), "StrikeStranger");
+			singleplayer.getServer().computeOnServer(server -> {
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				var level = server.overworld();
+				var crucible = (CrucibleBlockEntity) level.getBlockEntity(centre);
+				var master = Masters.byId(Veldar.id("dry_wind")).orElseThrow();
+				var artifact = MasterService.reissue(server, master, player.nameAndId(), 1).stack();
+				check(crucible.placeItem(level, player.getUUID(), artifact), "the owner stores their artifact");
+				MasterService.setOwner(server, Veldar.id("dry_wind"), stranger);
+				return null;
+			});
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+				&& dev.veldar.artifact.Artifacts.isMaster(crucible.getItem()), 40);
+			context.waitTicks(12);
+			pressAttackInAir(context, centre, idle);
+			check(singleplayer.getServer().computeOnServer(server ->
+				!((CrucibleBlockEntity) server.overworld().getBlockEntity(centre)).getItem().isEmpty()),
+				"real left click by a non-owner leaves the artifact in the slot");
+			singleplayer.getServer().computeOnServer(server -> {
+				MasterService.setOwner(server, Veldar.id("dry_wind"), singleplayer.getConnection().getServerPlayer().nameAndId());
+				return null;
+			});
+			pressAttackInAir(context, centre, idle);
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+				&& crucible.getItem().isEmpty(), 40);
+			check(singleplayer.getServer().computeOnServer(server ->
+				server.overworld().getEntitiesOfClass(ItemEntity.class, new AABB(centre).inflate(3),
+					item -> dev.veldar.artifact.Artifacts.isMaster(item.getItem())).size() == 1),
+				"the real owner click drops exactly one artifact");
+		}
+	}
+
+	private static void pressAttackInAir(ClientGameTestContext context, BlockPos centre, Vec3 point) {
+		aim(context, centre, point);
+		context.waitFor(mc -> mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.MISS, 40);
+		context.getInput().pressMouse(0);
+		context.waitTicks(3);
 	}
 
 	private static void smallRiteLateTrackingAndRestart(ClientGameTestContext context) {
@@ -209,7 +308,8 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 				&& crucible.getItemForRender().is(Items.COBBLED_DEEPSLATE) && crucible.getSmallAnimation() == null
 				&& mc.level.getBlockEntity(centre.north(2)) instanceof PedestalBlockEntity offering
 				&& ItemStack.matches(offering.getItemForRender(), new ItemStack(Items.AMETHYST_SHARD, 2))
-				&& offering.getSmallAnimation() == null, 100);
+				&& offering.getSmallAnimation() == null
+				&& crucible.getBlockState().getLightEmission() == 0 && offering.getBlockState().getLightEmission() == 0, 100);
 			check(singleplayer.getServer().computeOnServer(server -> {
 				var level = server.overworld();
 				return !CrucibleRiteService.isClaimed(level.getBlockEntity(centre)) && Direction.Plane.HORIZONTAL.stream()

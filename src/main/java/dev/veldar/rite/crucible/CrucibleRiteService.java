@@ -36,6 +36,7 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Notch;
 import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.crucible.CrucibleLighting;
 import dev.veldar.crucible.CrucibleVisuals;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.data.MasterEntry;
@@ -115,6 +116,9 @@ public final class CrucibleRiteService {
 			price, payment, positions, snapshots,
 			level.getGameTime());
 		RITES.put(centre, rite);
+		crucible.invalidateStrike();
+		CrucibleLighting.set(level, centre.pos(), true);
+		for (BlockPos pos : positions) CrucibleLighting.set(level, pos, true);
 		FLAGS.remove(owner.getUUID());
 		return true;
 	}
@@ -157,7 +161,10 @@ public final class CrucibleRiteService {
 		if (rite.elapsed < BEAM_END_TICK) {
 			int index = rite.elapsed / 20;
 			CrucibleVisuals.sendRitePull(crucible, level, rite.pedestals.get(index), rite.elapsed % 20);
-			if (rite.elapsed % 20 == 19) setHidden(rite, index, true);
+			if (rite.elapsed % 20 == 19) {
+				setHidden(rite, index, true);
+				CrucibleLighting.set(level, rite.pedestals.get(index), false);
+			}
 		} else if (rite.elapsed < 120) {
 			CrucibleVisuals.sendRiteEther(crucible, level, rite.owner, rite.elapsed - BEAM_END_TICK);
 		} else {
@@ -374,8 +381,14 @@ public final class CrucibleRiteService {
 
 	private static void finish(Rite rite) {
 		ServerLevel centreLevel = rite.owner.level().getServer().getLevel(rite.centre.dimension());
-		if (centreLevel != null && centreLevel.getBlockEntity(rite.centre.pos()) instanceof CrucibleBlockEntity crucible) {
-			crucible.setRiteRise(0);
+		if (centreLevel != null) {
+			BlockPos pos = rite.centre.pos();
+			if (centreLevel.hasChunkAt(pos) && centreLevel.getBlockEntity(pos) instanceof CrucibleBlockEntity crucible) {
+				crucible.setRiteRise(0);
+				crucible.invalidateStrike();
+			}
+			CrucibleLighting.set(centreLevel, pos, false);
+			for (BlockPos pedestal : rite.pedestals) CrucibleLighting.set(centreLevel, pedestal, false);
 		}
 		RITES.remove(rite.centre);
 		for (int i = 0; i < rite.pedestals.size(); i++) setHidden(rite, i, false);
@@ -386,7 +399,8 @@ public final class CrucibleRiteService {
 	private static void setHidden(Rite rite, int index, boolean hidden) {
 		ServerLevel level = rite.owner.level().getServer().getLevel(rite.centre.dimension());
 		if (level == null) return;
-		if (level.getBlockEntity(rite.pedestals.get(index)) instanceof PedestalBlockEntity pedestal) {
+		BlockPos pos = rite.pedestals.get(index);
+		if (level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof PedestalBlockEntity pedestal) {
 			pedestal.setRiteHidden(rite.nonce, hidden);
 		}
 	}

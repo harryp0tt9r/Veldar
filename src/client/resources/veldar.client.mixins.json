@@ -6,6 +6,7 @@
 		"PatrolEntityMixin",
 		"PatrolHelmetLayerMixin",
 		"PatrolMinecraftMixin",
+		"CrucibleAttackMixin",
 		"AbstractClientPlayerMixin",
 		"FirstPersonHandsAndItemsMixin",
 		"GuiGraphicsExtractorMixin"

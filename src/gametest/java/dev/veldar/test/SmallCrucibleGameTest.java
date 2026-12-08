@@ -2,6 +2,7 @@ package dev.veldar.test;
 
 import java.util.List;
 
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -17,6 +18,7 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -24,6 +26,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.crucible.CrucibleItemStrike;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.mana.ManaService;
@@ -34,6 +37,50 @@ import dev.veldar.rite.crucible.SmallCrucibleRites;
 public class SmallCrucibleGameTest {
 	private static final BlockPos CENTER = new BlockPos(5, 1, 5);
 	private static final List<Direction> SIDES = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
+
+	@GameTest
+	public void itemStrikeChecksReachViewOcclusionAndSlotRevision(GameTestHelper helper) {
+		CrucibleBlockEntity crucible = build(helper, CENTER);
+		BlockPos pos = crucible.getBlockPos();
+		ServerLevel level = helper.getLevel();
+		ServerPlayer player = player(helper);
+		for (int offset = 0; offset <= 3; offset++) {
+			level.setBlockAndUpdate(pos.south(offset).above(), Blocks.AIR.defaultBlockState());
+		}
+		putPrimary(helper, crucible, Items.COBBLED_DEEPSLATE);
+		var revision = crucible.strikeRevision();
+		Vec3 anchor = CrucibleItemStrike.anchor(crucible, level.getGameTime(), 0);
+		Vec3 feet = anchor.add(0, -player.getEyeHeight(), 3);
+		player.snapTo(feet.x, feet.y, feet.z + 5);
+		player.lookAt(EntityAnchorArgument.Anchor.EYES, anchor);
+		helper.assertFalse(CrucibleItemStrike.strike(player, pos, revision), "out of real interaction reach");
+
+		player.snapTo(feet.x, feet.y, feet.z);
+		player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
+		helper.assertFalse(CrucibleItemStrike.strike(player, pos, revision), "casing reticle is outside the item's visible ray");
+		player.lookAt(EntityAnchorArgument.Anchor.EYES, anchor);
+		BlockPos wall = pos.south().above();
+		level.setBlockAndUpdate(wall, Blocks.GLASS.defaultBlockState());
+		helper.assertFalse(CrucibleItemStrike.strike(player, pos, revision), "glass occludes the displayed item");
+		level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+
+		PedestalBlockEntity offering = CrucibleTestUtil.pedestal(helper, CENTER.north(2));
+		put(helper, offering, Items.AMETHYST_SHARD, 1);
+		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "start ritual");
+		helper.assertFalse(CrucibleItemStrike.strike(player, pos, crucible.strikeRevision()), "a live claim locks the slot");
+		ServerPlayerEvents.LEAVE.invoker().onLeave(player);
+		helper.assertFalse(CrucibleItemStrike.strike(player, pos, revision), "pre-rite click is stale after cancellation");
+
+		var idleRevision = crucible.strikeRevision();
+		helper.assertTrue(CrucibleItemStrike.strike(player, pos, idleRevision), "working strike above the block");
+		helper.assertTrue(crucible.getItem().isEmpty() && level.getBlockState(pos).is(VeldarBlocks.CRUCIBLE), "slot empties and the casing remains");
+		helper.assertFalse(CrucibleItemStrike.strike(player, pos, idleRevision), "duplicate packet cannot drop twice");
+		putPrimary(helper, crucible, Items.COBBLED_DEEPSLATE);
+		helper.assertFalse(CrucibleItemStrike.strike(player, pos, idleRevision), "a replacement has a new revision");
+		helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTER, new ItemStack(Items.COBBLED_DEEPSLATE)), 1,
+			Component.literal("exactly one original item dropped"));
+		helper.succeed();
+	}
 
 	@GameTest(maxTicks = 400)
 	public void realClicksAndDefaultDuration(GameTestHelper helper) {
@@ -64,11 +111,20 @@ public class SmallCrucibleGameTest {
 		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "duplicate activation in the same tick is idempotent");
 		player.setShiftKeyDown(false);
 		helper.assertTrue(CrucibleRiteService.isClaimedBySmallRite(crucible), "shared center claim acquired");
+		helper.assertTrue(crucible.getBlockState().getLightEmission() == 11 && north.getBlockState().getLightEmission() == 0,
+			"activation lights the center before the offerings");
 		helper.assertTrue(CrucibleRiteService.isClaimed(CrucibleTestUtil.pedestal(helper, CENTER.east(2))), "empty positions are claimed too");
 		helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER.north(2)).consumesAction(), "claimed offering stays locked");
 		helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "claimed primary stays locked");
 
+		helper.runAfterDelay(45, () -> {
+			helper.assertTrue(north.getBlockState().getLightEmission() == 5
+				&& CrucibleTestUtil.pedestal(helper, CENTER.east(2)).getBlockState().getLightEmission() == 0,
+				"only participating pedestals light in the transfer phase");
+		});
 		helper.runAfterDelay(160, () -> {
+			helper.assertTrue(crucible.getBlockState().getLightEmission() == 11 && north.getBlockState().getLightEmission() == 0,
+				"absorbed offering goes dark before the center");
 			helper.assertTrue(north.getItem().is(Items.AMETHYST_SHARD), "visually absorbed offering has not been consumed");
 			helper.assertTrue(crucible.getItem().is(Items.COBBLED_DEEPSLATE), "output does not appear before commit");
 			helper.assertValueEqual(crucible.getSmallAnimation().duration(), 200, Component.literal("default duration"));
@@ -77,6 +133,7 @@ public class SmallCrucibleGameTest {
 		helper.runAfterDelay(210, () -> {
 			helper.assertTrue(ItemStack.matches(crucible.getItem(), new ItemStack(Items.POLISHED_DEEPSLATE)), "only the ordinary result is issued");
 			helper.assertFalse(Artifacts.isArtifact(crucible.getItem()), "the result carries no artifact identity");
+			helper.assertValueEqual(crucible.getBlockState().getLightEmission(), 0, Component.literal("success switches off the center"));
 			helper.assertValueEqual(ManaService.centi(player), etherBefore, Component.literal("ordinary crafting makes no ether transaction"));
 			helper.assertTrue(north.getItem().isEmpty(), "one offering consumed");
 			helper.assertFalse(SmallCrucibleRites.start(player, crucible), "cannot repeat completion with the output");
@@ -284,6 +341,8 @@ public class SmallCrucibleGameTest {
 			player.setShiftKeyDown(false);
 			helper.assertTrue(first.getItem().is(Items.COBBLED_DEEPSLATE) && shared.getItem().is(Items.AMETHYST_SHARD), "cancellation preserves inputs");
 			helper.assertTrue(first.getSmallAnimation() == null && shared.getSmallAnimation() == null, "cancellation clears display state");
+			helper.assertTrue(first.getBlockState().getLightEmission() == 0 && shared.getBlockState().getLightEmission() == 0,
+				"cancellation clears light");
 			helper.assertTrue(SmallCrucibleRites.start(stranger, second), "second rite can acquire the released pedestal");
 			helper.assertFalse(CrucibleRiteService.start(player, first), "stage II cannot use the ordinary primary");
 			helper.succeed();
@@ -357,6 +416,8 @@ public class SmallCrucibleGameTest {
 			helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, broken, dropped), 1, Component.literal("one input drop"));
 			helper.assertFalse(CrucibleRiteService.isClaimed(crucible) || CrucibleRiteService.isClaimed(north), "destruction releases every claim");
 			helper.assertTrue(crucible.getSmallAnimation() == null && north.getSmallAnimation() == null, "destruction clears animations");
+			helper.assertTrue(helper.getLevel().getBlockState(crucible.getBlockPos()).getLightEmission() == 0
+				&& helper.getLevel().getBlockState(north.getBlockPos()).getLightEmission() == 0, "destruction clears surviving blocks' light");
 			helper.assertTrue(center ? north.getItem().is(Items.AMETHYST_SHARD) : crucible.getItem().is(Items.COBBLED_DEEPSLATE),
 				"remaining input stays in its original slot");
 			CrucibleTestUtil.clearDrops(helper, broken);
@@ -402,6 +463,8 @@ public class SmallCrucibleGameTest {
 			helper.assertValueEqual(loadedCenter.saveWithFullMetadata(TestUtil.regs(helper)), centerBefore, Component.literal("center contents survive unchanged"));
 			helper.assertValueEqual(loadedNorth.saveWithFullMetadata(TestUtil.regs(helper)), northBefore, Component.literal("stack survives unchanged"));
 			helper.assertTrue(loadedCenter.getSmallAnimation() == null && loadedNorth.getSmallAnimation() == null, "fresh instances have no stale effects");
+			helper.assertTrue(loadedCenter.getBlockState().getLightEmission() == 0 && loadedNorth.getBlockState().getLightEmission() == 0,
+				"reloaded blocks clear saved emissions");
 			helper.succeed();
 		});
 	}

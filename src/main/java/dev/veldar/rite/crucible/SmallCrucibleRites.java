@@ -23,6 +23,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.crucible.CrucibleLighting;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.crucible.SmallCrucibleAnimation;
 import dev.veldar.item.VeldarBlocks;
@@ -76,7 +77,7 @@ public final class SmallCrucibleRites {
 		Craft existing = ACTIVE.get(GlobalPos.of(level.dimension(), crucible.getBlockPos()));
 		if (existing == null) return start(player, crucible);
 		if (!existing.player.getUUID().equals(player.getUUID())) return false;
-		if (level.getGameTime() != existing.start) finish(existing);
+		if (level.getGameTime() != existing.start) finish(existing, false);
 		return true;
 	}
 
@@ -119,9 +120,10 @@ public final class SmallCrucibleRites {
 		ACTIVE.put(center, craft);
 		crucible.setSmallAnimation(new SmallCrucibleAnimation(start, recipe.duration(), offerings, -1));
 		for (PedestalBlockEntity pedestal : pedestals) {
-			pedestal.setSmallAnimation(new SmallCrucibleAnimation(start, recipe.duration(), offerings,
-				offerings.indexOf(pedestal.getBlockPos())));
+			int index = offerings.indexOf(pedestal.getBlockPos());
+			if (index >= 0) pedestal.setSmallAnimation(new SmallCrucibleAnimation(start, recipe.duration(), offerings, index));
 		}
+		CrucibleLighting.set(level, center.pos(), true);
 		level.playSound(null, center.pos(), SoundEvents.AMETHYST_BLOCK_PLACE, SoundSource.BLOCKS, .55F, .72F);
 		return true;
 	}
@@ -135,14 +137,24 @@ public final class SmallCrucibleRites {
 			return true;
 		}
 		if (elapsed % 20 == 0 && !valid(craft, level)) {
-			finish(craft);
+			finish(craft, false);
 			return true;
 		}
 		int count = craft.offerings.size();
 		double progress = (double) elapsed / craft.recipe.duration();
-		while (craft.sounded < count && progress >= SmallCrucibleAnimation.offeringBoundary(craft.sounded + 1, count)) {
-			BlockPos pos = craft.offerings.get(craft.sounded++);
-			level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.BLOCKS, .55F, .9F);
+		if (!craft.absorbing && progress >= SmallCrucibleAnimation.ACTIVATION_END) {
+			craft.absorbing = true;
+			for (BlockPos pos : craft.offerings) CrucibleLighting.set(level, pos, true);
+			level.playSound(null, craft.center.pos(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, .35F, .9F);
+		}
+		while (craft.absorbed < count && progress >= SmallCrucibleAnimation.offeringBoundary(craft.absorbed + 1, count)) {
+			BlockPos pos = craft.offerings.get(craft.absorbed++);
+			CrucibleLighting.set(level, pos, false);
+			level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.BLOCKS, .5F, .85F);
+		}
+		if (!craft.concentrating && progress >= SmallCrucibleAnimation.ABSORPTION_END) {
+			craft.concentrating = true;
+			level.playSound(null, craft.center.pos(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, .28F, 1.15F);
 		}
 		return true;
 	}
@@ -150,7 +162,7 @@ public final class SmallCrucibleRites {
 	private static void commit(Craft craft, ServerLevel level) {
 		if (ACTIVE.get(craft.center) != craft) return;
 		if (!valid(craft, level)) {
-			finish(craft);
+			finish(craft, false);
 			return;
 		}
 
@@ -164,8 +176,7 @@ public final class SmallCrucibleRites {
 			if (craft.offerings.contains(pedestal.getBlockPos())) pedestal.setChanged();
 		}
 		craft.crucible.setChanged();
-		finish(craft);
-		level.playSound(null, craft.center.pos(), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.BLOCKS, .65F, 1.25F);
+		finish(craft, true);
 	}
 
 	private static boolean valid(Craft craft, ServerLevel level) {
@@ -207,24 +218,35 @@ public final class SmallCrucibleRites {
 	static boolean abort(GlobalPos center) {
 		Craft craft = ACTIVE.get(center);
 		if (craft == null) return false;
-		finish(craft);
+		finish(craft, false);
 		return true;
 	}
 
 	static void onLeave(ServerPlayer player) {
 		for (Craft craft : List.copyOf(ACTIVE.values())) {
-			if (craft.player.getUUID().equals(player.getUUID())) finish(craft);
+			if (craft.player.getUUID().equals(player.getUUID())) finish(craft, false);
 		}
 	}
 
 	static void clear() {
-		for (Craft craft : List.copyOf(ACTIVE.values())) finish(craft);
+		for (Craft craft : List.copyOf(ACTIVE.values())) finish(craft, false);
 	}
 
-	private static void finish(Craft craft) {
+	private static void finish(Craft craft, boolean complete) {
 		if (!ACTIVE.remove(craft.center, craft)) return;
 		craft.crucible.setSmallAnimation(null);
-		for (PedestalBlockEntity pedestal : craft.pedestals) pedestal.setSmallAnimation(null);
+		for (PedestalBlockEntity pedestal : craft.pedestals) {
+			if (pedestal.getSmallAnimation() != null) pedestal.setSmallAnimation(null);
+		}
+		if (craft.crucible.getLevel() instanceof ServerLevel level) {
+			CrucibleLighting.set(level, craft.center.pos(), false);
+			for (BlockPos pos : craft.offerings) CrucibleLighting.set(level, pos, false);
+			if (loadedEntity(level, craft.center.pos()) == craft.crucible) {
+				level.playSound(null, craft.center.pos(),
+					complete ? SoundEvents.AMETHYST_CLUSTER_BREAK : SoundEvents.AMETHYST_BLOCK_FALL,
+					SoundSource.BLOCKS, complete ? .65F : .35F, complete ? 1.25F : .58F);
+			}
+		}
 		CrucibleRiteService.releaseClaims(craft.center, craft.nonce,
 			craft.pedestals.stream().map(BlockEntity::getBlockPos).toList());
 	}
@@ -242,7 +264,9 @@ public final class SmallCrucibleRites {
 		private final ItemStack result;
 		private final List<BlockPos> offerings;
 		private final long start;
-		private int sounded;
+		private boolean absorbing;
+		private int absorbed;
+		private boolean concentrating;
 
 		private Craft(GlobalPos center, UUID nonce, ServerPlayer player, CrucibleBlockEntity crucible,
 				List<PedestalBlockEntity> pedestals, ItemStack primary, List<ItemStack> snapshots,
