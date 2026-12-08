@@ -2,6 +2,8 @@ package dev.veldar.crucible;
 
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -19,6 +21,7 @@ import dev.veldar.rite.crucible.CrucibleRiteService;
 public final class PedestalBlockEntity extends BlockEntity {
 	private ItemStack item = ItemStack.EMPTY;
 	private boolean contentsDropped;
+	private @Nullable SmallCrucibleAnimation smallAnimation;
 	private transient boolean riteHidden;
 
 	public PedestalBlockEntity(BlockPos pos, BlockState state) {
@@ -27,6 +30,15 @@ public final class PedestalBlockEntity extends BlockEntity {
 
 	public ItemStack getItem() {
 		return item;
+	}
+
+	public @Nullable SmallCrucibleAnimation getSmallAnimation() {
+		return smallAnimation;
+	}
+
+	public void setSmallAnimation(@Nullable SmallCrucibleAnimation next) {
+		smallAnimation = next;
+		if (level instanceof ServerLevel serverLevel) serverLevel.getChunkSource().blockChanged(worldPosition);
 	}
 
 	public ItemStack getItemForRender() {
@@ -50,6 +62,12 @@ public final class PedestalBlockEntity extends BlockEntity {
 		return true;
 	}
 
+	public boolean placeSingleItem(ItemStack held) {
+		if (CrucibleRiteService.isClaimed(this) || !item.isEmpty() || held.isEmpty()) return false;
+		setItem(held.split(1));
+		return true;
+	}
+
 	public ItemStack takeItem() {
 		if (CrucibleRiteService.isClaimed(this)) return ItemStack.EMPTY;
 		ItemStack taken = item.copy();
@@ -58,13 +76,17 @@ public final class PedestalBlockEntity extends BlockEntity {
 	}
 
 	public void consumeForRite(UUID nonce, int count) {
+		stageRiteConsumption(nonce, count);
+		setChangedAndSync();
+	}
+
+	public void stageRiteConsumption(UUID nonce, int count) {
 		if (!CrucibleRiteService.claimMatches(this, nonce)) throw new IllegalStateException("pedestal claim lost");
 		if (item.getCount() < count) throw new IllegalStateException("preflighted offering disappeared");
 		ItemStack next = item.copy();
 		next.shrink(count);
 		item = next.isEmpty() ? ItemStack.EMPTY : next;
 		riteHidden = false;
-		setChangedAndSync();
 	}
 
 	public void setRiteHidden(UUID nonce, boolean hidden) {
@@ -124,6 +146,8 @@ public final class PedestalBlockEntity extends BlockEntity {
 		try {
 			item = CrucibleCodecs.readOrDefault(input, "item", ItemStack.OPTIONAL_CODEC, ItemStack.EMPTY).copy();
 			riteHidden = false;
+			smallAnimation = level != null && level.isClientSide()
+				? input.read(SmallCrucibleAnimation.KEY, SmallCrucibleAnimation.CODEC).orElse(null) : null;
 		} catch (RuntimeException error) {
 			dev.veldar.Veldar.LOGGER.error("Invalid pedestal data at {} in {}", worldPosition, level != null ? level.dimension() : "unbound", error);
 			throw error;
@@ -135,6 +159,7 @@ public final class PedestalBlockEntity extends BlockEntity {
 		CompoundTag tag = new CompoundTag();
 		tag.store("item", ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE),
 			getItemForRender());
+		if (smallAnimation != null) tag.store(SmallCrucibleAnimation.KEY, SmallCrucibleAnimation.CODEC, smallAnimation);
 		return tag;
 	}
 

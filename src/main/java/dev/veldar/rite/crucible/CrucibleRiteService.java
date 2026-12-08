@@ -59,6 +59,7 @@ public final class CrucibleRiteService {
 
 	public static void init() {
 		CrucibleRiteReserve.init();
+		SmallCrucibleRites.init();
 		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damageTaken, blocked) -> {
 			if (entity instanceof ServerPlayer player && damageTaken > 0.0F) {
 				boolean pvp = source.getEntity() instanceof Player attacker && !attacker.getUUID().equals(player.getUUID());
@@ -68,7 +69,10 @@ public final class CrucibleRiteService {
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) flag(player, AbortFlag.DEATH);
 		});
-		ServerPlayerEvents.LEAVE.register(player -> flag(player, AbortFlag.LOGOUT));
+		ServerPlayerEvents.LEAVE.register(player -> {
+			flag(player, AbortFlag.LOGOUT);
+			SmallCrucibleRites.onLeave(player);
+		});
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> clear());
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> clear());
 	}
@@ -104,17 +108,11 @@ public final class CrucibleRiteService {
 		}
 
 		UUID nonce = UUID.randomUUID();
-		List<GlobalPos> positions = new ArrayList<>(5);
-		positions.add(centre);
-		layout.forEach(at -> positions.add(GlobalPos.of(level.dimension(), at.pos())));
-		Claim claim = new Claim(centre, nonce);
-		for (GlobalPos position : positions) {
-			if (CLAIMS.containsKey(position)) return refuse(owner, "busy");
-		}
-		for (GlobalPos position : positions) CLAIMS.put(position, claim);
+		List<BlockPos> positions = layout.stream().map(CrucibleBlockEntity.PedestalAt::pos).toList();
+		if (!tryClaim(centre, nonce, positions)) return refuse(owner, "busy");
 		List<ItemStack> snapshots = layout.stream().map(at -> at.pedestal().getItem().copy()).toList();
 		Rite rite = new Rite(centre, nonce, owner, masterId, data.instance(), entry.instance(), entry.revision(), definition,
-			price, payment, layout.stream().map(CrucibleBlockEntity.PedestalAt::pos).toList(), snapshots,
+			price, payment, positions, snapshots,
 			level.getGameTime());
 		RITES.put(centre, rite);
 		FLAGS.remove(owner.getUUID());
@@ -123,7 +121,12 @@ public final class CrucibleRiteService {
 
 	public static void tick(CrucibleBlockEntity crucible) {
 		if (!(crucible.getLevel() instanceof ServerLevel level)) return;
-		Rite rite = RITES.get(GlobalPos.of(level.dimension(), crucible.getBlockPos()));
+		GlobalPos centre = GlobalPos.of(level.dimension(), crucible.getBlockPos());
+		if (crucible.getSmallAnimation() != null) {
+			SmallCrucibleRites.tick(level, centre);
+			return;
+		}
+		Rite rite = RITES.get(centre);
 		if (rite == null) return;
 		AbortFlag flag = FLAGS.get(rite.owner.getUUID());
 		if (flag != null) {
@@ -292,6 +295,30 @@ public final class CrucibleRiteService {
 		return true;
 	}
 
+	static boolean tryClaim(GlobalPos centre, UUID nonce, List<BlockPos> pedestals) {
+		if (CLAIMS.containsKey(centre)) return false;
+		List<GlobalPos> members = pedestals.stream().map(pos -> GlobalPos.of(centre.dimension(), pos)).toList();
+		for (GlobalPos member : members) {
+			if (CLAIMS.containsKey(member)) return false;
+		}
+		Claim claim = new Claim(centre, nonce);
+		CLAIMS.put(centre, claim);
+		for (GlobalPos member : members) CLAIMS.put(member, claim);
+		return true;
+	}
+
+	static void releaseClaims(GlobalPos centre, UUID nonce, List<BlockPos> pedestals) {
+		Claim claim = new Claim(centre, nonce);
+		for (BlockPos pos : pedestals) CLAIMS.remove(GlobalPos.of(centre.dimension(), pos), claim);
+		CLAIMS.remove(centre, claim);
+	}
+
+	public static boolean isClaimedBySmallRite(BlockEntity entity) {
+		if (entity.getLevel() == null) return false;
+		Claim claim = CLAIMS.get(GlobalPos.of(entity.getLevel().dimension(), entity.getBlockPos()));
+		return claim != null && SmallCrucibleRites.isActive(claim.centre);
+	}
+
 	public static boolean isClaimed(BlockEntity entity) {
 		return entity.getLevel() != null && CLAIMS.containsKey(GlobalPos.of(entity.getLevel().dimension(), entity.getBlockPos()));
 	}
@@ -311,6 +338,7 @@ public final class CrucibleRiteService {
 		}
 		Claim claim = CLAIMS.get(removed);
 		if (claim != null) {
+			if (SmallCrucibleRites.abort(claim.centre)) return;
 			Rite rite = RITES.get(claim.centre);
 			if (rite != null) finishAbort(rite, flaggedPenalty(rite));
 			else CLAIMS.remove(removed);
@@ -354,7 +382,7 @@ public final class CrucibleRiteService {
 		}
 		RITES.remove(rite.centre);
 		for (int i = 0; i < rite.pedestals.size(); i++) setHidden(rite, i, false);
-		CLAIMS.entrySet().removeIf(entry -> entry.getValue().nonce.equals(rite.nonce));
+		releaseClaims(rite.centre, rite.nonce, rite.pedestals);
 		FLAGS.remove(rite.owner.getUUID());
 	}
 
@@ -434,6 +462,7 @@ public final class CrucibleRiteService {
 	}
 
 	private static void clear() {
+		SmallCrucibleRites.clear();
 		for (Rite rite : List.copyOf(RITES.values())) finishAbort(rite, null);
 		RITES.clear();
 		CLAIMS.clear();
