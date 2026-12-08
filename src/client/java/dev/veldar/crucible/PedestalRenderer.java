@@ -22,7 +22,7 @@ public final class PedestalRenderer implements BlockEntityRenderer<PedestalBlock
 	public static final class State extends BlockEntityRenderState {
 		public ItemStackRenderState item = new ItemStackRenderState();
 		public int itemLightCoords;
-		float itemRise;
+		Vec3 itemAnchor = CrucibleItemPose.pedestal(-1, -1, 0);
 		float itemScale;
 		float runeBrightness;
 	}
@@ -47,29 +47,31 @@ public final class PedestalRenderer implements BlockEntityRenderer<PedestalBlock
 		var above = pos.above();
 		state.itemLightCoords = LightCoordsUtil.pack(level.getBrightness(LightLayer.BLOCK, above),
 			level.getBrightness(LightLayer.SKY, above));
-		state.itemRise = 0;
-		state.itemScale = ITEM_SCALE;
-		state.runeBrightness = 0;
 		SmallCrucibleAnimation small = entity.getSmallAnimation();
-		if (small != null) {
-			double progress = small.progress(level.getGameTime(), partialTicks);
-			state.runeBrightness = SmallCrucibleEffects.runeBrightness(progress);
-			if (small.offeringIndex() >= 0) {
-				double time = SmallCrucibleEffects.offeringTime(progress, small.offeringIndex(), small.offerings().size());
-				state.itemRise = (float) (0.25 * SmallCrucibleEffects.ease(time / 0.30));
-				state.itemScale *= (float) (1 - SmallCrucibleEffects.ease((time - 0.62) / 0.38));
-			}
+		boolean participating = small != null && small.offeringIndex() >= 0;
+		double progress = participating ? small.progress(level.getGameTime(), partialTicks) : -1;
+		int index = participating ? small.offeringIndex() : -1;
+		int count = participating ? small.offerings().size() : 0;
+		state.itemAnchor = CrucibleItemPose.pedestal(progress, index, count);
+		state.itemScale = ITEM_SCALE;
+		float glow = 0;
+		if (participating) {
+			double time = CrucibleItemPose.offeringTime(progress, index, count);
+			state.itemScale *= (float) (1 - CrucibleItemPose.ease((time - 0.62) / 0.38));
+			glow = SmallCrucibleEffects.pedestalRune(progress, time);
 		}
+		state.runeBrightness = CrucibleRunes.PEDESTAL.interpolate(entity, participating,
+			level.getGameTime() + (double) partialTicks, glow);
 		this.itemModelResolver.updateForTopItem(state.item, entity.getItemForRender(), ItemDisplayContext.FIXED,
 			level, null, pos.hashCode());
 	}
 
 	@Override
 	public void submit(State state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
-		CrucibleRunes.PEDESTAL.submit(poseStack, collector, state.runeBrightness);
+		CrucibleRunes.PEDESTAL.submit(poseStack, collector, state.runeBrightness, state.runeBrightness * 0.8F);
 		if (state.item.isEmpty() || state.itemScale <= 0) return;
 		poseStack.pushPose();
-		poseStack.translate(0.5F, 1.18F + state.itemRise, 0.5F);
+		poseStack.translate(state.itemAnchor.x, state.itemAnchor.y, state.itemAnchor.z);
 		poseStack.scale(state.itemScale, state.itemScale, state.itemScale);
 		state.item.submit(poseStack, collector, state.itemLightCoords, OverlayTexture.NO_OVERLAY, 0);
 		poseStack.popPose();
