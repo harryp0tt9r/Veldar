@@ -206,6 +206,12 @@ public final class ClientBindweed {
 		return TRAILS.values().stream().anyMatch(trail -> trail.arrived);
 	}
 
+	public static boolean hasArrivalMarker(BlockPos face, boolean barrier) {
+		syncLevel(Minecraft.getInstance().level);
+		return TRAILS.values().stream().anyMatch(trail -> trail.arrived
+			&& trail.marker.face().equals(face) && trail.marker.barrier() == barrier);
+	}
+
 	private static void submit(LevelRenderContext context) {
 		syncLevel(Minecraft.getInstance().level);
 		if (TRAILS.isEmpty()) return;

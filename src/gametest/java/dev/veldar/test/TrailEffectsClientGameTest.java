@@ -32,9 +32,11 @@ import dev.veldar.client.ClientSigns;
 import dev.veldar.client.VeldarKeys;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
+import dev.veldar.mana.ManaStats;
 import dev.veldar.mana.reserve.ReserveSources;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
+import dev.veldar.serpent.Bindweed;
 import dev.veldar.sign.SignIds;
 
 @SuppressWarnings("UnstableApiUsage")
@@ -123,8 +125,42 @@ public final class TrailEffectsClientGameTest implements FabricClientGameTest {
 			if (!ClientBindweed.hasArrivalMarker() || ClientBindweed.revealed(1) >= 0) {
 				throw new AssertionError("the road clears while the stable wall marker remains");
 			}
-			if (notices.get() != 0) throw new AssertionError("Bindweed emitted automatic chat or action bar text");
 		});
+		BlockPos wall = ore.west(2);
+		BlockPos nextWall = wall.east();
+		long spent = singleplayer.getServer().computeOnServer(server -> {
+			var player = singleplayer.getConnection().getServerPlayer();
+			return ManaStats.spentBy(player.getUUID()).getOrDefault(Bindweed.POWER, 0L);
+		});
+		context.waitTicks(45);
+		context.runOnClient(mc -> {
+			if (!ClientBindweed.hasArrivalMarker(wall, true)) throw new AssertionError("the wall marker expired before digging");
+		});
+		removeBlock(singleplayer, wall);
+		context.waitFor(mc -> ClientBindweed.hasArrivalMarker(nextWall, true) && !ClientBindweed.hasArrivalMarker(wall, true), 20);
+		shotAt(context, "bindweed_next_wall", first);
+		removeBlock(singleplayer, wall.below());
+		context.waitTicks(3);
+		context.runOnClient(mc -> {
+			if (!ClientBindweed.hasArrivalMarker(nextWall, true)) throw new AssertionError("an unrelated break moved the marker");
+		});
+		removeBlock(singleplayer, nextWall);
+		context.waitFor(mc -> ClientBindweed.hasArrivalMarker(ore, false) && !ClientBindweed.hasArrivalMarker(nextWall, true), 20);
+		shotAt(context, "bindweed_mined_to_ore", first);
+		removeBlock(singleplayer, ore);
+		context.waitFor(mc -> !ClientBindweed.hasArrivalMarker(), 20);
+		singleplayer.getServer().runOnServer(server -> {
+			var player = singleplayer.getConnection().getServerPlayer();
+			if (Bindweed.active(player) || ManaStats.spentBy(player.getUUID()).getOrDefault(Bindweed.POWER, 0L) != spent) {
+				throw new AssertionError("digging on the marker restarted or charged the road");
+			}
+		});
+		if (notices.get() != 0) throw new AssertionError("Bindweed emitted automatic chat or action bar text");
+	}
+
+	private static void removeBlock(TestSingleplayerContext singleplayer, BlockPos block) {
+		singleplayer.getServer().runOnServer(server ->
+			singleplayer.getConnection().getServerPlayer().level().setBlockAndUpdate(block, Blocks.AIR.defaultBlockState()));
 	}
 
 	private static void adder(ClientGameTestContext context, TestSingleplayerContext singleplayer, BlockPos origin) {

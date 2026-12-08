@@ -1,5 +1,6 @@
 package dev.veldar.serpent;
 
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -25,6 +26,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
@@ -63,6 +65,7 @@ public final class Bindweed {
 	private static final double WALK_SPEED = 4.3;
 	private static final double WALK_MARGIN = 1.2;
 	private static final Set<ServerPlayer> ACTIVE = new LinkedHashSet<>();
+	private static final Map<ServerPlayer, BindweedVisual> DIGGING = new HashMap<>();
 
 	public static final class Session {
 		private final PowerContext context;
@@ -79,6 +82,7 @@ public final class Bindweed {
 		private double drainRemainder;
 		private int forecast = -1;
 		private int nextCell;
+		private boolean brokeMarkedWall;
 
 		private Session(PowerContext context, PathCrawler.Route<Endpoint> route, int started, double drain) {
 			this.context = context;
@@ -166,6 +170,11 @@ public final class Bindweed {
 			}
 		});
 		VeldarScheduler.every(1, "bindweed", Bindweed::tick);
+		PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
+			if (!(player instanceof ServerPlayer miner)) return;
+			Session road = session(miner);
+			if (road != null && road.level == world && road.visual.isMarkedWall(pos)) road.brokeMarkedWall = true;
+		});
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, damage) -> {
 			if (entity instanceof ServerPlayer player) clear(player);
 		});
@@ -175,12 +184,15 @@ public final class Bindweed {
 			forgetViewer(player);
 		});
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> leaveLevel(player));
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> ACTIVE.removeIf(player -> {
-			Session road = session(player);
-			if (road == null || road.level.getServer() != server) return false;
-			VeldarAttachments.runtime(player).bindweed(null);
-			return true;
-		}));
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			ACTIVE.removeIf(player -> {
+				Session road = session(player);
+				if (road == null || road.level.getServer() != server) return false;
+				VeldarAttachments.runtime(player).bindweed(null);
+				return true;
+			});
+			DIGGING.values().removeIf(visual -> visual.belongsTo(server));
+		});
 	}
 
 	public static boolean active(ServerPlayer player) {
@@ -235,6 +247,7 @@ public final class Bindweed {
 		int required = searchCost + (int) Math.ceil((player.isCreative() ? 0 : roadRate) * multiplier * 100 * WALK_MARGIN * route.length() / WALK_SPEED);
 		if (ManaService.centi(player) < required || !ManaService.spend(player, searchCost, POWER)) return shortfall(player, required);
 		Session created = new Session(ctx, route, player.level().getServer().getTickCount(), roadRate);
+		stopDigging(player);
 		VeldarAttachments.runtime(player).bindweed(created);
 		ACTIVE.add(player);
 		forecast(player, created, LIFETIME, roadRate * multiplier);
@@ -246,8 +259,14 @@ public final class Bindweed {
 	}
 
 	private static void tick(MinecraftServer server) {
-		if (ACTIVE.isEmpty()) return;
 		int now = server.getTickCount();
+		DIGGING.entrySet().removeIf(entry -> {
+			BindweedVisual visual = entry.getValue();
+			if (!visual.belongsTo(server) || visual.tickDigging(entry.getKey(), now)) return false;
+			visual.finish(0);
+			return true;
+		});
+		if (ACTIVE.isEmpty()) return;
 		for (ServerPlayer player : Set.copyOf(ACTIVE)) {
 			Session road = session(player);
 			if (road == null || road.level.getServer() != server) continue;
@@ -262,10 +281,14 @@ public final class Bindweed {
 			return;
 		}
 		Endpoint target = road.route.target();
+		boolean brokeMarkedWall = road.brokeMarkedWall;
+		road.brokeMarkedWall = false;
 		Identifier end = outcome(player, road, now, target);
 		if (end != null) {
 			boolean reached = end.equals(SignIds.BINDWEED_ARRIVED) || end.equals(SignIds.BINDWEED_WALL);
-			finish(player, reached ? FEEDBACK_TICKS : 0);
+			// An actual break by this caster can end the road before the arrival check.
+			boolean openedWall = brokeMarkedWall && end.equals(SignIds.BINDWEED_STOPPED);
+			finish(player, reached ? FEEDBACK_TICKS : 0, openedWall);
 			showFeedback(player, end, end.equals(SignIds.BINDWEED_WALL) ? blocks(wallDistance(target)) : Sign.NO_NUMBER);
 			return;
 		}
@@ -412,19 +435,34 @@ public final class Bindweed {
 			Session road = session(caster);
 			if (road != null) road.visual.forget(player);
 		}
+		for (BindweedVisual visual : DIGGING.values()) visual.forget(player);
+	}
+
+	private static void stopDigging(ServerPlayer player) {
+		BindweedVisual visual = DIGGING.remove(player);
+		if (visual != null) visual.finish(0);
 	}
 
 	private static void clear(ServerPlayer player) {
 		finish(player, 0);
+		stopDigging(player);
 		clearFeedback(player, null);
 	}
 
 	private static boolean finish(ServerPlayer player, int markerTicks) {
+		return finish(player, markerTicks, false);
+	}
+
+	private static boolean finish(ServerPlayer player, int markerTicks, boolean openedWall) {
 		Session road = session(player);
 		if (road == null) return false;
 		VeldarAttachments.runtime(player).bindweed(null);
 		ACTIVE.remove(player);
-		road.visual.finish(markerTicks);
+		if ((markerTicks > 0 || openedWall) && road.visual.beginDigging(road.level.getServer().getTickCount(), openedWall)) {
+			DIGGING.put(player, road.visual);
+		} else {
+			road.visual.finish(markerTicks);
+		}
 		CooldownService.start(road.context);
 		SignService.remove(player, SignIds.BINDWEED);
 		BindweedRoadPayload.send(player, 0);

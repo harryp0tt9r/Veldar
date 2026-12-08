@@ -629,10 +629,89 @@ public class BindweedGameTest {
 		}, "great_serpent", "dry_wind");
 	}
 
+	@GameTest(setupTicks = 37, maxTicks = 45)
+	public void earlyWallBreakFollowsTheOwnerWhoStepsAway(GameTestHelper helper) {
+		verifyEarlyWallBreak(helper, true);
+	}
+
+	@GameTest(setupTicks = 39, maxTicks = 45)
+	public void earlyWallBreakByAnotherPlayerDoesNotContinueTheMarker(GameTestHelper helper) {
+		verifyEarlyWallBreak(helper, false);
+	}
+
+	private static void verifyEarlyWallBreak(GameTestHelper helper, boolean byOwner) {
+		TestUtil.withMasters(helper, () -> {
+			var connected = TestUtil.connect(helper);
+			ServerPlayer caster = connected.player();
+			ServerPlayer breaker = byOwner ? caster : ManaTestUtil.survivor(helper);
+			BlockScene scene = new BlockScene(helper);
+			Runnable cleanup = () -> {
+				done(caster);
+				connected.leave();
+				if (!byOwner) done(breaker);
+				scene.close();
+			};
+			boolean started = false;
+			try {
+				tunnel(scene, 8);
+				scene.cube(9, 0, 1, 4, 4, 3, Blocks.STONE);
+				scene.set(11, 1, 2, Blocks.IRON_ORE);
+				BlockPos wall = scene.abs(9, 1, 2);
+				BlockPos nextWall = scene.abs(10, 1, 2);
+				Vec3 withinReach = helper.absoluteVec(new Vec3(6.5, 1, 2.5));
+				caster.setGameMode(GameType.SURVIVAL);
+				caster.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+				caster.connection.handleCustomPayload(new ServerboundCustomPayloadPacket(new RegistrationPayload(
+					RegistrationPayload.REGISTER, List.of(BindweedVisualPayload.TYPE.id()))));
+				caster.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", caster.nameAndId(), 2));
+				caster.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				ManaService.fill(caster);
+				caster.snapTo(withinReach.x, withinReach.y, withinReach.z);
+				if (!byOwner) {
+					breaker.snapTo(withinReach.x, withinReach.y, withinReach.z);
+					breaker.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+				}
+				connected.sent();
+				press(helper, caster, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
+				var road = visibleRoutes(connected).stream().filter(state -> state.marker().face().equals(wall))
+					.findFirst().orElseThrow();
+				helper.assertTrue(road.marker().barrier() && Bindweed.active(caster), "the first wall belongs to an active trail");
+				helper.assertTrue(breaker.isWithinBlockInteractionRange(wall, 0), "the first wall is within ordinary block reach");
+				helper.assertTrue(breaker.gameMode.destroyBlock(wall), "a successful player break opens the wall");
+				if (byOwner) {
+					Vec3 away = helper.absoluteVec(new Vec3(3.5, 1, 2.5));
+					caster.snapTo(away.x, away.y, away.z);
+					helper.assertFalse(caster.isWithinBlockInteractionRange(wall, 0.5), "the owner is out of reach before the next trail pass");
+				}
+				helper.runAfterDelay(11, () -> {
+					try {
+						assertEnded(helper, caster, 600L, "breaking the first wall");
+						var visuals = receivedVisuals(connected);
+						helper.assertTrue(visuals.stream().anyMatch(state -> state.id().equals(road.id()) && state.ticksLeft() == 0),
+							"the old road marker is removed");
+						boolean continued = visuals.stream().anyMatch(state -> state.cells().isEmpty() && state.ticksLeft() > 0
+							&& state.marker().barrier() && state.marker().face().equals(nextWall));
+						helper.assertValueEqual(continued, byOwner, "the marker advances only for the owner's successful break");
+					} finally {
+						cleanup.run();
+					}
+					helper.succeed();
+				});
+				started = true;
+			} finally {
+				if (!started) cleanup.run();
+			}
+		}, "great_serpent");
+	}
+
 	private static List<BindweedVisualPayload> visibleRoutes(TestUtil.Connected connection) {
+		return receivedVisuals(connection).stream().filter(state -> !state.cells().isEmpty()).toList();
+	}
+
+	private static List<BindweedVisualPayload> receivedVisuals(TestUtil.Connected connection) {
 		return TestUtil.Connected.only(connection.sent(), ClientboundCustomPayloadPacket.class).stream()
 			.map(ClientboundCustomPayloadPacket::payload).filter(BindweedVisualPayload.class::isInstance)
-			.map(BindweedVisualPayload.class::cast).filter(state -> !state.cells().isEmpty()).toList();
+			.map(BindweedVisualPayload.class::cast).toList();
 	}
 
 	private static void verifySilentEnd(GameTestHelper helper, Consumer<TestUtil.Connected> end, boolean leaves, String reason) {
