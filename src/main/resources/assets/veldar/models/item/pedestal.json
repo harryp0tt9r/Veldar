@@ -1,0 +1,14 @@
+{
+  "format_version": "26.3",
+  "parent": "veldar:block/pedestal",
+  "display": {
+    "gui": {"rotation": [27, 38, 0], "translation": [0, 0, 0], "scale": [0.64, 0.64, 0.64]},
+    "ground": {"rotation": [0, 0, 0], "translation": [0, 3, 0], "scale": [0.25, 0.25, 0.25]},
+    "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [0.5, 0.5, 0.5]},
+    "firstperson_righthand": {"rotation": [0, 40, 0], "translation": [0, 0, 0], "scale": [0.35, 0.35, 0.35]},
+    "firstperson_lefthand": {"rotation": [0, 220, 0], "translation": [0, 0, 0], "scale": [0.35, 0.35, 0.35]},
+    "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.31, 0.31, 0.31]},
+    "thirdperson_lefthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.31, 0.31, 0.31]},
+    "head": {"rotation": [0, 0, 0], "translation": [0, 1, 0], "scale": [1, 1, 1]}
+  }
+}
