@@ -3,6 +3,8 @@ package dev.veldar.test;
 import java.util.List;
 import java.util.UUID;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -258,7 +260,7 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 	private static void pressAttackInAir(ClientGameTestContext context, BlockPos centre, Vec3 point) {
 		aim(context, centre, point);
 		context.waitFor(mc -> mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.MISS, 40);
-		context.getInput().pressMouse(0);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
 		context.waitTicks(3);
 	}
 
