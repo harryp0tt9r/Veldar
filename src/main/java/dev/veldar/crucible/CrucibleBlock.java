@@ -10,6 +10,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -17,9 +18,13 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import dev.veldar.VeldarPermissions;
 import dev.veldar.rite.crucible.CrucibleRiteService;
+import dev.veldar.rite.crucible.SmallCrucibleRecipe;
+import dev.veldar.rite.crucible.SmallCrucibleRites;
 
 public final class CrucibleBlock extends BaseEntityBlock {
 	public CrucibleBlock(Properties properties) {
@@ -45,30 +50,43 @@ public final class CrucibleBlock extends BaseEntityBlock {
 	}
 
 	@Override
+	protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+		return CrucibleShapes.CRUCIBLE;
+	}
+
+	@Override
 	protected InteractionResult useItemOn(ItemStack held, BlockState state, Level level, BlockPos pos, Player player,
 			InteractionHand hand, BlockHitResult hit) {
 		if (!(level.getBlockEntity(pos) instanceof CrucibleBlockEntity crucible)) return InteractionResult.PASS;
 		if (!(level instanceof ServerLevel serverLevel)) return InteractionResult.SUCCESS;
+		boolean ordinary = SmallCrucibleRecipe.isOrdinary(crucible.getItem());
 		if (player.isSecondaryUseActive() && held.isEmpty()) {
+			if (ordinary) {
+				return SmallCrucibleRites.toggle((ServerPlayer) player, crucible) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+			}
 			if (!CrucibleRiteService.shiftCancel((ServerPlayer) player, crucible)) crucible.sendOfferingBeams(serverLevel);
 			return InteractionResult.SUCCESS;
 		}
 		if (!crucible.getItem().isEmpty()) {
 			if (CrucibleRiteService.isClaimed(crucible)) {
-				player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
+				if (ordinary && !held.isEmpty()) return InteractionResult.CONSUME;
+				if (!ordinary) player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
 				return InteractionResult.FAIL;
 			}
-			if (held.isEmpty() && player instanceof ServerPlayer serverPlayer) {
+			if (ordinary && !held.isEmpty()) return InteractionResult.CONSUME;
+			if (!ordinary && held.isEmpty() && player instanceof ServerPlayer serverPlayer) {
 				return CrucibleRiteService.start(serverPlayer, crucible) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 			}
 			boolean admin = player instanceof ServerPlayer serverPlayer && VeldarPermissions.isAdmin(serverPlayer);
-			if (!crucible.canTakeItem(player.getUUID(), admin) || !player.getInventory().add(crucible.getItem().copy())) {
+			if (!crucible.canTakeItem(player.getUUID(), admin) || !CrucibleService.transferToPlayer(player, crucible.getItem())) {
 				return InteractionResult.FAIL;
 			}
 			crucible.takeItem(player.getUUID(), admin);
 			return InteractionResult.SUCCESS;
 		}
-		return crucible.placeItem(serverLevel, player.getUUID(), held) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+		boolean placed = SmallCrucibleRecipe.isOrdinary(held) ? crucible.placeOrdinaryItem(held)
+			: crucible.placeItem(serverLevel, player.getUUID(), held);
+		return placed ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 	}
 
 	@Override

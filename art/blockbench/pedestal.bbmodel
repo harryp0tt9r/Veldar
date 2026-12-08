@@ -1,0 +1,757 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "Arcane Pedestal",
+  "model_identifier": "veldar:block/pedestal",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "Lower stone slab",
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        3,
+        15
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            12,
+            16,
+            17
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            12,
+            16,
+            17
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            12,
+            16,
+            17
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            12,
+            16,
+            17
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "3c2a63c4-3a56-540c-81f3-1f69b9a285ff",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "Engraved graphite stem",
+      "from": [
+        4,
+        3,
+        4
+      ],
+      "to": [
+        12,
+        12,
+        12
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "94f635aa-857b-5a60-a801-6413a2216df6",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "Stone offering slab",
+      "from": [
+        2,
+        12,
+        2
+      ],
+      "to": [
+        14,
+        16,
+        14
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            17,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            17,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            17,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            17,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "cc5ade28-9ed0-5335-babf-a0ef62a14682",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "Emissive north (preview)",
+      "type": "cube",
+      "from": [
+        4,
+        3,
+        3.984375
+      ],
+      "to": [
+        12,
+        12,
+        3.984375
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        }
+      },
+      "uuid": "1ed4910c-4482-5797-8229-3711dd8f795f",
+      "export": false,
+      "visibility": false
+    },
+    {
+      "name": "Emissive east (preview)",
+      "type": "cube",
+      "from": [
+        12.015625,
+        3,
+        4
+      ],
+      "to": [
+        12.015625,
+        12,
+        12
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        }
+      },
+      "uuid": "491c2970-1bf3-5384-9633-0db64c40ecf5",
+      "export": false,
+      "visibility": false
+    },
+    {
+      "name": "Emissive south (preview)",
+      "type": "cube",
+      "from": [
+        4,
+        3,
+        12.015625
+      ],
+      "to": [
+        12,
+        12,
+        12.015625
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        }
+      },
+      "uuid": "59d3fcca-4097-53b6-ad45-500f4f41fdff",
+      "export": false,
+      "visibility": false
+    },
+    {
+      "name": "Emissive west (preview)",
+      "type": "cube",
+      "from": [
+        3.984375,
+        3,
+        4
+      ],
+      "to": [
+        3.984375,
+        12,
+        12
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        }
+      },
+      "uuid": "f47f9340-f1ac-5c77-8f3a-8a4d41c7ade7",
+      "export": false,
+      "visibility": false
+    }
+  ],
+  "outliner": [
+    "3c2a63c4-3a56-540c-81f3-1f69b9a285ff",
+    "94f635aa-857b-5a60-a801-6413a2216df6",
+    "cc5ade28-9ed0-5335-babf-a0ef62a14682",
+    "1ed4910c-4482-5797-8229-3711dd8f795f",
+    "491c2970-1bf3-5384-9633-0db64c40ecf5",
+    "59d3fcca-4097-53b6-ad45-500f4f41fdff",
+    "f47f9340-f1ac-5c77-8f3a-8a4d41c7ade7"
+  ],
+  "textures": [
+    {
+      "name": "pedestal.png",
+      "relative_path": "../../src/main/resources/assets/veldar/textures/block/pedestal.png",
+      "folder": "block",
+      "namespace": "veldar",
+      "id": "0",
+      "render_mode": "default",
+      "render_sides": "auto",
+      "frame_time": 1,
+      "frame_order_type": "loop",
+      "width": 32,
+      "height": 32,
+      "uv_width": 32,
+      "uv_height": 32,
+      "mode": "bitmap",
+      "saved": true,
+      "visible": true,
+      "uuid": "039cf47a-b6f1-5982-91c2-631fc458918f",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEAklEQVR42sVXwW7bRhB9tmmbIkVSNqlUqptDRMUGGjhV4lPOOQYokEOK9uZP6V8FAXLroQdBlZG2B1OS20JWxYiUKJIiLQRw24O8qyW5klijQAcQxOUsd2fevJmd3Xrzzfnf2CC6YWDsulzdZ8ohfa5UqvTZtoeZuVEcAwBkSaLvttutJnTDAAB4nsf9dTsdeJ5HP/I8D7phoN1qolKp0t99RGAHBwcHAIDrfh/OyAYAlB9Ulh7MZgCALx4+zCzUuvgp96bTwMfRncECb4IzsnGinwIAJnDgjOyEId2ORVELQp++L6laLgOePWvAurSSBrAQn+insKcD1BomLlsLYyZwqF4UCysXZ+PLCglR76qXGHMRsKcD+LcTXPf3qDF7+h53YcdxNxItNwdYOdFPcTn6GZ92Pi0WLBYBAGPXyXgsyRKmwSIUZs1E76qHH39oJua9fvN1fgNqDRNXF71EKNgQbRKzZuJD61c8PXsCAHhUrMO2/1xvAOvZ2HVQbxzj6qKHWsPEdb8PAJjPb7iLxFHMfV8uGzREkiwlQkTrAHmoPz5OKLodK7E5K+m5q6R4U8KjYp2rs+0hbHu4ROC636fsJvHudiyIYgHz+Q1EsUD1bBoSNg/uKl8Q+nAcF0/PnuC3WXdJyChpAEFEAID3795ShaJqtAiRZ/YfAMLAx/t3b+mYFVXRoCpaxtuVWXD+7flKpaopCPwQqqYsvPNDLpSskDzfJIQbQhD6UBUtUdGIEDjTxFpX4f5NpgShvwhBEPqUyelDJQ0nz1AAOKpUYV1aGZZvqpgCW8HyVq/7iFkzueHbev3qO24/UFI1Wt3W6cipxivBhOnraoZw1nieIB1LNjLmEZAQlISE3WxVYeJmgW0PUalUaWEgHCBjnjdxFFMdz8sojrnoHaX4FcXxkgPp4zJNmFVekSwh2ZHOmnufhnmPWFmSMLCHGU6kxzykJFmCEMVxpp3iEbCkahRa0vnwYB6sqXpcBMplg8LX6fUyC5PNeAVoVQvGfk/Q4yGQOA3/SympWgYlx3ERR3E2DdkX65pKllw8hFbpNqEh4H8Q1hnhYzjJ/SG5IQnyPh1//GNAUZAlKVMJp4Gf4A/hGZEdTdW/V7XFAu1WE9XPj9BuNRFFEba2t1EoFOB5Hsaui18+XFD97e1fmM1m2N/ZhbgvLiAvadjd26U/ANAPDxMbTlK9pUBuOaT1Ip2OKBYQzWb0NsSiwN6O2LthHsg3FiK2O+LJOn0cxZRgvE0JIVnibr148ZKehnKxiLHrQDfK9K7Y7VioPz5Gt2Nxb0ZnX37FrXA8I1gukOwT5vMbhCRXR8vJYeDj97u+sN1qQlE1hIEPRdVAvlFy3gV5hUySF+fLP++rEoWpT34xAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "pedestal_emissive.png",
+      "relative_path": "../../src/main/resources/assets/veldar/textures/block/pedestal_emissive.png",
+      "folder": "block",
+      "namespace": "veldar",
+      "id": "1",
+      "render_mode": "default",
+      "render_sides": "auto",
+      "frame_time": 1,
+      "frame_order_type": "loop",
+      "width": 32,
+      "height": 32,
+      "uv_width": 32,
+      "uv_height": 32,
+      "mode": "bitmap",
+      "saved": true,
+      "visible": true,
+      "uuid": "8675643c-bc9a-5632-aa25-1e993c66ae42",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcklEQVR42mNgGAWDFezI/vX/8a7//2ltDxM2wce7/v//8Oovg6wbIyPMMXT1/YrQ7/+RQ6LEeN1/uoYAsq8/vPrLYKLkSTPPMuILBQExZoYPr/4yRKzmZByQhIgcFaNgFIyCUTAKRsEoGAWjYBSMgmELABFsKZiUFPzfAAAAAElFTkSuQmCC"
+    }
+  ],
+  "display": {
+    "gui": {
+      "rotation": [
+        27,
+        38,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.64,
+        0.64,
+        0.64
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        0
+      ],
+      "scale": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        40,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.35,
+        0.35,
+        0.35
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        220,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.35,
+        0.35,
+        0.35
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.31,
+        0.31,
+        0.31
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.31,
+        0.31,
+        0.31
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  }
+}

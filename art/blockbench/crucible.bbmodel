@@ -1,0 +1,1317 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "Small Crucible",
+  "model_identifier": "veldar:block/crucible",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "Stone plinth",
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        3,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            12,
+            16,
+            17
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            12,
+            16,
+            17
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            12,
+            16,
+            17
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            12,
+            16,
+            17
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "f3da9f16-2372-56df-a7f2-a059b2ecb340",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "Carved body and niche floor",
+      "from": [
+        2,
+        3,
+        2
+      ],
+      "to": [
+        14,
+        12,
+        14
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16,
+            16,
+            32,
+            32
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "f74628b8-11b5-5b1e-85ff-eca79fcb0d3f",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "North lip",
+      "from": [
+        0,
+        12,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            17,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            17,
+            3,
+            22
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            22,
+            16,
+            26
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            13,
+            17,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            3
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            3
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "6538ce1d-c6fd-5ae9-bf75-e6043ab6c190",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "South lip",
+      "from": [
+        0,
+        12,
+        13
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            22,
+            16,
+            26
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            13,
+            17,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            17,
+            16,
+            22
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            17,
+            3,
+            22
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16,
+            13,
+            32,
+            16
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16,
+            13,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "30228bda-73b2-5ce0-bc62-6ff28d2ce3f5",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "West lip",
+      "from": [
+        0,
+        12,
+        3
+      ],
+      "to": [
+        3,
+        16,
+        13
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3,
+            17,
+            13,
+            22
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            3,
+            22,
+            13,
+            26
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            3,
+            17,
+            13,
+            22
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            3,
+            17,
+            13,
+            22
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16,
+            3,
+            19,
+            13
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16,
+            3,
+            19,
+            13
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "255297d5-e4e8-5d1b-a913-a267bccf66a9",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "East lip",
+      "from": [
+        13,
+        12,
+        3
+      ],
+      "to": [
+        16,
+        16,
+        13
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3,
+            17,
+            13,
+            22
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            3,
+            17,
+            13,
+            22
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            3,
+            17,
+            13,
+            22
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            3,
+            22,
+            13,
+            26
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            29,
+            3,
+            32,
+            13
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            29,
+            3,
+            32,
+            13
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "e83bd4af-96c9-597a-8369-3a693deb48fd",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "Graphite clasp north-west",
+      "from": [
+        1,
+        10,
+        1
+      ],
+      "to": [
+        3,
+        12,
+        3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "969185bf-a3fc-540b-8d7d-a912df7f995e",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "Graphite clasp south-west",
+      "from": [
+        1,
+        10,
+        13
+      ],
+      "to": [
+        3,
+        12,
+        15
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "e076a364-beec-536f-9aee-58722a3d4c2a",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "Graphite clasp north-east",
+      "from": [
+        13,
+        10,
+        1
+      ],
+      "to": [
+        15,
+        12,
+        3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "5878f6f3-9411-59d8-9f6e-000559f05ad5",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "Graphite clasp south-east",
+      "from": [
+        13,
+        10,
+        13
+      ],
+      "to": [
+        15,
+        12,
+        15
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0,
+            26,
+            8,
+            32
+          ],
+          "texture": 0
+        }
+      },
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "type": "cube",
+      "uuid": "0033d794-5e3f-5942-97ce-167938ebbd6f",
+      "export": true,
+      "visibility": true
+    },
+    {
+      "name": "Emissive north (preview)",
+      "type": "cube",
+      "from": [
+        2,
+        3,
+        1.984375
+      ],
+      "to": [
+        14,
+        12,
+        1.984375
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        }
+      },
+      "uuid": "eee85e70-8082-5a7e-9abd-6a6eef8527af",
+      "export": false,
+      "visibility": false
+    },
+    {
+      "name": "Emissive east (preview)",
+      "type": "cube",
+      "from": [
+        14.015625,
+        3,
+        2
+      ],
+      "to": [
+        14.015625,
+        12,
+        14
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        }
+      },
+      "uuid": "ce773872-627c-5990-acfb-d27611a6d2a4",
+      "export": false,
+      "visibility": false
+    },
+    {
+      "name": "Emissive south (preview)",
+      "type": "cube",
+      "from": [
+        2,
+        3,
+        14.015625
+      ],
+      "to": [
+        14,
+        12,
+        14.015625
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        }
+      },
+      "uuid": "0083c153-3154-570e-97c3-8e26a3cd79cc",
+      "export": false,
+      "visibility": false
+    },
+    {
+      "name": "Emissive west (preview)",
+      "type": "cube",
+      "from": [
+        1.984375,
+        3,
+        2
+      ],
+      "to": [
+        1.984375,
+        12,
+        14
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "box_uv": false,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            12
+          ],
+          "texture": null
+        }
+      },
+      "uuid": "0cdbff63-75ed-571f-bb5d-141c9065f578",
+      "export": false,
+      "visibility": false
+    }
+  ],
+  "outliner": [
+    "f3da9f16-2372-56df-a7f2-a059b2ecb340",
+    "f74628b8-11b5-5b1e-85ff-eca79fcb0d3f",
+    "6538ce1d-c6fd-5ae9-bf75-e6043ab6c190",
+    "30228bda-73b2-5ce0-bc62-6ff28d2ce3f5",
+    "255297d5-e4e8-5d1b-a913-a267bccf66a9",
+    "e83bd4af-96c9-597a-8369-3a693deb48fd",
+    "969185bf-a3fc-540b-8d7d-a912df7f995e",
+    "e076a364-beec-536f-9aee-58722a3d4c2a",
+    "5878f6f3-9411-59d8-9f6e-000559f05ad5",
+    "0033d794-5e3f-5942-97ce-167938ebbd6f",
+    "eee85e70-8082-5a7e-9abd-6a6eef8527af",
+    "ce773872-627c-5990-acfb-d27611a6d2a4",
+    "0083c153-3154-570e-97c3-8e26a3cd79cc",
+    "0cdbff63-75ed-571f-bb5d-141c9065f578"
+  ],
+  "textures": [
+    {
+      "name": "crucible.png",
+      "relative_path": "../../src/main/resources/assets/veldar/textures/block/crucible.png",
+      "folder": "block",
+      "namespace": "veldar",
+      "id": "0",
+      "render_mode": "default",
+      "render_sides": "auto",
+      "frame_time": 1,
+      "frame_order_type": "loop",
+      "width": 32,
+      "height": 32,
+      "uv_width": 32,
+      "uv_height": 32,
+      "mode": "bitmap",
+      "saved": true,
+      "visible": true,
+      "uuid": "0cf152b7-04bb-5c43-92dc-6385631dcf8a",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAADyUlEQVR42r1XQW/TWBD+WvkAjmKni42SLXRLTLggUUqBqlw4cNn/xHVv+2s4LUjLoeKAdktoi9QLTVoJNY0hWdV27Le9lUMyrzP2swmLtCNZ8Zv3/GbezDffmyz89vz3C8zEcetI4glMUjZn0n+PzgrDIQbhEJ0gQDKJ9eTrl9sAgGe/PgUAhOFQz2VKIWgH6O69x8b9BwWnTk5OCjr6PlNK64J2ACtTCg3HFYtfv9zG2q3HQvf2zY52xq7ZwlkA6B/1AQA12xZGysa+7wEAFmliNBpDZUob/3w2wOpKq9QhAOgEgRgH7UAbocc05mJFyfQkDcfF2zc72vjm2kMcpz182D7QOg+3jfhIJjFq9jQqds2GylRhTbPZEulw6tOoW3xRwXj3QOhSREYQUvjzoS4TWue49UsHfN/DQb8HAHix/QL3Nu4K47unXXw6nIJrpXPj0oG6q/NKRjOltBHf94wRAYAknsgIbK49xF/777B26zH2u3+j2VgGAG2ccHCGU1QJd2Q0GqNm26KKBAY4CEcYCyc+nw0QRgMgkum5SDOxiV2zCykwVYApPRYBkOQ47WknCBcABDYIuKa8ziOZUgjDIZrNlkxB3gkuqyst7J52zUw44wSq7bwxipARhPz0URLraBynPaEnaTiuXhclsaBXKi3hYN0tkJYAIZFHFdfT4jJuV5mqLDteBVQtFAWLajjPaGE41KHjJ+CbUR5p4/5Rf24qJocLGPB9TzNa3jhHPC8ru3ZphH55RPLREREwhWw0GgtA0Zj/0kaUIp7/77qOTSVFuvxclMTgd8dgdpX/iFgb9x9o76oakjLp7r0vXOfzSpTERRDy0Oc5nNdzvrxMHMDlsC/tkNOLvu/B9z19X6tM6YcbzpOJqbaduqvxUSb5Dsr6FmVyBOfBaDphw5k6wfGz3Gzp5iWZxOgEgXbU4h9yhitjQR7KKgDPDcKG44rWydQj8uuVzy03W6IKlmekxHUNxzXeB3Ol4L8KOUllS2kxAdbKE07V3V3F9/zkFImabWMQDkv7AtEV/5/CD2odh5d/Iq55Hv4Zj8V7OjkXei7XPK+Q/3w0vtUdLWxtPdN/zUZfQqxvPMJudwerbdmCZ2kq5v3rzWm7/dN1EJDLgEackncgSmIsnp//C3r4qbI01c/S0hJu3Lwp5vk3tLmpIeFE5vsegnYgSrVQBX+++qMyf1Xz/aO+RjjlmYOcOEQQ0ZUrV8Umtzt3AAC9w4/6XfeFs7RkaToXwPJjKk+uW1hff3IBAJMKBqs7rnG+7rhY/fmXH6qIrx5ZdTCVFGPTAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "crucible_emissive.png",
+      "relative_path": "../../src/main/resources/assets/veldar/textures/block/crucible_emissive.png",
+      "folder": "block",
+      "namespace": "veldar",
+      "id": "1",
+      "render_mode": "default",
+      "render_sides": "auto",
+      "frame_time": 1,
+      "frame_order_type": "loop",
+      "width": 32,
+      "height": 32,
+      "uv_width": 32,
+      "uv_height": 32,
+      "mode": "bitmap",
+      "saved": true,
+      "visible": true,
+      "uuid": "159e69ed-d6e1-5d70-b671-e1df6af13bee",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAiElEQVR42mNgGAU4wI7sX/8f7/r/n9b2MOGy/MOrvwyyboyMyGJ0cQDM8ojVnIzoYnQJ9hWh3/8TEqNZCKD7Elto0NQBMItg8b3nxBYMB1E7LWD12YrQ7/8FxJgZkH1Pq9DAaRgs3gXEmBm0/VkZjs7+QdOoGAWjYBSMglEwCkbBKBgFo2DkAgCnc1S3cjMYvAAAAABJRU5ErkJggg=="
+    }
+  ],
+  "display": {
+    "gui": {
+      "rotation": [
+        27,
+        38,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.64,
+        0.64,
+        0.64
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        0
+      ],
+      "scale": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        40,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.35,
+        0.35,
+        0.35
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        220,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.35,
+        0.35,
+        0.35
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.31,
+        0.31,
+        0.31
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.31,
+        0.31,
+        0.31
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  }
+}

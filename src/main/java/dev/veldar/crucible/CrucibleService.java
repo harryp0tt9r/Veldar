@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -36,8 +37,23 @@ public final class CrucibleService {
 		}
 		if (state.is(VeldarBlocks.PEDESTAL)) return true;
 		if (!(blockEntity instanceof CrucibleBlockEntity crucible) || crucible.getItem().isEmpty()) return true;
-		boolean owner = crucible.isMasterOwner(crucible.getItem(), player.getUUID());
-		return owner || player instanceof ServerPlayer serverPlayer && VeldarPermissions.isAdmin(serverPlayer);
+		boolean admin = player instanceof ServerPlayer serverPlayer && VeldarPermissions.isAdmin(serverPlayer);
+		return crucible.canTakeItem(player.getUUID(), admin);
+	}
+
+	static boolean transferToPlayer(Player player, ItemStack stack) {
+		Inventory inventory = player.getInventory();
+		int remaining = stack.getCount() - mergeSpace(inventory, player.getOffhandItem(), stack);
+		for (ItemStack slot : inventory.getNonEquipmentItems()) {
+			remaining -= slot.isEmpty() ? inventory.getMaxStackSize(stack) : mergeSpace(inventory, slot, stack);
+			if (remaining <= 0) return inventory.add(stack.copy());
+		}
+		return false;
+	}
+
+	private static int mergeSpace(Inventory inventory, ItemStack slot, ItemStack stack) {
+		if (!slot.isStackable() || !ItemStack.isSameItemSameComponents(slot, stack)) return 0;
+		return Math.max(0, inventory.getMaxStackSize(slot) - slot.getCount());
 	}
 
 	static void dropContents(ServerLevel level, CrucibleBlockEntity crucible) {

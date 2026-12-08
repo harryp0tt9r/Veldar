@@ -8,6 +8,8 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
@@ -34,6 +36,7 @@ import dev.veldar.artifact.Artifacts;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.rite.crucible.CrucibleRiteService;
+import dev.veldar.rite.crucible.SmallCrucibleRecipe;
 
 public final class CrucibleBlockEntity extends BlockEntity {
 	private static final Codec<Stock> STOCK_CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -49,6 +52,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 	private ItemStack item = ItemStack.EMPTY;
 	private Map<UUID, List<ItemStack>> stocks = Map.of();
 	private boolean contentsDropped;
+	private @Nullable SmallCrucibleAnimation smallAnimation;
 	private int riteRise;
 
 	public CrucibleBlockEntity(BlockPos pos, BlockState state) {
@@ -57,6 +61,15 @@ public final class CrucibleBlockEntity extends BlockEntity {
 
 	public ItemStack getItem() {
 		return item;
+	}
+
+	public @Nullable SmallCrucibleAnimation getSmallAnimation() {
+		return smallAnimation;
+	}
+
+	public void setSmallAnimation(@Nullable SmallCrucibleAnimation next) {
+		smallAnimation = next;
+		if (level instanceof ServerLevel serverLevel) serverLevel.getChunkSource().blockChanged(worldPosition);
 	}
 
 	public ItemStack getItemForRender() {
@@ -104,8 +117,19 @@ public final class CrucibleBlockEntity extends BlockEntity {
 		return true;
 	}
 
+	public boolean placeOrdinaryItem(ItemStack held) {
+		if (CrucibleRiteService.isClaimed(this) || !item.isEmpty() || !SmallCrucibleRecipe.isOrdinary(held)) return false;
+		setItem(held.split(1));
+		return true;
+	}
+
+	public void replaceForSmallRite(UUID nonce, ItemStack result) {
+		if (!CrucibleRiteService.claimMatches(this, nonce)) throw new IllegalStateException("crucible claim lost");
+		item = result.copy();
+	}
+
 	public boolean canTakeItem(UUID player, boolean admin) {
-		return !CrucibleRiteService.isClaimed(this) && !item.isEmpty() && (isMasterOwner(item, player) || admin);
+		return !CrucibleRiteService.isClaimed(this) && !item.isEmpty() && (SmallCrucibleRecipe.isOrdinary(item) || isMasterOwner(item, player) || admin);
 	}
 
 	public Optional<ItemStack> takeItem(UUID player, boolean admin) {
@@ -201,6 +225,8 @@ public final class CrucibleBlockEntity extends BlockEntity {
 			item = loadedItem.copy();
 			stocks = Map.copyOf(decoded);
 			riteRise = CrucibleCodecs.readOrDefault(input, "rite_rise", com.mojang.serialization.Codec.INT, 0);
+			smallAnimation = level != null && level.isClientSide()
+				? input.read(SmallCrucibleAnimation.KEY, SmallCrucibleAnimation.CODEC).orElse(null) : null;
 		} catch (RuntimeException error) {
 			Veldar.LOGGER.error("Invalid crucible data at {} in {}", worldPosition, level != null ? level.dimension() : "unbound", error);
 			throw error;
@@ -212,6 +238,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 		CompoundTag tag = new CompoundTag();
 		tag.store("item", ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), item.copy());
 		tag.putInt("rite_rise", riteRise);
+		if (smallAnimation != null) tag.store(SmallCrucibleAnimation.KEY, SmallCrucibleAnimation.CODEC, smallAnimation);
 		return tag;
 	}
 

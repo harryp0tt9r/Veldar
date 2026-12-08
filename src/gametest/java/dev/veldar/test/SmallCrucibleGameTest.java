@@ -1,0 +1,383 @@
+package dev.veldar.test;
+
+import java.util.List;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+
+import dev.veldar.artifact.Artifacts;
+import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.crucible.PedestalBlockEntity;
+import dev.veldar.item.VeldarBlocks;
+import dev.veldar.mana.ManaService;
+import dev.veldar.rite.crucible.CrucibleRiteService;
+import dev.veldar.rite.crucible.SmallCrucibleRites;
+
+public class SmallCrucibleGameTest {
+	private static final BlockPos CENTER = new BlockPos(5, 1, 5);
+	private static final List<Direction> SIDES = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
+
+	@GameTest(maxTicks = 400)
+	public void realClicksAndDefaultDuration(GameTestHelper helper) {
+		CrucibleBlockEntity crucible = build(helper, CENTER);
+		PedestalBlockEntity north = CrucibleTestUtil.pedestal(helper, CENTER.north(2));
+		ServerPlayer player = player(helper);
+		ManaService.set(player, 1234);
+		int etherBefore = ManaService.centi(player);
+
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.COBBLED_DEEPSLATE, 3));
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "place the center by right click");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 2, Component.literal("one primary leaves the hand"));
+		CrucibleTestUtil.click(helper, player, CENTER);
+		helper.assertTrue(crucible.getItem().getCount() == 1 && player.getMainHandItem().getCount() == 2,
+			"repeated placement affects neither occupied slot nor held blocks");
+
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.AMETHYST_SHARD, 4));
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER.north(2)).consumesAction(), "place the offering by right click");
+		helper.assertValueEqual(north.getItem().getCount(), 1, Component.literal("ordinary pedestal stores one item"));
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 3, Component.literal("ordinary pedestal only moves one item"));
+		CrucibleTestUtil.click(helper, player, CENTER.north(2));
+		helper.assertTrue(north.getItem().getCount() == 1 && player.getMainHandItem().getCount() == 3,
+			"repeated offering click does not refill an ordinary slot");
+
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		player.setShiftKeyDown(true);
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "crouch right click starts the rite");
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "duplicate activation in the same tick is idempotent");
+		player.setShiftKeyDown(false);
+		helper.assertTrue(CrucibleRiteService.isClaimedBySmallRite(crucible), "shared center claim acquired");
+		helper.assertTrue(CrucibleRiteService.isClaimed(CrucibleTestUtil.pedestal(helper, CENTER.east(2))), "empty positions are claimed too");
+		helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER.north(2)).consumesAction(), "claimed offering stays locked");
+		helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "claimed primary stays locked");
+
+		helper.runAfterDelay(160, () -> {
+			helper.assertTrue(north.getItem().is(Items.AMETHYST_SHARD), "visually absorbed offering has not been consumed");
+			helper.assertTrue(crucible.getItem().is(Items.COBBLED_DEEPSLATE), "output does not appear before commit");
+			helper.assertValueEqual(crucible.getSmallAnimation().duration(), 200, Component.literal("default duration"));
+			helper.assertTrue(crucible.getUpdateTag(TestUtil.regs(helper)).contains("small_animation"), "late tracking includes phase state");
+		});
+		helper.runAfterDelay(210, () -> {
+			helper.assertTrue(ItemStack.matches(crucible.getItem(), new ItemStack(Items.POLISHED_DEEPSLATE)), "only the ordinary result is issued");
+			helper.assertFalse(Artifacts.isArtifact(crucible.getItem()), "the result carries no artifact identity");
+			helper.assertValueEqual(ManaService.centi(player), etherBefore, Component.literal("ordinary crafting makes no ether transaction"));
+			helper.assertTrue(north.getItem().isEmpty(), "one offering consumed");
+			helper.assertFalse(SmallCrucibleRites.start(player, crucible), "cannot repeat completion with the output");
+			CrucibleRiteService.tick(crucible);
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "take with an empty hand");
+			helper.assertTrue(crucible.getItem().isEmpty() && player.getMainHandItem().is(Items.POLISHED_DEEPSLATE), "result moves to the player");
+			player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+			helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER.north(2)).consumesAction(), "empty pedestal cannot return an offering twice");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(maxTicks = 180)
+	public void unorderedTwoThreeAndFourOfferings(GameTestHelper helper) {
+		CrucibleBlockEntity crucible = build(helper, CENTER);
+		ServerPlayer player = player(helper);
+		PedestalBlockEntity north = CrucibleTestUtil.pedestal(helper, CENTER.north(2));
+		PedestalBlockEntity east = CrucibleTestUtil.pedestal(helper, CENTER.east(2));
+		PedestalBlockEntity south = CrucibleTestUtil.pedestal(helper, CENTER.south(2));
+		PedestalBlockEntity west = CrucibleTestUtil.pedestal(helper, CENTER.west(2));
+		putPrimary(helper, crucible, Items.ANDESITE);
+		put(helper, east, Items.STICK, 3);
+		helper.assertFalse(SmallCrucibleRites.start(player, crucible), "two required sticks occupy two pedestals");
+		put(helper, west, Items.STICK, 1);
+		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "two repeated ingredients match");
+		helper.runAfterDelay(32, () -> {
+			helper.assertTrue(ItemStack.matches(crucible.getItem(), new ItemStack(Items.POLISHED_ANDESITE, 2)), "configured output count and duration");
+			helper.assertTrue(ItemStack.matches(east.getItem(), new ItemStack(Items.STICK, 2)), "legacy pedestal stack loses exactly one");
+			helper.assertTrue(west.getItem().isEmpty(), "second stick was consumed");
+			crucible.takeItem(player.getUUID(), false);
+			putPrimary(helper, crucible, Items.DIORITE);
+			put(helper, north, Items.FLINT, 1);
+			put(helper, south, Items.CLAY_BALL, 1);
+			put(helper, west, Items.FEATHER, 1);
+			helper.assertTrue(SmallCrucibleRites.start(player, crucible), "overlapping selector finds a complete assignment");
+		});
+		helper.runAfterDelay(65, () -> {
+			helper.assertTrue(crucible.getItem().is(Items.POLISHED_DIORITE), "three required offerings complete");
+			helper.assertTrue(south.getItem().is(Items.CLAY_BALL), "explicitly permitted extra remains");
+			helper.assertTrue(north.getItem().isEmpty() && east.getItem().is(Items.STICK) && west.getItem().isEmpty(), "only matched units consumed");
+			crucible.takeItem(player.getUUID(), false);
+			south.takeItem();
+			putPrimary(helper, crucible, Items.GRANITE);
+			put(helper, north, Items.FEATHER, 1);
+			put(helper, south, Items.STICK, 1);
+			put(helper, west, Items.FLINT, 1);
+			helper.assertTrue(SmallCrucibleRites.start(player, crucible), "four unordered offerings match");
+		});
+		helper.runAfterDelay(100, () -> {
+			helper.assertTrue(crucible.getItem().is(Items.POLISHED_GRANITE), "four required offerings complete");
+			crucible.takeItem(player.getUUID(), false);
+			putPrimary(helper, crucible, Items.GRANITE);
+			put(helper, north, Items.STICK, 1);
+			put(helper, east, Items.FLINT, 1);
+			put(helper, south, Items.FEATHER, 1);
+			put(helper, west, Items.STICK, 1);
+			helper.assertTrue(SmallCrucibleRites.start(player, crucible), "permuted four-offering recipe matches");
+		});
+		helper.runAfterDelay(135, () -> {
+			helper.assertTrue(crucible.getItem().is(Items.POLISHED_GRANITE), "permutation produces the same output");
+			helper.assertTrue(List.of(north, east, south, west).stream().allMatch(pedestal -> pedestal.getItem().isEmpty()), "both duplicate units consumed");
+			helper.succeed();
+		});
+	}
+
+	@GameTest
+	public void rejectsWrongGeometryAndExtras(GameTestHelper helper) {
+		CrucibleBlockEntity crucible = build(helper, CENTER);
+		ServerPlayer player = player(helper);
+		putPrimary(helper, crucible, Items.COBBLED_DEEPSLATE);
+		PedestalBlockEntity north = CrucibleTestUtil.pedestal(helper, CENTER.north(2));
+		put(helper, north, Items.AMETHYST_SHARD, 1);
+		BlockPos exact = CENTER.east(2);
+		helper.setBlock(exact, Blocks.AIR);
+		helper.assertFalse(SmallCrucibleRites.start(player, crucible), "missing pedestal rejects");
+		helper.setBlock(exact.east(), VeldarBlocks.PEDESTAL);
+		helper.assertFalse(SmallCrucibleRites.start(player, crucible), "distance three rejects");
+		helper.setBlock(exact.north(), VeldarBlocks.PEDESTAL);
+		helper.setBlock(exact.above(), VeldarBlocks.PEDESTAL);
+		helper.assertFalse(SmallCrucibleRites.start(player, crucible), "diagonal and vertical shifts reject");
+		helper.setBlock(exact, VeldarBlocks.PEDESTAL);
+		PedestalBlockEntity east = CrucibleTestUtil.pedestal(helper, exact);
+		put(helper, east, Items.AMETHYST_SHARD, 1);
+		helper.assertFalse(SmallCrucibleRites.start(player, crucible), "an extra matching pedestal also rejects");
+		east.takeItem();
+		north.takeItem();
+		put(helper, north, Items.QUARTZ, 1);
+		helper.assertFalse(SmallCrucibleRites.start(player, crucible), "wrong offering rejects");
+		north.takeItem();
+		put(helper, north, Items.AMETHYST_SHARD, 1);
+		helper.setBlock(CENTER.east(), Blocks.OBSIDIAN);
+		helper.setBlock(CENTER.below(), Blocks.AIR);
+		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "only exact pedestal positions are inspected");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 250)
+	public void occupiedCenterAndFullInventoryAreSafe(GameTestHelper helper) {
+		CrucibleBlockEntity crucible = build(helper, CENTER);
+		PedestalBlockEntity north = CrucibleTestUtil.pedestal(helper, CENTER.north(2));
+		PedestalBlockEntity east = CrucibleTestUtil.pedestal(helper, CENTER.east(2));
+		ServerPlayer player = player(helper);
+		putPrimary(helper, crucible, Items.ANDESITE);
+		put(helper, north, Items.STICK, 2);
+		put(helper, east, Items.STICK, 1);
+		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "first craft starts");
+		helper.runAfterDelay(29, () -> crucible.getItem().grow(1));
+		helper.runAfterDelay(32, () -> {
+			helper.assertTrue(ItemStack.matches(crucible.getItem(), new ItemStack(Items.ANDESITE, 2)), "changed center cannot be overwritten by commit");
+			helper.assertTrue(north.getItem().getCount() == 2 && east.getItem().getCount() == 1, "failed preflight has not spent either offering");
+			helper.assertFalse(SmallCrucibleRites.start(player, crucible), "overfull center is not a valid input");
+			crucible.takeItem(player.getUUID(), false);
+			putPrimary(helper, crucible, Items.ANDESITE);
+			helper.assertTrue(SmallCrucibleRites.start(player, crucible), "craft starts after clearing the center");
+		});
+		helper.runAfterDelay(66, () -> {
+			helper.assertFalse(CrucibleRiteService.isClaimed(crucible), "the successful result has no leftover claim");
+			for (int i = 0; i < player.getInventory().getNonEquipmentItems().size(); i++) {
+				player.getInventory().setItem(i, new ItemStack(Items.DIRT, 64));
+			}
+			player.getInventory().setItem(1, new ItemStack(Items.POLISHED_ANDESITE, 63));
+			CrucibleTestUtil.click(helper, player, CENTER);
+			helper.assertTrue(crucible.getItem().getCount() == 2 && player.getMainHandItem().getCount() == 64,
+				"nonempty hand cannot take an ordinary result");
+			// A pickup with only one available slot unit used to partially add a copy of a pedestal stack.
+			player.getInventory().setItem(1, new ItemStack(Items.STICK, 63));
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD, 64));
+			east.takeItem();
+			put(helper, east, Items.STICK, 3);
+			helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER.east(2)).consumesAction(), "partial capacity cannot take a legacy stack");
+			helper.assertTrue(east.getItem().getCount() == 3 && player.getInventory().getItem(1).getCount() == 63, "failed pickup does not insert a partial copy");
+			player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "output is available after freeing the hand");
+			helper.assertTrue(ItemStack.matches(player.getMainHandItem(), new ItemStack(Items.POLISHED_ANDESITE, 2)), "output is delivered once");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(maxTicks = 260)
+	public void cancellationAndSharedPedestal(GameTestHelper helper) {
+		CrucibleBlockEntity first = build(helper, CENTER);
+		BlockPos otherCenter = CENTER.east(4);
+		CrucibleBlockEntity second = build(helper, otherCenter);
+		PedestalBlockEntity shared = CrucibleTestUtil.pedestal(helper, CENTER.east(2));
+		ServerPlayer player = player(helper);
+		ServerPlayer stranger = player(helper);
+		putPrimary(helper, first, Items.COBBLED_DEEPSLATE);
+		putPrimary(helper, second, Items.COBBLED_DEEPSLATE);
+		put(helper, shared, Items.AMETHYST_SHARD, 1);
+		helper.assertTrue(SmallCrucibleRites.start(player, first), "first rite claims the shared slot");
+		helper.assertTrue(SmallCrucibleRites.start(player, first), "repeat start cannot schedule another commit");
+		helper.assertFalse(SmallCrucibleRites.start(stranger, first), "a foreign player cannot adopt the rite");
+		helper.assertFalse(SmallCrucibleRites.start(stranger, second), "second rite cannot claim the shared pedestal");
+		helper.runAfterDelay(170, () -> {
+			helper.assertFalse(SmallCrucibleRites.toggle(stranger, first), "stranger cannot cancel the rite");
+			player.setShiftKeyDown(true);
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "owner can cancel after visual absorption");
+			player.setShiftKeyDown(false);
+			helper.assertTrue(first.getItem().is(Items.COBBLED_DEEPSLATE) && shared.getItem().is(Items.AMETHYST_SHARD), "cancellation preserves inputs");
+			helper.assertTrue(first.getSmallAnimation() == null && shared.getSmallAnimation() == null, "cancellation clears display state");
+			helper.assertTrue(SmallCrucibleRites.start(stranger, second), "second rite can acquire the released pedestal");
+			helper.assertFalse(CrucibleRiteService.start(player, first), "stage II cannot use the ordinary primary");
+			helper.succeed();
+		});
+	}
+
+	@GameTest
+	public void legacyCenterKeepsStackPlacementOnSharedPosition(GameTestHelper helper) {
+		CrucibleBlockEntity ordinary = build(helper, CENTER);
+		putPrimary(helper, ordinary, Items.COBBLED_DEEPSLATE);
+		BlockPos shared = CENTER.east(2);
+		BlockPos legacyCenter = shared.east(3);
+		helper.setBlock(legacyCenter, VeldarBlocks.CRUCIBLE);
+		CrucibleBlockEntity legacy = CrucibleTestUtil.crucible(helper, legacyCenter);
+		var owner = TestUtil.player();
+		TestUtil.withMasters(helper, () -> {
+			ItemStack artifact = TestUtil.master(helper, "dry_wind", owner);
+			helper.assertTrue(legacy.placeItem(helper.getLevel(), owner.id(), artifact), "legacy center accepts the owner's artifact");
+			ServerPlayer player = player(helper);
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT, 4));
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, shared).consumesAction(), "legacy shared pedestal accepts a stack");
+			helper.assertTrue(player.getMainHandItem().isEmpty(), "legacy staging keeps moving the entire held stack");
+			PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, shared);
+			helper.assertValueEqual(pedestal.getItem().getCount(), 4, Component.literal("shared pedestal preserves legacy stacking"));
+			legacy.takeItem(owner.id(), false);
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void playerDepartureCancelsAndUnlocks(GameTestHelper helper) {
+		CrucibleBlockEntity crucible = build(helper, CENTER);
+		PedestalBlockEntity offering = CrucibleTestUtil.pedestal(helper, CENTER.west(2));
+		ServerPlayer player = player(helper);
+		putPrimary(helper, crucible, Items.COBBLED_DEEPSLATE);
+		put(helper, offering, Items.AMETHYST_SHARD, 1);
+		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "rite starts before player departure");
+		ServerPlayerEvents.LEAVE.invoker().onLeave(player);
+		helper.assertTrue(crucible.getSmallAnimation() == null && offering.getSmallAnimation() == null, "departure clears client projections");
+		helper.assertTrue(crucible.getItem().is(Items.COBBLED_DEEPSLATE) && offering.getItem().is(Items.AMETHYST_SHARD), "departure does not spend either slot");
+		helper.assertTrue(SmallCrucibleRites.start(player(helper), crucible), "another player can activate after departure");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 220)
+	public void destructionDuringActivation(GameTestHelper helper) {
+		destroyDuring(helper, 12, false);
+	}
+
+	@GameTest(maxTicks = 220)
+	public void destructionDuringAbsorption(GameTestHelper helper) {
+		destroyDuring(helper, 85, true);
+	}
+
+	@GameTest(maxTicks = 230)
+	public void destructionDuringFinishingAccent(GameTestHelper helper) {
+		destroyDuring(helper, 195, false);
+	}
+
+	private static void destroyDuring(GameTestHelper helper, int tick, boolean center) {
+		CrucibleBlockEntity crucible = build(helper, CENTER);
+		PedestalBlockEntity north = CrucibleTestUtil.pedestal(helper, CENTER.north(2));
+		putPrimary(helper, crucible, Items.COBBLED_DEEPSLATE);
+		put(helper, north, Items.AMETHYST_SHARD, 1);
+		helper.assertTrue(SmallCrucibleRites.start(player(helper), crucible), "fixture starts");
+		helper.runAfterDelay(tick, () -> {
+			BlockPos broken = center ? CENTER : CENTER.north(2);
+			ItemStack dropped = new ItemStack(center ? Items.COBBLED_DEEPSLATE : Items.AMETHYST_SHARD);
+			helper.getLevel().destroyBlock(helper.absolutePos(broken), true);
+			helper.getLevel().destroyBlock(helper.absolutePos(broken), true);
+			helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, broken, dropped), 1, Component.literal("one input drop"));
+			helper.assertFalse(CrucibleRiteService.isClaimed(crucible) || CrucibleRiteService.isClaimed(north), "destruction releases every claim");
+			helper.assertTrue(crucible.getSmallAnimation() == null && north.getSmallAnimation() == null, "destruction clears animations");
+			helper.assertTrue(center ? north.getItem().is(Items.AMETHYST_SHARD) : crucible.getItem().is(Items.COBBLED_DEEPSLATE),
+				"remaining input stays in its original slot");
+			CrucibleTestUtil.clearDrops(helper, broken);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(maxTicks = 550)
+	public void actualChunkUnloadCancelsWithoutLosingStacks(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos far = ObeliskTestUtil.far(88);
+		ChunkPos chunk = ChunkPos.containing(far);
+		BlockPos center = new BlockPos(chunk.getMinBlockX() + 8, far.getY(), chunk.getMinBlockZ() + 8);
+		level.setChunkForced(chunk.x(), chunk.z(), true);
+		level.getChunk(chunk.x(), chunk.z());
+		level.setBlock(center, Blocks.AIR.defaultBlockState(), 3);
+		level.setBlock(center, VeldarBlocks.CRUCIBLE.defaultBlockState(), 3);
+		CrucibleBlockEntity crucible = (CrucibleBlockEntity) level.getBlockEntity(center);
+		for (Direction side : SIDES) {
+			BlockPos pos = center.relative(side, 2);
+			level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+			level.setBlock(pos, VeldarBlocks.PEDESTAL.defaultBlockState(), 3);
+		}
+		level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(center).inflate(8))
+			.forEach(net.minecraft.world.entity.Entity::discard);
+		BlockPos northPos = center.north(2);
+		PedestalBlockEntity north = (PedestalBlockEntity) level.getBlockEntity(northPos);
+		ServerPlayer player = player(helper);
+		putPrimary(helper, crucible, Items.COBBLED_DEEPSLATE);
+		put(helper, north, Items.AMETHYST_SHARD, 4);
+		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "far rite starts with only loaded chunks");
+		var centerBefore = crucible.saveWithFullMetadata(TestUtil.regs(helper));
+		var northBefore = north.saveWithFullMetadata(TestUtil.regs(helper));
+		helper.assertFalse(centerBefore.contains("small_animation") || northBefore.contains("small_animation"), "transient effects are not saved");
+		level.getChunkSource().save(true);
+		level.setChunkForced(chunk.x(), chunk.z(), false);
+		helper.onEachTick(() -> {
+			if (level.getChunkSource().getChunkNow(chunk.x(), chunk.z()) != null || !crucible.isRemoved() || !north.isRemoved()) return;
+			helper.assertFalse(CrucibleRiteService.isClaimed(crucible) || CrucibleRiteService.isClaimed(north), "unload clears claims and does not reload the chunk");
+			level.getChunk(chunk.x(), chunk.z());
+			CrucibleBlockEntity loadedCenter = (CrucibleBlockEntity) level.getBlockEntity(center);
+			PedestalBlockEntity loadedNorth = (PedestalBlockEntity) level.getBlockEntity(northPos);
+			helper.assertValueEqual(loadedCenter.saveWithFullMetadata(TestUtil.regs(helper)), centerBefore, Component.literal("center contents survive unchanged"));
+			helper.assertValueEqual(loadedNorth.saveWithFullMetadata(TestUtil.regs(helper)), northBefore, Component.literal("stack survives unchanged"));
+			helper.assertTrue(loadedCenter.getSmallAnimation() == null && loadedNorth.getSmallAnimation() == null, "fresh instances have no stale effects");
+			helper.succeed();
+		});
+	}
+
+	private static CrucibleBlockEntity build(GameTestHelper helper, BlockPos center) {
+		helper.setBlock(center, VeldarBlocks.CRUCIBLE);
+		for (Direction side : SIDES) {
+			BlockPos pos = center.relative(side, 2);
+			if (!helper.getLevel().getBlockState(helper.absolutePos(pos)).is(VeldarBlocks.PEDESTAL)) {
+				helper.setBlock(pos, VeldarBlocks.PEDESTAL);
+			}
+		}
+		return CrucibleTestUtil.crucible(helper, center);
+	}
+
+	private static ServerPlayer player(GameTestHelper helper) {
+		ServerPlayer player = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		BlockPos stand = helper.absolutePos(CENTER.south());
+		player.snapTo(stand.getX() + .5, stand.getY() + .5, stand.getZ() + .5);
+		return player;
+	}
+
+	private static void putPrimary(GameTestHelper helper, CrucibleBlockEntity crucible, Item item) {
+		helper.assertTrue(crucible.placeOrdinaryItem(new ItemStack(item)), "fixture primary placed");
+	}
+
+	private static void put(GameTestHelper helper, PedestalBlockEntity pedestal, Item item, int count) {
+		helper.assertTrue(pedestal.placeItem(new ItemStack(item, count)), "fixture offering placed");
+	}
+}
