@@ -172,7 +172,7 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void leftClickAboveRim(ClientGameTestContext context) {
-		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().adjustSettings(settings -> settings.setAllowCommands(false)).create()) {
 			singleplayer.getConnection().waitForChunksRender();
 			BlockPos centre = singleplayer.getServer().computeOnServer(server -> {
 				var level = server.overworld();
@@ -185,9 +185,6 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 				for (Direction side : Direction.Plane.HORIZONTAL) {
 					level.setBlockAndUpdate(pos.relative(side, 2), VeldarBlocks.PEDESTAL.defaultBlockState());
 				}
-				// The full suite can leave commands enabled or an operator entry for the local profile.
-				server.getWorldData().setAllowCommands(false);
-				server.getPlayerList().deop(player.nameAndId());
 				player.setGameMode(GameType.CREATIVE);
 				check(!dev.veldar.VeldarPermissions.isAdmin(player), "the owner test world has no admin bypass");
 				player.getAbilities().flying = true;

@@ -353,6 +353,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			obelisk(context, singleplayer);
 			// 0.2.2: the accounting of the Ether is there while the server runs
 			check(ManaStats.spentCenti(reopenedPlayer, BINDWEED) > 0, "the press of Вьюн was counted: " + ManaStats.spentBy(reopenedPlayer));
+		} finally {
+			adminHost = null;
 		}
 		// ...and gone with the server, like the cooldowns: nothing of a run survives into the next
 		check(ManaStats.spentBy(reopenedPlayer).isEmpty(), "the Ether accounting kept past the server stop: " + ManaStats.spentBy(reopenedPlayer));
