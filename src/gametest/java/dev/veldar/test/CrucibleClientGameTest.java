@@ -172,7 +172,7 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void leftClickAboveRim(ClientGameTestContext context) {
-		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().adjustSettings(settings -> settings.setAllowCommands(false)).create()) {
 			singleplayer.getConnection().waitForChunksRender();
 			BlockPos centre = singleplayer.getServer().computeOnServer(server -> {
 				var level = server.overworld();
@@ -254,6 +254,27 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 				server.overworld().getEntitiesOfClass(ItemEntity.class, new AABB(centre).inflate(3),
 					item -> dev.veldar.artifact.Artifacts.isMaster(item.getItem())).size() == 1),
 				"the real owner click drops exactly one artifact");
+
+			singleplayer.getServer().computeOnServer(server -> {
+				var level = server.overworld();
+				var crucible = (CrucibleBlockEntity) level.getBlockEntity(centre);
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				ItemEntity drop = level.getEntitiesOfClass(ItemEntity.class, new AABB(centre).inflate(3),
+					item -> dev.veldar.artifact.Artifacts.isMaster(item.getItem())).getFirst();
+				ItemStack stored = drop.getItem().copy();
+				drop.discard();
+				check(crucible.placeItem(level, player.getUUID(), stored), "restage the same artifact");
+				player.teleportTo(centre.getX() + .5, centre.getY() + 2.45 - player.getEyeHeight(), centre.getZ() + 3.5);
+				return null;
+			});
+			context.waitFor(mc -> mc.player.getEyeY() > centre.getY() + 2.2
+				&& mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible && !crucible.getItem().isEmpty(), 40);
+			// The sight line crosses the lower transparent corner of the FIXED sprite before hitting the far rim.
+			aim(context, centre, idle.add(.30, -.20, 0));
+			context.waitFor(mc -> mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+				&& hit.getBlockPos().equals(centre) && hit.getLocation().z < centre.getZ() + .47, 40);
+			context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+			context.waitFor(mc -> mc.level.getBlockState(centre).isAir(), 40);
 		}
 	}
 

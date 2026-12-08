@@ -72,6 +72,10 @@ public class SmallCrucibleGameTest {
 		helper.assertFalse(CrucibleItemStrike.strike(player, pos, revision), "pre-rite click is stale after cancellation");
 
 		var idleRevision = crucible.strikeRevision();
+		Item blankMaster = Masters.byId(Veldar.id("dry_wind")).orElseThrow().item();
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(blankMaster));
+		helper.assertFalse(CrucibleItemStrike.strike(player, pos, idleRevision), "a held master that does not answer cannot attack");
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 		helper.assertTrue(CrucibleItemStrike.strike(player, pos, idleRevision), "working strike above the block");
 		helper.assertTrue(crucible.getItem().isEmpty() && level.getBlockState(pos).is(VeldarBlocks.CRUCIBLE), "slot empties and the casing remains");
 		helper.assertFalse(CrucibleItemStrike.strike(player, pos, idleRevision), "duplicate packet cannot drop twice");
