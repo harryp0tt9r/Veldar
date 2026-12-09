@@ -95,11 +95,12 @@ public final class Waymarks {
 				return press(ctx);
 			}
 
+			@Override
 			public boolean showsPressSign() {
 				return true;
 			}
 		});
-		TrailMemory.painter(POWER, Waymarks::viewRadius, Waymarks::paint);
+		TrailMemory.decorator(POWER, Waymarks::viewRadius, Waymarks::paint);
 		VeldarScheduler.every(BeatenPath.PERIOD, "waymarks", Waymarks::expire);
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> clear());
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> clear());
@@ -276,7 +277,9 @@ public final class Waymarks {
 		for (int i = 0; i < path.size(); i++) {
 			int offset = (i + 1) % spacing;
 			String kind = offset == 0 ? POST : offset == spacing / 2 ? GROUND : null;
-			if (kind != null) marks.add(TrailMemory.place(level, owner, POWER, kind, surface(path.get(i)), duration));
+			if (kind == null) continue;
+			Mark mark = TrailMemory.decorate(level, owner, POWER, kind, surface(path.get(i)), duration);
+			if (mark != null) marks.add(mark);
 		}
 		return List.copyOf(marks);
 	}

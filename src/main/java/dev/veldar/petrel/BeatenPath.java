@@ -242,6 +242,10 @@ public final class BeatenPath {
 	// ----- The pass
 
 	static void pass(MinecraftServer server) {
+		if (!GIVEN_AWAY.isEmpty()) {
+			long now = tickClock.applyAsLong(server);
+			GIVEN_AWAY.values().removeIf(until -> until <= now);
+		}
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			try {
 				pass(player);
@@ -328,12 +332,13 @@ public final class BeatenPath {
 		walker.applied = Math.abs(gap) <= reach ? target : walker.applied + Math.copySign(reach, gap);
 
 		double effect = speedEffect(player);
-		applyAboveEffect(player, Waymarks.combine(player, walker.applied), effect);
+		double combined = Waymarks.combine(player, walker.applied);
+		applyAboveEffect(player, combined, effect);
 		if (++walker.passes >= CHARGE_PERIOD / PERIOD) {
 			walker.passes = 0;
 			// Carried, the bonus does nothing (a boat, a mount and a glide do not run on his legs): the second is not paid for
 			if (carried) walker.ran = 0.0;
-			else pay(player, walker, rules, effect);
+			else pay(player, walker, rules, effect, combined);
 		}
 	}
 
@@ -384,13 +389,17 @@ public final class BeatenPath {
 
 	/** Breaks the walk at a real teleport, including teleports shorter than the walk-distance guard. */
 	public static void onTeleport(ServerPlayer player) {
-		Walker walker = WALKERS.get(player.getUUID());
-		if (walker != null) {
-			walker.hasCell = false;
-			walker.recentLevel = null;
-			walker.restart(player);
-		}
+		breakSteps(player);
 		removeSharedSpeed(player);
+	}
+
+	/** A launch or landing powered by Скок is not a step towards a road. */
+	public static void breakSteps(ServerPlayer player) {
+		Walker walker = WALKERS.get(player.getUUID());
+		if (walker == null) return;
+		walker.hasCell = false;
+		walker.recentLevel = null;
+		walker.restart(player);
 	}
 
 	/** The hit that starts the combat clock removes any shared bonus immediately. */
@@ -413,13 +422,13 @@ public final class BeatenPath {
 
 	/**
 	 * The second's payment: the road pays on its own applied bonus above +10%, and only when the Speed effect gives less than
-	 * it and the wearer walked at least runBlocks over the second (the path he took, so that going back and forth pays). The
+	 * the combined road bonus and the wearer walked at least runBlocks over the second (the path he took, so that going back and forth pays). The
 	 * core decides whether he can pay (WEAK is the weak flag, read by the next pass).
 	 */
-	private static void pay(ServerPlayer player, Walker walker, BeatenPathRules rules, double effect) {
+	private static void pay(ServerPlayer player, Walker walker, BeatenPathRules rules, double effect, double combined) {
 		boolean moved = walker.ran + EPS >= rules.runBlocks();
 		walker.ran = 0.0;
-		if (!moved || effect + EPS >= walker.applied || walker.applied <= DripService.ROAD_FREE_BONUS + EPS) return;
+		if (!moved || effect + EPS >= combined || walker.applied <= DripService.ROAD_FREE_BONUS + EPS) return;
 		ManaService.dripPerSecond(player, POWER, walker.applied);
 	}
 
@@ -449,7 +458,6 @@ public final class BeatenPath {
 		if (speed != null && speed.hasModifier(MODIFIER)) speed.removeModifier(MODIFIER);
 		Waymarks.clearRider(player);
 		Waymarks.forgetWalk(player);
-		GIVEN_AWAY.remove(player.getUUID());
 	}
 
 	// One burst of dust in the colour of the Буревестник at the feet, to every player in range of the world's particles

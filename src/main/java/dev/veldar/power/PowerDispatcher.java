@@ -37,6 +37,7 @@ import dev.veldar.power.DispatchReport.Outcome;
 import dev.veldar.power.DispatchReport.Step;
 import dev.veldar.serpent.Bindweed;
 import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues;
 import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
@@ -65,6 +66,7 @@ import dev.veldar.text.Texts;
  * took its price itself and starts no cooldown. Server thread only.
  */
 public final class PowerDispatcher {
+	private static final int PRESS_SIGN_TICKS = 40;
 	// At most this many Z powers fire per press
 	public static final int MAX_Z = 2;
 	// The admin's deny hint repeats at most every ten seconds
@@ -158,6 +160,7 @@ public final class PowerDispatcher {
 		// The first refusal of the walk, which goes in loadout order, and its entry
 		private @Nullable Gate remembered;
 		private @Nullable LoadoutEntry rememberedEntry;
+		private boolean signShown;
 
 		Press(ServerPlayer player, PowerKey key, boolean useKey) {
 			this.player = player;
@@ -231,7 +234,7 @@ public final class PowerDispatcher {
 				if (gate.outcome() == Outcome.FIRED) fired++;
 				say(entry.power().id(), gate);
 			}
-			if (fired > 0 || !line.isEmpty() || !chat.isEmpty() || !cues.isEmpty() || sayRemembered()) return;
+			if (fired > 0 || signShown || !line.isEmpty() || !chat.isEmpty() || !cues.isEmpty() || sayRemembered()) return;
 			cue(Cue.REFUSE);
 		}
 
@@ -293,14 +296,14 @@ public final class PowerDispatcher {
 					Bindweed.waitSign(player);
 				} else if (power.equals(Adder.POWER)) {
 					AdderEffects.waitSign(player);
-				} else {
+				} else if (!effect.showsPressSign()) {
 					PriceQuotes.cooldown(player, ManaService.cost(ctx));
 				}
 				return new Gate(Outcome.ON_COOLDOWN, ctx.stack(), access, Notice.cue(Cue.REFUSE));
 			}
 			int cost = effect.managesPrice() ? 0 : ManaService.cost(ctx);
 			if (cost > 0) {
-				Gate refusal = manaRefusal(ctx, access, cost);
+				Gate refusal = manaRefusal(ctx, access, cost, effect.showsPressSign());
 				if (refusal != null) return refusal;
 			}
 			EffectResult result = effect.apply(ctx);
@@ -318,13 +321,13 @@ public final class PowerDispatcher {
 		 * reaction of the loadout needs; a floor the reserve cannot hold above the price is cut to what it can). Null when
 		 * the press may go on. Nothing is taken here.
 		 */
-		private @Nullable Gate manaRefusal(PowerContext ctx, AccessResult access, int cost) {
+		private @Nullable Gate manaRefusal(PowerContext ctx, AccessResult access, int cost, boolean showsPressSign) {
 			ManaService.Shortfall shortfall = ManaService.shortfall(player, ctx.grant(), cost);
 			if (shortfall == null) return null;
 			Identifier power = ctx.power().id();
 			if (power.equals(Bindweed.POWER)) Bindweed.refusalSign(player, cost);
 			else if (power.equals(Adder.POWER)) AdderEffects.refusalSign(player, cost);
-			else PriceQuotes.refused(player, cost);
+			else if (!showsPressSign) PriceQuotes.refused(player, cost);
 			return new Gate(shortfall.lacking() ? Outcome.NO_MANA : Outcome.REMAINDER, ctx.stack(), access, Notice.cue(Cue.NOT_ENOUGH));
 		}
 
@@ -383,6 +386,11 @@ public final class PowerDispatcher {
 
 		// The gate's notice: a refusal is a cue, anything else says what its notice says
 		private void say(Identifier power, Gate gate) {
+			if (showsPressSign(power)) {
+				showPressSign(power, gate.outcome());
+				if (gate.outcome() == Outcome.DENIED) denied(gate.stack(), false);
+				return;
+			}
 			if (hasAbilitySign(power)) {
 				if (gate.refused()) indicateRefusal(power);
 				if (gate.outcome() == Outcome.DENIED) denied(gate.stack(), false);
@@ -415,9 +423,37 @@ public final class PowerDispatcher {
 			else AdderEffects.refusalSign(player, Sign.NO_NUMBER);
 		}
 
+		private static boolean showsPressSign(Identifier power) {
+			return PowerEffects.get(power).map(PowerEffect::showsPressSign).orElse(false);
+		}
+
+		private void showPressSign(Identifier power, Outcome outcome) {
+			Identifier waiting = power.withSuffix("_wait");
+			Identifier refused = power.withSuffix("_refused");
+			switch (outcome) {
+				case FIRED -> {
+					SignService.remove(player, waiting);
+					SignService.remove(player, refused);
+				}
+				case ON_COOLDOWN -> {
+					SignService.remove(player, refused);
+					int seconds = (CooldownService.remainingTicks(player, power) + 19) / 20;
+					SignService.set(player, waiting, PRESS_SIGN_TICKS, PRESS_SIGN_TICKS, seconds);
+					signShown = true;
+				}
+				case DENIED, STAGE, REFUSED, SILENCED, NO_MANA, REMAINDER -> {
+					SignService.remove(player, waiting);
+					SignService.set(player, refused, PRESS_SIGN_TICKS, PRESS_SIGN_TICKS, Sign.NO_NUMBER);
+					signShown = true;
+				}
+				case SKIPPED -> { }
+			}
+		}
+
 		private void refusal(Blank blank) {
 			Identifier power = blank.grant().power();
-			if (hasAbilitySign(power)) indicateRefusal(power);
+			if (showsPressSign(power)) showPressSign(power, Outcome.DENIED);
+			else if (hasAbilitySign(power)) indicateRefusal(power);
 			else refusal(blank.stack(), AccessResult.BLANK);
 		}
 
