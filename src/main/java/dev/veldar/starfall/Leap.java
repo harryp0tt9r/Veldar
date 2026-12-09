@@ -33,6 +33,7 @@ public final class Leap implements PowerEffect {
 		return player.isInWater() || player.isPassenger() ? EffectResult.refused(Notice.cue(Cue.REFUSE)) : EffectResult.PROCEED;
 	}
 
+	@Override
 	public boolean showsPressSign() {
 		return true;
 	}

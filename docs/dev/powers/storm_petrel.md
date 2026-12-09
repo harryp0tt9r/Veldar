@@ -12,15 +12,15 @@ Common: no power applies a vanilla effect; everything is done with attributes (t
 - A pass over players once every 5 ticks, a transient `MOVEMENT_SPEED` modifier (`add_multiplied_total`). The item memory counter «минуты в пути» counts only on-foot movement.
 - Storage: `RouteData extends SavedData` keyed by the leggings UUID, with decay and a cap of 8000 cells; writes are batched once a minute.
 - Path block (beyond 1.0, a block without a new texture): `veldar:tropa` based on the vanilla `PathBlock` (the constructor is protected, verified). One property `age` 0-7, `randomTick` advances it with probability 1/7, `stepOn` resets it to 0. Breaking it drops dirt. Block tests: drop, chunk edges, explosion, piston; nothing is lost after a server crash.
-- Per-second drop through the core ([dev/MANA_CORE.md](../MANA_CORE.md)): `drip.per_second_share 0.007` of the full reserve at the full +30%, scaled by `(bonus - 0.10) / 0.20`; zero at or below +10%. Settled once per second, coalesced with the other packets. Вполсилы (below the line) caps the speed modifier at +10%, free; the full bonus returns when the flask is above 40% (line + 10%). The drop is to pause during the 20 s of Вешки and while Перекладные gives the bonus away (the same suppression as for the modifier): only the seam `BeatenPath.giveAway(player, untilTick)` exists, wired to nothing until 0.3.11 and 0.6.9. «Пока бежишь» is the param `run_blocks` (path walked per paid second); who pays and who is carried: the Russian card.
+- Per-second drop through the core ([dev/MANA_CORE.md](../MANA_CORE.md)): `drip.per_second_share 0.007` of the full reserve at the full +30%, scaled by `(bonus - 0.10) / 0.20`; zero at or below +10%. Settled once per second, coalesced with the other packets. Вполсилы (below the line) caps the speed modifier at +10%, free; the full bonus returns when the flask is above 40% (line + 10%). The drop is to pause during the 20 s of Вешки and while Перекладные gives the bonus away (the same suppression as for the modifier): `BeatenPath.giveAway(player, untilTick)` is wired to Вешки in 0.3.11. «Пока бежишь» is the param `run_blocks` (path walked per paid second); who pays and who is carried: the Russian card.
 - Tests: on-foot movement counts; a boat, a minecart, an elytra and a mount do not; decay; cap; the count is halved when the owner changes. Drop: none at +10%; a drop at +30%; the cap below the line; the return at 40%.
 
 **Вешки** (size M, 1 sign «На вешках»).
-- A buffer of the last 250 cells of the on-foot path in `RuntimeState` (not saved). A road is a set of cells in trail memory.
-- Once every 5 ticks a check "the player stands on a road cell" and a transient `MOVEMENT_SPEED` modifier with a separate property for the rule "the strongest plus half of the weaker, cap +40%".
-- Horn: one variant from `GOAT_HORN_SOUND_VARIANTS` with volume 3 (verified).
-- Short marks (вешки) live only in server memory, particles every 10 ticks; limit of 64 marks per player and 256 per server, density drops when more than 6 players are nearby. Load-test the particle stream of the вешки.
-- Tests: refusal when memory holds fewer than 24 cells, with nothing spent; +25% to another player, +40% to the owner on a trodden road; combat clock; potion and beacon.
+- `BeatenPath` samples foot travel every tick for recent history and keeps its existing five-tick interval for the saved counts. `Waymarks` keeps up to 250 distinct cells in memory per wearer and leggings instance. Each cell belongs to a dimension. The active road is a separate snapshot per caster, with an index by dimension and supporting block.
+- Every 5 ticks `BeatenPath` combines the shared and personal road bonuses in its existing transient `MOVEMENT_SPEED` modifier. The stronger bonus gets half the weaker, up to +40%. The combined result competes with the vanilla Speed effect from a potion or beacon. Overlapping roads give one shared bonus. At equal strength the sign shows the latest expiry.
+- The owner gives up the personal bonus and drip for 400 ticks. Walking off a live road fades the shared bonus over 20 ticks. The sign goes away on departure. The shared bonus is dropped at expiry, on death, on teleport and in combat.
+- One goat horn at the first road cell, volume 3. `Waymarks.HORN_NOISE` exposes the separate 48-block hearing signal at the wearer on a successful press. Калитка and sleep suppress that signal. Ищейка and the noise bus are scheduled for 0.5.6.
+- Shared trail memory holds the visual marks only. The renderer emits posts and ground dust every 10 ticks within 48 blocks, with the shared 64-per-owner and 256-per-server limits. Density drops with more than six nearby players. Cell lookup and drawing work with unloaded chunks.
 
 **Перекладные** (size S-M, 2 signs).
 - H through the dispatcher "hand first, then armor". Test: H on armor with a crystal weapon in hand.
@@ -31,7 +31,7 @@ Common: no power applies a vanilla effect; everything is done with attributes (t
 ### Settings
 
 Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in JSON". Storm Petrel keys:
-- `veshki.*`: the numbers of Вешки (cells, duration, bonus, cooldown, cost). The other numbers on the card (step +5%, cap +30%, 600 paths, 8000 cells, 20 s without bonus, 60 s transfer) go into the power's data; the exact keys are not defined yet.
-- `forge: true` on Вешки and Перекладные enables the Амулет возобновления; copies and powers with an Огрех are not struck.
+- `power/waymarks.json` holds the cell limits, duration, speed, suppression, fade, marker spacing, radius and horn volume in `params`. `master_powers/storm_petrel.json` holds the stage-II Z grant, 18 Ether and 3600 ticks of cooldown.
+- The planned `forge` flag and Амулет возобновления follow the forge implementation.
 - `drip {per_second_share 0.007, scale (bonus - 0.10) / 0.20}` on Торная дорога; the free part is the bonus up to +10%.
 - `adds`: refinement 1 (`refine_1`) gives Вешки 400 cells, refinement 2 (`refine_2`) gives Перекладные 90 s.

@@ -43,7 +43,10 @@
 			"dev.veldar.test.ThirstGameTest",
 			"dev.veldar.test.TrailMemoryGameTest",
 			"dev.veldar.test.CatchFallGameTest",
+			"dev.veldar.test.LeapGameTest",
 			"dev.veldar.test.BeatenPathGameTest",
+			"dev.veldar.test.WaymarksGameTest",
+			"dev.veldar.test.WaymarksLeapGameTest",
 			"dev.veldar.test.ChannelGameTest",
 			"dev.veldar.test.AdderGameTest",
 			"dev.veldar.test.ChaseGameTest",
@@ -86,7 +89,8 @@
 			"dev.veldar.test.CrucibleClientGameTest",
 			"dev.veldar.test.ChillClientGameTest",
 			"dev.veldar.test.TrailEffectsClientGameTest",
-			"dev.veldar.test.BulwarkThirstClientGameTest"
+			"dev.veldar.test.BulwarkThirstClientGameTest",
+			"dev.veldar.test.WaymarksLeapClientGameTest"
 		]
 	},
 	"depends": {

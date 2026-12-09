@@ -271,7 +271,7 @@ public class ManaCostGameTest {
 	 */
 	@GameTest
 	public void crowdedZPressSoundsOnce(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(TestUtil.id("waymarks"), () -> TestUtil.withStub(TestUtil.id("leap"), () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
 				reserveNineteen(helper, p);
@@ -315,7 +315,7 @@ public class ManaCostGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "dry_wind", "night_hag", "iron_heart", "storm_petrel", "starfall");
+		}, "dry_wind", "night_hag", "iron_heart", "storm_petrel", "starfall")));
 		helper.succeed();
 	}
 

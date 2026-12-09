@@ -20,7 +20,9 @@ Implementation notes for Claude and developers, split from [powers/starfall.md](
 - Autotests: a mace hit on a player deals at most 10; the bounce chain breaks at 2.34; a bounce on a lagging client; Подхват on Велдар is refused (boss by tag). Drop: a small landing pays 5% and a big one 9%; below the line no ring and no Падучая, the landing stays painless (also with an empty flask); a Скок landing pays no extra drop; a bounce is free.
 
 **Скок** (step 0.3.11 «Вешки и Скок», 0.85 for both; size S).
-- Z, `setDeltaMovement` + a `ClientboundSetEntityMotionPacket` to the player (as in Подхват, `CatchFall`), Эфир via `ManaService`, `setIgnoreFallDamageFromCurrentImpulse`, combat clock.
+- Z shares the regular dispatcher's payment and lock. `CatchFall` sends the velocity via `setDeltaMovement` and `ClientboundSetEntityMotionPacket`, marks the vanilla impulse for safe landing, and uses accepted movement to follow takeoff and landing even when client ticks arrive together.
+- A confirmed landing consumes the paid flight once. It places one ordinary small Падучая and adds the ring at the usual 5-block threshold. A bounce from an existing Падучая takes priority and ends the paid flight. Teleport, world change, death and leaving clear the flight.
+- Success uses the gold takeoff arc, wind and the existing Падучих sign on landing. Refusal and lock feedback use the compact sign row.
 - Calculation of an unobstructed vanilla flight: speed 1.5 forward and 1.0 up give 15.09 blocks over 25 ticks, apex 5.92 at the 12th tick.
 - Only in live play: whether Скок is too cheap.
 
@@ -46,6 +48,6 @@ Key names are defined only for a few flags; the rest are numbers in the JSON. Co
 | Подхват drop | `landing_small` share 0.05, `landing_big` share 0.09 of the full reserve (1.2 and 2.2 at reserve 24) |
 | Bounce | threshold 3 blocks; 0.5 + 0.03 per block (up to 1.1); once per 1 s; the "tossed up" mark +1 s (up to 6 s) |
 | Mace on a player | at most 10 damage |
-| Скок | speeds 1.5 and 1.0; Эфир 6; lock 6 s; the flag `skok.xp_cost` brings back 8 experience points (there is no experience at present) |
+| Скок | `forward_speed: 1.5`, `up_speed: 1.0` and `silent_in_combat: true` in `power/leap.json`; 6 Ether and a 120-tick lock in the grant |
 | Звёздная дорога | arc 24 blocks, chain 3 (one link in 0.6); «Заронить» up to 24 blocks, large Падучая 10 min; Эфир 11; lock 10 s |
 | Combat clock | 10 s after a hit on a player |

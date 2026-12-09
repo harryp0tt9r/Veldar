@@ -95,6 +95,7 @@ public final class Waymarks {
 				return press(ctx);
 			}
 
+			@Override
 			public boolean showsPressSign() {
 				return true;
 			}
