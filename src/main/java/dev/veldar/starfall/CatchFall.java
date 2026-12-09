@@ -12,6 +12,8 @@ import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.protocol.common.ClientboundPingPacket;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -161,17 +163,21 @@ public final class CatchFall {
 	private static final class PendingLeap {
 		final Vec3 origin;
 		final long takeoffDeadline;
+		final int token;
 		double lastY;
+		boolean acknowledged;
 		boolean departed;
 
-		PendingLeap(Vec3 origin, long takeoffDeadline) {
+		PendingLeap(Vec3 origin, long takeoffDeadline, int token) {
 			this.origin = origin;
 			this.takeoffDeadline = takeoffDeadline;
+			this.token = token;
 			this.lastY = origin.y;
 		}
 	}
 
 	private static final Map<UUID, Fall> FALLS = new HashMap<>();
+	private static int nextLeapToken = -1;
 	private static volatile ToLongFunction<MinecraftServer> clock = MinecraftServer::getTickCount;
 
 	private CatchFall() {
@@ -256,30 +262,43 @@ public final class CatchFall {
 		fall.lastRaw = 0.0;
 		fall.groundedRun = 0;
 		fall.tossedUntil = Long.MIN_VALUE / 4;
-		fall.pendingLeap = new PendingLeap(origin, now(player.level().getServer()) + LEAP_TAKEOFF_TIMEOUT);
+		int token = nextLeapToken;
+		nextLeapToken = token == Integer.MIN_VALUE ? -1 : token - 1;
+		fall.pendingLeap = new PendingLeap(origin, now(player.level().getServer()) + LEAP_TAKEOFF_TIMEOUT, token);
 		player.resetFallDistance();
 		player.setIgnoreFallDamageFromCurrentImpulse(true, origin);
-		sendImpulse(player, velocity);
+		// In one client tick the motion is applied and the pong is sent before the client reports its next movement.
+		player.connection.send(new ClientboundBundlePacket(List.of(impulse(player, velocity), new ClientboundPingPacket(token))));
+	}
+
+	/** A pong for this flight comes after any movement the client sent before it received the launch. */
+	public static void leapAcknowledged(ServerPlayer player, int token) {
+		Fall fall = FALLS.get(player.getUUID());
+		if (fall == null || !fall.level.equals(player.level().dimension())) return;
+		PendingLeap leap = fall.pendingLeap;
+		if (leap == null || leap.token != token || leap.acknowledged || now(player.level().getServer()) >= leap.takeoffDeadline) return;
+		leap.acknowledged = true;
+		leap.lastY = player.getY();
 	}
 
 	/**
-	 * Called after the server accepts a client's movement packet. Short flights and bunched packets can go from take-off
-	 * to landing between two scheduled samples. A lingering onGround flag in a server tick cannot spend the landing.
+	 * Called after the server accepts client movement. Returns true for powered flight and its landing, so neither counts
+	 * as a step for Торная дорога or Вешки.
 	 */
-	public static void leapMoved(ServerPlayer player) {
+	public static boolean leapMoved(ServerPlayer player) {
 		Fall fall = FALLS.get(player.getUUID());
-		if (fall == null || fall.pendingLeap == null) return;
+		if (fall == null || fall.pendingLeap == null) return false;
 		PendingLeap leap = fall.pendingLeap;
 		long now = now(player.level().getServer());
 		if (!player.isAlive() || player.isSpectator() || !fall.level.equals(player.level().dimension()) || adrift(player)
 			|| (!leap.departed && now >= leap.takeoffDeadline)) {
 			clearLeap(player, fall);
-			return;
+			return false;
 		}
+		if (!leap.acknowledged) return false;
 
 		double y = player.getY();
 		if (!leap.departed) {
-			// Grounded and descending packets sent before the client hears the impulse cannot spend the landing.
 			leap.departed = !player.onGround() && y > leap.lastY + RESET_EPSILON;
 			leap.lastY = y;
 			fall.peak = y;
@@ -292,6 +311,7 @@ public final class CatchFall {
 			fall.lastY = y;
 			fall.lastRaw = player.fallDistance;
 		}
+		return leap.departed;
 	}
 
 	private static void clearLeap(ServerPlayer player, Fall fall) {
@@ -492,7 +512,7 @@ public final class CatchFall {
 		Vec3 known = player.getKnownMovement();
 		double drift = Math.sqrt(known.x * known.x + known.z * known.z);
 		double scale = drift > MAX_DRIFT ? MAX_DRIFT / drift : 1.0;
-		sendImpulse(player, new Vec3(known.x * scale, speed, known.z * scale));
+		player.connection.send(impulse(player, new Vec3(known.x * scale, speed, known.z * scale)));
 		fall.tossedUntil = now + Math.min(rules.tossMax(), flightTicks(speed) + rules.tossExtra());
 		fall.lastBounce = now;
 		fall.peak = player.getY();
@@ -500,9 +520,9 @@ public final class CatchFall {
 		chime(player.level(), pad.pos(), height);
 	}
 
-	private static void sendImpulse(ServerPlayer player, Vec3 velocity) {
+	private static ClientboundSetEntityMotionPacket impulse(ServerPlayer player, Vec3 velocity) {
 		player.setDeltaMovement(velocity);
-		player.connection.send(new ClientboundSetEntityMotionPacket(player));
+		return new ClientboundSetEntityMotionPacket(player);
 	}
 
 	/**

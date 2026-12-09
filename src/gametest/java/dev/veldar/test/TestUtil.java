@@ -461,7 +461,7 @@ public final class TestUtil {
 	 * The sword has no X grant either (as in the 0.1 table), so a held Суховей leaves X to the armor.
 	 */
 	public static void withLegacyX(Runnable body) {
-		withTable(table -> {
+		withStub(Veldar.id("leap"), () -> withTable(table -> {
 			Map<Identifier, PowerDef> defs = new LinkedHashMap<>(table.defs());
 			defs.put(Veldar.id("test_toggle"), new PowerDef(Veldar.id("test_toggle"), PowerKind.TOGGLE, Map.of()));
 			table = new PowerTable(defs, table.masters(), table.rules(), table.revision());
@@ -475,7 +475,7 @@ public final class TestUtil {
 			table = withMasterGrants(table, "dry_wind", grants -> grants.stream().filter(g -> g.key() != PowerKey.X).toList());
 			return withMasterGrants(table, "starfall", grants -> replace(grants, "leap", grant("leap", PowerKey.X, 10, 2, 800,
 				PowerCondition.EMPTY_MAIN_HAND, PowerCondition.LOOKING_AT_BLOCK)));
-		}, body);
+		}, body));
 	}
 
 	// The grants with the one of this power swapped for another
