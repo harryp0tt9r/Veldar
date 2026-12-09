@@ -137,7 +137,9 @@ public class PowerTableGameTest {
 			Map.of("step", 0.05F, "cap", 0.3F, "count_max", 6F, "pass_ticks", 200F, "decay_ticks", 36000F, "cells", 8000F, "ramp_ticks", 20F,
 				"spark_from", 5F, "run_blocks", 1F))
 			.dripping(new DripEntry.PerSecond(0.007, 0.2)),
-		row("storm_petrel", "waymarks", "Вешки", PowerKind.ACTIVE, PowerKey.Z, 2, 3600, 18, ManaClass.EVENT, List.of(), Map.of()),
+		row("storm_petrel", "waymarks", "Вешки", PowerKind.ACTIVE, PowerKey.Z, 2, 3600, 18, ManaClass.EVENT, List.of(),
+			Map.of("min_cells", 24F, "cells", 250F, "duration_ticks", 24_000F, "bonus", 0.25F, "stack_cap", 0.40F,
+				"give_away_ticks", 400F, "exit_ramp_ticks", 20F, "marker_spacing", 8F, "horn_volume", 3F, "view_radius", 48F)),
 		row("storm_petrel", "relay", "Перекладные", PowerKind.ACTIVE, PowerKey.H, 3, 2400, 17, ManaClass.EVENT, List.of(), Map.of()),
 		row("starfall", "catch_fall", "Подхват", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.ofEntries(Map.entry("landing_small", 5F), Map.entry("landing_big", 10F), Map.entry("ring_base", 1F), Map.entry("ring_per_block", 0.2F),
@@ -146,7 +148,7 @@ public class PowerTableGameTest {
 				Map.entry("pad_radius", 1F), Map.entry("bounce_min", 3F), Map.entry("bounce_base", 0.5F), Map.entry("bounce_per_block", 0.03F),
 				Map.entry("bounce_max", 1.1F), Map.entry("bounce_pause", 20F), Map.entry("toss_extra", 20F), Map.entry("toss_max", 120F)))
 			.dripping(per("landing_small", 0.05), per("landing_big", 0.09)),
-		row("starfall", "leap", "Скок", PowerKind.ACTIVE, PowerKey.Z, 2, 120, 6, ManaClass.WORK, List.of(), Map.of()),
+		row("starfall", "leap", "Скок", PowerKind.ACTIVE, PowerKey.Z, 2, 120, 6, ManaClass.WORK, List.of(), Map.of("forward_speed", 1.5F, "ground_forward_speed", 2.345F, "up_speed", 1.0F)),
 		row("starfall", "star_road", "Звёздная дорога", PowerKind.ACTIVE, PowerKey.H, 3, 200, 11, ManaClass.WORK, List.of(), Map.of()),
 		row("dry_wind", "drought", "Сухота", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.ofEntries(Map.entry("max_stacks", 5F), Map.entry("boss_max", 3F), Map.entry("weak_max", 3F), Map.entry("stack_ticks", 160F),

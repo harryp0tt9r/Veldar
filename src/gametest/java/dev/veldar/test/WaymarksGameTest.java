@@ -49,6 +49,7 @@ import dev.veldar.power.PowerDispatcher;
 import dev.veldar.power.PowerKey;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignService;
+import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.Mark;
 import dev.veldar.trail.TrailMemory;
 
@@ -317,6 +318,57 @@ public class WaymarksGameTest {
 			CombatClock.start(s.owner);
 			BeatenPath.pass(s.owner);
 			speed(helper, s.owner, 0.30);
+		});
+	}
+
+	@GameTest
+	public void giveAwaySurvivesRelogForItsFullTerm(GameTestHelper helper) {
+		scene(helper, s -> {
+			ServerPlayer original = s.connected();
+			var previousConnection = s.connections.getLast();
+			ItemStack leggings = TestUtil.master(helper, "storm_petrel", original.nameAndId(), 2);
+			s.equip(original, leggings);
+			s.walk(original, 0, 24, 0);
+			helper.assertTrue(s.press(original) == Outcome.FIRED, "the connected owner placed a road");
+			s.advance(100);
+			s.connections.remove(previousConnection);
+			var reconnected = ManaTestUtil.relog(helper, previousConnection);
+			s.connections.add(reconnected);
+			ServerPlayer owner = reconnected.player();
+			s.players.add(owner);
+			owner.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+			s.equip(owner, leggings);
+
+			s.stand(owner, 24, 0);
+			helper.assertTrue(BeatenPath.givenAway(owner), "reconnecting preserves the owner's remaining suppression");
+			speed(helper, owner, 0.25);
+			s.advance(300);
+			s.stand(owner, 24, 0);
+			helper.assertFalse(BeatenPath.givenAway(owner), "the suppression ends at the original 400-tick deadline");
+			helper.assertTrue(BeatenPath.applied(owner) > 0, "the personal bonus starts coming back");
+		});
+	}
+
+	@GameTest
+	public void busyServerKeepsStarsWhenNewRoadsAreDecorated(GameTestHelper helper) {
+		scene(helper, s -> {
+			ServerPlayer starOwner = s.player();
+			Mark star = TrailMemory.place(s.level, starOwner.getUUID(), CatchFall.POWER, CatchFall.SMALL, s.start, 2400);
+			try {
+				for (int i = 0; i < 5; i++) {
+					ServerPlayer builder = i == 0 ? s.owner : s.player();
+					if (builder != s.owner) {
+						MasterService.allow(s.server, TestUtil.id("storm_petrel"), builder.nameAndId());
+						s.equip(builder, s.leggings.copy());
+					}
+					s.walk(builder, 0, 250, i);
+					helper.assertTrue(s.press(builder) == Outcome.FIRED, "each builder places a full road");
+				}
+				helper.assertTrue(CatchFall.marksOf(starOwner).contains(star), "crossing the global decoration budget preserves the older star");
+				helper.assertTrue(TrailMemory.size() <= 256, "global mark cap still applies");
+			} finally {
+				TrailMemory.fade(star);
+			}
 		});
 	}
 

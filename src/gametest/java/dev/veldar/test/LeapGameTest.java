@@ -8,6 +8,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.common.ClientboundPingPacket;
+import net.minecraft.network.protocol.common.ServerboundPongPacket;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
@@ -30,12 +33,15 @@ import dev.veldar.Veldar;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
+import dev.veldar.petrel.BeatenPath;
+import dev.veldar.petrel.Waymarks;
 import dev.veldar.power.DispatchReport.Outcome;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerDispatcher;
 import dev.veldar.power.PowerKey;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.Mark;
+import dev.veldar.trail.TrailMemory;
 
 public class LeapGameTest {
 	private static final Identifier LEAP = Veldar.id("leap");
@@ -124,10 +130,27 @@ public class LeapGameTest {
 	}
 
 	private static void launch(FallScene s) {
+		acknowledge(s, fire(s));
+	}
+
+	private static List<Object> fire(FallScene s) {
+		s.wearer.sent();
 		int before = ManaService.centi(s.w());
 		eq(s, press(s.w()), Outcome.FIRED, "stage-two boots answer to Z");
 		eq(s, ManaService.centi(s.w()), before - PRICE, "one press pays 6 Ether");
 		eq(s, CooldownService.remainingTicks(s.w(), LEAP), 120, "six second work lock");
+		return s.wearer.sent();
+	}
+
+	private static void acknowledge(FallScene s, List<Object> packets) {
+		var bundle = TestUtil.Connected.only(packets, ClientboundBundlePacket.class).getFirst();
+		for (var packet : bundle.subPackets()) {
+			if (packet instanceof ClientboundPingPacket ping) {
+				s.w().connection.handlePong(new ServerboundPongPacket(ping.getId()));
+				return;
+			}
+		}
+		throw new AssertionError("missing launch ping");
 	}
 
 	private static void setWet(ServerPlayer player, boolean wet) {
@@ -170,21 +193,28 @@ public class LeapGameTest {
 			player.setYRot(0);
 			player.setXRot(77);
 			ManaService.set(player, PRICE);
-			s.wearer.sent();
-			launch(s);
-			List<Object> sent = s.wearer.sent();
-			var impulses = TestUtil.Connected.only(sent, ClientboundSetEntityMotionPacket.class).stream()
-				.filter(packet -> packet.id() == player.getId()).toList();
-			eq(s, impulses.size(), 1, "one motion packet");
-			Vec3 impulse = impulses.getFirst().movement();
-			s.helper.assertTrue(impulse.distanceTo(new Vec3(0, 1, 1.5)) < 0.002, "launch uses horizontal yaw and fixed lift");
+			List<Object> sent = fire(s);
+			var bundle = TestUtil.Connected.only(sent, ClientboundBundlePacket.class).getFirst();
+			var packets = bundle.subPackets().iterator();
+			var motion = (ClientboundSetEntityMotionPacket) packets.next();
+			eq(s, motion.id(), player.getId(), "the motion targets the wearer");
+			s.helper.assertTrue(packets.next() instanceof ClientboundPingPacket && !packets.hasNext(), "one motion followed by its acknowledgement request");
+			Vec3 impulse = motion.movement();
+			s.helper.assertTrue(impulse.distanceTo(new Vec3(0, 1, 2.345)) < 0.002, "ground launch uses horizontal yaw, a friction allowance and fixed lift");
 			s.helper.assertTrue(sent.stream().anyMatch(ClientboundLevelParticlesPacket.class::isInstance), "gold takeoff arc");
 			s.helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
 				.anyMatch(packet -> packet.getSound().value().equals(SoundEvents.BREEZE_JUMP)), "takeoff rush");
 			eq(s, press(player), Outcome.ON_COOLDOWN, "immediate duplicate press cannot replace the flight");
 			for (int i = 0; i < 10; i++) tick(s);
 			move(s, 0.1, 0.0, true);
-			eq(s, CatchFall.marksOf(player).size(), 0, "stale ground and walking while the impulse is in transit cannot land");
+			move(s, 0.2, 0.2, false);
+			move(s, 0.3, 0.0, true);
+			eq(s, CatchFall.marksOf(player).size(), 0, "a whole stale jump while the impulse is in transit cannot consume the paid flight");
+			s.w().connection.handlePong(new ServerboundPongPacket(Integer.MIN_VALUE));
+			move(s, 0.4, 0.2, false);
+			move(s, 0.5, 0.0, true);
+			eq(s, CatchFall.marksOf(player).size(), 0, "an unrelated pong cannot arm the paid flight");
+			acknowledge(s, sent);
 			move(s, 0.6, 0.2, false);
 			move(s, 1.1, 0.0, true);
 			move(s, 1.3, 0.0, true);
@@ -197,6 +227,39 @@ public class LeapGameTest {
 			eq(s, player.getHealth(), 20.0F, "painless");
 			s.helper.assertFalse(player.isIgnoringFallDamageFromCurrentImpulse(), "impulse context ends on landing");
 		});
+	}
+
+	@GameTest
+	public void shortLeapCannotSupplyTheLastFootstep(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> withScene(helper, s -> {
+			ServerPlayer player = s.w();
+			player.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", player.nameAndId(), 2));
+			ChillTestUtil.credits(player, 40);
+			for (int step = 0; step <= 23; step++) {
+				player.snapTo(s.baseX, s.ground, s.baseZ - step);
+				player.setOnGround(false);
+				player.setOnGround(true);
+				BeatenPath.pass(player);
+			}
+			startMoves(s);
+			BeatenPath.pass(player);
+			ManaService.set(player, 2400);
+			try {
+				launch(s);
+				move(s, 1, 0.2, false);
+				move(s, 2, 0.0, true);
+				BeatenPath.pass(player);
+				var refused = PowerDispatcher.dispatch(player, PowerKey.Z, LoadoutService.get(player));
+				eq(s, refused.outcome(Waymarks.POWER).orElseThrow(), Outcome.REFUSED, "the airborne move and landing do not complete the walk");
+				eq(s, ManaService.centi(player), 1800, "the short route was refused without a charge");
+				move(s, 3, 0.0, true);
+				BeatenPath.pass(player);
+				var ready = PowerDispatcher.dispatch(player, PowerKey.Z, LoadoutService.get(player));
+				eq(s, ready.fired(), List.of(Waymarks.POWER), "a genuine next footstep makes the road available");
+			} finally {
+				Waymarks.removeRoad(player.getUUID());
+			}
+		}), "storm_petrel");
 	}
 
 	@GameTest
@@ -254,6 +317,10 @@ public class LeapGameTest {
 			Mark oldest = s.pad(player, 0, 12, true);
 			Mark next = s.pad(player, 0, 14, false);
 			Mark last = s.pad(player, 0, 16, false);
+			for (int i = 0; i < 62; i++) {
+				TrailMemory.decorate(s.level, player.getUUID(), Veldar.id("waymarks"), "ground", player.position(), 24_000);
+			}
+			eq(s, CatchFall.marksOf(player), List.of(oldest, next, last), "decorations preserve all three ordinary stars");
 			launch(s);
 			move(s, 1, 1.0, false);
 			CooldownService.resetAll(player);

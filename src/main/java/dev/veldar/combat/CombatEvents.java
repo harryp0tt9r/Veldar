@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 
 import dev.veldar.channel.ChannelService;
 import dev.veldar.memory.MemoryHooks;
+import dev.veldar.petrel.BeatenPath;
 
 /**
  * The router of the damage and kill events (KB 93 §4.7): one listener per Fabric event, a fixed order inside, so the
@@ -61,6 +62,7 @@ public final class CombatEvents {
 	private static void startClock(@Nullable Entity attacker, ServerPlayer target, DamageSource source) {
 		if (attacker instanceof ServerPlayer player && player != target && !source.is(DamageTypes.THORNS)) {
 			CombatClock.start(player);
+			BeatenPath.onCombatStarted(player);
 			Bulwark.notePlayerHit(player, target);
 		}
 	}

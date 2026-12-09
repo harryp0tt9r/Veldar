@@ -465,7 +465,7 @@ public class DispatchGameTest {
 	 */
 	@GameTest
 	public void zMaxTwo(GameTestHelper helper) {
-		TestUtil.withStub(BULWARK, () -> TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(WAYMARKS, () -> TestUtil.withStub(BULWARK, () -> TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
@@ -486,7 +486,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "iron_heart", "night_hag", "storm_petrel")));
+		}, "iron_heart", "night_hag", "storm_petrel"))));
 		helper.succeed();
 	}
 
@@ -564,7 +564,7 @@ public class DispatchGameTest {
 			PowerEffects.register(WICKET, previousWicket);
 			PowerEffects.register(WAYMARKS, previousWaymarks);
 		}
-		helper.assertTrue(PowerEffects.get(BULWARK).orElseThrow() == previous && PowerEffects.isStub(WAYMARKS), "the previous effects are restored");
+		helper.assertTrue(PowerEffects.get(BULWARK).orElseThrow() == previous && PowerEffects.get(WAYMARKS).orElseThrow() == previousWaymarks, "the previous effects are restored");
 		helper.assertTrue(PowerEffects.get(WICKET).orElseThrow() == previousWicket && !PowerEffects.isStub(WICKET),
 			"the previous real Калитка effect is restored");
 		helper.succeed();
@@ -605,7 +605,7 @@ public class DispatchGameTest {
 			PowerEffects.register(BULWARK, previousBulwark);
 			connected.leave();
 		}
-		helper.assertTrue(PowerEffects.isStub(WAYMARKS) && PowerEffects.get(BULWARK).orElseThrow() == previousBulwark, "the previous effects are restored");
+		helper.assertTrue(PowerEffects.get(WAYMARKS).orElseThrow() == previous && PowerEffects.get(BULWARK).orElseThrow() == previousBulwark, "the previous effects are restored");
 		helper.succeed();
 	}
 
@@ -943,7 +943,8 @@ public class DispatchGameTest {
 			assertCues(helper, report, "the blank first", Cue.REFUSE);
 			// With the blank off, the remembered deny is said
 			p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
-			assertCues(helper, press(helper, p, PowerKey.Z), "then the deny", Cue.REFUSE);
+			assertCues(helper, press(helper, p, PowerKey.Z), "then the deny sign");
+			helper.assertTrue(dev.veldar.sign.SignService.has(p, dev.veldar.sign.SignIds.WAYMARKS_REFUSED), "the leggings show the refusal");
 			// A stranger's helmet comes before the chest in the loadout: its deny is first, the blank after it
 			p.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
 			p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(TestUtil.def("iron_heart").item()));
@@ -1030,7 +1031,7 @@ public class DispatchGameTest {
 	 */
 	@GameTest
 	public void gainedSlotRebuildsOnce(GameTestHelper helper) {
-		TestUtil.withStub(BINDWEED, () -> TestUtil.withFreePowers(() -> TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(WAYMARKS, () -> TestUtil.withStub(BINDWEED, () -> TestUtil.withFreePowers(() -> TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				// Issued first: an issue is a registry mutation, which makes every loadout stale by itself
@@ -1061,7 +1062,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "great_serpent", "night_hag", "storm_petrel"))));
+		}, "great_serpent", "night_hag", "storm_petrel")))));
 		helper.succeed();
 	}
 

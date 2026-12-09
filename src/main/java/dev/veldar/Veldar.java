@@ -42,6 +42,7 @@ import dev.veldar.net.VeldarNetworking;
 import dev.veldar.power.Ambience;
 import dev.veldar.net.VersionCheck;
 import dev.veldar.petrel.BeatenPath;
+import dev.veldar.petrel.Waymarks;
 import dev.veldar.patrol.NightWatch;
 import dev.veldar.patrol.Patrol;
 import dev.veldar.patrol.Wicket;
@@ -61,6 +62,7 @@ import dev.veldar.serpent.Bindweed;
 import dev.veldar.serpent.VeinHeart;
 import dev.veldar.sign.SignService;
 import dev.veldar.starfall.CatchFall;
+import dev.veldar.starfall.Leap;
 import dev.veldar.trail.TrailMemory;
 import dev.veldar.upgrade.UpgradeLoader;
 import dev.veldar.windfall.Berserk;
@@ -111,8 +113,10 @@ public class Veldar implements ModInitializer {
 		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
 		TrailMemory.init();
 		CatchFall.init();
+		Leap.init();
 		// The Торная дорога of the Буревестник leggings: the memory of the walked cells (RouteData), the speed on them
 		BeatenPath.init();
+		Waymarks.init();
 		// The channel, and the first power that uses it: К огню of the Путеводная Звезда (before the Ether's own leave
 		// listener, so a refund at leaving is made while its state is still there)
 		ChannelService.init();

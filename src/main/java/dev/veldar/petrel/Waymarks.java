@@ -95,11 +95,12 @@ public final class Waymarks {
 				return press(ctx);
 			}
 
+			@Override
 			public boolean showsPressSign() {
 				return true;
 			}
 		});
-		TrailMemory.painter(POWER, Waymarks::viewRadius, Waymarks::paint);
+		TrailMemory.decorator(POWER, Waymarks::viewRadius, Waymarks::paint);
 		VeldarScheduler.every(BeatenPath.PERIOD, "waymarks", Waymarks::expire);
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> clear());
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> clear());
@@ -261,7 +262,7 @@ public final class Waymarks {
 	private static @Nullable Road roadAt(ServerPlayer player, long now) {
 		Long2ObjectOpenHashMap<List<Road>> index = CELLS.get(player.level().dimension());
 		if (index == null || !player.onGround()) return null;
-		List<Road> roads = index.get(player.getOnPos().asLong());
+		List<Road> roads = index.get(footCell(player).asLong());
 		if (roads == null) return null;
 		Road best = null;
 		for (Road road : roads) {
@@ -271,12 +272,24 @@ public final class Waymarks {
 		return best;
 	}
 
+	// A server teleport can leave Minecraft's supporting block cached until a fresh ground movement is accepted.
+	static BlockPos footCell(ServerPlayer player) {
+		BlockPos support = player.getOnPos();
+		var feet = player.getBoundingBox();
+		if (feet.maxX > support.getX() && feet.minX < support.getX() + 1
+			&& feet.maxZ > support.getZ() && feet.minZ < support.getZ() + 1
+			&& feet.minY >= support.getY() && feet.minY <= support.getY() + 1.5) return support;
+		return BlockPos.containing(player.getX(), player.getY() - 1.0E-5, player.getZ());
+	}
+
 	private static List<Mark> decorate(ServerLevel level, UUID owner, List<Long> path, int duration, int spacing) {
 		List<Mark> marks = new ArrayList<>();
 		for (int i = 0; i < path.size(); i++) {
 			int offset = (i + 1) % spacing;
 			String kind = offset == 0 ? POST : offset == spacing / 2 ? GROUND : null;
-			if (kind != null) marks.add(TrailMemory.place(level, owner, POWER, kind, surface(path.get(i)), duration));
+			if (kind == null) continue;
+			Mark mark = TrailMemory.decorate(level, owner, POWER, kind, surface(path.get(i)), duration);
+			if (mark != null) marks.add(mark);
 		}
 		return List.copyOf(marks);
 	}

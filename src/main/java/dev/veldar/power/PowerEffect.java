@@ -14,5 +14,10 @@ public interface PowerEffect {
 		return false;
 	}
 
+	/** Refusals and cooldowns use the power's compact HUD signs. */
+	default boolean showsPressSign() {
+		return false;
+	}
+
 	EffectResult apply(PowerContext ctx);
 }
