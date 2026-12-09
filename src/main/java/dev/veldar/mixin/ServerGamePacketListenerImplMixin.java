@@ -47,6 +47,12 @@ public abstract class ServerGamePacketListenerImplMixin {
 		}
 	}
 
+	// Early returns handled refused or non-player movement. The tail has the accepted feet position and ground flag.
+	@Inject(method = "handlePlayerPositionChange(DDDFFZZ)V", at = @At("TAIL"))
+	private void veldar$acceptedLeapMove(CallbackInfo ci) {
+		CatchFall.leapMoved(((ServerGamePacketListenerImpl) (Object) this).player);
+	}
+
 	@Inject(method = "teleport(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;)V", at = @At("TAIL"))
 	private void veldar$teleported(PositionMoveRotation destination, Set<Relative> relatives, CallbackInfo ci) {
 		CatchFall.teleported(((ServerGamePacketListenerImpl) (Object) this).player);
