@@ -48,6 +48,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.artifact.Grant;
+import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
@@ -587,17 +588,25 @@ public class CombatGameTest {
 	public void nonSilentPowerStillWorksInCombat(GameTestHelper helper) {
 		try (Clock clock = new Clock()) {
 			TestUtil.withMasters(helper, () -> {
-				FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+				TestUtil.Connected wearer = TestUtil.connect(helper);
+				TestUtil.Connected ally = TestUtil.connect(helper);
+				ServerPlayer p = wearer.player();
 				try {
+					p.setGameMode(GameType.SURVIVAL);
+					ally.player().setGameMode(GameType.SURVIVAL);
+					p.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+					ally.player().connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
 					p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
+					ManaService.fill(p);
 					CombatClock.start(p);
 					DispatchReport report = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(report), List.of("bulwark FIRED"), Component.literal("steps"));
-					assertCues(helper, report, "the stub", Cue.REFUSE);
+					helper.assertTrue(Bulwark.protects(p, ally.player()), "the wearer can shield an ally while in combat");
 					helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 3000, Component.literal("cooldown"));
 					helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("the price (cut to the reserve) is paid"));
 				} finally {
-					ManaTestUtil.done(p);
+					ally.leave();
+					wearer.leave();
 				}
 			}, "iron_heart");
 		}

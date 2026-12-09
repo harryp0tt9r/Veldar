@@ -126,6 +126,10 @@ public final class Drought {
 		void clear() {
 			stacks = 0;
 			dried = false;
+			removeModifiers();
+		}
+
+		void removeModifiers() {
 			remove(Attributes.MOVEMENT_SPEED, SLOW);
 			remove(Attributes.FLYING_SPEED, SLOW);
 			remove(Attributes.SCALE, DRIED);
@@ -201,6 +205,13 @@ public final class Drought {
 		return dry == null ? 0 : dry.stacks;
 	}
 
+	/** Stacks that can still be spent, including between the expiry tick and the next cleanup pass. */
+	public static int activeStacks(Mob mob) {
+		Dry dry = DRY.get(mob.getUUID());
+		if (dry == null || dry.mob != mob || !(mob.level() instanceof ServerLevel level)) return 0;
+		return now(level.getServer()) < dry.expires ? dry.stacks : 0;
+	}
+
 	/** Whether the entity is dried out (at the top stack, not a boss). */
 	public static boolean dried(LivingEntity entity) {
 		Dry dry = DRY.get(entity.getUUID());
@@ -249,6 +260,23 @@ public final class Drought {
 	public static void clear(Mob mob) {
 		Dry dry = DRY.remove(mob.getUUID());
 		if (dry != null) dry.clear();
+	}
+
+	/** Remove the stacks for the hit and put the same state back if the game refuses the damage. */
+	static boolean consumeForDamage(ServerLevel level, Mob mob, DamageSource source, float damage) {
+		UUID id = mob.getUUID();
+		Dry dry = DRY.get(id);
+		if (dry == null || dry.mob != mob || now(level.getServer()) >= dry.expires) return false;
+
+		DRY.remove(id);
+		dry.removeModifiers();
+		boolean accepted = false;
+		try {
+			accepted = damage <= 0 || mob.hurtServer(level, source, damage);
+			return accepted;
+		} finally {
+			if (!accepted && mob.isAlive() && !mob.isRemoved() && DRY.putIfAbsent(id, dry) == null) dry.apply(rules());
+		}
 	}
 
 	/**

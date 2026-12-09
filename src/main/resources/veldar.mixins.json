@@ -18,6 +18,7 @@
 		"PistonBaseBlockMixin",
 		"PortalForcerMixin",
 		"RepairItemRecipeMixin",
+		"ServerExplosionMixin",
 		"ServerGamePacketListenerImplMixin",
 		"ShulkerBoxSlotMixin",
 		"StackedItemContentsMixin",

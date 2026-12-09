@@ -14,7 +14,7 @@ import dev.veldar.Veldar;
  * <li>veldar:debt is what the Lodge collects: it bypasses armor, enchantments, Resistance, a shield and the hurt cooldown
  * (the collection comes right after a blow and must not be swallowed by it), is never scaled by the difficulty and has no
  * knockback. Used by Набат now and by Порука later. Its death message is death.attack.veldar.debt.</li>
- * <li>veldar:oath is what the wearer of Заслон takes for his friends (0.3.10, not used yet): the wearer's armor counts,
+ * <li>veldar:oath is what the wearer of Заслон takes for his friends (0.3.10): the wearer's armor counts,
  * no knockback.</li>
  * </ul>
  */

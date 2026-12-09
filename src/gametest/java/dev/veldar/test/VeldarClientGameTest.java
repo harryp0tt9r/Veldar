@@ -187,6 +187,7 @@ import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
+import dev.veldar.power.PowerEffect;
 import dev.veldar.power.PowerEffects;
 import dev.veldar.power.Powers;
 import dev.veldar.power.Toggles;
@@ -2263,13 +2264,18 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		// 0.2.2: two events cost 12 and 14 and the reserve is 10, so the double Z of this step (the sweeps of the armor HUD)
 		// runs with every price cut to the minimum of 1; the Ether has its own steps (mana)
 		ManaHooks.CostMultiplier realPrices = ManaHooks.setCostMultiplier((player, grant) -> 0.01);
-		singleplayer.getServer().runOnServer(server -> ManaService.fill(singleplayer.getConnection().getServerPlayer()));
-		forgetCues(singleplayer);
-		context.getInput().pressKey(VeldarKeys.ARMOR);
-		waitForCue(context, singleplayer, Cue.REFUSE, 20);
-		check(OVERLAY.isEmpty(), "two stubs, one sound, no line: " + OVERLAY);
-		check(cuesHeard(singleplayer).stream().filter(c -> c == Cue.REFUSE).count() == 1, "the two stubs sound once: " + cuesHeard(singleplayer));
-		ManaHooks.setCostMultiplier(realPrices);
+		PowerEffect bulwark = PowerEffects.register(BULWARK, PowerEffects.STUB);
+		try {
+			singleplayer.getServer().runOnServer(server -> ManaService.fill(singleplayer.getConnection().getServerPlayer()));
+			forgetCues(singleplayer);
+			context.getInput().pressKey(VeldarKeys.ARMOR);
+			waitForCue(context, singleplayer, Cue.REFUSE, 20);
+			check(OVERLAY.isEmpty(), "the two presses need no line: " + OVERLAY);
+			check(cuesHeard(singleplayer).stream().filter(c -> c == Cue.REFUSE).count() == 1, "the stub sounds once: " + cuesHeard(singleplayer));
+		} finally {
+			PowerEffects.register(BULWARK, bulwark);
+			ManaHooks.setCostMultiplier(realPrices);
+		}
 		DispatchReport z = lastReport(singleplayer);
 		check(z.key() == PowerKey.Z && z.fired().equals(List.of(WICKET, BULWARK)) && z.outcome(WAYMARKS).isEmpty(),
 			"Z fired Калитка and Заслон, Вешки untouched: " + z);

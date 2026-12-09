@@ -59,6 +59,9 @@ public final class CombatEvents {
 
 	// The clock of the attacker when it is another player and the damage is not a thorns reflection
 	private static void startClock(@Nullable Entity attacker, ServerPlayer target, DamageSource source) {
-		if (attacker instanceof ServerPlayer player && player != target && !source.is(DamageTypes.THORNS)) CombatClock.start(player);
+		if (attacker instanceof ServerPlayer player && player != target && !source.is(DamageTypes.THORNS)) {
+			CombatClock.start(player);
+			Bulwark.notePlayerHit(player, target);
+		}
 	}
 }
