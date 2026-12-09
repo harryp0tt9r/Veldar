@@ -1,3 +1,15 @@
 {
-	"kind": "active"
+	"kind": "active",
+	"params": {
+		"min_cells": 24,
+		"cells": 250,
+		"duration_ticks": 24000,
+		"bonus": 0.25,
+		"stack_cap": 0.40,
+		"give_away_ticks": 400,
+		"exit_ramp_ticks": 20,
+		"marker_spacing": 8,
+		"horn_volume": 3,
+		"view_radius": 48
+	}
 }
