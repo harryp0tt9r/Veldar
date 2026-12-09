@@ -465,7 +465,7 @@ public class DispatchGameTest {
 	 */
 	@GameTest
 	public void zMaxTwo(GameTestHelper helper) {
-		TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BULWARK, () -> TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
@@ -486,7 +486,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "iron_heart", "night_hag", "storm_petrel"));
+		}, "iron_heart", "night_hag", "storm_petrel")));
 		helper.succeed();
 	}
 
@@ -498,7 +498,7 @@ public class DispatchGameTest {
 	@GameTest
 	public void zRefusalSilentAndFirst(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BULWARK, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
@@ -515,7 +515,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "iron_heart", "storm_petrel");
+		}, "iron_heart", "storm_petrel"));
 		helper.succeed();
 	}
 
@@ -564,7 +564,7 @@ public class DispatchGameTest {
 			PowerEffects.register(WICKET, previousWicket);
 			PowerEffects.register(WAYMARKS, previousWaymarks);
 		}
-		helper.assertTrue(PowerEffects.isStub(BULWARK) && PowerEffects.isStub(WAYMARKS), "the stubs are back");
+		helper.assertTrue(PowerEffects.get(BULWARK).orElseThrow() == previous && PowerEffects.isStub(WAYMARKS), "the previous effects are restored");
 		helper.assertTrue(PowerEffects.get(WICKET).orElseThrow() == previousWicket && !PowerEffects.isStub(WICKET),
 			"the previous real Калитка effect is restored");
 		helper.succeed();
@@ -605,7 +605,7 @@ public class DispatchGameTest {
 			PowerEffects.register(BULWARK, previousBulwark);
 			connected.leave();
 		}
-		helper.assertTrue(PowerEffects.isStub(WAYMARKS) && PowerEffects.isStub(BULWARK), "the stubs are back");
+		helper.assertTrue(PowerEffects.isStub(WAYMARKS) && PowerEffects.get(BULWARK).orElseThrow() == previousBulwark, "the previous effects are restored");
 		helper.succeed();
 	}
 

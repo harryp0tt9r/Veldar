@@ -16,6 +16,7 @@ import dev.veldar.chase.Adder;
 import dev.veldar.chase.Chase;
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.PlacedBlocks;
+import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.CombatEvents;
 import dev.veldar.combat.HeavyHit;
@@ -26,6 +27,7 @@ import dev.veldar.crucible.CrucibleBlockEntities;
 import dev.veldar.crucible.CrucibleService;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.drought.Drought;
+import dev.veldar.drought.Thirst;
 import dev.veldar.grave.ObeliskService;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarBlocks;
@@ -96,12 +98,14 @@ public class Veldar implements ModInitializer {
 		// The heavy-hit rider of the Железное Сердце on the same chain; the death node (ALLOW_DEATH) with the Набат edge as
 		// its first saver; «Долг Ложа». Tocsin before LodgeDebt: a login that finds an edge lays the debt before it is restored
 		HeavyHit.init();
+		Bulwark.init();
 		DeathSaves.init();
 		Tocsin.init();
 		LodgeDebt.init();
 		// Сухота of the Суховей sword (stacks, cut and slowdown through the same damage chain, ash), Берсерк of the Бурелом axe
 		// (the rage: attack speed, the bonus and the price through the same chain)
 		Drought.init();
+		Thirst.init();
 		Berserk.init();
 		// The short marks of the powers (server memory, drawn every 10 ticks) and the first power that places them: the
 		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)

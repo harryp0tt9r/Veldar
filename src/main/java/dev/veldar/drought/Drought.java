@@ -201,6 +201,13 @@ public final class Drought {
 		return dry == null ? 0 : dry.stacks;
 	}
 
+	/** Stacks that can still be spent, including between the expiry tick and the next cleanup pass. */
+	public static int activeStacks(Mob mob) {
+		Dry dry = DRY.get(mob.getUUID());
+		if (dry == null || dry.mob != mob || !(mob.level() instanceof ServerLevel level)) return 0;
+		return now(level.getServer()) < dry.expires ? dry.stacks : 0;
+	}
+
 	/** Whether the entity is dried out (at the top stack, not a boss). */
 	public static boolean dried(LivingEntity entity) {
 		Dry dry = DRY.get(entity.getUUID());

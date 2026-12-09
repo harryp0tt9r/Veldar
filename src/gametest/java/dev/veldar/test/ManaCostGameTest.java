@@ -546,7 +546,7 @@ public class ManaCostGameTest {
 	 */
 	@GameTest
 	public void guestPaysAndIsNotLifted(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BULWARK, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
 				NameAndId owner = TestUtil.player();
@@ -559,7 +559,7 @@ public class ManaCostGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "iron_heart");
+		}, "iron_heart"));
 		helper.succeed();
 	}
 }

@@ -1,3 +1,11 @@
 {
-	"kind": "active"
+	"kind": "active",
+	"params": {
+		"range": 4,
+		"min_stacks": 2,
+		"food_per_stack": 1,
+		"damage_per_stack": 1.5,
+		"heal_per_stack": 1,
+		"heal_cap": 5
+	}
 }

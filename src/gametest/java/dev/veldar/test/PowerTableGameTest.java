@@ -123,7 +123,9 @@ public class PowerTableGameTest {
 				Map.entry("lodge_ticks", 12000F), Map.entry("lodge_cut", 4F))),
 		row("iron_heart", "heavy_hit", "Тяжёлый удар слабее", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.of("min_damage", 3F, "cut", 0.25F, "max_cut", 3F, "lock_ticks", 30F)).dripping(per("hit_taken", 0.04)),
-		row("iron_heart", "bulwark", "Заслон", PowerKind.ACTIVE, PowerKey.Z, 2, 3000, 14, ManaClass.EVENT, List.of(), Map.of()),
+		row("iron_heart", "bulwark", "Заслон", PowerKind.ACTIVE, PowerKey.Z, 2, 3000, 14, ManaClass.EVENT, List.of(),
+			Map.of("window_ticks", 160F, "max_allies", 4F, "radius", 8F, "break_radius", 10F,
+				"raw_share", 0.5F, "health_budget", 12F, "min_health", 6F)),
 		row("iron_heart", "surety", "Порука", PowerKind.ACTIVE, PowerKey.H, 3, 7200, 12, ManaClass.EVENT, List.of(), Map.of()),
 		row("night_hag", "patrol", "Обход", PowerKind.ACTIVE, PowerKey.X, 1, 400, 2, ManaClass.WORK, List.of(PowerCondition.EMPTY_MAIN_HAND),
 			Map.of("ticks", 120F, "radius", 24F, "vertical", 12F, "max_marks", 12F, "friend_radius", 16F, "refresh_ticks", 5F, "guard_radius", 24F)),
@@ -152,7 +154,8 @@ public class PowerTableGameTest {
 				Map.entry("dried_taken", 0.1F), Map.entry("spread_min", 3F), Map.entry("spread_radius", 4F), Map.entry("spread_stacks", 2F),
 				Map.entry("spread_per_tick", 8F)))
 			.dripping(per("first_dry", 0.04)),
-		row("dry_wind", "thirst", "Жажда", PowerKind.ACTIVE, PowerKey.X, 2, 200, 3, ManaClass.WORK, List.of(), Map.of()),
+		row("dry_wind", "thirst", "Жажда", PowerKind.ACTIVE, PowerKey.X, 2, 200, 3, ManaClass.WORK, List.of(),
+			Map.of("range", 4F, "min_stacks", 2F, "food_per_stack", 1F, "damage_per_stack", 1.5F, "heal_per_stack", 1F, "heal_cap", 5F)),
 		row("dry_wind", "census", "Перепись", PowerKind.ACTIVE, PowerKey.H, 3, 400, 20, ManaClass.WORK, List.of(), Map.of()),
 		row("snake_tongue", "chase", "Гон", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.of("mark_ticks", 240F, "bonus", 0.2F, "steer", 1F, "cone_degrees", 6F, "steer_range", 32F, "steer_spread", 0.2F, "min_turn_degrees", 0.05F,
@@ -774,7 +777,7 @@ public class PowerTableGameTest {
 			helper.assertTrue(result.problems().stream().anyMatch(p -> p.message().contains("test:extra_active")), "named in the stub warning");
 			restore(saved);
 			helper.assertTrue(PowerEffects.get(extra).isEmpty(), "gone with the table");
-			helper.assertTrue(PowerEffects.isStub(TestUtil.id("bulwark")), "the others stay");
+			helper.assertTrue(PowerEffects.hasCodeEffect(TestUtil.id("bulwark")), "the real effect remains installed");
 		} finally {
 			restore(saved);
 		}
@@ -792,7 +795,7 @@ public class PowerTableGameTest {
 	 */
 	@GameTest
 	public void hGrantsAreOnlyPressedByH(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(TestUtil.id("bulwark"), () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 3));
@@ -821,7 +824,7 @@ public class PowerTableGameTest {
 			} finally {
 				CooldownService.resetAll(p);
 			}
-		}, "iron_heart");
+		}, "iron_heart"));
 		helper.succeed();
 	}
 
