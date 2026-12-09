@@ -1310,7 +1310,7 @@ public class ChannelGameTest {
 		} finally {
 			PowerEffects.register(bulwark, previous);
 		}
-		helper.assertTrue(PowerEffects.isStub(bulwark), "the stub is back");
+		helper.assertTrue(PowerEffects.get(bulwark).orElseThrow() == previous, "the previous effect is restored");
 		helper.succeed();
 	}
 

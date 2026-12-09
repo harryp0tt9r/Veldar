@@ -1,6 +1,7 @@
 {
 	"values": [
 		"veldar:adder",
-		"veldar:debt"
+		"veldar:debt",
+		"veldar:thirst"
 	]
 }

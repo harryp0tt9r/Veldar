@@ -38,6 +38,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
@@ -345,15 +346,18 @@ public final class TestUtil {
 
 	// As connect, under a given name (online targets are still addressed by UUID in commands)
 	public static Connected connect(GameTestHelper helper, String name) {
-		MinecraftServer server = helper.getLevel().getServer();
+		return connect(helper.getLevel(), helper.absoluteVec(new Vec3(2.5, 1, 2.5)), name);
+	}
+
+	public static Connected connect(ServerLevel level, Vec3 at, String name) {
+		MinecraftServer server = level.getServer();
 		NameAndId who = new NameAndId(UUID.randomUUID(), name);
 		GameProfile profile = new GameProfile(who.id(), who.name());
 		CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
-		ServerPlayer player = new ServerPlayer(server, helper.getLevel(), profile, cookie.clientInformation());
+		ServerPlayer player = new ServerPlayer(server, level, profile, cookie.clientInformation());
 		Connection connection = new Connection(PacketFlow.SERVERBOUND);
 		EmbeddedChannel channel = new EmbeddedChannel(connection);
 		server.getPlayerList().placeNewPlayer(connection, player, cookie);
-		Vec3 at = helper.absoluteVec(new Vec3(2.5, 1, 2.5));
 		player.snapTo(at.x, at.y, at.z);
 		// A death of this player is vanilla (no obelisk) unless a test opts in: ObeliskTestUtil.optIn
 		ObeliskTestUtil.optOut(player);
