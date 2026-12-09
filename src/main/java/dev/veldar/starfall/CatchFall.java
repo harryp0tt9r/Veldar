@@ -118,6 +118,8 @@ public final class CatchFall {
 	private static final double RESET_EPSILON = 1.0E-6;
 	// A bounce keeps the horizontal speed the client reported, at most this many blocks per tick
 	private static final double MAX_DRIFT = 0.8;
+	// Give the client time to receive the impulse and report take-off, even under latency.
+	private static final int LEAP_TAKEOFF_TIMEOUT = 120;
 	// The ring is looked for from a block under the landing point to 2.5 above it
 	private static final double RING_BELOW = 1.0;
 	private static final double RING_ABOVE = 2.5;
@@ -138,6 +140,7 @@ public final class CatchFall {
 		// difference with now cannot overflow
 		long tossedUntil = Long.MIN_VALUE / 4;
 		long lastBounce = Long.MIN_VALUE / 4;
+		@Nullable PendingLeap pendingLeap;
 
 		Fall(ResourceKey<Level> level, double y) {
 			this.level = level;
@@ -155,6 +158,19 @@ public final class CatchFall {
 		}
 	}
 
+	private static final class PendingLeap {
+		final Vec3 origin;
+		final long takeoffDeadline;
+		double lastY;
+		boolean departed;
+
+		PendingLeap(Vec3 origin, long takeoffDeadline) {
+			this.origin = origin;
+			this.takeoffDeadline = takeoffDeadline;
+			this.lastY = origin.y;
+		}
+	}
+
 	private static final Map<UUID, Fall> FALLS = new HashMap<>();
 	private static volatile ToLongFunction<MinecraftServer> clock = MinecraftServer::getTickCount;
 
@@ -163,8 +179,8 @@ public final class CatchFall {
 
 	public static void init() {
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register(CatchFall::allowDamage);
-		ServerPlayerEvents.LEAVE.register(player -> FALLS.remove(player.getUUID()));
-		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> FALLS.remove(oldPlayer.getUUID()));
+		ServerPlayerEvents.LEAVE.register(CatchFall::forget);
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> forget(oldPlayer));
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> FALLS.clear());
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> FALLS.clear());
 		TrailMemory.painter(POWER, CatchFall::paint);
@@ -185,9 +201,10 @@ public final class CatchFall {
 		return clock.applyAsLong(server);
 	}
 
-	// Tests only: forgets what is known of the player's fall
+	/** Clears the player's measured fall and any remaining leap impulse. */
 	public static void forget(ServerPlayer player) {
-		FALLS.remove(player.getUUID());
+		Fall fall = FALLS.remove(player.getUUID());
+		if (fall != null) clearLeap(player, fall);
 	}
 
 	// Tests only: forgets every fall
@@ -220,9 +237,68 @@ public final class CatchFall {
 	public static void teleported(ServerPlayer player) {
 		Fall fall = FALLS.get(player.getUUID());
 		if (fall == null) return;
+		clearLeap(player, fall);
 		fall.rebase(player.getY());
 		fall.lastY = player.getY();
 		fall.lastRaw = player.fallDistance;
+	}
+
+	/** Starts a fresh flight paid for by the active power. An earlier impulse cannot leave a second star. */
+	static void launchLeap(ServerPlayer player, Vec3 velocity) {
+		Vec3 origin = player.position();
+		Fall fall = FALLS.get(player.getUUID());
+		if (fall == null || !fall.level.equals(player.level().dimension())) {
+			fall = new Fall(player.level().dimension(), origin.y);
+			FALLS.put(player.getUUID(), fall);
+		}
+		fall.rebase(origin.y);
+		fall.lastY = origin.y;
+		fall.lastRaw = 0.0;
+		fall.groundedRun = 0;
+		fall.tossedUntil = Long.MIN_VALUE / 4;
+		fall.pendingLeap = new PendingLeap(origin, now(player.level().getServer()) + LEAP_TAKEOFF_TIMEOUT);
+		player.resetFallDistance();
+		player.setIgnoreFallDamageFromCurrentImpulse(true, origin);
+		sendImpulse(player, velocity);
+	}
+
+	/**
+	 * Called after the server accepts a client's movement packet. Short flights and bunched packets can go from take-off
+	 * to landing between two scheduled samples. A lingering onGround flag in a server tick cannot spend the landing.
+	 */
+	public static void leapMoved(ServerPlayer player) {
+		Fall fall = FALLS.get(player.getUUID());
+		if (fall == null || fall.pendingLeap == null) return;
+		PendingLeap leap = fall.pendingLeap;
+		long now = now(player.level().getServer());
+		if (!player.isAlive() || player.isSpectator() || !fall.level.equals(player.level().dimension()) || adrift(player)
+			|| (!leap.departed && now >= leap.takeoffDeadline)) {
+			clearLeap(player, fall);
+			return;
+		}
+
+		double y = player.getY();
+		if (!leap.departed) {
+			// Grounded and descending packets sent before the client hears the impulse cannot spend the landing.
+			leap.departed = !player.onGround() && y > leap.lastY + RESET_EPSILON;
+			leap.lastY = y;
+			fall.peak = y;
+		} else if (!player.onGround()) {
+			fall.peak = Math.max(fall.peak, y);
+		} else {
+			clearLeap(player, fall);
+			landing(player, fall, fall.peak - y, now, true);
+			fall.rebase(y);
+			fall.lastY = y;
+			fall.lastRaw = player.fallDistance;
+		}
+	}
+
+	private static void clearLeap(ServerPlayer player, Fall fall) {
+		PendingLeap leap = fall.pendingLeap;
+		fall.pendingLeap = null;
+		// The vanilla impulse context can have been replaced by an unrelated impulse during this flight.
+		if (leap != null && player.currentImpulseImpactPos == leap.origin) player.resetCurrentImpulseContext();
 	}
 
 	/** Whether the player carries the «подброшен» mark now. */
@@ -267,7 +343,10 @@ public final class CatchFall {
 			return false;
 		}
 		Fall fall = FALLS.get(player.getUUID());
-		if (fall != null && fall.tossed(now(player.level().getServer()))) return false;
+		if (fall != null) {
+			if (fall.tossed(now(player.level().getServer()))) return false;
+			if (fall.level.equals(player.level().dimension()) && fall.pendingLeap != null && fall.pendingLeap.departed && !adrift(player)) return false;
+		}
 		return padUnder(player) == null;
 	}
 
@@ -292,7 +371,7 @@ public final class CatchFall {
 	public static void tick(ServerPlayer player) {
 		UUID id = player.getUUID();
 		if (!player.isAlive() || player.isSpectator()) {
-			FALLS.remove(id);
+			forget(player);
 			return;
 		}
 		ServerLevel level = player.level();
@@ -304,6 +383,7 @@ public final class CatchFall {
 			Fall before = fall;
 			fall = new Fall(level.dimension(), y);
 			if (before != null) {
+				clearLeap(player, before);
 				fall.tossedUntil = before.tossedUntil;
 				fall.lastBounce = before.lastBounce;
 			}
@@ -320,14 +400,21 @@ public final class CatchFall {
 		boolean reset = raw + RESET_EPSILON < fall.lastRaw;
 		boolean tossed = fall.tossed(now);
 		// In water, climbing, riding, gliding or flying nobody is falling
-		boolean adrift = player.isInWater() || player.isInLava() || player.onClimbable() || player.isPassenger() || player.isFallFlying()
-			|| player.getAbilities().flying;
-		if (adrift) {
+		PendingLeap leap = fall.pendingLeap;
+		if (adrift(player)) {
+			clearLeap(player, fall);
 			fall.rebase(y);
+		} else if (leap != null) {
+			if (!leap.departed && now >= leap.takeoffDeadline) {
+				clearLeap(player, fall);
+				fall.rebase(y);
+			} else if (leap.departed && dropped > FALLING) {
+				lookahead(player, fall, dropped, now);
+			}
 		} else if (grounded && (reset || (tossed && fall.airborne))) {
 			// Vanilla's own landing, with the client on the ground at y. A tossed player's count is zeroed here every tick, so for
 			// him it is the first look on the ground after the air
-			landing(player, fall, fall.peak - y, now);
+			landing(player, fall, fall.peak - y, now, false);
 			fall.rebase(y);
 		} else if (!grounded && reset) {
 			// Reset in the air: the fall begins again from here
@@ -336,7 +423,7 @@ public final class CatchFall {
 			// Standing or walking. A drop this deep between two looks, both on the ground, is a fall whose way down the server never
 			// saw (a lag spike bunches the movement packets): a landing too. Walking down never drops this far in a tick
 			double height = fall.peak - y;
-			if (height >= LAG_DROP) landing(player, fall, height, now);
+			if (height >= LAG_DROP) landing(player, fall, height, now, false);
 			fall.rebase(y);
 		} else if (grounded && fall.groundedRun > 2) {
 			// On the ground for good with the fall never reset (nothing was counted): no landing to speak of
@@ -355,6 +442,11 @@ public final class CatchFall {
 		// What is left after that, so the next look sees a drop only when something else reset it: the count a tossed player
 		// had this tick must not make a tick with fewer move packets look like a reset
 		fall.lastRaw = player.fallDistance;
+	}
+
+	private static boolean adrift(ServerPlayer player) {
+		return player.isInWater() || player.isInLava() || player.onClimbable() || player.isPassenger() || player.isFallFlying()
+			|| player.getAbilities().flying;
 	}
 
 	// ----- The bounce
@@ -395,17 +487,22 @@ public final class CatchFall {
 	 */
 	private static void bounce(ServerPlayer player, Fall fall, Mark pad, double height, long now, CatchFallRules rules) {
 		double speed = rules.bounceSpeed(height);
+		clearLeap(player, fall);
 		player.resetFallDistance();
 		Vec3 known = player.getKnownMovement();
 		double drift = Math.sqrt(known.x * known.x + known.z * known.z);
 		double scale = drift > MAX_DRIFT ? MAX_DRIFT / drift : 1.0;
-		player.setDeltaMovement(known.x * scale, speed, known.z * scale);
-		player.connection.send(new ClientboundSetEntityMotionPacket(player));
+		sendImpulse(player, new Vec3(known.x * scale, speed, known.z * scale));
 		fall.tossedUntil = now + Math.min(rules.tossMax(), flightTicks(speed) + rules.tossExtra());
 		fall.lastBounce = now;
 		fall.peak = player.getY();
 		fall.airborne = true;
 		chime(player.level(), pad.pos(), height);
+	}
+
+	private static void sendImpulse(ServerPlayer player, Vec3 velocity) {
+		player.setDeltaMovement(velocity);
+		player.connection.send(new ClientboundSetEntityMotionPacket(player));
 	}
 
 	/**
@@ -431,17 +528,23 @@ public final class CatchFall {
 	 * The player came down onto the ground from this height. On a live Падучая it is a bounce that the lookahead did not
 	 * get in time (the client was ahead of the server): the player is thrown from the ground once, if the height is enough
 	 * and his pause is over; no ring, no Падучая, no drop. While the tossed mark runs the flight is ending: nothing.
+	 * A leap already paid for its small Падучая, with a ring from 5 blocks.
 	 * Otherwise a wearer from 5 blocks asks for a drop; paid, there is the ring and a Падучая.
 	 */
-	private static void landing(ServerPlayer player, Fall fall, double height, long now) {
+	private static void landing(ServerPlayer player, Fall fall, double height, long now, boolean leap) {
 		CatchFallRules rules = rules();
-		if (height < Math.min(rules.bounceMin(), rules.landingSmall())) return;
+		if (!leap && height < Math.min(rules.bounceMin(), rules.landingSmall())) return;
 		Mark pad = padUnder(player);
-		if (pad != null) {
-			if (height >= rules.bounceMin() && now - fall.lastBounce >= rules.bouncePause()) bounce(player, fall, pad, height, now, rules);
+		if (pad != null && height >= rules.bounceMin() && now - fall.lastBounce >= rules.bouncePause()) {
+			bounce(player, fall, pad, height, now, rules);
 			return;
 		}
-		if (fall.tossed(now) || height < rules.landingSmall()) return;
+		if (leap) {
+			if (height >= rules.landingSmall()) smash(player, height, rules);
+			place(player, player.position(), false);
+			return;
+		}
+		if (pad != null || fall.tossed(now) || height < rules.landingSmall()) return;
 		LoadoutEntry entry = LoadoutService.sounding(player, POWER);
 		if (entry == null) return;
 		boolean big = height >= rules.landingBig();
