@@ -62,7 +62,7 @@ public final class TrailMemory {
 		void paint(ServerLevel level, Mark mark, boolean crowded);
 	}
 
-	private record Drawing(DoubleSupplier radius, Painter painter) {
+	private record Drawing(DoubleSupplier radius, Painter painter, boolean decoration) {
 	}
 
 	// Every mark by id, oldest first (insertion order is age order: ids only grow)
@@ -97,34 +97,69 @@ public final class TrailMemory {
 	// How the marks of this power are drawn; a power with no painter has invisible marks, and null takes the painter away.
 	// Returns the one replaced
 	public static @Nullable Painter painter(Identifier power, @Nullable Painter painter) {
-		Drawing old = painter == null ? PAINTERS.remove(power) : PAINTERS.put(power, new Drawing(() -> DRAW_RADIUS, painter));
+		Drawing old = painter == null ? PAINTERS.remove(power) : PAINTERS.put(power, new Drawing(() -> DRAW_RADIUS, painter, false));
 		return old == null ? null : old.painter();
 	}
 
-	/** Registers a painter that explicitly sends particles over its own configured radius. */
-	public static void painter(Identifier power, DoubleSupplier radius, Painter painter) {
-		PAINTERS.put(power, new Drawing(radius, painter));
+	/** Registers visual-only marks. They give way to marks that affect play when the budget is full. */
+	public static void decorator(Identifier power, DoubleSupplier radius, Painter painter) {
+		PAINTERS.put(power, new Drawing(radius, painter, true));
 	}
 
 	// ----- Placing and removing
 
 	/**
 	 * Places a mark that lives lifetime ticks (at least one) and makes room for it: if the owner now has more than
-	 * marks.per_player marks his oldest fades, and if the server has more than marks.per_server the oldest of the server
-	 * does. Marks that ran out and were not swept yet do not count against the limits.
+	 * marks.per_player marks a visual mark fades first, then the oldest remaining mark. The server cap uses the same order.
+	 * Marks that ran out and were not swept yet do not count against the limits.
 	 */
 	public static Mark place(ServerLevel level, UUID owner, Identifier power, String kind, Vec3 pos, int lifetime) {
 		long now = now(level.getServer());
 		sweep(now);
+		return insert(level, owner, power, kind, pos, lifetime, now);
+	}
+
+	/** Places a visual mark only if it can fit without displacing a functional mark. */
+	public static @Nullable Mark decorate(ServerLevel level, UUID owner, Identifier power, String kind, Vec3 pos, int lifetime) {
+		long now = now(level.getServer());
+		sweep(now);
+		PowerRules rules = PowerTables.server().rules();
+		Map<Long, Mark> mine = BY_OWNER.get(owner);
+		if (fullOfFunctionalMarks(mine, rules.marksPerPlayer()) || fullOfFunctionalMarks(ALL, rules.marksPerServer())) return null;
+		return insert(level, owner, power, kind, pos, lifetime, now);
+	}
+
+	private static boolean fullOfFunctionalMarks(@Nullable Map<Long, Mark> marks, int limit) {
+		if (marks == null || marks.size() < limit) return false;
+		int functional = 0;
+		for (Mark mark : marks.values()) {
+			if (!decoration(mark) && ++functional >= limit) return true;
+		}
+		return false;
+	}
+
+	private static Mark insert(ServerLevel level, UUID owner, Identifier power, String kind, Vec3 pos, int lifetime, long now) {
 		Mark mark = new Mark(nextId++, owner, power, kind, level.dimension(), pos, now, now + Math.max(1, lifetime));
 		ALL.put(mark.id(), mark);
 		BY_OWNER.computeIfAbsent(owner, id -> new LinkedHashMap<>()).put(mark.id(), mark);
 		CELLS.computeIfAbsent(mark.level(), key -> new HashMap<>()).computeIfAbsent(cell(pos.x, pos.z), key -> new ArrayList<>()).add(mark);
 		PowerRules rules = PowerTables.server().rules();
 		Map<Long, Mark> mine = BY_OWNER.get(owner);
-		while (mine.size() > rules.marksPerPlayer()) remove(mine.values().iterator().next());
-		while (ALL.size() > rules.marksPerServer()) remove(ALL.values().iterator().next());
+		while (mine.size() > rules.marksPerPlayer()) remove(firstToFade(mine));
+		while (ALL.size() > rules.marksPerServer()) remove(firstToFade(ALL));
 		return mark;
+	}
+
+	private static Mark firstToFade(Map<Long, Mark> marks) {
+		for (Mark mark : marks.values()) {
+			if (decoration(mark)) return mark;
+		}
+		return marks.values().iterator().next();
+	}
+
+	private static boolean decoration(Mark mark) {
+		Drawing drawing = PAINTERS.get(mark.power());
+		return drawing != null && drawing.decoration();
 	}
 
 	/** Makes the mark fade now; false when it was not there (already faded or swept). */

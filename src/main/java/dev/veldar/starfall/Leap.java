@@ -33,6 +33,7 @@ public final class Leap implements PowerEffect {
 		return player.isInWater() || player.isPassenger() ? EffectResult.refused(Notice.cue(Cue.REFUSE)) : EffectResult.PROCEED;
 	}
 
+	@Override
 	public boolean showsPressSign() {
 		return true;
 	}
@@ -41,7 +42,8 @@ public final class Leap implements PowerEffect {
 	public EffectResult apply(PowerContext ctx) {
 		ServerPlayer player = ctx.player();
 		Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
-		double speed = ctx.power().param("forward_speed", 1.5F);
+		// The first client movement tick still uses ground friction during a standing takeoff.
+		double speed = player.onGround() ? ctx.power().param("ground_forward_speed", 2.345F) : ctx.power().param("forward_speed", 1.5F);
 		double lift = ctx.power().param("up_speed", 1.0F);
 		CatchFall.launchLeap(player, new Vec3(forward.x * speed, lift, forward.z * speed));
 		takeoffCue(player.level(), player.position(), forward);
