@@ -308,11 +308,33 @@ UNKNOWN = [
 ]
 UNKNOWN_COLORS = {"g": (0x9A, 0x9A, 0xA2)}
 
+WAYMARKS = [
+    "................",
+    "................",
+    "..........p.....",
+    ".........cpp....",
+    "..........p.....",
+    "..........p.....",
+    "..........p.....",
+    "....p....ss.....",
+    "...cpp..ss......",
+    "....p..ss.......",
+    "....p.ss........",
+    "....pss.........",
+    "...ss...........",
+    "..ss............",
+    "................",
+    "................",
+]
+WAYMARKS_COLORS = {"p": (0xCF, 0xC0, 0xA4), "c": CREAM, "s": (0xAB, 0x95, 0x72)}
+
+
 SIGNS = {
     "tocsin": (BELL, BELL_COLORS),
     "tocsin_rescue": (PALM, PALM_COLORS),
     "lodge_debt": (CHAIN, CHAIN_COLORS),
     "catch_fall": (STAR, STAR_COLORS),
+    "waymarks": (WAYMARKS, WAYMARKS_COLORS),
     "berserk": (AXE, AXE_COLORS),
     "bindweed": (BINDWEED, BINDWEED_COLORS),
     "bindweed_arrived": bindweed_status(
