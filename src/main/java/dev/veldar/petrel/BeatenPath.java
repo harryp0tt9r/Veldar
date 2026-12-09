@@ -17,11 +17,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -60,8 +62,9 @@ import dev.veldar.scheduler.VeldarScheduler;
  * bonus is capped at +10% and nothing is taken (вполсилы); the full bonus comes back when the core's flag says full again.
  * Creative and spectator pay nothing (the core's rule).</li>
  * <li><b>Where it ends</b>: the modifier is removed when the power leaves the loadout (leggings off, another player's, stage),
- * on death, logout and in spectator (within the 5 ticks of a pass, at once on death and logout); a change of world keeps it.</li>
- * <li><b>Given away</b> (giveAway, for the Вешки of 0.3.11 and the Перекладные of 0.6.9): until a server tick the modifier is
+ * on death, logout and in spectator (within the 5 ticks of a pass, at once on death and logout). A change of world keeps
+ * the personal bonus until the ground is checked again and sheds the shared bonus immediately.</li>
+ * <li><b>Given away</b> (giveAway, for the Вешки of 0.3.11 and the Перекладные of 0.6.9): until a server tick the personal bonus is
  * zero and the road costs nothing; the memory goes on counting.</li>
  * <li><b>Sparks</b>: entering a cell of count 5 or 6 sends one burst of dust in the Буревестник colour 0xBFF2EA at the feet to
  * every player in range.</li>
@@ -96,6 +99,8 @@ public final class BeatenPath {
 		@Nullable UUID instance;
 		// The cell last stood in on the ground; none after a ride, a glide, a flight or a swim
 		boolean hasCell;
+		@Nullable ResourceKey<Level> recentLevel;
+		long recentCell;
 		@Nullable ResourceKey<Level> cellLevel;
 		long cell;
 		// The bonus the ground last gave (kept in the air), the bonus applied now, and the best count behind it
@@ -145,12 +150,14 @@ public final class BeatenPath {
 	}
 
 	public static void init() {
+		VeldarScheduler.every(1, "waymarks_walk", BeatenPath::recordWalks);
 		VeldarScheduler.every(PERIOD, "beaten_path", BeatenPath::pass);
 		VeldarScheduler.every(SAVE_PERIOD, "beaten_path_save", BeatenPath::flush);
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) release(player);
 		});
 		ServerPlayerEvents.LEAVE.register(BeatenPath::release);
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> onTeleport(player));
 		// The data is marked dirty on the way out, so the last minute is saved with the world
 		ServerLifecycleEvents.SERVER_STOPPING.register(BeatenPath::flush);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> forgetAll());
@@ -181,6 +188,8 @@ public final class BeatenPath {
 	public static void forget(ServerPlayer player) {
 		WALKERS.remove(player.getUUID());
 		GIVEN_AWAY.remove(player.getUUID());
+		Waymarks.forgetWalk(player);
+		Waymarks.clearRider(player);
 	}
 
 	// ----- What the sign and the seams read
@@ -202,9 +211,8 @@ public final class BeatenPath {
 	}
 
 	/**
-	 * The suppression seam of the Вешки (0.3.11, «отдал бег» for 20 seconds) and the Перекладные (0.6.9): until the server
-	 * tick untilTick the player's modifier is zero and the road costs nothing. It takes effect at once (the modifier is
-	 * removed now) and the bonus starts again from 0 when it ends. An untilTick that is not in the future ends it.
+	 * Suppresses the personal bonus and its payment until the given server tick. The personal bonus starts from zero
+	 * when it ends. Any shared road beneath the player still works.
 	 */
 	public static void giveAway(ServerPlayer player, long untilTick) {
 		long now = tickClock.applyAsLong(player.level().getServer());
@@ -218,7 +226,11 @@ public final class BeatenPath {
 			walker.passes = 0;
 			walker.restart(player);
 		}
-		apply(player, 0.0);
+		refreshSpeed(player);
+	}
+
+	static long now(MinecraftServer server) {
+		return tickClock.applyAsLong(server);
 	}
 
 	// Whether the road is given away now
@@ -241,7 +253,8 @@ public final class BeatenPath {
 
 	/**
 	 * One look at a player (every 5 ticks): a wearer enters cells, the bonus moves a step toward what the best cell gives,
-	 * the modifier follows, and once a second the road is paid. Anyone else loses the modifier and what is remembered of him.
+	 * the modifier follows, and once a second the personal road is paid. Players without the leggings use the same
+	 * modifier when they stand on a shared road.
 	 */
 	public static void pass(ServerPlayer player) {
 		if (!player.isAlive() || player.isSpectator()) {
@@ -250,7 +263,8 @@ public final class BeatenPath {
 		}
 		LoadoutEntry entry = LoadoutService.sounding(player, POWER);
 		if (entry == null) {
-			release(player);
+			WALKERS.remove(player.getUUID());
+			refreshSpeed(player);
 			return;
 		}
 		MinecraftServer server = player.level().getServer();
@@ -264,6 +278,7 @@ public final class BeatenPath {
 		if (!entry.instance().equals(walker.instance)) {
 			walker.instance = entry.instance();
 			walker.hasCell = false;
+			walker.recentLevel = null;
 		}
 		boolean carried = carried(player);
 		walker.look(player, carried);
@@ -275,6 +290,7 @@ public final class BeatenPath {
 		ResourceKey<Level> dimension = level.dimension();
 		BlockPos under = player.getOnPos();
 		boolean grounded = player.onGround();
+		recordWalk(player, walker, entry.instance());
 		if (carried) {
 			walker.hasCell = false;
 		} else if (grounded) {
@@ -301,7 +317,7 @@ public final class BeatenPath {
 			walker.applied = 0.0;
 			walker.passes = 0;
 			walker.restart(player);
-			apply(player, 0.0);
+			refreshSpeed(player);
 			return;
 		}
 		double target = walker.target;
@@ -312,13 +328,44 @@ public final class BeatenPath {
 		walker.applied = Math.abs(gap) <= reach ? target : walker.applied + Math.copySign(reach, gap);
 
 		double effect = speedEffect(player);
-		apply(player, effect <= 0.0 ? walker.applied : effect + EPS >= walker.applied ? 0.0 : (1.0 + walker.applied) / (1.0 + effect) - 1.0);
+		applyAboveEffect(player, Waymarks.combine(player, walker.applied), effect);
 		if (++walker.passes >= CHARGE_PERIOD / PERIOD) {
 			walker.passes = 0;
 			// Carried, the bonus does nothing (a boat, a mount and a glide do not run on his legs): the second is not paid for
 			if (carried) walker.ran = 0.0;
 			else pay(player, walker, rules, effect);
 		}
+	}
+
+	// Sample the recent walk every tick so a sprint does not leave holes between personal route passes.
+	private static void recordWalks(MinecraftServer server) {
+		WALKERS.forEach((id, walker) -> {
+			ServerPlayer player = server.getPlayerList().getPlayer(id);
+			if (player == null) return;
+			ArtifactData leggings = Artifacts.data(player.getItemBySlot(EquipmentSlot.LEGS));
+			if (!player.isAlive() || player.isSpectator() || leggings == null || !leggings.instance().equals(walker.instance)) {
+				walker.recentLevel = null;
+				return;
+			}
+			recordWalk(player, walker, leggings.instance());
+		});
+	}
+
+	private static void recordWalk(ServerPlayer player, Walker walker, UUID instance) {
+		if (offFoot(player)) {
+			walker.recentLevel = null;
+			return;
+		}
+		if (!player.onGround()) return;
+		ResourceKey<Level> dimension = player.level().dimension();
+		BlockPos under = player.getOnPos();
+		long cell = under.asLong();
+		if (dimension.equals(walker.recentLevel) && walker.recentCell != cell && stepped(walker.recentCell, cell)
+			&& Math.abs(BlockPos.getY(walker.recentCell) - under.getY()) <= 1) {
+			Waymarks.entered(player, instance, dimension, cell);
+		}
+		walker.recentLevel = dimension;
+		walker.recentCell = cell;
 	}
 
 	// Whether the two cells (BlockPos.asLong) are a step apart on foot: at most JUMP_BLOCKS along each horizontal axis
@@ -329,6 +376,39 @@ public final class BeatenPath {
 	// A passenger, a glider, a creative flyer, a swimmer: nobody who walks (the ground is looked at separately)
 	private static boolean carried(ServerPlayer player) {
 		return player.isPassenger() || player.isFallFlying() || player.getAbilities().flying || player.isSwimming();
+	}
+
+	static boolean offFoot(ServerPlayer player) {
+		return carried(player) || player.isInWater() || player.isInLava();
+	}
+
+	/** Breaks the walk at a real teleport, including teleports shorter than the walk-distance guard. */
+	public static void onTeleport(ServerPlayer player) {
+		Walker walker = WALKERS.get(player.getUUID());
+		if (walker != null) {
+			walker.hasCell = false;
+			walker.recentLevel = null;
+			walker.restart(player);
+		}
+		removeSharedSpeed(player);
+	}
+
+	/** The hit that starts the combat clock removes any shared bonus immediately. */
+	public static void onCombatStarted(ServerPlayer player) {
+		removeSharedSpeed(player);
+	}
+
+	private static void removeSharedSpeed(ServerPlayer player) {
+		Waymarks.clearRider(player);
+		applyAboveEffect(player, applied(player), speedEffect(player));
+	}
+
+	static void refreshSpeed(ServerPlayer player) {
+		applyAboveEffect(player, Waymarks.combine(player, applied(player)), speedEffect(player));
+	}
+
+	private static void applyAboveEffect(ServerPlayer player, double road, double effect) {
+		apply(player, effect <= 0.0 ? road : effect + EPS >= road ? 0.0 : (1.0 + road) / (1.0 + effect) - 1.0);
 	}
 
 	/**
@@ -367,6 +447,9 @@ public final class BeatenPath {
 		WALKERS.remove(player.getUUID());
 		AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
 		if (speed != null && speed.hasModifier(MODIFIER)) speed.removeModifier(MODIFIER);
+		Waymarks.clearRider(player);
+		Waymarks.forgetWalk(player);
+		GIVEN_AWAY.remove(player.getUUID());
 	}
 
 	// One burst of dust in the colour of the Буревестник at the feet, to every player in range of the world's particles
