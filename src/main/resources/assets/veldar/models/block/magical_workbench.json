@@ -236,7 +236,7 @@
         "east": {"uv": [12.0, 0.0, 16.0, 1.75], "texture": "#atlas"},
         "south": {"uv": [12.0, 0.0, 16.0, 1.75], "texture": "#atlas"},
         "west": {"uv": [12.0, 0.0, 16.0, 1.75], "texture": "#atlas"},
-        "up": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"},
         "down": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"}
       }
     },
@@ -253,33 +253,9 @@
       }
     },
     {
-      "name": "Rear rune channel",
-      "from": [7.5, 12.875, 10.625],
-      "to": [8.5, 12.9375, 13.25],
-      "faces": {
-        "up": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Side rune channel",
-      "from": [2.375, 12.875, 9.25],
-      "to": [4.125, 12.9375, 10.0625],
-      "faces": {
-        "up": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas", "rotation": 90}
-      }
-    },
-    {
-      "name": "Side rune channel",
-      "from": [11.875, 12.875, 9.25],
-      "to": [13.625, 12.9375, 10.0625],
-      "faces": {
-        "up": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas", "rotation": 90}
-      }
-    },
-    {
-      "name": "Socket 1: copper rim",
-      "from": [1.25, 12.875, 8.875],
-      "to": [3.5, 13.375, 11.125],
+      "name": "Socket 1: brass rim",
+      "from": [1.4375, 12.875, 7.8125],
+      "to": [3.3125, 13.375, 9.6875],
       "faces": {
         "north": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
         "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
@@ -290,9 +266,9 @@
     },
     {
       "name": "Socket 1: crystal",
-      "from": [1.75, 13.375, 9.375],
-      "to": [3.0, 14.125, 10.625],
-      "rotation": {"origin": [2.375, 13.375, 10], "axis": "y", "angle": 22.5},
+      "from": [1.825, 13.375, 8.2],
+      "to": [2.925, 14.125, 9.3],
+      "rotation": {"origin": [2.375, 13.375, 8.75], "axis": "y", "angle": 22.5},
       "light_emission": 7,
       "faces": {
         "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
@@ -304,9 +280,9 @@
     },
     {
       "name": "Socket 1: crystal facet",
-      "from": [1.95, 14.125, 9.575],
-      "to": [2.8, 14.625, 10.425],
-      "rotation": {"origin": [2.375, 13.375, 10], "axis": "y", "angle": 22.5},
+      "from": [2.025, 14.125, 8.4],
+      "to": [2.725, 14.625, 9.1],
+      "rotation": {"origin": [2.375, 13.375, 8.75], "axis": "y", "angle": 22.5},
       "light_emission": 9,
       "faces": {
         "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
@@ -317,9 +293,9 @@
       }
     },
     {
-      "name": "Socket 2: copper rim",
-      "from": [6.875, 12.875, 12.125],
-      "to": [9.125, 13.375, 14.375],
+      "name": "Socket 2: brass rim",
+      "from": [3.6875, 12.875, 11.3125],
+      "to": [5.5625, 13.375, 13.1875],
       "faces": {
         "north": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
         "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
@@ -330,9 +306,9 @@
     },
     {
       "name": "Socket 2: crystal",
-      "from": [7.375, 13.375, 12.625],
-      "to": [8.625, 15.0, 13.875],
-      "rotation": {"origin": [8, 13.375, 13.25], "axis": "y", "angle": 45},
+      "from": [4.075, 13.375, 11.7],
+      "to": [5.175, 14.625, 12.8],
+      "rotation": {"origin": [4.625, 13.375, 12.25], "axis": "y", "angle": 22.5},
       "light_emission": 7,
       "faces": {
         "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
@@ -344,9 +320,9 @@
     },
     {
       "name": "Socket 2: crystal facet",
-      "from": [7.575, 15.0, 12.825],
-      "to": [8.425, 15.5, 13.675],
-      "rotation": {"origin": [8, 13.375, 13.25], "axis": "y", "angle": 45},
+      "from": [4.275, 14.625, 11.9],
+      "to": [4.975, 15.125, 12.6],
+      "rotation": {"origin": [4.625, 13.375, 12.25], "axis": "y", "angle": 22.5},
       "light_emission": 9,
       "faces": {
         "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
@@ -357,9 +333,9 @@
       }
     },
     {
-      "name": "Socket 3: copper rim",
-      "from": [12.5, 12.875, 8.875],
-      "to": [14.75, 13.375, 11.125],
+      "name": "Socket 3: brass rim",
+      "from": [6.875, 12.875, 12.5],
+      "to": [9.125, 13.375, 14.75],
       "faces": {
         "north": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
         "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
@@ -370,9 +346,9 @@
     },
     {
       "name": "Socket 3: crystal",
-      "from": [13.0, 13.375, 9.375],
-      "to": [14.25, 14.125, 10.625],
-      "rotation": {"origin": [13.625, 13.375, 10], "axis": "y", "angle": -22.5},
+      "from": [7.375, 13.375, 13.0],
+      "to": [8.625, 15.0, 14.25],
+      "rotation": {"origin": [8, 13.375, 13.625], "axis": "y", "angle": 45},
       "light_emission": 7,
       "faces": {
         "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
@@ -384,9 +360,89 @@
     },
     {
       "name": "Socket 3: crystal facet",
-      "from": [13.2, 14.125, 9.575],
-      "to": [14.05, 14.625, 10.425],
-      "rotation": {"origin": [13.625, 13.375, 10], "axis": "y", "angle": -22.5},
+      "from": [7.575, 15.0, 13.2],
+      "to": [8.425, 15.5, 14.05],
+      "rotation": {"origin": [8, 13.375, 13.625], "axis": "y", "angle": 45},
+      "light_emission": 9,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 4: brass rim",
+      "from": [10.4375, 12.875, 11.3125],
+      "to": [12.3125, 13.375, 13.1875],
+      "faces": {
+        "north": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 4: crystal",
+      "from": [10.825, 13.375, 11.7],
+      "to": [11.925, 14.625, 12.8],
+      "rotation": {"origin": [11.375, 13.375, 12.25], "axis": "y", "angle": -22.5},
+      "light_emission": 7,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 4: crystal facet",
+      "from": [11.025, 14.625, 11.9],
+      "to": [11.725, 15.125, 12.6],
+      "rotation": {"origin": [11.375, 13.375, 12.25], "axis": "y", "angle": -22.5},
+      "light_emission": 9,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 5: brass rim",
+      "from": [12.6875, 12.875, 7.8125],
+      "to": [14.5625, 13.375, 9.6875],
+      "faces": {
+        "north": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 5: crystal",
+      "from": [13.075, 13.375, 8.2],
+      "to": [14.175, 14.125, 9.3],
+      "rotation": {"origin": [13.625, 13.375, 8.75], "axis": "y", "angle": -22.5},
+      "light_emission": 7,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 5: crystal facet",
+      "from": [13.275, 14.125, 8.4],
+      "to": [13.975, 14.625, 9.1],
+      "rotation": {"origin": [13.625, 13.375, 8.75], "axis": "y", "angle": -22.5},
       "light_emission": 9,
       "faces": {
         "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
