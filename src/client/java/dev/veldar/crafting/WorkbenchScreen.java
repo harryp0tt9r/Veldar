@@ -1,5 +1,9 @@
 package dev.veldar.crafting;
 
+import java.util.List;
+
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ImageButton;
@@ -13,27 +17,41 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.crafting.display.RecipeDisplay;
 
+import dev.veldar.hud.HudNumbers;
+
 public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu> implements RecipeUpdateListener {
 	private static final Identifier PANEL = Identifier.fromNamespaceAndPath("veldar", "textures/gui/container/magical_workbench.png");
-	private static final Identifier ACTION = Identifier.fromNamespaceAndPath("veldar", "textures/gui/container/magical_workbench_action.png");
+	private static final Identifier SELECTOR = Identifier.fromNamespaceAndPath("veldar", "textures/gui/container/magical_workbench_selector.png");
+	private static final Identifier FLASK = Identifier.fromNamespaceAndPath("veldar", "textures/gui/container/magical_workbench_flask.png");
+	private static final Component ORDINARY = Component.translatable("menu.veldar.workbench.ordinary_recipe");
+	private static final Component MAGIC = Component.translatable("menu.veldar.workbench.magic_recipe");
+	private static final Component NO_ETHER = Component.translatable("menu.veldar.workbench.no_ether");
+	private static final Component MISSING_CRYSTALS = Component.translatable("menu.veldar.workbench.missing_crystals");
 	private static final int PANEL_WIDTH = 226;
 	private static final int PANEL_HEIGHT = 188;
 	private static final int VANILLA_PANEL_WIDTH = 176;
 	private static final int BOOK_SIDE_MARGIN = 60;
 	private static final int LABEL_COLOR = 0xfff3dcc3;
-	private static final int ACTION_WIDTH = 30;
-	private static final int ACTION_HEIGHT = 19;
+	private static final int WARNING_COLOR = 0xffffb29f;
+	private static final int MAGIC_COLOR = 0xffe6c6e8;
+	private static final int FLASK_X = 82;
+	private static final int FLASK_Y = 24;
+	private static final int FLASK_WIDTH = 11;
+	private static final int FLASK_HEIGHT = 17;
+	private static final int SELECTOR_WIDTH = 88;
+	private static final int SELECTOR_HEIGHT = 16;
+	private static final int SELECTOR_SPLIT = 48;
 
 	private final CraftingRecipeBookComponent recipeBook;
 	private ImageButton bookButton;
-	private MagicButton magicButton;
-	private Component magicHint;
+	private RecipeSelector selector;
 	private boolean compactBook;
 	private int bookLayoutWidth;
 
@@ -56,19 +74,18 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
 				positionControls();
 			}, Component.translatable("menu.veldar.workbench.recipe_book")));
 		bookButton.setTooltip(Tooltip.create(bookButton.getMessage()));
-		magicButton = addRenderableWidget(new MagicButton());
-		magicHint = null;
+		selector = addRenderableWidget(new RecipeSelector());
 		positionControls();
-		updateMagicButton();
 	}
 
 	private void positionControls() {
 		leftPos = recipeBook.isVisible() && !compactBook
 			? recipeBook.updateScreenPosition(bookLayoutWidth, VANILLA_PANEL_WIDTH) : (width - imageWidth) / 2;
 		bookButton.setPosition(leftPos + 40, topPos + 8);
-		magicButton.setPosition(leftPos + 145, topPos + 66);
+		selector.setPosition(leftPos + 132, topPos + 72);
 		bookButton.visible = !bookCoversPanel();
-		magicButton.visible = !bookCoversPanel();
+		selector.visible = !bookCoversPanel() && menu.hasCollision();
+		selector.setMessage(menu.magicSelected() ? ORDINARY : MAGIC);
 	}
 
 	@Override
@@ -76,21 +93,6 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
 		super.containerTick();
 		recipeBook.tick();
 		positionControls();
-		updateMagicButton();
-	}
-
-	private void updateMagicButton() {
-		magicButton.active = menu.status() == WorkbenchMenu.READY;
-		Component hint = switch (menu.status()) {
-			case WorkbenchMenu.READY -> Component.translatable("menu.veldar.workbench.craft_ether", etherCost());
-			case WorkbenchMenu.NO_ETHER -> Component.translatable("menu.veldar.workbench.no_ether", etherCost());
-			case WorkbenchMenu.OUTPUT_BLOCKED -> Component.translatable("menu.veldar.workbench.output_blocked");
-			default -> Component.translatable("menu.veldar.workbench.no_recipe");
-		};
-		if (!hint.equals(magicHint)) {
-			magicHint = hint;
-			magicButton.setTooltip(Tooltip.create(hint));
-		}
 	}
 
 	private String etherCost() {
@@ -110,17 +112,56 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
 		if (bookCoversPanel()) return;
 		graphics.blit(RenderPipelines.GUI_TEXTURED, PANEL, leftPos, topPos, 0, 0,
 			imageWidth, imageHeight, imageWidth, imageHeight);
+		drawFlask(graphics);
+		if (menu.magicSelected() && blockedRecipeHint() != null) {
+			Slot output = menu.getSlot(WorkbenchMenu.RESULT);
+			graphics.outline(leftPos + output.x - 1, topPos + output.y - 1, 18, 18, 0xffc67464);
+		}
+		if (menu.magicSelected() && menu.status() == WorkbenchMenu.READY) {
+			int x = leftPos + 176;
+			int y = topPos + 59;
+			graphics.fill(x - 2, y, x + 3, y + 1, MAGIC_COLOR);
+			graphics.fill(x, y - 2, x + 1, y + 3, MAGIC_COLOR);
+		}
+	}
+
+	private void drawFlask(GuiGraphicsExtractor graphics) {
+		int x = leftPos + FLASK_X;
+		int y = topPos + FLASK_Y;
+		int frame = lackingEther() ? FLASK_WIDTH : 0;
+		graphics.blit(RenderPipelines.GUI_TEXTURED, FLASK, x, y, frame, 0,
+			FLASK_WIDTH, FLASK_HEIGHT, FLASK_WIDTH * 2, FLASK_HEIGHT * 2);
+		int max = menu.maxEtherCenti();
+		if (max <= 0 || menu.etherCenti() <= 0) return;
+		int fillRows = Mth.clamp(Math.round(13 * (menu.etherCenti() / (float) max)), 1, 13);
+		int firstRow = 15 - fillRows;
+		graphics.blit(RenderPipelines.GUI_TEXTURED, FLASK, x, y + firstRow, frame, FLASK_HEIGHT + firstRow,
+			FLASK_WIDTH, fillRows, FLASK_WIDTH * 2, FLASK_HEIGHT * 2);
+	}
+
+	private boolean lackingEther() {
+		return menu.magicSelected() && menu.etherCenti() < menu.priceCenti();
 	}
 
 	@Override
 	protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		graphics.text(font, title, 64, 8, LABEL_COLOR, false);
 		graphics.text(font, playerInventoryTitle, 33, 95, LABEL_COLOR, false);
-		if (menu.status() == WorkbenchMenu.READY || menu.status() == WorkbenchMenu.NO_ETHER) {
-			Component cost = Component.translatable("menu.veldar.workbench.ether", etherCost());
-			int color = menu.status() == WorkbenchMenu.READY ? 0xffe6c6e8 : 0xffffb2a1;
-			graphics.text(font, cost, 202 - font.width(cost), 95, color, false);
-		}
+		String balance = HudNumbers.ether(menu.etherCenti()) + "/" + HudNumbers.reserve(menu.maxEtherCenti());
+		graphics.text(font, balance, 95, 29, lackingEther() ? WARNING_COLOR : 0xffbde6da, false);
+		if (!menu.magicSelected()) return;
+		Component cost = Component.translatable("menu.veldar.workbench.ether_cost", etherCost());
+		graphics.text(font, cost, 106 - font.width(cost) / 2, 79, lackingEther() ? WARNING_COLOR : MAGIC_COLOR, false);
+		Component hint = blockedRecipeHint();
+		if (hint != null) graphics.text(font, hint, 202 - font.width(hint), 95, WARNING_COLOR, false);
+	}
+
+	private @Nullable Component blockedRecipeHint() {
+		return switch (menu.status()) {
+			case WorkbenchMenu.NO_ETHER -> NO_ETHER;
+			case WorkbenchMenu.MISSING_CRYSTALS -> MISSING_CRYSTALS;
+			default -> null;
+		};
 	}
 
 	@Override
@@ -137,9 +178,16 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
 	@Override
 	protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		super.extractTooltip(graphics, mouseX, mouseY);
-		if (hoveredSlot != null && hoveredSlot.index == WorkbenchMenu.MAGIC_START
-			&& !hoveredSlot.hasItem() && menu.getCarried().isEmpty()) {
+		if (hoveredSlot == null || !menu.getCarried().isEmpty()) return;
+		int index = hoveredSlot.index;
+		if (!hoveredSlot.hasItem() && index >= WorkbenchMenu.CRYSTAL_START && index < WorkbenchMenu.PLAYER_START) {
 			graphics.setTooltipForNextFrame(Component.translatable("menu.veldar.workbench.crystal_socket"), mouseX, mouseY);
+		} else if (index == WorkbenchMenu.RESULT && menu.magicSelected()) {
+			Component hint = blockedRecipeHint();
+			if (hint != null) {
+				List<Component> lines = hoveredSlot.hasItem() ? List.of(hoveredSlot.getItem().getHoverName(), hint) : List.of(hint);
+				graphics.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
+			}
 		}
 	}
 
@@ -211,18 +259,30 @@ public final class WorkbenchScreen extends AbstractContainerScreen<WorkbenchMenu
 		recipeBook.fillGhostRecipe(display);
 	}
 
-	private final class MagicButton extends Button {
-		MagicButton() {
-			super(0, 0, ACTION_WIDTH, ACTION_HEIGHT, Component.translatable("menu.veldar.workbench.craft"),
-				button -> minecraft.gameMode.handleInventoryButtonClick(menu.containerId, WorkbenchMenu.CRAFT_BUTTON),
-				DEFAULT_NARRATION);
+	private final class RecipeSelector extends Button {
+		RecipeSelector() {
+			super(0, 0, SELECTOR_WIDTH, SELECTOR_HEIGHT, MAGIC,
+				button -> {
+					if (menu.hasCollision()) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, WorkbenchMenu.SELECT_RECIPE_BUTTON);
+				}, DEFAULT_NARRATION);
+		}
+
+		@Override
+		public void onClick(MouseButtonEvent event, boolean doubleClick) {
+			boolean requestedMagic = event.x() >= getX() + SELECTOR_SPLIT;
+			if (requestedMagic != menu.magicSelected()) super.onClick(event, doubleClick);
 		}
 
 		@Override
 		protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-			int frame = !active ? 0 : isHoveredOrFocused() ? 2 : 1;
-			graphics.blit(RenderPipelines.GUI_TEXTURED, ACTION, getX(), getY(), frame * ACTION_WIDTH, 0,
-				ACTION_WIDTH, ACTION_HEIGHT, 3 * ACTION_WIDTH, ACTION_HEIGHT);
+			int x = getX();
+			int y = getY();
+			boolean magic = menu.magicSelected();
+			graphics.blit(RenderPipelines.GUI_TEXTURED, SELECTOR, x, y, magic ? SELECTOR_WIDTH : 0,
+				isHoveredOrFocused() ? SELECTOR_HEIGHT : 0, SELECTOR_WIDTH, SELECTOR_HEIGHT,
+				2 * SELECTOR_WIDTH, 2 * SELECTOR_HEIGHT);
+			graphics.text(font, ORDINARY, x + SELECTOR_SPLIT / 2 - font.width(ORDINARY) / 2, y + 4, magic ? 0xffbeacb9 : LABEL_COLOR, false);
+			graphics.text(font, MAGIC, x + (SELECTOR_WIDTH + SELECTOR_SPLIT) / 2 - font.width(MAGIC) / 2, y + 4, magic ? 0xfff6def9 : 0xffbeacb9, false);
 		}
 	}
 }

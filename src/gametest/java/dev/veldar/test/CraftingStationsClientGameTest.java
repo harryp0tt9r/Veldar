@@ -32,7 +32,9 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
@@ -42,15 +44,24 @@ import net.minecraft.world.phys.Vec3;
 import dev.veldar.crafting.FoundryScreen;
 import dev.veldar.crafting.WorkbenchMenu;
 import dev.veldar.crafting.WorkbenchScreen;
+import dev.veldar.data.ManaGrowth;
+import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaHooks;
 import dev.veldar.mana.ManaService;
+import dev.veldar.mana.reserve.CampId;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class CraftingStationsClientGameTest implements FabricClientGameTest {
 	private static final int NORMAL_SCALE = 3;
 	private static final int SMALL_SCALE = 2;
+	private static final int JOINED_PRICE = 600;
+	private static final int POWDER_PRICE = 175;
+	private static final int PLANK_UPPER = WorkbenchMenu.CRAFTING_START;
+	private static final int PLANK_LOWER = PLANK_UPPER + 3;
+	private static final int AMETHYST = WorkbenchMenu.CRYSTAL_START;
+	private static final int PRISMARINE = AMETHYST + 4;
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
@@ -93,14 +104,26 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 			world.getConnection().waitForChunksRender();
 			openWorkbench(context, workbench);
 			closeRecipeBook(context);
-			waitForSlot(context, WorkbenchMenu.CRAFTING_START, Items.BIRCH_LOG, 1);
-			waitForSlot(context, WorkbenchMenu.CRAFTING_RESULT, Items.BIRCH_PLANKS, 4);
-			waitForSlot(context, WorkbenchMenu.MAGIC_START, Items.AMETHYST_SHARD, 2);
-			waitForSlot(context, WorkbenchMenu.MAGIC_RESULT, VeldarItems.CRYSTAL_POWDER, 1);
-			hoverSlot(context, WorkbenchMenu.MAGIC_RESULT);
+			waitForJoinedInputs(context, 1, 3, 1);
+			waitForSlot(context, WorkbenchMenu.RESULT, Items.STICK, 4);
+			waitForWorkbench(context, menu -> menu.etherCenti() == 1200 && menu.maxEtherCenti() == 3000
+				&& menu.hasCollision() && !menu.magicSelected());
+			context.waitFor(mc -> recipeSelector(mc).visible, 60);
 			screenshot(context, "crafting_044_workbench_small_after_restart");
-			shiftClick(context, WorkbenchMenu.MAGIC_RESULT);
+			selectOtherRecipe(context);
+			waitForSlot(context, WorkbenchMenu.RESULT, Items.SPECTRAL_ARROW, 2);
+			shiftClick(context, WorkbenchMenu.RESULT);
+			context.waitFor(mc -> mc.player.getInventory().countItem(Items.SPECTRAL_ARROW) == 4, 60);
+			waitForWorkbench(context, menu -> menu.etherCenti() == 600 && !menu.hasCollision());
+			waitForSlot(context, AMETHYST, Items.AMETHYST_SHARD, 2);
+			waitForSlot(context, WorkbenchMenu.RESULT, VeldarItems.CRYSTAL_POWDER, 1);
+			waitForWorkbench(context, menu -> menu.magicSelected() && menu.priceCenti() == POWDER_PRICE && menu.status() == WorkbenchMenu.READY);
+			context.waitFor(mc -> !recipeSelector(mc).visible, 60);
+			hoverSlot(context, WorkbenchMenu.RESULT);
+			screenshot(context, "crafting_044_workbench_powder");
+			shiftClick(context, WorkbenchMenu.RESULT);
 			context.waitFor(mc -> mc.player.getInventory().countItem(VeldarItems.CRYSTAL_POWDER) == 1, 60);
+			waitForWorkbench(context, menu -> menu.etherCenti() == 600 - POWDER_PRICE && menu.status() == WorkbenchMenu.NO_RECIPE);
 			closeMenu(context);
 			foundryCraft(context, world, workbench);
 		}
@@ -135,9 +158,15 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 			player.getInventory().setItem(11, new ItemStack(Items.GOLD_INGOT));
 			player.getInventory().setItem(12, new ItemStack(Items.COAL));
 			player.getInventory().setItem(13, new ItemStack(Items.OAK_LOG));
+			player.getInventory().setItem(14, new ItemStack(Items.PRISMARINE_CRYSTALS, 2));
 			player.getInventory().setItem(18, new ItemStack(VeldarBlocks.MAGICAL_WORKBENCH));
 			player.getInventory().setItem(32, new ItemStack(VeldarBlocks.SMALL_FOUNDRY));
 			player.awardRecipesByKey(List.of(ResourceKey.create(Registries.RECIPE, Identifier.withDefaultNamespace("oak_planks"))));
+			// Awakening and four camps give this scene a reserve of 30 using the normal progression data.
+			List<CampId> camps = List.of(new CampId(Level.OVERWORLD, new ChunkPos(0, 0)),
+				new CampId(Level.OVERWORLD, new ChunkPos(1, 0)), new CampId(Level.OVERWORLD, new ChunkPos(2, 0)),
+				new CampId(Level.OVERWORLD, new ChunkPos(3, 0)));
+			player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, false, false, false, camps, false, List.of()));
 			ManaService.fill(player);
 			return bench;
 		});
@@ -166,55 +195,112 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 	}
 
 	private static void vanillaAndMagicCraft(ClientGameTestContext context, TestSingleplayerContext world, BlockPos bench) {
-		world.getServer().runOnServer(server -> ManaService.set(world.getConnection().getServerPlayer(), 0));
+		setEther(world, 0);
 		openWorkbench(context, bench);
 		craftVanillaFromBook(context);
 		check(world.getServer().computeOnServer(server -> ManaService.centi(world.getConnection().getServerPlayer()) == 0),
-			"ordinary recipe worked with empty magic inputs and no ether");
+			"ordinary recipe worked with empty sockets and no ether");
 
-		world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().getInventory()
-			.setItem(14, new ItemStack(Items.BIRCH_LOG)));
-		placeInSlot(context, Items.BIRCH_LOG, WorkbenchMenu.CRAFTING_START);
-		placeInSlot(context, Items.AMETHYST_SHARD, WorkbenchMenu.MAGIC_START);
-		waitForSlot(context, WorkbenchMenu.CRAFTING_RESULT, Items.BIRCH_PLANKS, 4);
-		context.waitFor(mc -> workbenchMenu(mc).priceCenti() == 175 && workbenchMenu(mc).status() == WorkbenchMenu.NO_ETHER, 60);
-		check(context.computeOnClient(mc -> !magicButton((WorkbenchScreen) mc.gui.screen()).active), "craft disabled without ether");
-		moveToButton(context, CraftingStationsClientGameTest::isMagicButton);
-		context.waitTicks(2);
+		placePlankPair(context);
+		placeInSlot(context, Items.AMETHYST_SHARD, AMETHYST);
+		waitForSlot(context, WorkbenchMenu.RESULT, Items.STICK, 4);
+		setEther(world, 1800);
+		int diagonalPlank = PLANK_UPPER + 4;
+		moveStack(context, PLANK_LOWER, diagonalPlank, Items.OAK_PLANKS);
+		waitForWorkbench(context, menu -> menu.magicSelected() && menu.status() == WorkbenchMenu.MISSING_CRYSTALS
+			&& menu.etherCenti() == 1800 && menu.priceCenti() == JOINED_PRICE);
+		waitForSlot(context, WorkbenchMenu.RESULT, Items.SPECTRAL_ARROW, 2);
+		moveCursor(context, 15, 15);
+		screenshot(context, "crafting_044_workbench_missing_crystals");
+		placeInSlot(context, Items.PRISMARINE_CRYSTALS, PRISMARINE);
+		moveStack(context, diagonalPlank, PLANK_LOWER, Items.OAK_PLANKS);
+		waitForJoinedInputs(context, 2, 4, 2);
+		waitForSlot(context, WorkbenchMenu.RESULT, Items.STICK, 4);
+		waitForWorkbench(context, menu -> menu.hasCollision() && !menu.magicSelected());
+		moveCursor(context, 15, 15);
+		screenshot(context, "crafting_044_workbench_collision_default");
+		selectOtherRecipe(context);
+
+		setEther(world, 300);
+		waitForWorkbench(context, menu -> menu.etherCenti() == 300 && menu.maxEtherCenti() == 3000
+			&& menu.magicSelected() && menu.status() == WorkbenchMenu.NO_ETHER);
+		waitForSlot(context, WorkbenchMenu.RESULT, Items.SPECTRAL_ARROW, 2);
+		moveCursor(context, 15, 15);
 		screenshot(context, "crafting_044_workbench_insufficient");
+		clickSlot(context, WorkbenchMenu.RESULT, InputConstants.MOUSE_BUTTON_LEFT);
+		world.getConnection().waitForServerboundPackets();
+		check(world.getServer().computeOnServer(server -> ManaService.centi(world.getConnection().getServerPlayer()) == 300),
+			"taking with insufficient ether doesn't spend it");
+		waitForJoinedInputs(context, 2, 4, 2);
+		check(context.computeOnClient(mc -> workbenchMenu(mc).getCarried().isEmpty()), "the blocked preview cannot be taken");
 
-		int before = world.getServer().computeOnServer(server -> {
-			var player = world.getConnection().getServerPlayer();
-			ManaService.fill(player);
-			return ManaService.centi(player);
-		});
-		context.waitFor(mc -> magicButton((WorkbenchScreen) mc.gui.screen()).active, 60);
-		moveToButton(context, CraftingStationsClientGameTest::isMagicButton);
-		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
-		waitForSlot(context, WorkbenchMenu.MAGIC_RESULT, VeldarItems.CRYSTAL_POWDER, 1);
-		check(world.getServer().computeOnServer(server -> {
-			var player = world.getConnection().getServerPlayer();
-			return player.containerMenu instanceof WorkbenchMenu menu
-				&& menu.getSlot(WorkbenchMenu.MAGIC_START).getItem().getCount() == 2
-				&& menu.getSlot(WorkbenchMenu.MAGIC_RESULT).getItem().is(VeldarItems.CRYSTAL_POWDER)
-				&& menu.getSlot(WorkbenchMenu.CRAFTING_START).getItem().is(Items.BIRCH_LOG)
-				&& ManaService.centi(player) == before - 175;
-		}), "the button consumed exactly two shards and 1.75 ether and left the ordinary grid alone");
-		hoverSlot(context, WorkbenchMenu.CRAFTING_RESULT);
-		screenshot(context, "crafting_044_workbench_powder");
+		recoverEtherWithMenuOpen(context, world);
+		setEther(world, 1800);
+		waitForWorkbench(context, menu -> menu.etherCenti() == 1800 && menu.magicSelected()
+			&& menu.status() == WorkbenchMenu.READY && menu.priceCenti() == JOINED_PRICE);
+		waitForSlot(context, WorkbenchMenu.RESULT, Items.SPECTRAL_ARROW, 2);
+		moveCursor(context, 15, 15);
+		screenshot(context, "crafting_044_workbench_magic_ready");
+		clickSlot(context, WorkbenchMenu.RESULT, InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitFor(mc -> workbenchMenu(mc).getCarried().is(Items.SPECTRAL_ARROW)
+			&& workbenchMenu(mc).getCarried().getCount() == 2, 60);
+		clickSlot(context, findSlot(context, slot -> slot.index >= WorkbenchMenu.PLAYER_START && !slot.hasItem()), InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitFor(mc -> mc.player.getInventory().countItem(Items.SPECTRAL_ARROW) == 2, 60);
+		waitForWorkbench(context, menu -> menu.etherCenti() == 1200);
+		waitForJoinedInputs(context, 1, 3, 1);
+		check(world.getServer().computeOnServer(server -> ManaService.centi(world.getConnection().getServerPlayer()) == 1200),
+			"taking the shared result consumes six ether once");
+		moveCursor(context, 15, 15);
+		screenshot(context, "crafting_044_workbench_magic_after_take");
 		closeMenu(context);
-		check(context.computeOnClient(mc -> mc.player.getInventory().countItem(VeldarItems.CRYSTAL_POWDER) == 0),
-			"closing did not refund the paid output");
+
 		setGuiScale(context, SMALL_SCALE);
 		openWorkbench(context, bench);
-		waitForSlot(context, WorkbenchMenu.MAGIC_RESULT, VeldarItems.CRYSTAL_POWDER, 1);
-		waitForSlot(context, WorkbenchMenu.CRAFTING_RESULT, Items.BIRCH_PLANKS, 4);
+		waitForJoinedInputs(context, 1, 3, 1);
+		waitForSlot(context, WorkbenchMenu.RESULT, Items.STICK, 4);
+		waitForWorkbench(context, menu -> menu.etherCenti() == 1200 && menu.hasCollision() && !menu.magicSelected());
+		context.waitFor(mc -> recipeSelector(mc).visible, 60);
+		screenshot(context, "crafting_044_workbench_small_reopened");
 		clickBookButton(context);
-		context.waitFor(mc -> recipeBook(mc).isVisible() && magicButton((WorkbenchScreen) mc.gui.screen()).visible, 60);
+		context.waitFor(mc -> recipeBook(mc).isVisible() && bookButton((WorkbenchScreen) mc.gui.screen()).visible, 60);
 		screenshot(context, "crafting_044_workbench_small_recipe_book");
 		closeRecipeBook(context);
 		world.getConnection().waitForServerboundPackets();
 		closeMenu(context);
+	}
+
+	private static void placePlankPair(ClientGameTestContext context) {
+		int source = findSlot(context, slot -> slot.getItem().is(Items.OAK_PLANKS));
+		clickSlot(context, source, InputConstants.MOUSE_BUTTON_LEFT);
+		waitForWorkbench(context, menu -> menu.getCarried().is(Items.OAK_PLANKS));
+		for (int index : new int[] {PLANK_UPPER, PLANK_LOWER}) {
+			clickSlot(context, index, InputConstants.MOUSE_BUTTON_RIGHT);
+			clickSlot(context, index, InputConstants.MOUSE_BUTTON_RIGHT);
+			waitForSlot(context, index, Items.OAK_PLANKS, 2);
+		}
+	}
+
+	private static void waitForJoinedInputs(ClientGameTestContext context, int planks, int amethyst, int prismarine) {
+		waitForSlot(context, PLANK_UPPER, Items.OAK_PLANKS, planks);
+		waitForSlot(context, PLANK_LOWER, Items.OAK_PLANKS, planks);
+		waitForSlot(context, AMETHYST, Items.AMETHYST_SHARD, amethyst);
+		waitForSlot(context, PRISMARINE, Items.PRISMARINE_CRYSTALS, prismarine);
+	}
+
+	private static void recoverEtherWithMenuOpen(ClientGameTestContext context, TestSingleplayerContext world) {
+		setEther(world, JOINED_PRICE - 1);
+		waitForWorkbench(context, menu -> menu.etherCenti() == JOINED_PRICE - 1 && menu.status() == WorkbenchMenu.NO_ETHER);
+		var paused = ManaHooks.setRegenPause(player -> false);
+		try {
+			waitForWorkbench(context, menu -> menu.etherCenti() >= JOINED_PRICE && menu.status() == WorkbenchMenu.READY);
+			waitForSlot(context, WorkbenchMenu.RESULT, Items.SPECTRAL_ARROW, 2);
+		} finally {
+			ManaHooks.setRegenPause(paused);
+		}
+	}
+
+	private static void setEther(TestSingleplayerContext world, int centi) {
+		world.getServer().runOnServer(server -> ManaService.set(world.getConnection().getServerPlayer(), centi));
 	}
 
 	private static void craftVanillaFromBook(ClientGameTestContext context) {
@@ -224,8 +310,7 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 			var screen = (WorkbenchScreen) mc.gui.screen();
 			int width = mc.getWindow().getGuiScaledWidth();
 			int height = mc.getWindow().getGuiScaledHeight();
-			ImageButton button = screen.children().stream().filter(ImageButton.class::isInstance)
-				.map(ImageButton.class::cast).findFirst().orElseThrow();
+			ImageButton button = bookButton(screen);
 			// The book is centered on narrow screens and otherwise one pixel left of the worktop.
 			int x = width < 433 ? (width - RecipeBookComponent.IMAGE_WIDTH) / 2
 				: button.getX() - 40 - RecipeBookComponent.IMAGE_WIDTH - 1;
@@ -236,9 +321,12 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 		context.waitTicks(2);
 		screenshot(context, "crafting_044_workbench_recipe_book");
 		clickAt(context, origin[0] + 20, origin[1] + 41);
-		waitForSlot(context, WorkbenchMenu.CRAFTING_RESULT, Items.OAK_PLANKS, 4);
+		waitForSlot(context, WorkbenchMenu.RESULT, Items.OAK_PLANKS, 4);
 		closeRecipeBook(context);
-		shiftClick(context, WorkbenchMenu.CRAFTING_RESULT);
+		check(context.computeOnClient(mc -> !recipeSelector(mc).visible), "ordinary recipe has no selector without a collision");
+		moveCursor(context, 15, 15);
+		screenshot(context, "crafting_044_workbench_ordinary");
+		shiftClick(context, WorkbenchMenu.RESULT);
 		context.waitFor(mc -> mc.player.getInventory().countItem(Items.OAK_PLANKS) == 4, 60);
 	}
 
@@ -308,11 +396,13 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 	}
 
 	private static void placeInSlot(ClientGameTestContext context, Item item, int destination) {
-		moveToSlot(context, findSlot(context, slot -> slot.getItem().is(item)));
-		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		moveStack(context, findSlot(context, slot -> slot.getItem().is(item)), destination, item);
+	}
+
+	private static void moveStack(ClientGameTestContext context, int source, int destination, Item item) {
+		clickSlot(context, source, InputConstants.MOUSE_BUTTON_LEFT);
 		context.waitFor(mc -> screen(mc).getMenu().getCarried().is(item), 60);
-		moveToSlot(context, destination);
-		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		clickSlot(context, destination, InputConstants.MOUSE_BUTTON_LEFT);
 		context.waitFor(mc -> screen(mc).getMenu().getSlot(destination).getItem().is(item), 60);
 	}
 
@@ -330,6 +420,15 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 			ItemStack stack = screen(mc).getMenu().getSlot(index).getItem();
 			return stack.is(item) && stack.getCount() == count;
 		}, timeout);
+	}
+
+	private static void clickSlot(ClientGameTestContext context, int slot, int button) {
+		moveToSlot(context, slot);
+		context.getInput().pressMouse(button);
+	}
+
+	private static void waitForWorkbench(ClientGameTestContext context, Predicate<WorkbenchMenu> condition) {
+		context.waitFor(mc -> condition.test(workbenchMenu(mc)), 80);
 	}
 
 	private static void shiftClick(ClientGameTestContext context, int slot) {
@@ -373,7 +472,7 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 
 	private static void closeRecipeBook(ClientGameTestContext context) {
 		if (context.computeOnClient(mc -> recipeBook(mc).isVisible())) {
-			if (context.computeOnClient(mc -> magicButton((WorkbenchScreen) mc.gui.screen()).visible)) clickBookButton(context);
+			if (context.computeOnClient(mc -> bookButton((WorkbenchScreen) mc.gui.screen()).visible)) clickBookButton(context);
 			else context.getInput().pressKey(InputConstants.KEY_ESCAPE);
 			context.waitFor(mc -> !recipeBook(mc).isVisible(), 60);
 		}
@@ -421,13 +520,30 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 		return (AbstractContainerScreen<?>) mc.gui.screen();
 	}
 
-	private static boolean isMagicButton(Button button) {
+	private static boolean isRecipeSelector(Button button) {
 		return !(button instanceof ImageButton);
 	}
 
-	private static Button magicButton(WorkbenchScreen screen) {
-		return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-			.filter(CraftingStationsClientGameTest::isMagicButton).findFirst().orElseThrow();
+	private static ImageButton bookButton(WorkbenchScreen screen) {
+		return screen.children().stream().filter(ImageButton.class::isInstance).map(ImageButton.class::cast)
+			.findFirst().orElseThrow();
+	}
+
+	private static Button recipeSelector(Minecraft mc) {
+		return mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+			.filter(CraftingStationsClientGameTest::isRecipeSelector).findFirst().orElseThrow();
+	}
+
+	private static void selectOtherRecipe(ClientGameTestContext context) {
+		boolean wasMagic = context.computeOnClient(mc -> workbenchMenu(mc).magicSelected());
+		context.waitFor(mc -> recipeSelector(mc).visible, 60);
+		int[] position = context.computeOnClient(mc -> {
+			Button selector = recipeSelector(mc);
+			return new int[] {selector.getX() + selector.getWidth() * (wasMagic ? 1 : 3) / 4,
+				selector.getY() + selector.getHeight() / 2};
+		});
+		clickAt(context, position[0], position[1]);
+		waitForWorkbench(context, menu -> menu.magicSelected() != wasMagic);
 	}
 
 	private static void screenshot(ClientGameTestContext context, String name) {
