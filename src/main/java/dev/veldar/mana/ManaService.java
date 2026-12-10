@@ -148,6 +148,16 @@ public final class ManaService {
 		return set(player, centi(player) + centi);
 	}
 
+	/** Adds Ether, accounts for its source, and returns the actual credit in hundredths. */
+	public static int credit(ServerPlayer player, int centi, ManaStats.Income source) {
+		int before = centi(player);
+		int given = Math.min(centi, maxCenti(player) - before);
+		if (given <= 0) return 0;
+		int credited = set(player, before + given) - before;
+		ManaStats.income(player.getUUID(), source, credited);
+		return credited;
+	}
+
 	public static int fill(ServerPlayer player) {
 		return set(player, maxCenti(player));
 	}

@@ -27,10 +27,12 @@ public final class ManaStats {
 	private static final Map<UUID, Long> FULL_COMBAT_SECONDS = new HashMap<>();
 	private static final Map<UUID, long[]> COLD_SECONDS = new HashMap<>();
 
-	// Where Ether came from: the once-per-second regeneration, and the flask a night's sleep filled
+	// Where Ether came from
 	public enum Income {
 		REGEN,
-		SLEEP
+		SLEEP,
+		INFUSION,
+		SHARD
 	}
 
 	private ManaStats() {

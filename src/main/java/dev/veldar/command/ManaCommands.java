@@ -159,6 +159,12 @@ public final class ManaCommands {
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_INCOME, name,
 			units((int) ManaStats.incomeCenti(id, ManaStats.Income.REGEN)), units((int) ManaStats.incomeCenti(id, ManaStats.Income.SLEEP)),
 			units((int) ManaStats.drainedCenti(id))));
+		long infusion = ManaStats.incomeCenti(id, ManaStats.Income.INFUSION);
+		long shard = ManaStats.incomeCenti(id, ManaStats.Income.SHARD);
+		if (infusion > 0 || shard > 0) {
+			VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_CONSUMABLES, name,
+				units((int) infusion), units((int) shard)));
+		}
 		Map<Identifier, Long> spent = ManaStats.spentBy(id);
 		long total = spent.values().stream().mapToLong(Long::longValue).sum();
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_SPENT, name, units((int) total), listed(spent, true)));

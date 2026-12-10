@@ -69,6 +69,11 @@
 
 	"veldar.mana.line": "Эфир: %s из %s",
 	"veldar.mana.low": "Эфир на исходе. У Очага он вернётся втрое быстрее.",
+	"veldar.mana.consumable_full": "Флакон эфира уже полон.",
+	"veldar.mana.consumable_sated": "Пресыщение: не идёт, ещё %s.",
+	"veldar.mana.infusion_tooltip": "+%s эфира и +2 еды при питье.",
+	"veldar.mana.shard_tooltip": "+%s эфира при удержании ПКМ.",
+	"veldar.mana.sated_tooltip": "Пресыщение: до сброса %s.",
 	"veldar.mana.second_wind_open": "Второе дыхание открылось.",
 	"veldar.hud.header": "Флакон: настройки.",
 	"veldar.hud.line": "  %s - %s",
@@ -209,6 +214,7 @@
 	"veldar.cmd.mana.reserve": "%s: резерв - %s (основа %s, вещи %s, рост %s, залог %s).",
 	"veldar.cmd.mana.offline": "Игрок %s не в сети.",
 	"veldar.cmd.mana.stats.income": "%s: приход эфира - восстановление %s, сон %s; обелиск забрал %s.",
+	"veldar.cmd.mana.stats.consumables": "%s: приход эфира из предметов - Настой %s, Выжигание %s.",
 	"veldar.cmd.mana.stats.spent": "%s: потрачено %s - %s.",
 	"veldar.cmd.mana.stats.combat": "%s: в бою %s с, из них с полным флаконом %s с (%s%%).",
 	"veldar.cmd.mana.stats.weak": "%s: вполсилы - %s.",
@@ -323,6 +329,7 @@
 	"key.veldar.reserve_1": "Третья способность",
 
 	"item.veldar.veladium_ingot": "Слиток веладия",
+	"item.veldar.ether_infusion": "Настой",
 	"block.veldar.last_hearth": "Последний Очаг",
 	"item.veldar.last_hearth": "Последний Очаг",
 	"block.veldar.crucible": "Малое Горнило",

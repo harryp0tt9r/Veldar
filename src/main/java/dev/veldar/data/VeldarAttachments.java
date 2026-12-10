@@ -1,8 +1,11 @@
 package dev.veldar.data;
 
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 
 import dev.veldar.Veldar;
@@ -22,6 +25,10 @@ public final class VeldarAttachments {
 	// The Ether rites done and the other sources of the reserve (0.2.5): saved and kept through death, the reserve grows for good
 	public static final AttachmentType<ManaGrowth> MANA_GROWTH = AttachmentRegistry.create(Veldar.id("mana_growth"),
 		builder -> builder.persistent(ManaGrowth.CODEC).copyOnDeath());
+	// Shared consumable window. Sync only to its owner for the infusion tooltip.
+	public static final AttachmentType<Oskomina> OSKOMINA = AttachmentRegistry.create(Veldar.id("oskomina"),
+		builder -> builder.persistent(Oskomina.CODEC).copyOnDeath()
+			.syncWith(ByteBufCodecs.fromCodec(Oskomina.CODEC), AttachmentSyncPredicate.targetOnly()));
 	// The edge and the debt of the Lodge: saved so that a crash or a stop on the edge is found and cleaned up at login
 	public static final AttachmentType<EdgeState> EDGE = AttachmentRegistry.create(Veldar.id("edge"),
 		builder -> builder.persistent(EdgeState.CODEC));
@@ -43,6 +50,10 @@ public final class VeldarAttachments {
 
 	public static ManaGrowth growth(ServerPlayer player) {
 		return player.getAttachedOrElse(MANA_GROWTH, ManaGrowth.EMPTY);
+	}
+
+	public static Oskomina oskomina(Player player) {
+		return player.getAttachedOrElse(OSKOMINA, Oskomina.EMPTY);
 	}
 
 	public static PowerToggles toggles(ServerPlayer player) {

@@ -14,19 +14,20 @@ import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 
 import dev.veldar.Veldar;
+import dev.veldar.item.EtherConsumableItem;
 
 public enum CrystalKind {
-	JACINTH("jacinth", MapColor.COLOR_RED),
-	SERPENTINE("serpentine", MapColor.COLOR_GREEN),
-	ROCK_CRYSTAL("rock_crystal", MapColor.QUARTZ),
-	MORION("morion", MapColor.COLOR_BLACK),
-	AMBER("amber", MapColor.COLOR_ORANGE);
+	JACINTH("jacinth", MapColor.COLOR_RED, 8),
+	SERPENTINE("serpentine", MapColor.COLOR_GREEN, 4),
+	ROCK_CRYSTAL("rock_crystal", MapColor.QUARTZ, 4),
+	MORION("morion", MapColor.COLOR_BLACK, 4),
+	AMBER("amber", MapColor.COLOR_ORANGE, 4);
 
 	private final Block druse;
 	private final BlockItem druseItem;
 	private final Item shard;
 
-	CrystalKind(String name, MapColor mapColor) {
+	CrystalKind(String name, MapColor mapColor, int ether) {
 		ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, Veldar.id(name + "_druse"));
 		druse = Registry.register(BuiltInRegistries.BLOCK, blockKey, new AmethystClusterBlock(7, 3,
 			BlockBehaviour.Properties.of().setId(blockKey).mapColor(mapColor).strength(1.5F)
@@ -36,7 +37,8 @@ public enum CrystalKind {
 		druseItem = Registry.register(BuiltInRegistries.ITEM, druseKey,
 			new BlockItem(druse, new Item.Properties().setId(druseKey).useBlockDescriptionPrefix()));
 		ResourceKey<Item> shardKey = ResourceKey.create(Registries.ITEM, Veldar.id(name + "_shard"));
-		shard = Registry.register(BuiltInRegistries.ITEM, shardKey, new Item(new Item.Properties().setId(shardKey)));
+		shard = Registry.register(BuiltInRegistries.ITEM, shardKey,
+			EtherConsumableItem.shard(new Item.Properties().setId(shardKey), ether));
 	}
 
 	public Block druse() {

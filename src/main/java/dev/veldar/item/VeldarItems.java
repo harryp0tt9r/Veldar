@@ -42,6 +42,7 @@ public final class VeldarItems {
 	public static final Item LODESTAR = register("lodestar", LodestarItem::new, master().rarity(Rarity.RARE));
 
 	public static final Item VELADIUM_INGOT = register("veladium_ingot", Item::new, new Item.Properties());
+	public static final Item ETHER_INFUSION = register("ether_infusion", EtherConsumableItem::infusion, new Item.Properties());
 
 	public static final ResourceKey<Item> LAST_HEARTH_KEY = ResourceKey.create(Registries.ITEM, Veldar.id("last_hearth"));
 
