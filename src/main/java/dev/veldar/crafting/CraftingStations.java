@@ -24,6 +24,9 @@ public final class CraftingStations {
 	static final BlockEntityType<WorkbenchBlockEntity> WORKBENCH_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
 		Veldar.id("magical_workbench"), new BlockEntityType<>(WorkbenchBlockEntity::new, Set.of(VeldarBlocks.MAGICAL_WORKBENCH)));
 
+	static final BlockEntityType<CrystalChargerBlockEntity> CHARGER_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
+		Veldar.id("crystal_charger"), new BlockEntityType<>(CrystalChargerBlockEntity::new, Set.of(VeldarBlocks.CRYSTAL_CHARGER)));
+
 	public static final MenuType<FoundryMenu> FOUNDRY_MENU = Registry.register(BuiltInRegistries.MENU, Veldar.id("small_foundry"),
 		new ExtendedMenuType<>(FoundryMenu::new, BlockPos.STREAM_CODEC));
 	public static final MenuType<WorkbenchMenu> WORKBENCH_MENU = Registry.register(BuiltInRegistries.MENU, Veldar.id("magical_workbench"),
@@ -38,6 +41,7 @@ public final class CraftingStations {
 	}
 
 	public static void init() {
+		CrystalChargerSettings.register();
 	}
 
 	private static <T extends Recipe<?>> RecipeType<T> recipeType(String path) {

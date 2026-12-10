@@ -40,6 +40,12 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.VELADIUM_LEGGINGS);
 				output.accept(VeldarItems.VELADIUM_BOOTS);
 				output.accept(VeldarItems.CRYSTAL_POWDER);
+				output.accept(VeldarItems.CUT_JACINTH);
+				output.accept(VeldarItems.CUT_SERPENTINE);
+				output.accept(VeldarItems.CUT_ROCK_CRYSTAL);
+				output.accept(VeldarItems.CUT_MORION);
+				output.accept(VeldarItems.CUT_AMBER);
+				output.accept(VeldarItems.CRYSTAL_CHARGER);
 				output.accept(VeldarItems.SMALL_FOUNDRY);
 				output.accept(VeldarItems.MAGICAL_WORKBENCH);
 				output.accept(VeldarItems.ETHER_INFUSION);
