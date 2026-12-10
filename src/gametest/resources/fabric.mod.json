@@ -25,6 +25,7 @@
 			"dev.veldar.test.ManaStatsGameTest",
 			"dev.veldar.test.ChillGameTest",
 			"dev.veldar.test.DispatchGameTest",
+			"dev.veldar.test.AbilityPreferencesGameTest",
 			"dev.veldar.test.VersionGameTest",
 			"dev.veldar.test.CommandsGameTest",
 			"dev.veldar.test.AliasesGameTest",
@@ -87,6 +88,7 @@
 		"fabric-client-gametest": [
 			"dev.veldar.test.WaymarksLeapClientGameTest",
 			"dev.veldar.test.VeldarClientGameTest",
+			"dev.veldar.test.AbilityScreenClientGameTest",
 			"dev.veldar.test.CrucibleClientGameTest",
 			"dev.veldar.test.ChillClientGameTest",
 			"dev.veldar.test.TrailEffectsClientGameTest",

@@ -86,12 +86,13 @@ public final class PowerDispatcher {
 			press.steps.add(new Step(Bindweed.POWER, PowerSlot.MAINHAND, Outcome.FIRED));
 			return press.finish();
 		}
-		// The safety net of §5.2: a slot changed since the build (no equipment event yet) rebuilds the loadout once
-		Loadout current = LoadoutService.verified(player, loadout);
+		PowerPreferences.Choice choice = VeldarAttachments.preferences(player).choices().get(key);
+		// With a preference, resolve against fresh equipment, grants, access and stage. Otherwise keep the normal cache path.
+		Loadout current = choice == null ? LoadoutService.verified(player, loadout) : LoadoutService.rebuild(player);
+		LoadoutEntry preferred = choice == null ? null : AbilityPreferencesService.resolve(current, key, choice);
 		switch (key) {
-			// H walks the H grants the way X walks the X ones (docs/dev/MASTER_POWERS.md: hand first, then armor)
-			case X, H -> press.handThenArmor(current);
-			case Z -> press.z(current);
+			case X, H -> press.handThenArmor(current, preferred);
+			case Z -> press.z(current, preferred);
 			// NONE is no key (passives and powers without one)
 			case NONE -> {
 			}
@@ -182,9 +183,16 @@ public final class PowerDispatcher {
 		}
 
 		// The walk of X, over the grants of the pressed key (X or H)
-		void handThenArmor(Loadout loadout) {
+		void handThenArmor(Loadout loadout, @Nullable LoadoutEntry preferred) {
+			if (preferred != null) {
+				Gate gate = gate(preferred);
+				if (gate.outcome() != Outcome.SKIPPED) {
+					say(preferred.power().id(), gate);
+					return;
+				}
+			}
 			for (LoadoutEntry entry : loadout.entries(key)) {
-				if (entry.slot() != PowerSlot.MAINHAND) continue;
+				if (entry == preferred || entry.slot() != PowerSlot.MAINHAND) continue;
 				Gate gate = gate(entry);
 				if (gate.outcome() == Outcome.SKIPPED) continue;
 				say(entry.power().id(), gate);
@@ -197,7 +205,7 @@ public final class PowerDispatcher {
 				return;
 			}
 			for (LoadoutEntry entry : loadout.entries(key)) {
-				if (!entry.slot().isArmor()) continue;
+				if (entry == preferred || !entry.slot().isArmor()) continue;
 				Gate gate = gate(entry);
 				if (gate.outcome() == Outcome.SKIPPED) continue;
 				if (gate.refused()) {
@@ -220,9 +228,15 @@ public final class PowerDispatcher {
 			sayRemembered();
 		}
 
-		void z(Loadout loadout) {
+		void z(Loadout loadout, @Nullable LoadoutEntry preferred) {
+			List<LoadoutEntry> candidates = loadout.entries(PowerKey.Z);
+			if (preferred != null) {
+				candidates = new ArrayList<>(candidates);
+				candidates.remove(preferred);
+				candidates.addFirst(preferred);
+			}
 			int fired = 0;
-			for (LoadoutEntry entry : loadout.entries(PowerKey.Z)) {
+			for (LoadoutEntry entry : candidates) {
 				if (!entry.slot().isArmor()) continue;
 				if (fired >= MAX_Z) break;
 				Gate gate = gate(entry);

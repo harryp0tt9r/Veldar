@@ -31,6 +31,7 @@ public final class RuntimeState {
 	private long pressWindowStart;
 	private int pressesInWindow;
 	private int pressesAccepted;
+	private int lastAbilityRequest = Integer.MIN_VALUE;
 	// When the admin deny hint went out last, -1 before the first
 	private long denyHintTick = -1;
 	private @Nullable DispatchReport lastReport;
@@ -117,6 +118,13 @@ public final class RuntimeState {
 		if (pressesInWindow >= max) return false;
 		pressesInWindow++;
 		pressesAccepted++;
+		return true;
+	}
+
+	// At most one screen request per server tick. This budget is independent of power presses.
+	public boolean admitAbilityRequest(int tick) {
+		if (lastAbilityRequest == tick) return false;
+		lastAbilityRequest = tick;
 		return true;
 	}
 

@@ -1,6 +1,8 @@
 package dev.veldar.client;
 
 
+import java.util.Arrays;
+
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.KeyMapping;
@@ -79,6 +81,20 @@ public final class VeldarKeys {
 		LocalPlayer player = minecraft.player;
 		return player != null && minecraft.getConnection() != null && minecraft.gui.screen() == null && !player.isSpectator()
 			&& ClientPlayNetworking.canSend(KeyPressPayload.TYPE);
+	}
+
+	public static KeyMapping mapping(PowerKey key) {
+		return switch (key) {
+			case X -> ABILITY;
+			case Z -> ARMOR;
+			case H -> THIRD;
+			case NONE -> throw new IllegalArgumentException("No mapping for NONE");
+		};
+	}
+
+	public static boolean conflicts(PowerKey key, KeyMapping[] mappings) {
+		KeyMapping mapping = mapping(key);
+		return !mapping.isUnbound() && Arrays.stream(mappings).anyMatch(other -> other != mapping && mapping.same(other));
 	}
 
 	public static int sent() {
