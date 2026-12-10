@@ -24,13 +24,19 @@ public final class WorkbenchBlock extends CraftingStationBlock {
 		Block.box(5, 8.5, 0.6875, 11, 10.875, 0.9375),
 		Block.box(0.5, 11.125, 0.5, 15.5, 12.875, 15.5),
 		Block.box(3.625, 12.875, 1.625, 12.375, 13.125, 10.625),
-		Block.box(1.25, 12.875, 8.875, 3.5, 13.375, 11.125),
-		Block.box(1.56, 13.375, 9.19, 3.19, 14.625, 10.81),
-		Block.box(6.875, 12.875, 12.125, 9.125, 13.375, 14.375),
-		Block.box(7.125, 13.375, 12.375, 8.875, 15.5, 14.125),
-		Block.box(12.5, 12.875, 8.875, 14.75, 13.375, 11.125),
-		Block.box(12.81, 13.375, 9.19, 14.44, 14.625, 10.81)
+		crystalSocket(2.375, 8.75, 0.9375, 0.71875, 14.625),
+		crystalSocket(4.625, 12.25, 0.9375, 0.71875, 15.125),
+		crystalSocket(8, 13.625, 1.125, 0.884, 15.5),
+		crystalSocket(11.375, 12.25, 0.9375, 0.71875, 15.125),
+		crystalSocket(13.625, 8.75, 0.9375, 0.71875, 14.625)
 	));
+
+	private static VoxelShape crystalSocket(double x, double z, double rimRadius, double crystalRadius, double height) {
+		return Shapes.or(
+			Block.box(x - rimRadius, 12.875, z - rimRadius, x + rimRadius, 13.375, z + rimRadius),
+			Block.box(x - crystalRadius, 13.375, z - crystalRadius, x + crystalRadius, height, z + crystalRadius)
+		);
+	}
 
 	public WorkbenchBlock(Properties properties) {
 		super(properties);
