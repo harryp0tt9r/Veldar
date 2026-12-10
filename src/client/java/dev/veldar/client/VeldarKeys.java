@@ -6,6 +6,7 @@ import java.util.Arrays;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Options;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
@@ -92,9 +93,13 @@ public final class VeldarKeys {
 		};
 	}
 
-	public static boolean conflicts(PowerKey key, KeyMapping[] mappings) {
+	public static boolean conflicts(PowerKey key, Options options) {
 		KeyMapping mapping = mapping(key);
-		return !mapping.isUnbound() && Arrays.stream(mappings).anyMatch(other -> other != mapping && mapping.same(other));
+		return !mapping.isUnbound() && Arrays.stream(options.keyMappings)
+			// Debug actions such as F3+H store just H. The modifier and overlay themselves are standalone keys.
+			.filter(other -> other.getCategory() != KeyMapping.Category.DEBUG
+				|| other == options.keyDebugModifier || other == options.keyDebugOverlay)
+			.anyMatch(other -> other != mapping && mapping.same(other));
 	}
 
 	public static int sent() {

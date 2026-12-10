@@ -65,7 +65,7 @@ public final class AbilityScreenClientGameTest implements FabricClientGameTest {
 				context.runOnClient(mc -> {
 					VeldarKeys.THIRD.setKey(KeyMappingHelper.getBoundKeyOf(VeldarKeys.ARMOR));
 					KeyMapping.resetMapping();
-					if (!VeldarKeys.conflicts(PowerKey.H, mc.options.keyMappings) || !VeldarKeys.conflicts(PowerKey.Z, mc.options.keyMappings)) {
+					if (!VeldarKeys.conflicts(PowerKey.H, mc.options) || !VeldarKeys.conflicts(PowerKey.Z, mc.options)) {
 						throw new AssertionError("both key mappings should report the real conflict after remapping");
 					}
 				});
@@ -76,7 +76,7 @@ public final class AbilityScreenClientGameTest implements FabricClientGameTest {
 				context.runOnClient(mc -> {
 					VeldarKeys.THIRD.setKey(original);
 					KeyMapping.resetMapping();
-					if (VeldarKeys.conflicts(PowerKey.H, mc.options.keyMappings)) {
+					if (VeldarKeys.conflicts(PowerKey.H, mc.options)) {
 						throw new AssertionError("restoring H should clear the conflict");
 					}
 				});
@@ -96,13 +96,13 @@ public final class AbilityScreenClientGameTest implements FabricClientGameTest {
 	private static Button button(Minecraft client, Component label, boolean active) {
 		if (!(client.gui.screen() instanceof AbilityScreen screen)) return null;
 		return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-			.filter(button -> button.active == active && button.getMessage().equals(label)).findFirst().orElse(null);
+			.filter(button -> button.active == active && button.getMessage().getContents().equals(label.getContents())).findFirst().orElse(null);
 	}
 
 	private static void click(Minecraft client, Button button) {
 		double x = button.getX() + button.getWidth() / 2.0;
 		double y = button.getY() + button.getHeight() / 2.0;
-		if (!client.gui.screen().mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(0, 0)), false)) {
+		if (!client.gui.screen().mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false)) {
 			throw new AssertionError("screen did not accept the click on " + button.getMessage().getString());
 		}
 	}

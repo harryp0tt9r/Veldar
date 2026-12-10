@@ -17,6 +17,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.RuntimeState;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.master.MasterService;
 import dev.veldar.net.AbilityViewPayload;
@@ -27,6 +28,16 @@ import dev.veldar.power.PowerPreferences;
 import dev.veldar.power.PowerPreferences.Choice;
 
 public class AbilityPreferencesGameTest {
+	@GameTest
+	public void screenAllowsImmediateClicksAndLimitsFloods(GameTestHelper helper) {
+		RuntimeState state = new RuntimeState();
+		for (int i = 0; i < 6; i++) helper.assertTrue(state.admitAbilityRequest(10), "opening and immediate edits can share a tick");
+		helper.assertFalse(state.admitAbilityRequest(10), "excess requests are dropped");
+		helper.assertTrue(state.admitAbilityRequest(11), "next tick restores one request");
+		helper.assertFalse(state.admitAbilityRequest(11), "only one request restored");
+		helper.succeed();
+	}
+
 	@GameTest
 	public void validatesChoicesAgainstCurrentEquipmentAndAccess(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {

@@ -146,7 +146,7 @@ public final class AbilityScreen extends Screen {
 			PowerKey key = KEYS.get(i);
 			KeyMapping mapping = VeldarKeys.mapping(key);
 			Component keyLabel = text("key", nativeKey(key), mapping.getTranslatedKeyMessage());
-			boolean conflict = VeldarKeys.conflicts(key, minecraft.options.keyMappings);
+			boolean conflict = VeldarKeys.conflicts(key, minecraft.options);
 			if (conflict) keyLabel = text("conflict", keyLabel);
 			Component assignment = view.preference(key).map(choice -> selectedName(key, choice)).orElseGet(() -> text("automatic"));
 			drawLine(graphics, text("binding", keyLabel, assignment), 37 + i * ROW_HEIGHT, panelWidth - 90,
