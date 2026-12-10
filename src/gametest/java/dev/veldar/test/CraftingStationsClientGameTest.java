@@ -1,13 +1,14 @@
 package dev.veldar.test;
 
 import java.util.List;
+
+import com.mojang.blaze3d.platform.InputConstants;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -19,6 +20,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.crafting.FoundryScreen;
+import dev.veldar.crafting.WorkbenchMenu;
 import dev.veldar.crafting.WorkbenchScreen;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
@@ -51,16 +53,19 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 				4, 0, ContainerInput.QUICK_MOVE, mc.player));
 			context.waitFor(mc -> ((WorkbenchScreen) mc.gui.screen()).getMenu().priceCenti() == 175, 60);
 			check(context.computeOnClient(mc -> !craftButton((WorkbenchScreen) mc.gui.screen()).active), "craft disabled without ether");
-			context.takeScreenshot("crafting_044_workbench_insufficient");
+			screenshot(context, "crafting_044_workbench_insufficient");
 
 			singleplayer.getServer().computeOnServer(server -> ManaService.fill(singleplayer.getConnection().getServerPlayer()));
 			context.waitFor(mc -> craftButton((WorkbenchScreen) mc.gui.screen()).active, 60);
-			context.runOnClient(mc -> {
-				Button button = craftButton((WorkbenchScreen) mc.gui.screen());
-				button.mouseClicked(new MouseButtonEvent(button.getX() + 2, button.getY() + 2, new MouseButtonInfo(0, 0)), false);
-			});
+			clickCraftButton(context);
 			context.waitFor(mc -> ((WorkbenchScreen) mc.gui.screen()).getMenu().getSlot(3).getItem().is(VeldarItems.CRYSTAL_POWDER), 60);
-			context.takeScreenshot("crafting_044_workbench_powder");
+			check(singleplayer.getServer().computeOnServer(server -> {
+				var player = singleplayer.getConnection().getServerPlayer();
+				return player.containerMenu instanceof WorkbenchMenu menu
+					&& menu.getSlot(0).getItem().isEmpty() && menu.getSlot(3).getItem().is(VeldarItems.CRYSTAL_POWDER);
+			}), "the real button packet consumed the shards and filled the server output");
+			context.waitFor(mc -> !craftButton((WorkbenchScreen) mc.gui.screen()).active, 20);
+			screenshot(context, "crafting_044_workbench_powder");
 			context.runOnClient(mc -> mc.player.closeContainer());
 			context.waitFor(mc -> mc.gui.screen() == null && mc.player.getInventory().countItem(VeldarItems.CRYSTAL_POWDER) == 1, 60);
 
@@ -76,12 +81,32 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 				}
 			});
 			context.waitFor(mc -> ((FoundryScreen) mc.gui.screen()).getMenu().progressFraction() > 0.1F, 60);
-			context.takeScreenshot("crafting_044_foundry_progress");
+			screenshot(context, "crafting_044_foundry_progress");
 			context.waitFor(mc -> ((FoundryScreen) mc.gui.screen()).getMenu().getSlot(4).getItem().is(VeldarItems.VELADIUM_INGOT), 240);
 			context.runOnClient(mc -> mc.gameMode.handleContainerInput(((FoundryScreen) mc.gui.screen()).getMenu().containerId,
 				4, 0, ContainerInput.QUICK_MOVE, mc.player));
 			context.waitFor(mc -> mc.player.getInventory().countItem(VeldarItems.VELADIUM_INGOT) == 1, 60);
 		}
+	}
+
+	private static void screenshot(ClientGameTestContext context, String name) {
+		context.runOnClient(mc -> mc.gui.toastManager().clear());
+		context.takeScreenshot(name);
+	}
+
+	private static void clickCraftButton(ClientGameTestContext context) {
+		double[] position = context.computeOnClient(mc -> {
+			Button button = craftButton((WorkbenchScreen) mc.gui.screen());
+			var window = mc.getWindow();
+			double scaleX = (double) window.getScreenWidth() / window.getGuiScaledWidth();
+			double scaleY = (double) window.getScreenHeight() / window.getGuiScaledHeight();
+			return new double[] {
+				(button.getX() + button.getWidth() * 0.5) * scaleX,
+				(button.getY() + button.getHeight() * 0.5) * scaleY
+			};
+		});
+		context.getInput().setCursorPos(position[0], position[1]);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
 	}
 
 	private static void useStation(ClientGameTestContext context, BlockPos pos) {

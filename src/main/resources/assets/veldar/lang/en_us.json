@@ -497,12 +497,12 @@
 	"veldar.master.lodestar.memory.tier.2": "Звезда помнит дорогу домой.",
 	"veldar.master.lodestar.memory.tier.3": "Расстояние больше не властно над вами.",
 
-	"block.veldar.small_foundry": "Small Foundry",
-	"block.veldar.magical_workbench": "Magical Workbench",
-	"item.veldar.crystal_powder": "Crystal Powder",
-	"menu.veldar.workbench.craft": "Craft",
-	"menu.veldar.workbench.ether": "Ether: %s",
-	"menu.veldar.workbench.no_recipe": "Add recipe ingredients",
-	"menu.veldar.workbench.no_ether": "Requires %s Ether",
-	"menu.veldar.workbench.output_blocked": "Clear the output slot"
+	"block.veldar.small_foundry": "Малая литейная кузня",
+	"block.veldar.magical_workbench": "Магический верстак",
+	"item.veldar.crystal_powder": "Порошок кристаллов",
+	"menu.veldar.workbench.craft": "Изготовить",
+	"menu.veldar.workbench.ether": "Эфир: %s",
+	"menu.veldar.workbench.no_recipe": "Положите материалы",
+	"menu.veldar.workbench.no_ether": "Требуется эфира: %s",
+	"menu.veldar.workbench.output_blocked": "Освободите выход"
 }
