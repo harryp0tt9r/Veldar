@@ -5,10 +5,13 @@ import java.util.List;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,6 +27,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.Veldar;
@@ -308,7 +313,11 @@ public final class CraftingStationsGameTest {
 
 	@GameTest
 	public void workbenchPersistsPhysicalSlotsAndDropsOnlyThoseSlots(GameTestHelper helper) {
-		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var legacyPalette = StringTag.valueOf("veldar:magical_workbench");
+		var legacyState = BlockState.CODEC.parse(NbtOps.INSTANCE, legacyPalette).getOrThrow();
+		helper.assertTrue(legacyState.is(VeldarBlocks.MAGICAL_WORKBENCH), "old palette still resolves the magical workbench");
+		helper.assertValueEqual(legacyState.getValue(BlockStateProperties.HORIZONTAL_FACING), Direction.NORTH, "old palette defaults to north");
+		helper.setBlock(STATION, legacyState);
 		var connected = TestUtil.connect(helper);
 		TestUtil.Connected back = null;
 		try {
@@ -317,7 +326,7 @@ public final class CraftingStationsGameTest {
 			var block = helper.getLevel().getBlockEntity(pos);
 			CompoundTag legacy = block.saveWithFullMetadata(TestUtil.regs(helper));
 			legacy.remove("Items");
-			var readLegacy = BlockEntity.loadStatic(pos, block.getBlockState(), legacy, TestUtil.regs(helper));
+			var readLegacy = BlockEntity.loadStatic(pos, legacyState, legacy, TestUtil.regs(helper));
 			helper.assertTrue(readLegacy instanceof Container container && container.isEmpty(), "older inventory-less workbench loads empty");
 
 			first.getSlot(WorkbenchMenu.CRAFTING_START).set(new ItemStack(Items.OAK_PLANKS));
@@ -357,6 +366,25 @@ public final class CraftingStationsGameTest {
 		} finally {
 			if (back != null) back.leave();
 			else connected.leave();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void foundryDecodesPreviousPaletteOrientation(GameTestHelper helper) {
+		CompoundTag legacyPalette = new CompoundTag();
+		CompoundTag properties = new CompoundTag();
+		legacyPalette.putString("id", "veldar:small_foundry");
+		legacyPalette.put("properties", properties);
+		for (Direction facing : Direction.Plane.HORIZONTAL) {
+			properties.putString("facing", facing.getSerializedName());
+			for (boolean lit : new boolean[] {false, true}) {
+				properties.putString("lit", Boolean.toString(lit));
+				var legacyState = BlockState.CODEC.parse(NbtOps.INSTANCE, legacyPalette).getOrThrow();
+				helper.assertTrue(legacyState.is(VeldarBlocks.SMALL_FOUNDRY), "old palette still resolves the small foundry");
+				helper.assertValueEqual(legacyState.getValue(BlockStateProperties.HORIZONTAL_FACING), facing, "foundry orientation preserved");
+				helper.assertValueEqual(legacyState.getValue(FoundryBlock.LIT), lit, "foundry lit state preserved");
+			}
 		}
 		helper.succeed();
 	}
