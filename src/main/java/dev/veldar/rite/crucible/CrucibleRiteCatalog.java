@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 import dev.veldar.ritual.RitualRequirement;
+import dev.veldar.ritual.RitualShardCost;
 import dev.veldar.ritual.RitualStep;
 import dev.veldar.ritual.Rituals;
 
@@ -26,9 +27,10 @@ public final class CrucibleRiteCatalog {
 		}
 	}
 
-	public record Definition(Identifier master, int reserveGate, int manaPercent, boolean shardsEnabled,
+	public record Definition(Identifier master, int reserveGate, int manaPercent, List<RitualShardCost> shards,
 			List<Offering> offerings) {
 		public Definition {
+			shards = List.copyOf(shards);
 			offerings = List.copyOf(offerings);
 			if (offerings.size() != 4) throw new IllegalArgumentException("stage 2 requires four offerings");
 		}
@@ -38,7 +40,8 @@ public final class CrucibleRiteCatalog {
 		}
 
 		private static Definition of(RitualStep step) {
-			return new Definition(step.master(), step.reserveGate(), step.manaPercent(), step.shardsEnabled(),
+			return new Definition(step.master(), step.reserveGate(), step.manaPercent(),
+				step.shardsEnabled() ? step.shards() : List.of(),
 				List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST).stream()
 					.map(step::requirement).map(Offering::of).toList());
 		}

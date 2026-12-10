@@ -354,7 +354,7 @@
 	"veldar.crucible.owner": "Горнило: нужна настоящая вещь владельца.",
 	"veldar.crucible.data": "Горнило: данные обряда недоступны.",
 	"veldar.crucible.reserve": "Горнило: резерв меньше 30.",
-	"veldar.crucible.shards": "Горнило: цена осколками не поддержана.",
+	"veldar.crucible.shards": "Горнило: не хватает осколков.",
 	"veldar.crucible.ether": "Горнило: эфира не хватило.",
 	"veldar.crucible.pedestals": "Горнило: неверные пьедесталы или дары.",
 	"veldar.crucible.reward": "Горнило: награда уже получена.",

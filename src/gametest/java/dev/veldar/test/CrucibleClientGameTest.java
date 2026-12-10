@@ -440,6 +440,10 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			ServerPlayer owner = singleplayer.getConnection().getServerPlayer();
 			CrucibleBlockEntity crucible = (CrucibleBlockEntity) server.overworld().getBlockEntity(centre);
 			var step = dev.veldar.ritual.Rituals.stage2(Veldar.id("dry_wind")).orElseThrow();
+			List<ItemStack> stock = step.shards().stream().map(cost ->
+				new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(cost.item()).orElseThrow().value(),
+					cost.count() + 2)).toList();
+			crucible.setStock(owner.getUUID(), stock);
 			List<ItemStack> offerings = new java.util.ArrayList<>(4);
 			for (Direction direction : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
 				PedestalBlockEntity pedestal = (PedestalBlockEntity) server.overworld().getBlockEntity(centre.relative(direction, 2));
@@ -473,6 +477,7 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			var ops = server.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
 			return new RestartSnapshot(ItemStack.CODEC.encodeStart(ops, crucible.getItem()).getOrThrow(),
 				offerings.stream().map(stack -> ItemStack.CODEC.encodeStart(ops, stack).getOrThrow()).toList(),
+				stock.stream().map(stack -> ItemStack.CODEC.encodeStart(ops, stack).getOrThrow()).toList(),
 				dev.veldar.data.MasterRegistry.get(server).entry(Veldar.id("dry_wind")).revision(), 3000);
 		});
 	}
@@ -498,6 +503,12 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 				new net.minecraft.world.phys.AABB(centre).inflate(8)).isEmpty(), "restart creates no lost or duplicate item entities");
 			for (int i = 0; i < 200; i++) dev.veldar.rite.crucible.CrucibleRiteService.tick(crucible);
 			check(dev.veldar.mana.ManaService.centi(owner) == snapshot.manaCenti(), "restart does not charge mana");
+			List<ItemStack> loadedStock = crucible.getStock(owner.getUUID());
+			check(loadedStock.size() == snapshot.stock().size(), "restart preserves every stock stack");
+			for (int i = 0; i < loadedStock.size(); i++) {
+				check(sameExactStack(snapshot.stock().get(i), loadedStock.get(i), server.registryAccess()),
+					"restart does not charge shards");
+			}
 			var entry = dev.veldar.data.MasterRegistry.get(server).entry(Veldar.id("dry_wind"));
 			check(entry.stage() == 1 && entry.revision() == snapshot.revision(), "restart does not promote or mutate the master");
 			check(dev.veldar.rite.crucible.CrucibleRiteService.state(server.overworld(), centre).isEmpty(),
@@ -513,7 +524,7 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 	}
 
 	private record RestartSnapshot(net.minecraft.nbt.Tag centre, List<net.minecraft.nbt.Tag> offerings,
-		int revision, int manaCenti) {
+		List<net.minecraft.nbt.Tag> stock, int revision, int manaCenti) {
 	}
 
 	private static CrucibleRenderer.State renderState(ClientGameTestContext context, BlockPos pos) {
