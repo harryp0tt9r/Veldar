@@ -37,6 +37,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -1055,6 +1056,7 @@ public class EtherRiteGameTest {
 			int dy = pos.getY() - centre.getY();
 			if (dx == 3 || dz == 3 || dy == -1 || dy == 3) s.put(pos.immutable(), Blocks.STONE.defaultBlockState());
 			else if (dy == 0 && Math.max(dx, dz) == 2) s.put(pos.immutable(), Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+			else s.put(pos.immutable(), Blocks.AIR.defaultBlockState());
 		}
 		s.put(centre, Blocks.SCULK_CATALYST.defaultBlockState());
 		// Two steps away so the catalyst masks the incoming block-light value at the intervening cell.
@@ -1064,7 +1066,8 @@ public class EtherRiteGameTest {
 		helper.runAfterDelay(20, () -> {
 			try {
 				helper.assertValueEqual(s.level.getMaxLocalRawBrightness(centre), 6, Component.literal("vanilla reading includes the catalyst's own light"));
-				helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()).kind() == RiteStructure.Kind.LIGHT, "four light is too bright");
+				helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 6, Component.literal("level six source is two air steps away"));
+				helper.assertValueEqual(RiteStructure.check(s.level, centre, rite.pattern()), new RiteStructure.Missing(RiteStructure.Kind.LIGHT, -1), Component.literal("four light is too bright"));
 				s.put(centre.above(), Blocks.SCULK_CATALYST.defaultBlockState());
 				helper.assertTrue(RiteStructure.check(s.level, centre.above(), rite.pattern()).kind() == RiteStructure.Kind.HEIGHT, "Y = -16 is too high");
 				s.put(centre.above(), Blocks.AIR.defaultBlockState());
@@ -1075,6 +1078,7 @@ public class EtherRiteGameTest {
 			}
 			helper.runAfterDelay(20, () -> {
 				try (s) {
+					helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 5, Component.literal("level five source is two air steps away"));
 					helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()) == null, "three external light at Y = -17 is valid");
 					s.put(centre.north(2), Blocks.DEEPSLATE_TILES.defaultBlockState());
 					helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()).kind() == RiteStructure.Kind.RING, "tiles do not replace bricks");
