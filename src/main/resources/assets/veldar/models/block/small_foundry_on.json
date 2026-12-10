@@ -1,0 +1,4 @@
+{
+  "parent": "veldar:block/small_foundry",
+  "textures": { "front": "veldar:block/small_foundry_front_on" }
+}

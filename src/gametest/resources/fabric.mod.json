@@ -78,6 +78,7 @@
 			"dev.veldar.test.ObeliskVoidGameTest",
 			"dev.veldar.test.ObeliskSeamsGameTest",
 			"dev.veldar.test.CrucibleGameTest",
+			"dev.veldar.test.CraftingStationsGameTest",
 			"dev.veldar.test.SmallCrucibleGameTest",
 			"dev.veldar.test.CrucibleIntegrationGameTest",
 			"dev.veldar.test.ReserveSourcesGameTest",
@@ -85,6 +86,7 @@
 			"dev.veldar.test.CrucibleRiteEngineGameTest"
 		],
 		"fabric-client-gametest": [
+			"dev.veldar.test.CraftingStationsClientGameTest",
 			"dev.veldar.test.WaymarksLeapClientGameTest",
 			"dev.veldar.test.VeldarClientGameTest",
 			"dev.veldar.test.CrucibleClientGameTest",

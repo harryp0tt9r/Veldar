@@ -1,5 +1,7 @@
 {
 	"values": [
-		"veldar:last_hearth"
+		"veldar:last_hearth",
+		"veldar:small_foundry",
+		"veldar:magical_workbench"
 	]
 }

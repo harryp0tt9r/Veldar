@@ -5,11 +5,15 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworkin
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
+import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 
 import eu.pb4.graves.registry.GraveBlockEntity;
 
 import dev.veldar.Veldar;
+import dev.veldar.crafting.CraftingStations;
+import dev.veldar.crafting.FoundryScreen;
+import dev.veldar.crafting.WorkbenchScreen;
 import dev.veldar.crucible.CrucibleBlockEntities;
 import dev.veldar.crucible.CrucibleRenderer;
 import dev.veldar.crucible.PedestalRenderer;
@@ -25,6 +29,8 @@ public class VeldarClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		ArtifactTooltip.register();
+		MenuScreens.register(CraftingStations.FOUNDRY_MENU, FoundryScreen::new);
+		MenuScreens.register(CraftingStations.WORKBENCH_MENU, WorkbenchScreen::new);
 		// The name and the cause carved on the death obelisk (the block entity of the module veldar-graves); the block is its own model
 		BlockEntityRenderers.register(GraveBlockEntity.BLOCK_ENTITY_TYPE, ObeliskRenderer::new);
 		BlockEntityRenderers.register(CrucibleBlockEntities.CRUCIBLE, CrucibleRenderer::new);

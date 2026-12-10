@@ -8,10 +8,12 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Unit;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.component.DamageResistant;
 import net.minecraft.world.item.equipment.ArmorType;
+import net.minecraft.world.level.block.Block;
 
 import dev.veldar.Veldar;
 
@@ -57,6 +59,14 @@ public final class VeldarItems {
 		new net.minecraft.world.item.BlockItem(VeldarBlocks.CRUCIBLE, new Item.Properties().setId(CRUCIBLE_KEY).useBlockDescriptionPrefix()));
 	public static final Item PEDESTAL = Registry.register(BuiltInRegistries.ITEM, PEDESTAL_KEY,
 		new net.minecraft.world.item.BlockItem(VeldarBlocks.PEDESTAL, new Item.Properties().setId(PEDESTAL_KEY).useBlockDescriptionPrefix()));
+
+	public static final Item CRYSTAL_POWDER = register("crystal_powder", Item::new, new Item.Properties());
+	public static final Item SMALL_FOUNDRY = craftingStation("small_foundry", VeldarBlocks.SMALL_FOUNDRY);
+	public static final Item MAGICAL_WORKBENCH = craftingStation("magical_workbench", VeldarBlocks.MAGICAL_WORKBENCH);
+
+	private static Item craftingStation(String path, Block block) {
+		return register(path, properties -> new BlockItem(block, properties), new Item.Properties().useBlockDescriptionPrefix());
+	}
 
 	private VeldarItems() {
 	}

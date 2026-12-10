@@ -23,6 +23,7 @@ import dev.veldar.combat.HeavyHit;
 import dev.veldar.combat.MaceCap;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.crafting.CraftingStations;
 import dev.veldar.crucible.CrucibleBlockEntities;
 import dev.veldar.crucible.CrucibleService;
 import dev.veldar.data.VeldarAttachments;
@@ -77,6 +78,7 @@ public class Veldar implements ModInitializer {
 		VeldarBlocks.init();
 		VeldarItems.init();
 		CrucibleBlockEntities.init();
+		CraftingStations.init();
 		// The table holds the registered items
 		Masters.bootstrap();
 		VeldarCreativeTab.init();
