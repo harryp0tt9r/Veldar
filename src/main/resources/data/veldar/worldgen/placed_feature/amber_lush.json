@@ -17,6 +17,10 @@
 			}
 		},
 		{
+			"type": "veldar:crystal_location",
+			"dimension": "minecraft:overworld"
+		},
+		{
 			"type": "minecraft:biome"
 		}
 	]

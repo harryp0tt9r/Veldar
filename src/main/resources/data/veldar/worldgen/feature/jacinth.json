@@ -1,7 +1,7 @@
 {
 	"type": "veldar:crystal_outcrop",
 	"druse": {
-		"Name": "veldar:jacinth_druse"
+		"id": "veldar:jacinth_druse"
 	},
-	"support": "#minecraft:base_stone_nether"
+	"support": "minecraft:base_stone_nether"
 }

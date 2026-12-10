@@ -1,7 +1,7 @@
 {
 	"type": "veldar:crystal_outcrop",
 	"druse": {
-		"Name": "veldar:amber_druse"
+		"id": "veldar:amber_druse"
 	},
-	"support": "#veldar:amber_support"
+	"support": "veldar:amber_support"
 }

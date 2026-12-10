@@ -1,9 +1,9 @@
 {
 	"type": "veldar:crystal_outcrop",
 	"druse": {
-		"Name": "veldar:rock_crystal_druse"
+		"id": "veldar:rock_crystal_druse"
 	},
-	"support": "#minecraft:base_stone_overworld",
+	"support": "minecraft:base_stone_overworld",
 	"min_y": 1,
 	"min_depth": 8
 }

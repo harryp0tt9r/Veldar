@@ -1,10 +1,10 @@
 {
 	"type": "veldar:crystal_outcrop",
 	"druse": {
-		"Name": "veldar:serpentine_druse"
+		"id": "veldar:serpentine_druse"
 	},
-	"support": "#veldar:serpentine_ground",
+	"support": "veldar:serpentine_ground",
 	"boulder": {
-		"Name": "minecraft:mossy_cobblestone"
+		"id": "minecraft:mossy_cobblestone"
 	}
 }

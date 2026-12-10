@@ -10,7 +10,11 @@
 		},
 		{
 			"type": "minecraft:heightmap",
-			"heightmap": "MOTION_BLOCKING_NO_LEAVES"
+			"heightmap": "OCEAN_FLOOR_WG"
+		},
+		{
+			"type": "veldar:crystal_location",
+			"dimension": "minecraft:overworld"
 		},
 		{
 			"type": "minecraft:biome"

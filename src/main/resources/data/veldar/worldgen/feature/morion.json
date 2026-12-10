@@ -1,8 +1,8 @@
 {
 	"type": "veldar:crystal_outcrop",
 	"druse": {
-		"Name": "veldar:morion_druse"
+		"id": "veldar:morion_druse"
 	},
-	"support": "#veldar:morion_support",
+	"support": "veldar:morion_support",
 	"max_y": -17
 }

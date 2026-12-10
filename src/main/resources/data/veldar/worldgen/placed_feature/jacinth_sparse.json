@@ -21,6 +21,10 @@
 			}
 		},
 		{
+			"type": "veldar:crystal_location",
+			"dimension": "minecraft:the_nether"
+		},
+		{
 			"type": "minecraft:biome"
 		}
 	]
