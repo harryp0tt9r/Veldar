@@ -35,13 +35,13 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.PEDESTAL);
 				for (MasterDef def : Masters.all()) output.accept(def.item());
 				output.accept(VeldarItems.VELADIUM_INGOT);
+				output.accept(VeldarItems.CRYSTAL_POWDER);
+				output.accept(VeldarItems.SMALL_FOUNDRY);
+				output.accept(VeldarItems.MAGICAL_WORKBENCH);
 				for (CrystalKind crystal : CrystalKind.values()) {
 					output.accept(crystal.druseItem());
 					output.accept(crystal.shard());
 				}
-				output.accept(VeldarItems.CRYSTAL_POWDER);
-				output.accept(VeldarItems.SMALL_FOUNDRY);
-				output.accept(VeldarItems.MAGICAL_WORKBENCH);
 			})
 			.build());
 	}
