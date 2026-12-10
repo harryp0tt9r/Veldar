@@ -94,6 +94,7 @@ import dev.veldar.item.MasterBowItem;
 import dev.veldar.item.MasterItem;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.item.VeldarTags;
@@ -673,7 +674,7 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(tab.getDisplayName().getString(), "Наследие Велдаров", Component.literal("tab title"));
 		tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
 		List<ItemStack> items = List.copyOf(tab.getDisplayItems());
-		helper.assertValueEqual(items.size(), 21 + Masters.all().size(), Component.literal("stations, masters, armor, crafting materials and crystals"));
+		helper.assertValueEqual(items.size(), 26 + Masters.all().size(), Component.literal("stations, masters, armor, crafting materials, crystals and lamps"));
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
 		helper.assertTrue(items.get(1).is(VeldarItems.CRUCIBLE), "the crucible comes second");
 		helper.assertTrue(items.get(2).is(VeldarItems.PEDESTAL), "the pedestal comes third");
@@ -692,9 +693,12 @@ public class MasterItemsGameTest {
 		helper.assertTrue(items.get(crafting + 5).is(VeldarItems.CRYSTAL_POWDER), "crystal powder in the tab");
 		helper.assertTrue(items.get(crafting + 6).is(VeldarItems.SMALL_FOUNDRY), "small foundry in the tab");
 		helper.assertTrue(items.get(crafting + 7).is(VeldarItems.MAGICAL_WORKBENCH), "magical workbench in the tab");
+		for (Svetets lamp : Svetets.values()) {
+			helper.assertTrue(items.stream().anyMatch(stack -> stack.is(lamp.item())), lamp + " in the tab");
+		}
 		helper.assertTrue(ingot.is(VeldarItems.VELADIUM_INGOT), "the veladium ingot follows the masters");
 		helper.assertTrue(Artifacts.data(ingot) == null, "veladium is an ordinary item");
-		helper.assertValueEqual(items.subList(crafting + 8, items.size()).stream()
+		helper.assertValueEqual(items.subList(crafting + 8, crafting + 18).stream()
 			.map(stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()).toList(),
 			List.of("veldar:jacinth_druse", "veldar:jacinth_shard", "veldar:serpentine_druse", "veldar:serpentine_shard",
 				"veldar:rock_crystal_druse", "veldar:rock_crystal_shard", "veldar:morion_druse", "veldar:morion_shard",

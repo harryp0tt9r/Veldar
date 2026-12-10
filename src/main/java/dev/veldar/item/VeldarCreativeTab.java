@@ -46,6 +46,7 @@ public final class VeldarCreativeTab {
 					output.accept(crystal.druseItem());
 					output.accept(crystal.shard());
 				}
+				for (Svetets lamp : Svetets.values()) output.accept(lamp.item());
 			})
 			.build());
 	}

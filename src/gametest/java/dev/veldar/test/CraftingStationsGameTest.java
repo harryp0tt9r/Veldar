@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -45,6 +46,7 @@ import dev.veldar.crafting.FoundryBlockEntity;
 import dev.veldar.crafting.FoundryMenu;
 import dev.veldar.crafting.WorkbenchMenu;
 import dev.veldar.crystal.CrystalKind;
+import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
@@ -58,6 +60,74 @@ public final class CraftingStationsGameTest {
 	private static final int GRID = WorkbenchMenu.CRAFTING_START;
 	private static final int CRYSTAL = WorkbenchMenu.CRYSTAL_START;
 	private static final int LEGACY_OUTPUT = 12;
+
+	@GameTest
+	public void svetetsDropsSameColorAndEmitsFullLight(GameTestHelper helper) {
+		for (Svetets lamp : Svetets.values()) {
+			helper.setBlock(STATION, lamp.block());
+			BlockPos pos = helper.absolutePos(STATION);
+			BlockState state = helper.getLevel().getBlockState(pos);
+			helper.assertTrue(state.is(Svetets.BLOCKS), lamp + " belongs to the well's block tag");
+			helper.assertValueEqual(state.getLightEmission(), 15, lamp + " emits full light");
+			helper.assertTrue(lamp.block().asItem() == lamp.item(), lamp + " has its own block item");
+			helper.assertTrue(helper.getLevel().destroyBlock(pos, true), lamp + " breaks");
+			helper.assertItemEntityCountIs(lamp.item(), STATION, 2, 1);
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void svetetsCraftingUsesMatchingShardAndReturnsFour(GameTestHelper helper) {
+		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var connection = TestUtil.connect(helper);
+		try {
+			var player = connection.player();
+			var menu = openWorkbench(helper, player);
+			ManaService.set(player, ManaService.maxCenti(player));
+			menu.getSlot(GRID).set(new ItemStack(VeldarItems.VELADIUM_INGOT));
+			menu.getSlot(GRID + 4).set(new ItemStack(Items.STICK));
+			menu.broadcastChanges();
+			helper.assertValueEqual(menu.status(), WorkbenchMenu.MISSING_CRYSTALS, "lamp needs a shard");
+			helper.assertTrue(menu.quickMoveStack(player, RESULT).isEmpty(), "materials alone cannot craft any lamp");
+			helper.assertTrue(menu.getSlot(GRID).hasItem() && menu.getSlot(GRID + 4).hasItem(), "failed craft preserves both materials");
+
+			craftSvetets(helper, player, menu, Svetets.JACINTH, Items.REDSTONE, "jacinth_shard");
+			craftSvetets(helper, player, menu, Svetets.SERPENTINE, Items.SLIME_BALL, "serpentine_shard");
+			craftSvetets(helper, player, menu, Svetets.ROCK_CRYSTAL, Items.QUARTZ, "rock_crystal_shard");
+			craftSvetets(helper, player, menu, Svetets.MORION, Items.FLINT, "morion_shard");
+			craftSvetets(helper, player, menu, Svetets.AMBER, Items.HONEYCOMB, "amber_shard");
+		} finally {
+			connection.leave();
+		}
+		helper.succeed();
+	}
+
+	private static void craftSvetets(GameTestHelper helper, ServerPlayer player, WorkbenchMenu menu,
+			Svetets lamp, Item fixture, String worldShard) {
+		craftSvetets(helper, player, menu, lamp, fixture);
+		BuiltInRegistries.ITEM.getOptional(Veldar.id(worldShard))
+			.ifPresent(shard -> craftSvetets(helper, player, menu, lamp, shard));
+	}
+
+	private static void craftSvetets(GameTestHelper helper, ServerPlayer player, WorkbenchMenu menu,
+			Svetets lamp, Item shard) {
+		menu.getSlot(GRID).set(new ItemStack(VeldarItems.VELADIUM_INGOT));
+		menu.getSlot(GRID + 4).set(new ItemStack(Items.STICK));
+		ItemStack crystal = new ItemStack(shard);
+		helper.assertTrue(menu.getSlot(CRYSTAL + 4).mayPlace(crystal), "matching shard fits a socket");
+		menu.getSlot(CRYSTAL + 4).set(crystal);
+		menu.broadcastChanges();
+		int price = menu.priceCenti();
+		helper.assertTrue(price > 0, "magic recipe publishes a positive Ether price");
+		ManaService.set(player, price);
+		menu.broadcastChanges();
+		helper.assertValueEqual(menu.status(), WorkbenchMenu.READY, lamp + " can be crafted");
+		helper.assertTrue(ItemStack.matches(menu.quickMoveStack(player, RESULT), new ItemStack(lamp.item(), 4)),
+			"the shard crafts four lamps of exactly its color");
+		helper.assertValueEqual(ManaService.centi(player), 0, "taking the result charges the published Ether price");
+		helper.assertFalse(menu.getSlot(GRID).hasItem() || menu.getSlot(GRID + 4).hasItem()
+			|| menu.getSlot(CRYSTAL + 4).hasItem(), "the craft consumes one of each ingredient");
+	}
 
 	@GameTest(maxTicks = 230)
 	public void foundryResumesAndSharesAfterRelog(GameTestHelper helper) {

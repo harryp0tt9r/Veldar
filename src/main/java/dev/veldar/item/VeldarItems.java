@@ -78,6 +78,7 @@ public final class VeldarItems {
 
 	// Loads the class, registering the items
 	public static void init() {
+		Svetets.init();
 	}
 
 	/** The four craftable pieces, also used to recognise the output when recording its smith. */
