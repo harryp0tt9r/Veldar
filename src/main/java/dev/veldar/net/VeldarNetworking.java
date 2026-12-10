@@ -2,6 +2,8 @@ package dev.veldar.net;
 
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -27,6 +29,7 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(MasterViewPayload.TYPE, MasterViewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PowerTablePayload.TYPE, PowerTablePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ManaPayload.TYPE, ManaPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(ConsumableRefusalPayload.TYPE, ConsumableRefusalPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PatrolMarksPayload.TYPE, PatrolMarksPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PatrolHelmetPayload.TYPE, PatrolHelmetPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(SignsPayload.TYPE, SignsPayload.STREAM_CODEC);
@@ -58,6 +61,12 @@ public final class VeldarNetworking {
 	public static void sendMana(ServerPlayer player, ManaPayload payload) {
 		if (player instanceof FakePlayer) return;
 		if (ServerPlayNetworking.canSend(player, ManaPayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
+	public static void refuseConsumable(ServerPlayer player, InteractionHand hand, Item item) {
+		if (!(player instanceof FakePlayer) && ServerPlayNetworking.canSend(player, ConsumableRefusalPayload.TYPE)) {
+			ServerPlayNetworking.send(player, new ConsumableRefusalPayload(hand, item));
+		}
 	}
 
 	// The marks of an Обход session (0.2.12), to one viewer; a fake player and a player without the channel (a mock) get nothing

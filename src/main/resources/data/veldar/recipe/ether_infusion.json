@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:honey_bottle",
+    "minecraft:honey_bottle",
+    "minecraft:honey_bottle",
+    "veldar:amber_shard",
+    "minecraft:sugar"
+  ],
+  "result": {
+    "id": "veldar:ether_infusion",
+    "count": 3
+  }
+}

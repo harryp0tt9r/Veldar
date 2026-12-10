@@ -49,6 +49,7 @@ public final class VeldarItems {
 	public static final Item VELADIUM_CHESTPLATE = veladiumArmor("veladium_chestplate", ArmorType.CHESTPLATE);
 	public static final Item VELADIUM_LEGGINGS = veladiumArmor("veladium_leggings", ArmorType.LEGGINGS);
 	public static final Item VELADIUM_BOOTS = veladiumArmor("veladium_boots", ArmorType.BOOTS);
+	public static final Item ETHER_INFUSION = register("ether_infusion", EtherConsumableItem::infusion, new Item.Properties());
 
 	public static final ResourceKey<Item> LAST_HEARTH_KEY = ResourceKey.create(Registries.ITEM, Veldar.id("last_hearth"));
 

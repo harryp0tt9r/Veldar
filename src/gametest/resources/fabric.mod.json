@@ -35,6 +35,7 @@
 			"dev.veldar.test.HearthGameTest",
 			"dev.veldar.test.ManaGameTest",
 			"dev.veldar.test.VeladiumArmorGameTest",
+			"dev.veldar.test.EtherConsumableGameTest",
 			"dev.veldar.test.ManaCostGameTest",
 			"dev.veldar.test.DripGameTest",
 			"dev.veldar.test.CombatGameTest",
@@ -91,6 +92,7 @@
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.CraftingStationsClientGameTest",
+			"dev.veldar.test.EtherConsumableClientGameTest",
 			"dev.veldar.test.WaymarksLeapClientGameTest",
 			"dev.veldar.test.VeldarClientGameTest",
 			"dev.veldar.test.CrucibleClientGameTest",

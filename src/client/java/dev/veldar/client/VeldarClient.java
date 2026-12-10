@@ -19,6 +19,7 @@ import dev.veldar.crucible.CrucibleRenderer;
 import dev.veldar.crucible.PedestalRenderer;
 import dev.veldar.grave.ObeliskRenderer;
 import dev.veldar.hud.HudConfig;
+import dev.veldar.net.ConsumableRefusalPayload;
 import dev.veldar.net.MasterViewPayload;
 import dev.veldar.net.PowerTablePayload;
 import dev.veldar.net.VersionCheck;
@@ -31,6 +32,7 @@ public class VeldarClient implements ClientModInitializer {
 		ArtifactTooltip.register();
 		MenuScreens.register(CraftingStations.FOUNDRY_MENU, FoundryScreen::new);
 		MenuScreens.register(CraftingStations.WORKBENCH_MENU, WorkbenchScreen::new);
+		InfusionTooltip.register();
 		// The name and the cause carved on the death obelisk (the block entity of the module veldar-graves); the block is its own model
 		BlockEntityRenderers.register(GraveBlockEntity.BLOCK_ENTITY_TYPE, ObeliskRenderer::new);
 		BlockEntityRenderers.register(CrucibleBlockEntities.CRUCIBLE, CrucibleRenderer::new);
@@ -51,6 +53,12 @@ public class VeldarClient implements ClientModInitializer {
 		ManaHud.register();
 		ChillOverlay.register();
 		EtherColdAudio.register();
+		ClientPlayNetworking.registerGlobalReceiver(ConsumableRefusalPayload.TYPE, (payload, context) -> {
+			var player = context.player();
+			if (player.isUsingItem() && player.getUsedItemHand() == payload.hand() && player.getUseItem().is(payload.item())) {
+				player.stopUsingItem();
+			}
+		});
 		ClientSigns.register();
 		SignRow.register();
 		HudSettingsCommand.register();
