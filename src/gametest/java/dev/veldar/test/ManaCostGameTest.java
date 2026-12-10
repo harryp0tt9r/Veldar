@@ -70,10 +70,10 @@ public class ManaCostGameTest {
 		return report.steps().stream().map(s -> s.power().getPath() + " " + s.outcome()).toList();
 	}
 
-	// A tier-3 master of the player in the inventory: the reserve is 19 (the loadout sees only the hand and the armor)
-	private static void reserveNineteen(GameTestHelper helper, FakePlayer p) {
+	// A tier-3 master in the inventory adds 9 to the reserve without joining the loadout.
+	private static void addTierThreeMaster(GameTestHelper helper, FakePlayer p, int expectedReserve) {
 		p.getInventory().setItem(20, ManaTestUtil.tiered(helper, "dry_wind", p.nameAndId(), 1, 3));
-		helper.assertValueEqual(ManaRules.reserve(p), 19, Component.literal("reserve 19"));
+		helper.assertValueEqual(ManaRules.reserve(p), expectedReserve, Component.literal("reserve with a tier-3 master"));
 	}
 
 	/**
@@ -180,7 +180,7 @@ public class ManaCostGameTest {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 19);
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 
 				// Обход (work, 2) against the Калитка (event, 12): 1 is too little for the price, and the rule would refuse too -> the Ether
@@ -221,7 +221,7 @@ public class ManaCostGameTest {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 19);
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
 				ManaService.set(p, 1200);
@@ -274,7 +274,7 @@ public class ManaCostGameTest {
 		TestUtil.withStub(TestUtil.id("waymarks"), () -> TestUtil.withStub(TestUtil.id("leap"), () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 19);
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId(), 2));
@@ -334,7 +334,7 @@ public class ManaCostGameTest {
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 12, Component.literal("12 fits the reserve of 13"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "tocsin")), 0, Component.literal("no class: free"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "heavy_hit")), 0, Component.literal("a drop is paid by drip"));
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 22);
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 14, Component.literal("14 within a reserve of 22"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 12, Component.literal("12"));
 
@@ -382,7 +382,7 @@ public class ManaCostGameTest {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			ManaHooks.CostMultiplier before = ManaHooks.setCostMultiplier(null);
 			try {
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 19);
 				PowerGrant flare = grant(TestUtil.master(helper, "lodestar", p.nameAndId(), 3), "flare");
 				PowerGrant bulwark = grant(TestUtil.master(helper, "iron_heart", p.nameAndId(), 3), "bulwark");
 				PowerGrant patrol = grant(TestUtil.master(helper, "night_hag", p.nameAndId(), 1), "patrol");
@@ -459,7 +459,7 @@ public class ManaCostGameTest {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			PowerEffect real = PowerEffects.register(TRENCH, PowerEffects.STUB);
 			try {
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 19);
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "earth_rumble", p.nameAndId(), 3));
 
 				ManaService.Remainder both = ManaService.remainder(p);

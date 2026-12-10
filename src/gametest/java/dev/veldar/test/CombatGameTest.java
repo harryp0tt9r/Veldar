@@ -529,7 +529,7 @@ public class CombatGameTest {
 				try {
 					p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", p.nameAndId(), 2));
 					int before = ManaService.centi(p);
-					helper.assertValueEqual(before, 1000, Component.literal("a full flask"));
+					helper.assertValueEqual(before, 1300, Component.literal("a full flask with the owned boots"));
 					CombatClock.start(p);
 					DispatchReport report = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(report), List.of("leap SILENCED"), Component.literal("steps"));

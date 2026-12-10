@@ -276,11 +276,11 @@ public class LeapGameTest {
 			sampleRavine(s, 1.0, 4.0, false);
 			sampleRavine(s, 1.0, 0.0, true);
 			eq(s, CatchFall.marksOf(player).getFirst().kind(), CatchFall.SMALL, "Skok leaves a small star even after a deep descent");
-			eq(s, ManaService.centi(player), 400, "no extra 9 percent for the deep descent");
+			eq(s, ManaService.centi(player), 700, "no extra 9 percent for the deep descent");
 			s.helper.assertTrue(enemy.getHealth() < 20.0F, "the ring strikes an enemy on a landing from at least five blocks");
 			s.client(s.wearer, 6.0, 2.0).fall(6.0);
 			eq(s, CatchFall.marksOf(player).size(), 2, "subsequent ordinary fall still plants a star");
-			eq(s, ManaService.centi(player), 350, "ordinary fall pays its 5 percent separately");
+			eq(s, ManaService.centi(player), 635, "ordinary fall pays 5 percent of 13 separately");
 		});
 	}
 
@@ -305,7 +305,7 @@ public class LeapGameTest {
 			move(s, 5, 0.0, true);
 			tick(s);
 			eq(s, CatchFall.marksOf(player).size(), 0, "the bounced flight cannot spend the cancelled leap");
-			eq(s, ManaService.centi(player), 400, "no extra drop");
+			eq(s, ManaService.centi(player), 700, "no extra drop");
 		});
 	}
 
@@ -350,7 +350,7 @@ public class LeapGameTest {
 			tick(s);
 			eq(s, CatchFall.marksOf(player).size(), 0, "a teleport ends the paid flight");
 			s.helper.assertFalse(player.isIgnoringFallDamageFromCurrentImpulse(), "teleport clears leap's impulse context");
-			eq(s, ManaService.centi(player), 400, "the original paid press remains charged");
+			eq(s, ManaService.centi(player), 700, "the original paid press remains charged");
 
 			CooldownService.resetAll(player);
 			ManaService.fill(player);

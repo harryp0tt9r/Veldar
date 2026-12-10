@@ -471,7 +471,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	/**
 	 * 0.2.8: the Подхват as the player sees it. In survival, in the Звездопад boots only (genuine, with access) and with a full
 	 * flask, the player is put 12 blocks over the ground and falls in the real physics of the integrated server: his health does
-	 * not change, the server takes the big drop (0.90 of the flask), the action bar reads «Падучих: 1» and a gold Падучая stands
+	 * not change, the server takes the big drop (9% of the flask), the action bar reads «Падучих: 1» and a gold Падучая stands
 	 * where he landed (the screenshot shows the ring and the star). Put 12 blocks over the same spot again he is thrown up before
 	 * the ground: the client's own y rises well over the ground again, the health is still full, nothing more is taken and no
 	 * second Падучая or line comes (the screenshot at the top of the throw). Put back after: armor, marks, flask, place.
@@ -517,6 +517,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		});
 		OVERLAY.clear();
 		int full = singleplayer.getServer().computeOnServer(server -> ManaService.centi(singleplayer.getConnection().getServerPlayer()));
+		check(full == 1300, "the full flask includes the owned boots: " + full);
+		int afterBigDrop = full - Math.round(full * 0.09F);
 
 		// The first fall: 12 blocks, a big landing
 		singleplayer.getServer().runOnServer(server -> singleplayer.getConnection().getServerPlayer().teleportTo(start.x(), start.y() + 12.0, start.z()));
@@ -526,7 +528,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		long landed = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			check(player.getHealth() >= player.getMaxHealth(), "the fall of 12 blocks hurt nothing: " + player.getHealth());
-			check(ManaService.centi(player) == full - 90, "the big drop was paid: " + ManaService.centi(player) + " of " + full);
+			check(ManaService.centi(player) == afterBigDrop, "the big drop was paid: " + ManaService.centi(player) + " of " + full);
 			check(player.getActiveEffects().isEmpty(), "no vanilla effect");
 			List<Mark> marks = CatchFall.marksOf(player);
 			check(marks.size() == 1 && marks.getFirst().kind().equals("big"), "one big Падучая: " + marks);
@@ -556,7 +558,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		String after = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			List<Mark> marks = CatchFall.marksOf(player);
-			boolean fine = player.getHealth() >= player.getMaxHealth() && ManaService.centi(player) == full - 90 && marks.size() == 1 && marks.getFirst().id() == landed
+			boolean fine = player.getHealth() >= player.getMaxHealth() && ManaService.centi(player) == afterBigDrop && marks.size() == 1 && marks.getFirst().id() == landed
 				&& player.getActiveEffects().isEmpty();
 			return fine ? "" : "health " + player.getHealth() + ", Ether " + ManaService.centi(player) + " of " + full + ", marks " + marks + ", effects " + player.getActiveEffects();
 		});
@@ -566,7 +568,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitTicks(100);
 		check(singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			return player.getHealth() >= player.getMaxHealth() && ManaService.centi(player) == full - 90 && CatchFall.marksOf(player).size() == 1;
+			return player.getHealth() >= player.getMaxHealth() && ManaService.centi(player) == afterBigDrop && CatchFall.marksOf(player).size() == 1;
 		}), "unharmed and unpaid to the end of the chain");
 
 		singleplayer.getServer().runOnServer(server -> {
@@ -1083,8 +1085,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
 			player.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
 			player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-			// At stage 2 or more the Вешки of the leggings are a ready event worth the whole flask of 10, which lifts the line of the
-			// drops to the top (the remainder rule): the road scene runs at stage 1, as the reserve of a first game has it
+			// At stage 2 the ready Вешки reserve the entire flask of 13 and lift the line of the drops. Run the road scene at stage 1.
 			int stage = MasterRegistry.get(server).entry(petrel).stage();
 			if (stage != 1) check(MasterService.setStage(server, petrel, 1) == MasterRegistry.Change.CHANGED, "the leggings at stage 1");
 			LoadoutEntry entry = LoadoutService.sounding(player, BeatenPath.POWER);
@@ -2262,8 +2263,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 				&& (LoadoutService.isDirty(player) || VeldarAttachments.runtime(player).loadoutBuilds() > builds[0]);
 		}), "the worn Ночница answers and the equipment event made the loadout stale");
 		OVERLAY.clear();
-		// 0.2.2: two events cost 12 and 14 and the reserve is 10, so the double Z of this step (the sweeps of the armor HUD)
-		// runs with every price cut to the minimum of 1; the Ether has its own steps (mana)
+		// Set each event's cost to 1 so both can fire on the same press and show both cooldown sweeps.
 		ManaHooks.CostMultiplier realPrices = ManaHooks.setCostMultiplier((player, grant) -> 0.01);
 		PowerEffect bulwark = PowerEffects.register(BULWARK, PowerEffects.STUB);
 		try {
