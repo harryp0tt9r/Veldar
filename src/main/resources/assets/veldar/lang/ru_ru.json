@@ -496,6 +496,8 @@
 	"veldar.master.lodestar.memory.tier.1": "Путь стал короче.",
 	"veldar.master.lodestar.memory.tier.2": "Звезда помнит дорогу домой.",
 	"veldar.master.lodestar.memory.tier.3": "Расстояние больше не властно над вами.",
+	"tag.item.veldar.crystal_shards": "Осколки кристаллов",
+	"tag.item.veldar.druse_pickaxes": "Кирки для добычи друз",
 	"block.veldar.jacinth_druse": "Друза яхонта",
 	"item.veldar.jacinth_shard": "Осколок яхонта",
 	"block.veldar.serpentine_druse": "Друза змеевика",
