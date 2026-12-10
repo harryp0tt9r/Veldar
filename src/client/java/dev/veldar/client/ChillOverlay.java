@@ -10,6 +10,7 @@ import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 
@@ -28,10 +29,11 @@ public final class ChillOverlay {
 	public static void register() {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.MISC_OVERLAYS, Veldar.id("chill_overlay"), ChillOverlay::extract);
 		ClientTickEvents.END_CLIENT_TICK.register(ChillOverlay::tick);
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ticks = 0);
 	}
 
 	private static void tick(Minecraft client) {
-		if (!client.isPaused()) ticks++;
+		if (client.player != null && !client.isPaused()) ticks++;
 	}
 
 	public static float alpha(ClientMana.View mana, float partial, boolean reduceMotion) {

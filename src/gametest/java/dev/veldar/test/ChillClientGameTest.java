@@ -64,6 +64,15 @@ public final class ChillClientGameTest implements FabricClientGameTest {
 			ClientSigns.clear();
 			HudConfig.DEFAULT.apply();
 		}
+		context.waitFor(mc -> mc.getConnection() == null, 20);
+		context.waitTicks(4);
+		context.runOnClient(mc -> {
+			ClientMana.View voidMana = new ClientMana.View(50, 5000, 0, ManaRulesZones.VOID, (byte) 0);
+			float base = ChillOverlay.alpha(voidMana, 0F, true);
+			float expected = base * (0.85F + 0.15F * net.minecraft.util.Mth.sin((float) (Math.PI / 60.0)));
+			check(Math.abs(ChillOverlay.alpha(voidMana, 0.5F, false) - expected) < 0.00001F,
+				"disconnect resets the frost pulse and menu ticks do not advance it");
+		});
 	}
 
 	private static void pureChecks() {
