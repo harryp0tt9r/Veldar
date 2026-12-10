@@ -11,6 +11,7 @@
 			"dev.veldar.test.PersistenceGameTest",
 			"dev.veldar.test.FrameGameTest",
 			"dev.veldar.test.LangGameTest",
+			"dev.veldar.test.CrystalItemsGameTest",
 			"dev.veldar.test.MasterItemsGameTest",
 			"dev.veldar.test.RegistryGameTest",
 			"dev.veldar.test.UpgradeGameTest",

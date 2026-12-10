@@ -165,6 +165,11 @@ public class LangGameTest {
 		helper.assertValueEqual(ru.get(VeldarBlocks.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth block name"));
 		helper.assertValueEqual(ru.get(VeldarItems.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth item name"));
 		helper.assertValueEqual(ru.get(VeldarCreativeTab.TITLE_KEY), "Наследие Велдаров", Component.literal("tab title"));
+		Map.of("jacinth", "яхонта", "serpentine", "змеевика", "rock_crystal", "хрусталя",
+			"morion", "мориона", "amber", "янтаря").forEach((id, name) -> {
+				helper.assertValueEqual(ru.get("block.veldar." + id + "_druse"), "Друза " + name, Component.literal(id));
+				helper.assertValueEqual(ru.get("item.veldar." + id + "_shard"), "Осколок " + name, Component.literal(id));
+			});
 		// Power names and the time of a cooldown (0.1.9), rendered on the server
 		helper.assertValueEqual(PowerDef.name(Veldar.id("hearth_path")).getString(), "К огню", Component.literal("power name"));
 		helper.assertValueEqual(Texts.duration(1800).getString(), "1 мин 30 с", Component.literal("duration"));
