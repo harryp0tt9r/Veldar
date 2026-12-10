@@ -78,7 +78,7 @@ import dev.veldar.scheduler.VeldarScheduler;
  * suppression seam, the sparks. The numbers of the docs are written out here again, not read from the code. The wearer is a
  * FakePlayer (it never ticks, so the test plays the passes and the clocks by hand) or, where packets, death or leaving
  * matter, a connected survival player; both stand on integer coordinates, so the cell under the feet is known.
- * The reserve of a stage 1 Буревестник is 10 (no memory): the line is 3.00, the wake at 4.00, a second at +30% costs 0.07.
+ * With an owned stage 1 Буревестник the reserve is 13 (no memory): the line is 3.90, the wake at 5.20, +30% costs 0.09 a second.
  */
 public class BeatenPathGameTest {
 	private static final double EPS = 1.0E-9;
@@ -752,7 +752,7 @@ public class BeatenPathGameTest {
 	 * A carried wearer pays nothing: on a +30% road a boat, a minecart, a mount, an elytra, a creative flight or a swim that
 	 * goes on 2 blocks a second for five seconds, and a second that begins on foot and ends carried, cost no Ether, though the
 	 * road still gives the modifier (the cells under him are read like any other place); on his feet again the same road pays
-	 * its 0.07 a second.
+	 * its 0.09 a second.
 	 */
 	@GameTest
 	public void aCarriedWearerPaysNothing(GameTestHelper helper) {
@@ -780,7 +780,7 @@ public class BeatenPathGameTest {
 					mode.stop().accept(s);
 					helper.assertFalse(mode.active().apply(s), mode.name() + " is off");
 					s.run(3);
-					helper.assertValueEqual(s.ether(), before - 3 * 7, Component.literal(mode.name() + ": on his feet again the road pays"));
+					helper.assertValueEqual(s.ether(), before - 3 * 9, Component.literal(mode.name() + ": on his feet again the road pays"));
 				} finally {
 					s.player.stopFallFlying();
 					s.player.getAbilities().flying = false;
@@ -808,19 +808,19 @@ public class BeatenPathGameTest {
 				s.pass();
 			}
 			near(helper, s.modifier(), 0.30, "the bonus holds while he strafes");
-			helper.assertValueEqual(s.ether(), before - 3 * 7, Component.literal("three seconds of going back and forth pay like running"));
+			helper.assertValueEqual(s.ether(), before - 3 * 9, Component.literal("three seconds of going back and forth pay like running"));
 			for (int i = 1; i <= 4; i++) {
 				s.player.snapTo(x0 + 0.2 * i, s.ground, s.player.getZ());
 				s.player.setOnGround(true);
 				s.pass();
 			}
-			helper.assertValueEqual(s.ether(), before - 3 * 7, Component.literal("a creep of 0.8 blocks a second pays nothing"));
+			helper.assertValueEqual(s.ether(), before - 3 * 9, Component.literal("a creep of 0.8 blocks a second pays nothing"));
 			for (int i = 1; i <= 4; i++) {
 				s.player.snapTo(x0 + 0.8 + 0.3 * i, s.ground, s.player.getZ());
 				s.player.setOnGround(true);
 				s.pass();
 			}
-			helper.assertValueEqual(s.ether(), before - 4 * 7, Component.literal("one of 1.2 blocks a second pays"));
+			helper.assertValueEqual(s.ether(), before - 4 * 9, Component.literal("one of 1.2 blocks a second pays"));
 		});
 		helper.succeed();
 	}
@@ -1154,7 +1154,7 @@ public class BeatenPathGameTest {
 	}
 
 	/**
-	 * The road pays on its own bonus: under Speed I a +30% road still pays its second (0.07), as without the effect; under
+	 * The road pays on its own bonus: under Speed I a +30% road still pays its second (0.09), as without the effect; under
 	 * Speed II, which is stronger, the road costs nothing.
 	 */
 	@GameTest
@@ -1163,7 +1163,7 @@ public class BeatenPathGameTest {
 			s.road(6);
 			s.player.addEffect(new MobEffectInstance(MobEffects.SPEED, 12000, 0));
 			s.run(3);
-			helper.assertValueEqual(s.ether(), 1000 - 3 * 7, Component.literal("Speed I under +30%: the road pays 0.07 a second"));
+			helper.assertValueEqual(s.ether(), 1300 - 3 * 9, Component.literal("Speed I under +30%: the road pays 0.09 a second"));
 			near(helper, s.ratio(), 1.30, "and the total is +30%");
 			s.player.removeEffect(MobEffects.SPEED);
 			s.player.addEffect(new MobEffectInstance(MobEffects.SPEED, 12000, 1));
@@ -1178,7 +1178,7 @@ public class BeatenPathGameTest {
 	// ----- The payment
 
 	/**
-	 * The road by the second through the core: exactly 0.007 of the full reserve at +30% (0.07 of 10, 0.13 of 19), in
+	 * The road by the second through the core: exactly 0.007 of the full reserve at +30% (0.091 of 13, 0.154 of 22), in
 	 * proportion to (bonus - 0.10) / 0.20 below it, and nothing at +10% or less; counted in the accounting. A second is four
 	 * passes; the first three pay nothing. Standing still pays nothing (docs: «пока бежишь»); run_blocks 0 pays standing too.
 	 */
@@ -1191,45 +1191,45 @@ public class BeatenPathGameTest {
 				s.walk();
 				s.pass();
 			}
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("three passes pay nothing"));
+			helper.assertValueEqual(s.ether(), 1300, Component.literal("three passes pay nothing"));
 			s.walk();
 			s.pass();
-			helper.assertValueEqual(s.ether(), 1000 - 7, Component.literal("the fourth pass ends the second: exactly 0.007 of 10"));
+			helper.assertValueEqual(s.ether(), 1300 - 9, Component.literal("the fourth pass ends the second: 0.007 of 13 rounded"));
 			s.run(1);
-			helper.assertValueEqual(s.ether(), 1000 - 14, Component.literal("and 0.07 each second after"));
-			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), BEATEN_PATH), 14L, Component.literal("the accounting counts it"));
+			helper.assertValueEqual(s.ether(), 1300 - 18, Component.literal("and 0.09 each second after"));
+			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), BEATEN_PATH), 18L, Component.literal("the accounting counts it"));
 		});
-		// Reserve 10: 0.07 at +30%, 0.0525 at +25%, 0.0175 at +15%, nothing at +10% and +5%
-		Map<Integer, Integer> perSecondAtTen = Map.of(6, 7, 5, 5, 3, 2, 2, 0, 1, 0);
-		perSecondAtTen.forEach((count, price) -> scene(helper, s -> {
+		// Reserve 13: 0.091 at +30%, 0.06825 at +25%, 0.02275 at +15%, nothing at +10% and +5%
+		Map<Integer, Integer> perSecondAtThirteen = Map.of(6, 9, 5, 7, 3, 2, 2, 0, 1, 0);
+		perSecondAtThirteen.forEach((count, price) -> scene(helper, s -> {
 			s.road(count);
 			s.run(3);
-			helper.assertValueEqual(s.ether(), 1000 - 3 * price, Component.literal("count " + count + " at reserve 10"));
+			helper.assertValueEqual(s.ether(), 1300 - 3 * price, Component.literal("count " + count + " at reserve 13"));
 		}));
-		// Reserve 19: 0.133 at +30%, 0.0665 at +20%, 0.03325 at +15%, nothing at +10%
-		Map<Integer, Integer> perSecondAtNineteen = Map.of(6, 13, 4, 7, 3, 3, 2, 0);
-		perSecondAtNineteen.forEach((count, price) -> scene(helper, s -> {
+		// Reserve 22: 0.154 at +30%, 0.077 at +20%, 0.0385 at +15%, nothing at +10%
+		Map<Integer, Integer> perSecondAtTwentyTwo = Map.of(6, 15, 4, 8, 3, 4, 2, 0);
+		perSecondAtTwentyTwo.forEach((count, price) -> scene(helper, s -> {
 			s.player.getInventory().setItem(20, ManaTestUtil.tiered(helper, "dry_wind", s.player.nameAndId(), 1, 3));
 			ManaService.fill(s.player);
-			helper.assertValueEqual(s.ether(), 1900, Component.literal("a reserve of 19"));
+			helper.assertValueEqual(s.ether(), 2200, Component.literal("the reserve with the leggings and tier-3 sword"));
 			s.road(count);
 			s.run(3);
-			helper.assertValueEqual(s.ether(), 1900 - 3 * price, Component.literal("count " + count + " at reserve 19"));
+			helper.assertValueEqual(s.ether(), 2200 - 3 * price, Component.literal("count " + count + " at reserve 22"));
 		}, "dry_wind"));
 		// Standing still on a +30% road pays nothing; the same road run on pays
 		scene(helper, s -> {
 			s.road(6);
 			s.passes(24);
 			near(helper, s.modifier(), 0.30, "standing on the road the bonus is there");
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("and costs nothing while he does not move"));
+			helper.assertValueEqual(s.ether(), 1300, Component.literal("and costs nothing while he does not move"));
 			s.run(2);
-			helper.assertValueEqual(s.ether(), 1000 - 14, Component.literal("running pays"));
+			helper.assertValueEqual(s.ether(), 1300 - 18, Component.literal("running pays"));
 		});
 		// With run_blocks at 0 the road is paid standing too
 		TestUtil.withTable(table -> TestUtil.withParams(table, "beaten_path", Map.of("run_blocks", 0F)), () -> scene(helper, s -> {
 			s.road(6);
 			s.passes(8);
-			helper.assertValueEqual(s.ether(), 1000 - 7 * 2, Component.literal("run_blocks 0: paid standing, a second after a second"));
+			helper.assertValueEqual(s.ether(), 1300 - 9 * 2, Component.literal("run_blocks 0: paid standing, a second after a second"));
 		}));
 		helper.succeed();
 	}
@@ -1239,10 +1239,10 @@ public class BeatenPathGameTest {
 	public void nothingIsTakenAtTenPercent(GameTestHelper helper) {
 		scene(helper, s -> {
 			s.road(2);
-			ManaService.set(s.player, 305);
+			ManaService.set(s.player, 395);
 			s.run(5);
 			near(helper, s.modifier(), 0.10, "+10%");
-			helper.assertValueEqual(s.ether(), 305, Component.literal("nothing taken at +10%"));
+			helper.assertValueEqual(s.ether(), 395, Component.literal("nothing taken at +10%"));
 			helper.assertFalse(DripService.isWeak(s.player, BEATEN_PATH), "and no weak flag");
 		});
 		helper.succeed();
@@ -1250,37 +1250,37 @@ public class BeatenPathGameTest {
 
 	/**
 	 * Under the line the road is weak: the answer WEAK caps the bonus at +10% and takes nothing; it stays weak while the Ether
-	 * has not climbed to the line plus the wake share (4.00 here), however close to it; then the full bonus returns and the
-	 * road pays again. The line is 3.00 at reserve 10.
+	 * has not climbed to the line plus the wake share (5.20 here), however close to it; then the full bonus returns and the
+	 * road pays again. The line is 3.90 at reserve 13.
 	 */
 	@GameTest
 	public void underTheLineTheRoadIsWeakAndFree(GameTestHelper helper) {
 		scene(helper, s -> {
 			s.road(6);
-			ManaService.set(s.player, 305);
-			helper.assertValueEqual(DripService.line(s.player), 300, Component.literal("the line"));
-			helper.assertValueEqual(DripService.wakeMargin(s.player), 100, Component.literal("the wake margin"));
+			ManaService.set(s.player, 395);
+			helper.assertValueEqual(DripService.line(s.player), 390, Component.literal("the line"));
+			helper.assertValueEqual(DripService.wakeMargin(s.player), 130, Component.literal("the wake margin"));
 			s.run(1);
-			helper.assertValueEqual(s.ether(), 305, Component.literal("a second of 0.07 would leave 2.98, under the line: refused, nothing taken"));
+			helper.assertValueEqual(s.ether(), 395, Component.literal("a second of 0.09 would leave 3.86, under the line: refused, nothing taken"));
 			helper.assertTrue(DripService.isWeak(s.player, BEATEN_PATH), "weak");
 			s.run(1);
 			near(helper, s.modifier(), 0.10, "weak: capped at +10%");
 			near(helper, s.ratio(), 1.10, "the speed is +10%");
 			s.run(5);
-			helper.assertValueEqual(s.ether(), 305, Component.literal("and free"));
+			helper.assertValueEqual(s.ether(), 395, Component.literal("and free"));
 			near(helper, s.modifier(), 0.10, "still +10%");
 			helper.assertValueEqual(BeatenPath.signCount(s.player), 6, Component.literal("the cell is still a 6"));
-			// Climbing toward the wake: 3.88 is not enough
-			ManaService.set(s.player, 380);
+			// A regeneration pass after setting 5.00 still leaves the flask below the wake.
+			ManaService.set(s.player, 500);
 			ManaService.pass(s.player);
-			helper.assertTrue(s.ether() < 400, "under the wake");
+			helper.assertTrue(s.ether() < 520, "under the wake");
 			s.run(2);
-			near(helper, s.modifier(), 0.10, "still weak under 4.00");
+			near(helper, s.modifier(), 0.10, "still weak under 5.20");
 			helper.assertTrue(DripService.isWeak(s.player, BEATEN_PATH), "still weak");
 			// At the line plus 10% the flag wakes at the core's once-a-second look and the road is full again
-			ManaService.set(s.player, 400);
+			ManaService.set(s.player, 520);
 			ManaService.pass(s.player);
-			helper.assertFalse(DripService.isWeak(s.player, BEATEN_PATH), "awake at 4.00");
+			helper.assertFalse(DripService.isWeak(s.player, BEATEN_PATH), "awake at 5.20");
 			int woke = s.ether();
 			s.run(2);
 			near(helper, s.modifier(), 0.30, "the full bonus is back");
@@ -1291,8 +1291,8 @@ public class BeatenPathGameTest {
 
 	/**
 	 * The second is paid on the bonus applied now, not on the one the ground gives: a wearer who steps off a +30% road on the
-	 * third pass of a second has +22.5% on that pass and +15% on the fourth, and the fourth pays the price of +15% (0.0175, 2 in
-	 * hundredths), not 0 (the bonus of the new ground is +5%) and not 7 (the road he left).
+	 * third pass of a second has +22.5% on that pass and +15% on the fourth, and the fourth pays the price of +15% (0.02275, 2 in
+	 * hundredths), not 0 (the bonus of the new ground is +5%) and not 9 (the road he left).
 	 */
 	@GameTest
 	public void theSecondIsPaidOnTheAppliedBonus(GameTestHelper helper) {
@@ -1313,7 +1313,7 @@ public class BeatenPathGameTest {
 			s.walk();
 			s.pass();
 			near(helper, s.modifier(), 0.15, "the fourth pass: two steps down");
-			helper.assertValueEqual(s.ether(), before - 2, Component.literal("the second is paid on +15%: 0.0175 of the flask, 2 in hundredths"));
+			helper.assertValueEqual(s.ether(), before - 2, Component.literal("the second is paid on +15%: 0.02275 Ether, 2 in hundredths"));
 		});
 		helper.succeed();
 	}
@@ -1326,7 +1326,7 @@ public class BeatenPathGameTest {
 	public void theWeakCapIsReachedInSteps(GameTestHelper helper) {
 		scene(helper, s -> {
 			s.road(6);
-			ManaService.set(s.player, 305);
+			ManaService.set(s.player, 395);
 			s.run(1);
 			helper.assertTrue(DripService.isWeak(s.player, BEATEN_PATH), "the refused second made the road weak");
 			near(helper, s.modifier(), 0.30, "the bonus was still full on that pass");
@@ -1336,7 +1336,7 @@ public class BeatenPathGameTest {
 				s.pass();
 				near(helper, s.modifier(), expected[i], "pass " + (i + 1) + " after the refusal");
 			}
-			helper.assertValueEqual(s.ether(), 305, Component.literal("and nothing was taken"));
+			helper.assertValueEqual(s.ether(), 395, Component.literal("and nothing was taken"));
 		});
 		helper.succeed();
 	}
@@ -1362,7 +1362,7 @@ public class BeatenPathGameTest {
 
 	/**
 	 * The remainder rule of the core lifts the line of the drops: at stage 2 the Вешки of the same leggings are a ready event
-	 * worth 18, cut to the reserve of 10, so the line is the whole flask and the road is weak at once, at +10% and free, even
+	 * worth 18, cut to the reserve of 13, so the line is the whole flask and the road is weak at once, at +10% and free, even
 	 * with the flask full. At stage 1 (no event power) the line is the 30% of the reserve and the road is full again.
 	 */
 	@GameTest
@@ -1372,24 +1372,24 @@ public class BeatenPathGameTest {
 			s.run(2);
 			near(helper, s.modifier(), 0.30, "stage 1: the full road");
 			helper.assertTrue(ManaService.remainder(s.player) == null, "stage 1: nothing is kept for an event");
-			helper.assertValueEqual(DripService.line(s.player), 300, Component.literal("stage 1: the line is 30% of the reserve"));
+			helper.assertValueEqual(DripService.line(s.player), 390, Component.literal("stage 1: the line is 30% of the reserve"));
 			Identifier waymarks = TestUtil.id("waymarks");
 			MasterService.setStage(s.server, TestUtil.id("storm_petrel"), 2);
 			ManaService.Remainder kept = ManaService.remainder(s.player);
-			helper.assertTrue(kept != null && kept.power().equals(waymarks) && kept.centi() == 1000, "stage 2: the Вешки keep the whole flask: " + kept);
-			helper.assertValueEqual(DripService.line(s.player), 1000, Component.literal("the line is the whole flask"));
+			helper.assertTrue(kept != null && kept.power().equals(waymarks) && kept.centi() == 1300, "stage 2: the Вешки keep the whole flask: " + kept);
+			helper.assertValueEqual(DripService.line(s.player), 1300, Component.literal("the line is the whole flask"));
 			ManaService.fill(s.player);
 			s.run(2);
 			helper.assertTrue(DripService.isWeak(s.player, BEATEN_PATH), "weak at the first second that cannot be paid");
 			s.run(2);
 			near(helper, s.modifier(), 0.10, "stage 2: capped at +10%");
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("and nothing taken"));
+			helper.assertValueEqual(s.ether(), 1300, Component.literal("and nothing taken"));
 			MasterService.setStage(s.server, TestUtil.id("storm_petrel"), 1);
 			ManaService.pass(s.player);
 			helper.assertFalse(DripService.isWeak(s.player, BEATEN_PATH), "stage 1 again: awake at the core's look");
 			s.run(2);
 			near(helper, s.modifier(), 0.30, "the full road is back");
-			helper.assertTrue(s.ether() < 1000, "and pays");
+			helper.assertTrue(s.ether() < 1300, "and pays");
 		});
 		helper.succeed();
 	}
@@ -1402,7 +1402,7 @@ public class BeatenPathGameTest {
 			s.player.setGameMode(GameType.CREATIVE);
 			s.run(3);
 			near(helper, s.modifier(), 0.30, "creative runs at +30%");
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("and pays nothing"));
+			helper.assertValueEqual(s.ether(), 1300, Component.literal("and pays nothing"));
 			ManaService.set(s.player, 100);
 			s.run(3);
 			near(helper, s.modifier(), 0.30, "under the line in creative: still full");

@@ -34,6 +34,7 @@
 			"dev.veldar.test.ProtectionGameTest",
 			"dev.veldar.test.HearthGameTest",
 			"dev.veldar.test.ManaGameTest",
+			"dev.veldar.test.VeladiumArmorGameTest",
 			"dev.veldar.test.ManaCostGameTest",
 			"dev.veldar.test.DripGameTest",
 			"dev.veldar.test.CombatGameTest",

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "V V",
+    "VVV",
+    "VVV"
+  ],
+  "key": {
+    "V": "veldar:veladium_ingot"
+  },
+  "result": {
+    "id": "veldar:veladium_chestplate"
+  }
+}

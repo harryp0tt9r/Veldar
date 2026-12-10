@@ -1,0 +1,28 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "minecraft:iron",
+        "dyeable": {
+          "color_when_undyed": -7044250
+        }
+      }
+    ],
+    "humanoid_baby": [
+      {
+        "texture": "minecraft:iron",
+        "dyeable": {
+          "color_when_undyed": -7044250
+        }
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "minecraft:iron",
+        "dyeable": {
+          "color_when_undyed": -7044250
+        }
+      }
+    ]
+  }
+}

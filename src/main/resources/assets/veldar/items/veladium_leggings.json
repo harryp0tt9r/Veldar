@@ -1,0 +1,12 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "minecraft:item/iron_leggings",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": -7044250
+      }
+    ]
+  }
+}

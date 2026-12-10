@@ -370,8 +370,8 @@ public final class ManaService {
 
 	// A change of equipment or memory: the value is cut to a smaller reserve, never raised to a bigger one
 	public static void refresh(ServerPlayer player) {
-		trim(player);
 		ManaRuntime runtime = runtime(player);
+		if (trim(player) != runtime.sentMax) DripService.markRecompute(runtime);
 		ChillService.checkSecondWind(player, runtime, true);
 		ChillService.reconcile(player, runtime, now(player));
 		ManaSync.ifChanged(player);
@@ -386,10 +386,11 @@ public final class ManaService {
 		refresh(player);
 	}
 
-	private static void trim(ServerPlayer player) {
+	private static int trim(ServerPlayer player) {
 		ManaState state = player.getAttached(VeldarAttachments.MANA);
 		int max = maxCenti(player);
 		if (state != null && state.centi() > max) store(player, max);
+		return max;
 	}
 
 	public static void tickSecond(MinecraftServer server) {

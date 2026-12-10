@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Unit;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.component.DamageResistant;
 import net.minecraft.world.item.equipment.ArmorType;
@@ -44,6 +45,10 @@ public final class VeldarItems {
 	public static final Item LODESTAR = register("lodestar", LodestarItem::new, master().rarity(Rarity.RARE));
 
 	public static final Item VELADIUM_INGOT = register("veladium_ingot", Item::new, new Item.Properties());
+	public static final Item VELADIUM_HELMET = veladiumArmor("veladium_helmet", ArmorType.HELMET);
+	public static final Item VELADIUM_CHESTPLATE = veladiumArmor("veladium_chestplate", ArmorType.CHESTPLATE);
+	public static final Item VELADIUM_LEGGINGS = veladiumArmor("veladium_leggings", ArmorType.LEGGINGS);
+	public static final Item VELADIUM_BOOTS = veladiumArmor("veladium_boots", ArmorType.BOOTS);
 
 	public static final ResourceKey<Item> LAST_HEARTH_KEY = ResourceKey.create(Registries.ITEM, Veldar.id("last_hearth"));
 
@@ -75,6 +80,12 @@ public final class VeldarItems {
 	public static void init() {
 	}
 
+	/** The four craftable pieces, also used to recognise the output when recording its smith. */
+	public static boolean isVeladiumArmor(ItemStack stack) {
+		return stack.is(VELADIUM_HELMET) || stack.is(VELADIUM_CHESTPLATE)
+			|| stack.is(VELADIUM_LEGGINGS) || stack.is(VELADIUM_BOOTS);
+	}
+
 	/**
 	 * What every master has by default: one per stack, unbreakable, immune to fire, lava, explosions, lightning and
 	 * cactus (instead of netherite's fireResistant), no rarity of its own.
@@ -86,6 +97,10 @@ public final class VeldarItems {
 
 	private static Item armor(String path, ArmorType type) {
 		return register(path, MasterItem::new, master().humanoidArmor(VeldarMaterials.masterArmor(Veldar.id(path)), type));
+	}
+
+	private static Item veladiumArmor(String path, ArmorType type) {
+		return register(path, Item::new, new Item.Properties().humanoidArmor(VeldarMaterials.VELADIUM_ARMOR, type));
 	}
 
 	private static Item register(String path, Function<Item.Properties, Item> factory, Item.Properties properties) {

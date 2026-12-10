@@ -253,7 +253,7 @@ public class PatrolGameTest {
 			DispatchReport report = s.press(s.player());
 			helper.assertValueEqual(report.cues(), List.of(), Component.literal("only the bell answers the press"));
 			helper.assertValueEqual(report.line(), "", Component.literal("and no text"));
-			helper.assertValueEqual(ManaService.centi(s.player()), 800, Component.literal("2 Ether"));
+			helper.assertValueEqual(ManaService.centi(s.player()), 1100, Component.literal("2 Ether"));
 			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), PATROL), 400, Component.literal("the lock of 20 s"));
 			PatrolMarksPayload told = s.last(s.player());
 			helper.assertValueEqual(ids(told), idsOf(zombies.subList(0, 12).toArray(new Mob[0])), Component.literal("the 12 nearest"));
@@ -272,7 +272,7 @@ public class PatrolGameTest {
 			DispatchReport report = s.press(s.player());
 			helper.assertValueEqual(report.cues(), List.of(), Component.literal("only the bell when it is quiet"));
 			helper.assertValueEqual(report.line(), "", Component.literal("and no text"));
-			helper.assertValueEqual(ManaService.centi(s.player()), 800, Component.literal("it took 2"));
+			helper.assertValueEqual(ManaService.centi(s.player()), 1100, Component.literal("it took 2"));
 			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), PATROL), 400, Component.literal("and locked"));
 			helper.assertTrue(Patrol.active(s.player().getUUID()), "the session runs with nobody to show");
 			helper.assertTrue(s.last(s.player()).marks().isEmpty(), "and it showed nothing");
@@ -280,7 +280,7 @@ public class PatrolGameTest {
 			s.zombie(5, 0, 0);
 			DispatchReport again = s.press(s.player());
 			helper.assertValueEqual(steps(again), List.of("patrol ON_COOLDOWN"), Component.literal("a second press during the lock"));
-			helper.assertValueEqual(ManaService.centi(s.player()), 800, Component.literal("took nothing"));
+			helper.assertValueEqual(ManaService.centi(s.player()), 1100, Component.literal("took nothing"));
 			helper.assertValueEqual(Patrol.sessionIdOf(s.player().getUUID()), session, Component.literal("and replaced nothing"));
 			// A mob that comes in during the 6 s is shown at the next look
 			s.advance(5);
@@ -297,7 +297,7 @@ public class PatrolGameTest {
 			DispatchReport report = s.press(s.player());
 			helper.assertValueEqual(steps(report), List.of("patrol SKIPPED"), Component.literal("skipped"));
 			helper.assertFalse(Patrol.active(s.player().getUUID()), "no session");
-			helper.assertValueEqual(ManaService.centi(s.player()), 1000, Component.literal("nothing spent"));
+			helper.assertValueEqual(ManaService.centi(s.player()), 1300, Component.literal("nothing spent"));
 			helper.assertTrue(CooldownService.ready(s.player(), PATROL), "no lock");
 			helper.assertTrue(s.sent.isEmpty(), "nothing sent");
 		});
