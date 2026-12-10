@@ -26,6 +26,7 @@
 
 	"veldar.notch.issued": "Вручена: %s",
 	"veldar.notch.framed": "Оправлена для %s",
+	"veldar.notch.smith": "Кузнец: %s",
 	"veldar.notch.awakening": "Пробуждение: день %s",
 	"veldar.rite.plan.header": "Обряд пробуждения: нужно строение «кострище».",
 	"veldar.rite.plan.centre": "В центре горящий костёр.",
