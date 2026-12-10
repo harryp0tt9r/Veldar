@@ -30,10 +30,14 @@ import dev.veldar.protect.Protection;
 interface StationRecipe extends Recipe<StationRecipe.Input> {
 	int INPUTS = 3;
 
-	record Input(Container container) implements RecipeInput {
+	record Input(Container container, int offset) implements RecipeInput {
+		Input(Container container) {
+			this(container, 0);
+		}
+
 		@Override
 		public ItemStack getItem(int slot) {
-			return container.getItem(slot);
+			return container.getItem(offset + slot);
 		}
 
 		@Override
@@ -101,7 +105,7 @@ interface StationRecipe extends Recipe<StationRecipe.Input> {
 		return isOrdinary(stack) && stack.getItem().getCraftingRemainder() == null;
 	}
 
-	private static boolean isOrdinary(ItemStack stack) {
+	static boolean isOrdinary(ItemStack stack) {
 		return !Protection.isArtifact(stack) && !Protection.needsKeeping(stack);
 	}
 

@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": ["minecraft:copper_ingot", "minecraft:string"],
+  "result": { "id": "minecraft:rabbit_hide", "count": 2 }
+}
