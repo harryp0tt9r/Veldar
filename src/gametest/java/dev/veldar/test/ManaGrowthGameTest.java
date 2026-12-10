@@ -152,11 +152,11 @@ public class ManaGrowthGameTest {
 	public void theFlagSurvivesARelog(GameTestHelper helper) {
 		try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 			TestUtil.Connected c = TestUtil.connect(helper);
-			c.player().setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, false, false, false));
+			c.player().setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, true, true, false));
 			TestUtil.Connected back = ManaTestUtil.relog(helper, c);
 			try {
-				helper.assertTrue(VeldarAttachments.growth(back.player()).awakening(), "the flag is there after the relog");
-				helper.assertValueEqual(ManaRules.reserve(back.player()), 18, Component.literal("and so is the reserve"));
+				helper.assertValueEqual(VeldarAttachments.growth(back.player()), new ManaGrowth(true, true, true, false), Component.literal("all three flags survive relog"));
+				helper.assertValueEqual(ManaRules.reserve(back.player()), 30, Component.literal("and so is the reserve"));
 			} finally {
 				back.player().removeAttached(VeldarAttachments.MANA_GROWTH);
 				back.leave();

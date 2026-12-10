@@ -188,8 +188,8 @@ public class ManaStatsGameTest {
 				helper.assertValueEqual(ManaRules.reserve(p), 18, Component.literal("10 + 8"));
 				helper.assertTrue(rig.payloads().stream().anyMatch(payload -> payload.maxCenti() == 1800), "the client is told the new size");
 
-				// A later rite has no gain in the data yet, but its flag is set all the same
-				expect(helper, server, console, "veldar mana " + anya + " growth saturation on", prefix + "обряд saturation - on, резерв теперь 18.");
+				// The new rites add reserve only while their predecessors are set.
+				expect(helper, server, console, "veldar mana " + anya + " growth saturation on", prefix + "обряд saturation - on, резерв теперь 24.");
 				helper.assertValueEqual(VeldarAttachments.growth(p), new ManaGrowth(true, true, false, false), Component.literal("two flags"));
 				expect(helper, server, console, "veldar mana " + anya + " growth awakening off", prefix + "обряд awakening - off, резерв теперь 10.");
 				helper.assertValueEqual(VeldarAttachments.growth(p), new ManaGrowth(false, true, false, false), Component.literal("only the second left"));
@@ -197,7 +197,7 @@ public class ManaStatsGameTest {
 				expect(helper, server, console, "veldar mana " + anya + " growth abyss on", prefix + "обряд abyss - on, резерв теперь 10.");
 				expect(helper, server, console, "veldar mana " + anya + " growth ascension on", prefix + "обряд ascension - on, резерв теперь 10.");
 				helper.assertValueEqual(VeldarAttachments.growth(p), new ManaGrowth(false, true, true, true), Component.literal("four rites, three flags"));
-				expect(helper, server, console, "veldar mana " + anya + " growth awakening on", prefix + "обряд awakening - on, резерв теперь 18.");
+				expect(helper, server, console, "veldar mana " + anya + " growth awakening on", prefix + "обряд awakening - on, резерв теперь 30.");
 
 				ManaService.fill(p);
 				expect(helper, server, console, "veldar mana " + anya + " growth clear", prefix + "рост очищен, резерв теперь 10.");

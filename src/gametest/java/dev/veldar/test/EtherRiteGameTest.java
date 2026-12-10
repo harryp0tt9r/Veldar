@@ -9,6 +9,7 @@ import java.util.function.ToLongFunction;
 import com.mojang.serialization.JsonOps;
 import com.google.gson.JsonParser;
 
+import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -26,6 +27,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -34,6 +37,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.LightBlock;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -44,8 +50,10 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Notch;
+import dev.veldar.crystal.CrystalKind;
 import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
 import dev.veldar.net.ManaPayload;
@@ -66,6 +74,7 @@ import dev.veldar.text.Cues.Cue;
  */
 public class EtherRiteGameTest {
 	private static final BlockPos CENTRE = new BlockPos(7, 1, 7);
+	private static final BlockPos BASIN_CENTRE = new BlockPos(3, 1, 3);
 	private static final int[][] CORNERS = {{2, -2}, {2, 2}, {-2, 2}, {-2, -2}};
 
 	// The structure of the test area and the clocks of a test: set up in the constructor, taken down by close
@@ -90,10 +99,14 @@ public class EtherRiteGameTest {
 		 * the blocks and its own players, so another test's step cannot clear what it started.
 		 */
 		Scene(GameTestHelper helper, boolean build, boolean fakeClock) {
+			this(helper, build, fakeClock, CENTRE);
+		}
+
+		Scene(GameTestHelper helper, boolean build, boolean fakeClock, BlockPos relativeCentre) {
 			this.helper = helper;
 			this.level = helper.getLevel();
 			this.server = level.getServer();
-			this.centre = helper.absolutePos(CENTRE);
+			this.centre = helper.absolutePos(relativeCentre);
 			this.fakeClock = fakeClock;
 			this.before = fakeClock ? RiteService.setClock(s -> now) : null;
 			if (build) build();
@@ -201,10 +214,12 @@ public class EtherRiteGameTest {
 		helper.assertValueEqual(rite.pattern().pillar().location(), TestUtil.id("rite_pillar"), Component.literal("our stone tag"));
 		helper.assertValueEqual(rite.pattern().topper().location(), Identifier.withDefaultNamespace("candles"), Component.literal("the candles of the vanilla tag"));
 		helper.assertValueEqual(EtherRites.gain(1), 8, Component.literal("the gain of rite 1"));
-		// What a reload reads from the jar's files is this rite and no other (the directory, the id of the file, the whole record)
+		// What a reload reads from the jar's files includes all three rites from the release
 		Map<Integer, EtherRite> read = EtherRites.read(helper.getLevel().getServer().getResourceManager());
-		helper.assertTrue(read.size() == 1 && read.get(1) != null && read.get(1).equals(rite), "the reload reads the shipped file: " + read);
-		helper.assertValueEqual(EtherRites.gain(2), 0, Component.literal("no rite 2 yet: no gain"));
+		helper.assertTrue(read.size() == 3 && read.get(1) != null && read.get(1).equals(rite), "the reload reads the shipped file: " + read);
+		helper.assertValueEqual(EtherRites.gain(2), 6, Component.literal("the gain of saturation"));
+		helper.assertValueEqual(EtherRites.gain(3), 6, Component.literal("the gain of abyss"));
+		helper.assertValueEqual(EtherRites.gain(4), 0, Component.literal("ascension is not shipped"));
 		// A file with a gain out of range, or without a pattern, is no rite
 		Identifier id = TestUtil.id("bad");
 		String good = "{\"order\":1,\"gain\":8,\"hold_ticks\":200,\"break_distance\":3,\"pattern\":{\"centre\":\"#minecraft:campfires\",\"lit\":true,"
@@ -908,4 +923,243 @@ public class EtherRiteGameTest {
 		}
 		helper.succeed();
 	}
+	@GameTest(skyAccess = true)
+	public void saturationChecksWaterAndTheWholeWell(GameTestHelper helper) {
+		try (Scene s = new Scene(helper, false, true, BASIN_CENTRE)) {
+			buildWell(s);
+			EtherRite rite = EtherRites.byOrder(2).orElseThrow();
+			var pattern = rite.pattern();
+			var missing = RiteStructure.check(s.level, s.centre, pattern);
+			helper.assertTrue(missing == null, "complete well: " + missing + " (centre " + s.level.getBlockState(s.centre) + ")");
+			s.put(s.centre, Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 1));
+			helper.assertTrue(RiteStructure.check(s.level, s.centre, pattern).kind() == RiteStructure.Kind.CENTRE, "flowing water");
+			s.put(s.centre, Blocks.WATER.defaultBlockState());
+			s.put(s.centre.above(3), Blocks.STONE.defaultBlockState());
+			helper.assertTrue(RiteStructure.check(s.level, s.centre, pattern).kind() == RiteStructure.Kind.SKY, "roof");
+			s.put(s.centre.above(3), Blocks.AIR.defaultBlockState());
+			s.put(s.centre.north(), Blocks.STONE.defaultBlockState());
+			helper.assertTrue(RiteStructure.check(s.level, s.centre, pattern).kind() == RiteStructure.Kind.RING, "wrong brick");
+			s.put(s.centre.north(), Blocks.STONE_BRICKS.defaultBlockState());
+			s.put(s.centre.offset(1, 1, 1), Blocks.AIR.defaultBlockState());
+			helper.assertTrue(RiteStructure.check(s.level, s.centre, pattern).kind() == RiteStructure.Kind.RING_TOP, "missing Svetets");
+			for (int x = -1; x <= 1; x++) {
+				for (int z = -1; z <= 1; z++) {
+					if (x != 0 || z != 0) s.put(s.centre.offset(x, 0, z), Blocks.AIR.defaultBlockState());
+				}
+			}
+			ServerPlayer player = wellPlayer(s);
+			player.setAttached(VeldarAttachments.MANA_GROWTH, ManaGrowth.EMPTY.with(1));
+			helper.assertTrue(clickWater(s, player) == InteractionResult.PASS, "an ordinary water source does not intercept the solid click");
+		}
+		helper.succeed();
+	}
+
+	@GameTest(skyAccess = true)
+	public void saturationUsesRealClickAndSpendsOneSharedOfferingOnce(GameTestHelper helper) {
+		try (Scene s = new Scene(helper, false, true, BASIN_CENTRE)) {
+			buildWell(s);
+			ServerPlayer first = wellPlayer(s);
+			ServerPlayer second = wellPlayer(s);
+			helper.assertTrue(clickWater(s, first) == InteractionResult.PASS, "requires awakening");
+			for (ServerPlayer player : List.of(first, second)) {
+				player.setAttached(VeldarAttachments.MANA_GROWTH, ManaGrowth.EMPTY.with(1));
+			}
+			ItemEntity ingot = offering(s, VeldarItems.VELADIUM_INGOT, 2);
+			ItemEntity amber = offering(s, CrystalKind.AMBER.shard(), 2);
+			ItemEntity jacinth = offering(s, CrystalKind.JACINTH.shard(), 2);
+			ItemEntity supplement = null;
+			try {
+				clickWater(s, first);
+				helper.assertFalse(RiteService.holding(first), "shards of different kinds do not add up");
+				helper.assertTrue(ingot.getItem().getCount() == 2, "a partial offering is untouched");
+				supplement = offering(s, CrystalKind.AMBER.shard(), 3);
+				int ether = ManaService.centi(first);
+				helper.assertTrue(clickWater(s, first) == InteractionResult.SUCCESS && RiteService.holding(first),
+					"sneak-click through water to the solid basin floor starts saturation");
+				clickWater(s, second);
+				helper.assertTrue(RiteService.holding(second), "a shared structure accepts a second player");
+				s.tick(199);
+				helper.assertTrue(ingot.getItem().getCount() == 2 && amber.isAlive(), "nothing is consumed during the hold");
+				s.tick(1);
+				int completed = (VeldarAttachments.growth(first).saturation() ? 1 : 0)
+					+ (VeldarAttachments.growth(second).saturation() ? 1 : 0);
+				helper.assertValueEqual(completed, 1, Component.literal("one offering pays for just one player"));
+				helper.assertValueEqual(ingot.getItem().getCount(), 1, Component.literal("one ingot spent"));
+				int remaining = (amber.isAlive() ? amber.getItem().getCount() : 0)
+					+ (supplement.isAlive() ? supplement.getItem().getCount() : 0);
+				helper.assertTrue(remaining == 1 && jacinth.getItem().getCount() == 2, "four matching shards spent and other shards untouched");
+				ServerPlayer winner = VeldarAttachments.growth(first).saturation() ? first : second;
+				helper.assertTrue(ManaRules.reserve(winner) == 24 && ManaService.centi(winner) == ether, "six reserve with no refill");
+				clickWater(s, winner);
+				helper.assertFalse(RiteService.holding(winner), "saturation cannot be repeated");
+			} finally {
+				ingot.discard();
+				amber.discard();
+				jacinth.discard();
+				if (supplement != null) supplement.discard();
+			}
+		}
+		helper.succeed();
+	}
+
+	@GameTest(skyAccess = true)
+	public void saturationCancelsOnFinalCheckReloadAndRelog(GameTestHelper helper) {
+		Map<Integer, EtherRite> shipped = EtherRites.all();
+		try (Scene s = new Scene(helper, false, true, BASIN_CENTRE)) {
+			buildWell(s);
+			ServerPlayer player = wellPlayer(s);
+			TestUtil.Connected connection = s.players.getLast();
+			player.setAttached(VeldarAttachments.MANA_GROWTH, ManaGrowth.EMPTY.with(1));
+			ItemEntity ingot = offering(s, VeldarItems.VELADIUM_INGOT, 1);
+			ItemEntity shards = offering(s, CrystalKind.AMBER.shard(), 4);
+			try {
+				clickWater(s, player);
+				s.tick(199);
+				s.put(s.centre.north(), Blocks.AIR.defaultBlockState());
+				s.tick(1);
+				helper.assertFalse(RiteService.holding(player) || VeldarAttachments.growth(player).saturation(), "final structure check cancels");
+				helper.assertTrue(ingot.isAlive() && shards.isAlive(), "cancelled structure spends nothing");
+				s.put(s.centre.north(), Blocks.STONE_BRICKS.defaultBlockState());
+				clickWater(s, player);
+				helper.assertTrue(RiteService.holding(player), "restored well starts again");
+				EtherRites.publish(Map.of(1, shipped.get(1), 3, shipped.get(3)));
+				s.tick(200);
+				helper.assertFalse(RiteService.holding(player) || VeldarAttachments.growth(player).saturation(), "removed definition cancels");
+				helper.assertTrue(ingot.isAlive() && shards.isAlive(), "reload spends nothing");
+				EtherRites.publish(shipped);
+				clickWater(s, player);
+				helper.assertTrue(RiteService.holding(player), "the registered rite can start again");
+				s.players.remove(connection);
+				TestUtil.Connected returned = ManaTestUtil.relog(helper, connection);
+				s.players.add(returned);
+				s.tick(200);
+				helper.assertFalse(RiteService.holding(returned.player()), "a new login has no hold");
+				helper.assertValueEqual(VeldarAttachments.growth(returned.player()), ManaGrowth.EMPTY.with(1), Component.literal("relog preserves only completed rites"));
+				helper.assertTrue(ingot.isAlive() && shards.isAlive(), "relog spends nothing");
+			} finally {
+				EtherRites.publish(shipped);
+				ingot.discard();
+				shards.discard();
+			}
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void abyssChecksHeightLightAndInventoryOffering(GameTestHelper helper) {
+		Scene s = new Scene(helper, false, false, BASIN_CENTRE);
+		BlockPos centre = new BlockPos(s.centre.getX(), -17, s.centre.getZ());
+		// A sealed chamber allows exact block-light levels even in the flat, sunlit test world.
+		for (BlockPos pos : BlockPos.betweenClosed(centre.offset(-3, -1, -3), centre.offset(3, 3, 3))) {
+			int dx = Math.abs(pos.getX() - centre.getX());
+			int dz = Math.abs(pos.getZ() - centre.getZ());
+			int dy = pos.getY() - centre.getY();
+			if (dx == 3 || dz == 3 || dy == -1 || dy == 3) s.put(pos.immutable(), Blocks.STONE.defaultBlockState());
+			else if (dy == 0 && Math.max(dx, dz) == 2) s.put(pos.immutable(), Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+			else s.put(pos.immutable(), Blocks.AIR.defaultBlockState());
+		}
+		s.put(centre, Blocks.SCULK_CATALYST.defaultBlockState());
+		// Two steps away so the catalyst masks the incoming block-light value at the intervening cell.
+		BlockPos lamp = centre.east().above();
+		s.put(lamp, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 6));
+		EtherRite rite = EtherRites.byOrder(3).orElseThrow();
+		helper.runAfterDelay(20, () -> {
+			try {
+				helper.assertValueEqual(s.level.getMaxLocalRawBrightness(centre), 6, Component.literal("vanilla reading includes the catalyst's own light"));
+				helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 6, Component.literal("level six source is two air steps away"));
+				helper.assertValueEqual(RiteStructure.check(s.level, centre, rite.pattern()), new RiteStructure.Missing(RiteStructure.Kind.LIGHT, -1), Component.literal("four light is too bright"));
+				s.put(centre.above(), Blocks.SCULK_CATALYST.defaultBlockState());
+				helper.assertTrue(RiteStructure.check(s.level, centre.above(), rite.pattern()).kind() == RiteStructure.Kind.HEIGHT, "Y = -16 is too high");
+				s.put(centre.above(), Blocks.AIR.defaultBlockState());
+				s.put(lamp, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 5));
+			} catch (RuntimeException | AssertionError e) {
+				s.close();
+				throw e;
+			}
+			helper.runAfterDelay(20, () -> {
+				try (s) {
+					helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 5, Component.literal("level five source is two air steps away"));
+					helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()) == null, "three external light at Y = -17 is valid");
+					s.put(centre.north(2), Blocks.DEEPSLATE_TILES.defaultBlockState());
+					helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()).kind() == RiteStructure.Kind.RING, "tiles do not replace bricks");
+					s.put(centre.north(2), Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+					verifyAbyssPayment(s, centre);
+				}
+				helper.succeed();
+			});
+		});
+	}
+
+	private static void verifyAbyssPayment(Scene s, BlockPos centre) {
+		GameTestHelper helper = s.helper;
+		ServerPlayer player = s.player().player();
+		player.snapTo(centre.getX() + 0.5, centre.getY(), centre.getZ() + 1.5);
+		ItemStack ingots = new ItemStack(VeldarItems.VELADIUM_INGOT, 2);
+		ItemStack wrong = new ItemStack(CrystalKind.AMBER.shard(), 6);
+		ItemStack right = new ItemStack(CrystalKind.MORION.shard(), 7);
+		player.getInventory().setItem(10, ingots);
+		player.getInventory().setItem(11, wrong);
+		player.setAttached(VeldarAttachments.MANA_GROWTH, ManaGrowth.EMPTY.with(1));
+		helper.assertTrue(s.click(player, centre, InteractionHand.MAIN_HAND) == InteractionResult.PASS, "requires saturation");
+		player.setAttached(VeldarAttachments.MANA_GROWTH, ManaGrowth.EMPTY.with(1).with(2));
+		s.click(player, centre, InteractionHand.MAIN_HAND);
+		helper.assertFalse(RiteService.holding(player), "requires morion");
+		player.getInventory().setItem(12, right);
+		long[] clock = {50_000};
+		ToLongFunction<MinecraftServer> before = RiteService.setClock(server -> clock[0]);
+		try {
+			s.click(player, centre, InteractionHand.MAIN_HAND);
+			helper.assertTrue(RiteService.holding(player), "valid pit and offering");
+			clock[0] += 299;
+			RiteService.pass(s.server);
+			helper.assertTrue(RiteService.holding(player) && right.getCount() == 7, "the hold is 300 ticks, with no payment yet");
+			player.getInventory().setItem(12, ItemStack.EMPTY);
+			clock[0]++;
+			RiteService.pass(s.server);
+			helper.assertTrue(ingots.getCount() == 2 && !VeldarAttachments.growth(player).abyss(), "removing Morion cancels without losing ingots");
+			player.getInventory().setItem(12, right);
+			ManaService.fill(player);
+			s.click(player, centre, InteractionHand.MAIN_HAND);
+			clock[0] += 300;
+			RiteService.pass(s.server);
+			helper.assertTrue(VeldarAttachments.growth(player).abyss(), "abyss awarded");
+			helper.assertTrue(right.getCount() == 1 && ingots.getCount() == 1 && wrong.getCount() == 6, "only exact offering spent");
+			helper.assertTrue(ManaRules.reserve(player) == 30 && ManaService.centi(player) == 2400, "six reserve with no refill");
+		} finally {
+			RiteService.setClock(before);
+		}
+	}
+
+	private static void buildWell(Scene s) {
+		s.put(s.centre.below(), Blocks.STONE_BRICKS.defaultBlockState());
+		for (int x = -1; x <= 1; x++) {
+			for (int z = -1; z <= 1; z++) {
+				if (x == 0 && z == 0) continue;
+				s.put(s.centre.offset(x, 0, z), Blocks.STONE_BRICKS.defaultBlockState());
+				if (x != 0 && z != 0) s.put(s.centre.offset(x, 1, z), Blocks.LANTERN.defaultBlockState());
+			}
+		}
+		s.put(s.centre, Blocks.WATER.defaultBlockState());
+	}
+
+	private static ServerPlayer wellPlayer(Scene s) {
+		ServerPlayer p = s.player().player();
+		p.snapTo(s.centre.getX() + 0.5, s.centre.getY() + 1, s.centre.getZ() + 1.5);
+		p.lookAt(Anchor.EYES, Vec3.atBottomCenterOf(s.centre));
+		return p;
+	}
+
+	private static InteractionResult clickWater(Scene s, ServerPlayer player) {
+		BlockHitResult hit = (BlockHitResult) player.pick(player.blockInteractionRange(), 1.0F, false);
+		s.helper.assertValueEqual(hit.getBlockPos(), s.centre.below(), Component.literal("vanilla dry ray hits the basin floor"));
+		return UseBlockCallback.EVENT.invoker().interact(player, s.level, InteractionHand.MAIN_HAND, hit);
+	}
+
+	private static ItemEntity offering(Scene s, Item item, int count) {
+		ItemEntity entity = new ItemEntity(s.level, s.centre.getX() + 0.5, s.centre.getY() + 0.6,
+			s.centre.getZ() + 0.5, new ItemStack(item, count));
+		s.level.addFreshEntity(entity);
+		return entity;
+	}
+
 }
