@@ -24,6 +24,8 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 import dev.veldar.VeldarPermissions;
+import dev.veldar.crystal.CrystalKind;
+import dev.veldar.protect.Protection;
 import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SmallCrucibleRecipe;
 import dev.veldar.rite.crucible.SmallCrucibleRites;
@@ -67,6 +69,12 @@ public final class CrucibleBlock extends BaseEntityBlock {
 			InteractionHand hand, BlockHitResult hit) {
 		if (!(level.getBlockEntity(pos) instanceof CrucibleBlockEntity crucible)) return InteractionResult.PASS;
 		if (!(level instanceof ServerLevel serverLevel)) return InteractionResult.SUCCESS;
+		if (CrystalKind.isShard(held.getItem())) {
+			if (Protection.needsKeeping(held)) return InteractionResult.FAIL;
+			if (crucible.depositShards(player.getUUID(), held)) return InteractionResult.SUCCESS;
+			player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
+			return InteractionResult.FAIL;
+		}
 		boolean ordinary = SmallCrucibleRecipe.isOrdinary(crucible.getItem());
 		if (player.isSecondaryUseActive() && held.isEmpty()) {
 			if (ordinary || CrucibleRiteService.isClaimedBySmallRite(crucible)) {

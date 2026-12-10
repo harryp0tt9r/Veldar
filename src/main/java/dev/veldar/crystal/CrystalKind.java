@@ -53,6 +53,13 @@ public enum CrystalKind {
 		return shard;
 	}
 
+	public static boolean isShard(Item item) {
+		for (CrystalKind kind : values()) {
+			if (kind.shard == item) return true;
+		}
+		return false;
+	}
+
 	public static void init() {
 	}
 }

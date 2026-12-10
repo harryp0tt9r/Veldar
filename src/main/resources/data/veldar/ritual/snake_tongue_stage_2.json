@@ -3,9 +3,13 @@
   "step": 2,
   "reserve_gate": 30,
   "mana_percent": 35,
-  "shards_enabled": false,
+  "shards_enabled": true,
+  "shards": [
+    { "item": "veldar:jacinth_shard", "count": 8 },
+    { "item": "veldar:serpentine_shard", "count": 8 }
+  ],
   "gift": { "item": "minecraft:tipped_arrow", "count": 8, "poison": true },
-  "alloy": { "item": "minecraft:iron_ingot", "count": 2 },
+  "alloy": { "item": "veldar:veladium_ingot", "count": 2 },
   "memory": { "item": "minecraft:rotten_flesh", "count": 6 },
   "hand": { "item": "minecraft:written_book", "count": 1, "signed_by_owner": true }
 }

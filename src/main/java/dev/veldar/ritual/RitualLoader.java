@@ -13,9 +13,11 @@ import java.util.TreeMap;
 
 import org.jspecify.annotations.Nullable;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
@@ -35,6 +37,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.resource.v1.DataResourceLoader;
 
 import dev.veldar.Veldar;
+import dev.veldar.crystal.CrystalKind;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.text.AdminChannel;
@@ -42,6 +45,7 @@ import dev.veldar.text.AdminChannel;
 public final class RitualLoader extends SimplePreparableReloadListener<RitualLoader.Parsed> {
 	public static final Identifier ID = Veldar.id("rituals");
 	private static final FileToIdConverter FILES = FileToIdConverter.json("ritual");
+	private static final Identifier VELADIUM = Veldar.id("veladium_ingot");
 	private static final Identifier IRON = BuiltInRegistries.ITEM.getKey(Items.IRON_INGOT);
 	private static final Identifier FLESH = BuiltInRegistries.ITEM.getKey(Items.ROTTEN_FLESH);
 	private static final Identifier BOOK = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
@@ -136,8 +140,8 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 
 	private static void validate(Identifier file, RitualStep step, Map<Identifier, RitualStep> next,
 			Map<Identifier, Identifier> seen, List<String> errors) {
-		if (step.step() != 2 || step.reserveGate() != 30 || step.manaPercent() != 35 || step.shardsEnabled()) {
-			errors.add(file + ": требуются step=2, reserve_gate=30, mana_percent=35, shards_enabled=false");
+		if (step.step() != 2 || step.reserveGate() != 30 || step.manaPercent() != 35) {
+			errors.add(file + ": требуются step=2, reserve_gate=30, mana_percent=35");
 			return;
 		}
 		if (Masters.byId(step.master()).isEmpty()) {
@@ -154,6 +158,7 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 			errors.add(file + ": мастер уже определён в " + previous);
 			return;
 		}
+		if (!validateShards(file, step, errors)) return;
 		for (RitualRequirement requirement : List.of(step.gift(), step.alloy(), step.memory(), step.hand())) {
 			if (!BuiltInRegistries.ITEM.containsKey(requirement.item())) {
 				errors.add(file + ": неизвестный предмет " + requirement.item());
@@ -170,8 +175,9 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 				+ (expectedGift.poison() ? " с ядом" : ""));
 			return;
 		}
-		if (!step.alloy().item().equals(IRON) || step.alloy().count() != 2) {
-			errors.add(file + ": Сплав требует minecraft:iron_ingot x2");
+		boolean legacyAlloy = !step.shardsEnabled() && step.alloy().item().equals(IRON);
+		if ((!step.alloy().item().equals(VELADIUM) && !legacyAlloy) || step.alloy().count() != 2) {
+			errors.add(file + ": Сплав требует " + VELADIUM + " x2");
 			return;
 		}
 		if (!step.memory().item().equals(FLESH) || step.memory().count() != 6) {
@@ -185,6 +191,26 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 		next.put(step.master(), step);
 	}
 
+	private static boolean validateShards(Identifier file, RitualStep step, List<String> errors) {
+		if (step.shards().size() != (step.shardsEnabled() ? 2 : 0)) {
+			errors.add(file + ": shards_enabled=true требует два вида осколков, false — пустую цену");
+			return false;
+		}
+		Set<Identifier> seen = new HashSet<>();
+		for (RitualShardCost cost : step.shards()) {
+			var item = BuiltInRegistries.ITEM.get(cost.item());
+			if (item.isEmpty() || !CrystalKind.isShard(item.orElseThrow().value())) {
+				errors.add(file + ": неизвестный вид осколка " + cost.item());
+				return false;
+			}
+			if (!seen.add(cost.item())) {
+				errors.add(file + ": повтор вида осколка " + cost.item());
+				return false;
+			}
+		}
+		return true;
+	}
+
 	private static RitualRequirement gift(net.minecraft.world.item.Item item, int count, boolean poison) {
 		return new RitualRequirement(BuiltInRegistries.ITEM.getKey(item), count, false, poison);
 	}
@@ -193,10 +219,37 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 		for (String key : object.keySet()) {
 			if (!allowed.contains(key)) errors.add(file + ": неизвестное поле " + path + key);
 		}
+		if (!path.isEmpty()) return;
+		if (object.has("shards")) checkShardFields(file, object.get("shards"), errors);
 		for (String key : List.of("gift", "alloy", "memory", "hand")) {
-			if (path.isEmpty() && object.get(key) instanceof JsonObject requirement) {
+			if (object.get(key) instanceof JsonObject requirement) {
 				checkFields(file, requirement, RitualRequirement.FIELDS, key + ".", errors);
 			}
+		}
+	}
+
+	private static void checkShardFields(Identifier file, JsonElement value, List<String> errors) {
+		if (!(value instanceof JsonArray shards)) {
+			errors.add(file + ": shards должен быть массивом");
+			return;
+		}
+		for (int i = 0; i < shards.size(); i++) {
+			if (!(shards.get(i) instanceof JsonObject shard)) continue;
+			String path = "shards[" + i + "].";
+			checkFields(file, shard, RitualShardCost.FIELDS, path, errors);
+			if (!isInteger(shard.get("count"))) {
+				errors.add(file + ": " + path + "count должен быть целым числом");
+			}
+		}
+	}
+
+	private static boolean isInteger(@Nullable JsonElement value) {
+		if (!(value instanceof JsonPrimitive number) || !number.isNumber()) return false;
+		try {
+			number.getAsBigDecimal().intValueExact();
+			return true;
+		} catch (ArithmeticException ignored) {
+			return false;
 		}
 	}
 

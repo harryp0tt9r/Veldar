@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -41,6 +42,7 @@ import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.ritual.RitualReloadResult;
 import dev.veldar.ritual.RitualRequirement;
+import dev.veldar.ritual.RitualShardCost;
 import dev.veldar.ritual.RitualStep;
 import dev.veldar.ritual.RitualTable;
 import dev.veldar.ritual.Rituals;
@@ -60,6 +62,19 @@ public class RitualDataGameTest {
 		"lodestar", new Gift("amethyst_shard", 16)
 	);
 
+	private static final Map<String, List<String>> SHARDS = Map.of(
+		"iron_heart", List.of("rock_crystal", "morion"),
+		"night_hag", List.of("serpentine", "morion"),
+		"storm_petrel", List.of("rock_crystal", "amber"),
+		"starfall", List.of("amber", "morion"),
+		"dry_wind", List.of("rock_crystal", "jacinth"),
+		"snake_tongue", List.of("jacinth", "serpentine"),
+		"great_serpent", List.of("serpentine", "amber"),
+		"windfall", List.of("jacinth", "amber"),
+		"earth_rumble", List.of("jacinth", "morion"),
+		"lodestar", List.of("rock_crystal", "serpentine")
+	);
+
 	@GameTest
 	public void shippedStageTwoTable(GameTestHelper helper) {
 		RitualTable before = Rituals.table();
@@ -75,7 +90,12 @@ public class RitualDataGameTest {
 				helper.assertValueEqual(step.gift().count(), gift.count(), Component.literal(def.path() + " gift count"));
 				helper.assertValueEqual(step.reserveGate(), 30, Component.literal(def.path() + " gate"));
 				helper.assertValueEqual(step.manaPercent(), 35, Component.literal(def.path() + " percent"));
-				helper.assertFalse(step.shardsEnabled(), def.path() + " shards disabled");
+				helper.assertTrue(step.shardsEnabled(), def.path() + " shards enabled");
+				helper.assertValueEqual(step.shards(), SHARDS.get(def.path()).stream()
+					.map(kind -> new RitualShardCost(TestUtil.id(kind + "_shard"), 8)).toList(),
+					Component.literal(def.path() + " ordered shard costs"));
+				helper.assertValueEqual(step.alloy().item(), TestUtil.id("veladium_ingot"),
+					Component.literal(def.path() + " veladium alloy"));
 				helper.assertValueEqual(step.requirement(Direction.NORTH), step.gift(), Component.literal(def.path() + " north"));
 				helper.assertValueEqual(step.requirement(Direction.EAST), step.alloy(), Component.literal(def.path() + " east"));
 				helper.assertValueEqual(step.requirement(Direction.SOUTH), step.memory(), Component.literal(def.path() + " south"));
@@ -169,6 +189,88 @@ public class RitualDataGameTest {
 			Rituals.restore(before);
 		}
 		helper.succeed();
+	}
+
+	@GameTest
+	public void shardPriceValidationPreservesLegacyAndPublishedSnapshot(GameTestHelper helper) {
+		MinecraftServer server = server(helper);
+		RitualTable before = Rituals.table();
+		try {
+			RitualTable shippedTable = RitualLoader.reloadFrom(server.getResourceManager(), server.registryAccess()).table();
+			JsonObject modern = JsonParser.parseString(shipped("iron_heart")).getAsJsonObject();
+			JsonObject legacy = modern.deepCopy();
+			legacy.addProperty("shards_enabled", false);
+			legacy.remove("shards");
+			legacy.getAsJsonObject("alloy").addProperty("item", "minecraft:iron_ingot");
+			RitualReloadResult loaded = reloadWithPack(helper, "legacy-iron", ironHeart(legacy), true);
+			helper.assertTrue(loaded.published() && loaded.errors().isEmpty(), "historical iron and disabled shards still load");
+			RitualStep step = loaded.table().stage2(TestUtil.id("iron_heart")).orElseThrow();
+			helper.assertTrue(!step.shardsEnabled() && step.shards().isEmpty(), "legacy step has no shard charge");
+			helper.assertValueEqual(step.alloy().item(), Identifier.withDefaultNamespace("iron_ingot"),
+				Component.literal("legacy alloy remains iron"));
+			helper.assertValueEqual(loaded.table().steps().size(), shippedTable.steps().size(), Component.literal("complete mixed table"));
+
+			JsonObject disabled = modern.deepCopy();
+			disabled.addProperty("shards_enabled", false);
+			disabled.remove("shards");
+			RitualReloadResult modernDisabled = reloadWithPack(helper, "disabled-veladium", ironHeart(disabled), true);
+			helper.assertTrue(modernDisabled.published() && modernDisabled.errors().isEmpty(), "modern alloy may keep shards disabled");
+			RitualTable good = modernDisabled.table();
+			assertRejected(helper, reloadWithPack(helper, "missing-shard-cost", ironHeart(withoutShards(modern)), true),
+				good, "enabled without costs");
+			JsonObject disabledWithPrice = modern.deepCopy();
+			disabledWithPrice.addProperty("shards_enabled", false);
+			assertRejected(helper, reloadWithPack(helper, "unexpected-shard-cost", ironHeart(disabledWithPrice), true),
+				good, "disabled with costs");
+			JsonObject modernIron = modern.deepCopy();
+			modernIron.getAsJsonObject("alloy").addProperty("item", "minecraft:iron_ingot");
+			assertRejected(helper, reloadWithPack(helper, "modern-iron", ironHeart(modernIron), true), good, "enabled with iron");
+
+			JsonObject duplicate = modern.deepCopy();
+			JsonArray shards = duplicate.getAsJsonArray("shards");
+			shards.set(1, shards.get(0).deepCopy());
+			assertRejected(helper, reloadWithPack(helper, "duplicate-shard-cost", ironHeart(duplicate), true),
+				good, "same shard twice");
+			JsonObject unknown = modern.deepCopy();
+			unknown.getAsJsonArray("shards").get(1).getAsJsonObject().addProperty("item", "veldar:invalid_shard");
+			assertRejected(helper, reloadWithPack(helper, "unknown-shard-cost", ironHeart(unknown), true),
+				good, "unregistered shard");
+			JsonObject vanilla = modern.deepCopy();
+			vanilla.getAsJsonArray("shards").get(1).getAsJsonObject().addProperty("item", "minecraft:amethyst_shard");
+			assertRejected(helper, reloadWithPack(helper, "vanilla-shard-cost", ironHeart(vanilla), true),
+				good, "vanilla shard is not a ritual shard");
+			JsonObject zero = modern.deepCopy();
+			zero.getAsJsonArray("shards").get(1).getAsJsonObject().addProperty("count", 0);
+			assertRejected(helper, reloadWithPack(helper, "zero-shard-cost", ironHeart(zero), true), good, "zero shard cost");
+			JsonObject fractional = modern.deepCopy();
+			fractional.getAsJsonArray("shards").get(1).getAsJsonObject().addProperty("count", 8.5);
+			assertRejected(helper, reloadWithPack(helper, "fractional-shard-cost", ironHeart(fractional), true),
+				good, "fractional shard cost");
+			JsonObject overflow = modern.deepCopy();
+			overflow.getAsJsonArray("shards").get(1).getAsJsonObject().addProperty("count", (1L << 32) + 8);
+			assertRejected(helper, reloadWithPack(helper, "overflow-shard-cost", ironHeart(overflow), true),
+				good, "overflowing shard cost");
+			JsonObject nullPrice = disabled.deepCopy();
+			nullPrice.add("shards", com.google.gson.JsonNull.INSTANCE);
+			assertRejected(helper, reloadWithPack(helper, "null-shard-cost", ironHeart(nullPrice), true),
+				good, "explicit null is not an empty shard list");
+			JsonObject extra = modern.deepCopy();
+			extra.getAsJsonArray("shards").get(1).getAsJsonObject().addProperty("unused", true);
+			assertRejected(helper, reloadWithPack(helper, "unknown-shard-field", ironHeart(extra), true), good, "unknown cost field");
+		} finally {
+			Rituals.restore(before);
+		}
+		helper.succeed();
+	}
+
+	private static Map<String, String> ironHeart(JsonObject json) {
+		return Map.of("veldar/ritual/iron_heart_stage_2.json", json.toString());
+	}
+
+	private static JsonObject withoutShards(JsonObject json) {
+		JsonObject copy = json.deepCopy();
+		copy.remove("shards");
+		return copy;
 	}
 
 	private static void assertRejected(GameTestHelper helper, RitualReloadResult result, RitualTable expected, String what) {

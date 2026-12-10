@@ -97,7 +97,9 @@ public final class CrucibleRiteService {
 		CrucibleRiteCatalog.Definition definition = found.orElseThrow();
 		int reserve = CrucibleRiteRules.reserve(owner);
 		if (reserve < definition.reserveGate()) return refuse(owner, "reserve");
-		if (definition.shardsEnabled()) return refuse(owner, "shards");
+		if (CrucibleRiteShards.plan(crucible, owner.getUUID(), definition.shards(), false).isEmpty()) {
+			return refuse(owner, "shards");
+		}
 		int price = definition.price(reserve);
 		CrucibleRitePayment payment = payers(level, crucible.getBlockPos(), owner, entry, price, false);
 		if (!payment.canPay()) return refuse(owner, "ether");
@@ -150,7 +152,7 @@ public final class CrucibleRiteService {
 			commit(rite, crucible, online);
 			return;
 		}
-		if (rite.elapsed % 20 == 0 && !validStructure(rite, crucible, online, false)) {
+		if (rite.elapsed % 20 == 0 && !validStructure(rite, crucible, online)) {
 			finishAbort(rite, null);
 			return;
 		}
@@ -173,7 +175,7 @@ public final class CrucibleRiteService {
 	}
 
 	private static void commit(Rite rite, CrucibleBlockEntity crucible, ServerPlayer online) {
-		if (COMPLETED.contains(rite.nonce) || !RITES.containsKey(rite.centre)) return;
+		if (COMPLETED.contains(rite.nonce) || RITES.get(rite.centre) != rite) return;
 		ServerLevel level = (ServerLevel) crucible.getLevel();
 		MasterEntry current = MasterRegistry.get(level.getServer()).entry(rite.master);
 		if (current == null || !validCentreAndClaims(rite, crucible, online)) {
@@ -184,7 +186,9 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
-		if (rite.definition.shardsEnabled()) {
+		var shards = CrucibleRiteShards.plan(crucible, online.getUUID(), rite.definition.shards(), false);
+		if (shards.isEmpty()) {
+			online.sendSystemMessage(text("shards"));
 			finishAbort(rite, null);
 			return;
 		}
@@ -213,6 +217,7 @@ public final class CrucibleRiteService {
 			((PedestalBlockEntity) entity).consumeForRite(rite.nonce, rite.definition.offerings().get(i).count());
 		}
 		payment.spend();
+		shards.orElseThrow().spend(crucible, online.getUUID());
 		MasterService.PromoteResult promoted = MasterService.promoteRite(level.getServer(), rite.master, rite.registryInstance,
 			online.getUUID(), rite.revision);
 		if (promoted.status() != MasterService.PromoteStatus.CHANGED) {
@@ -229,7 +234,7 @@ public final class CrucibleRiteService {
 		finish(rite);
 	}
 
-	private static boolean validStructure(Rite rite, CrucibleBlockEntity crucible, ServerPlayer online, boolean commit) {
+	private static boolean validStructure(Rite rite, CrucibleBlockEntity crucible, ServerPlayer online) {
 		return validCentreAndClaims(rite, crucible, online) && validPedestals(rite, crucible, online);
 	}
 
@@ -291,7 +296,7 @@ public final class CrucibleRiteService {
 	}
 
 	private static boolean claims(Rite rite) {
-		if (!CLAIMS.containsKey(rite.centre)) return false;
+		if (!new Claim(rite.centre, rite.nonce).equals(CLAIMS.get(rite.centre))) return false;
 		for (BlockPos pedestal : rite.pedestals) {
 			Claim claim = CLAIMS.get(GlobalPos.of(rite.centre.dimension(), pedestal));
 			if (claim == null || !claim.nonce.equals(rite.nonce)) return false;
@@ -337,21 +342,16 @@ public final class CrucibleRiteService {
 		GlobalPos removed = GlobalPos.of(level.dimension(), pos);
 		Rite direct = RITES.get(removed);
 		if (direct != null) {
-			finishAbort(direct, flaggedPenalty(direct));
+			finishAbort(direct, null);
 			return;
 		}
 		Claim claim = CLAIMS.get(removed);
 		if (claim != null) {
 			if (SmallCrucibleRites.abort(claim.centre)) return;
 			Rite rite = RITES.get(claim.centre);
-			if (rite != null) finishAbort(rite, flaggedPenalty(rite));
+			if (rite != null) finishAbort(rite, null);
 			else CLAIMS.remove(removed);
 		}
-	}
-
-	private static @Nullable String flaggedPenalty(Rite rite) {
-		AbortFlag flag = FLAGS.get(rite.owner.getUUID());
-		return flag != null && flag != AbortFlag.PVP ? "failed" : null;
 	}
 
 	public static boolean shiftCancel(ServerPlayer player, CrucibleBlockEntity crucible) {
@@ -366,17 +366,25 @@ public final class CrucibleRiteService {
 	}
 
 	private static void finishAbort(Rite rite, @Nullable String penalty) {
-		if (!RITES.containsKey(rite.centre)) return;
-		if (penalty != null) {
-			ServerLevel level = rite.owner.level() instanceof ServerLevel serverLevel ? serverLevel : null;
-			MasterEntry entry = MasterRegistry.get(rite.owner.level().getServer()).entry(rite.master);
-			if (level != null && entry != null) {
-				CrucibleRitePayment payment = payers(level, rite.centre.pos(), rite.owner, entry, rite.price, true);
-				if (payment.canPay()) payment.spend();
-			}
-			rite.owner.sendSystemMessage(text(penalty));
-		}
+		if (RITES.get(rite.centre) != rite) return;
+		if (penalty != null) rite.owner.sendSystemMessage(text(spendPenalty(rite) ? penalty : "aborted"));
 		finish(rite);
+	}
+
+	private static boolean spendPenalty(Rite rite) {
+		ServerLevel level = rite.owner.level().getServer().getLevel(rite.centre.dimension());
+		BlockPos pos = rite.centre.pos();
+		if (level == null || !level.hasChunkAt(pos)
+			|| !(level.getBlockEntity(pos) instanceof CrucibleBlockEntity crucible)
+			|| !validStructure(rite, crucible, rite.owner)) return false;
+		MasterEntry entry = MasterRegistry.get(level.getServer()).entry(rite.master);
+		if (entry == null) return false;
+		var shards = CrucibleRiteShards.plan(crucible, rite.owner.getUUID(), rite.definition.shards(), true);
+		CrucibleRitePayment payment = payers(level, pos, rite.owner, entry, rite.price, true);
+		if (shards.isEmpty() || !payment.canPay()) return false;
+		payment.spend();
+		shards.orElseThrow().spend(crucible, rite.owner.getUUID());
+		return true;
 	}
 
 	private static void finish(Rite rite) {

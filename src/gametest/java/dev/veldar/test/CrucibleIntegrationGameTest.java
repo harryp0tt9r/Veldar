@@ -146,6 +146,10 @@ public final class CrucibleIntegrationGameTest {
 		helper.assertTrue(original.placeItem(level, ownerId.id(), genuine), "active rite centre stored");
 		ItemStack centreBeforeUnload = original.getItem().copy();
 		var step = dev.veldar.ritual.Rituals.stage2(master).orElseThrow();
+		List<ItemStack> stock = step.shards().stream().map(cost ->
+			new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(cost.item()).orElseThrow().value(),
+				cost.count() + 2)).toList();
+		original.setStock(owner.getUUID(), stock);
 		List<PedestalBlockEntity> originalPedestals = new java.util.ArrayList<>(4);
 		for (var direction : directions) {
 			BlockPos pos = centre.relative(direction, 2);
@@ -190,7 +194,7 @@ public final class CrucibleIntegrationGameTest {
 				CrucibleBlockEntity loaded = (CrucibleBlockEntity) level.getBlockEntity(centre);
 				helper.assertTrue(loaded != original, "reload creates a fresh crucible");
 				helper.assertValueEqual(loaded.saveWithFullMetadata(TestUtil.regs(helper)), savedCrucible,
-					Component.literal("centre stack survives exactly once"));
+					Component.literal("centre stack and shard stock survive exactly once"));
 				helper.assertTrue(ItemStack.matches(centreBeforeUnload, loaded.getItemForRender()), "centre is visible after reload");
 				for (int i = 0; i < 4; i++) {
 					PedestalBlockEntity loadedPedestal = (PedestalBlockEntity) level.getBlockEntity(centre.relative(directions.get(i), 2));
@@ -204,6 +208,11 @@ public final class CrucibleIntegrationGameTest {
 				for (int i = 0; i < 200; i++) dev.veldar.rite.crucible.CrucibleRiteService.tick(loaded);
 				helper.assertValueEqual(TestUtil.registry(helper).entry(master).stage(), 1, Component.literal("no resumed promotion"));
 				helper.assertValueEqual(dev.veldar.mana.ManaService.centi(owner), 3000, Component.literal("no resumed payment"));
+				List<ItemStack> loadedStock = loaded.getStock(owner.getUUID());
+				helper.assertValueEqual(loadedStock.size(), stock.size(), Component.literal("no stock lost to unload"));
+				for (int i = 0; i < stock.size(); i++) {
+					helper.assertTrue(ItemStack.matches(loadedStock.get(i), stock.get(i)), "unload spends no shards");
+				}
 				helper.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
 					new net.minecraft.world.phys.AABB(centre).inflate(8)).isEmpty(), "unload and reload create no item entities");
 				cleanup.run();
