@@ -40,7 +40,8 @@ public final class VeldarBlocks {
 	private static Block craftingStation(String path, boolean foundry) {
 		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, Veldar.id(path));
 		var properties = BlockBehaviour.Properties.of().setId(key).mapColor(foundry ? MapColor.METAL : MapColor.DEEPSLATE)
-			.strength(3.5F, 6.0F).sound(foundry ? SoundType.METAL : SoundType.DEEPSLATE).pushReaction(PushReaction.IMMOVEABLE);
+			.strength(3.5F, 6.0F).noOcclusion().sound(foundry ? SoundType.METAL : SoundType.WOOD)
+			.pushReaction(PushReaction.IMMOVEABLE);
 		return Registry.register(BuiltInRegistries.BLOCK, key, foundry
 			? new FoundryBlock(properties.lightLevel(state -> state.getValue(FoundryBlock.LIT) ? 13 : 0))
 			: new WorkbenchBlock(properties));
