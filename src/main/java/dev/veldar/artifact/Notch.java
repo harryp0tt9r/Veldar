@@ -26,7 +26,7 @@ public record Notch(String kind, List<String> args, int day, Optional<UUID> who,
 	public static final int MAX_ARG = 32, MAX_ARGS = 3;
 	public static final String ISSUED = "issued", FRAMED = "framed", UNKNOWN = "unknown";
 	// The first Ether rite (0.2.5): its text carries the day itself, «Пробуждение: день N»
-	public static final String AWAKENING = "awakening";
+	public static final String AWAKENING = "awakening", SATURATION = "saturation", ABYSS = "abyss";
 
 	public static final Codec<Notch> CODEC = RecordCodecBuilder.create(i -> i.group(
 		ArtifactMemory.KEY.fieldOf("kind").forGetter(Notch::kind),
@@ -67,12 +67,16 @@ public record Notch(String kind, List<String> args, int day, Optional<UUID> who,
 
 	// «Пробуждение: день N», N the world's day counted from 1; pinned. The day field keeps the zero-based day like every notch
 	public static Notch awakening(NameAndId who, int dayNumber) {
-		return new Notch(AWAKENING, List.of(Integer.toString(dayNumber)), Math.max(0, dayNumber - 1), Optional.of(who.id()), true);
+		return etherRite(AWAKENING, who, dayNumber);
+	}
+
+	public static Notch etherRite(String kind, NameAndId who, int dayNumber) {
+		return new Notch(kind, List.of(Integer.toString(dayNumber)), Math.max(0, dayNumber - 1), Optional.of(who.id()), true);
 	}
 
 	// Whether the text already says the day, so a tooltip line does not add «(день N)» to it
 	public boolean selfDated() {
-		return AWAKENING.equals(kind);
+		return AWAKENING.equals(kind) || SATURATION.equals(kind) || ABYSS.equals(kind);
 	}
 
 	// Monotonic day number of the server: overworld game time / 24000

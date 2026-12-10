@@ -1,7 +1,9 @@
 package dev.veldar.rite;
 
 import java.util.List;
+import java.util.Optional;
 
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
@@ -11,37 +13,83 @@ import net.minecraft.world.level.block.Block;
 
 /**
  * The structure of a rite, as data: one description that the check (RiteStructure) and the plan in the chat read, so they
- * cannot drift apart. A «кострище» today: the centre block (a lit one when lit is set), and at each corner offset (x, z from
- * the centre, at the centre's height) a pillar of pillarHeight blocks of the pillar tag with one block of the topper tag on
- * top of it. Later rites (the well, the pit, the spire) bring their own shapes next to this one.
+ * cannot drift apart. The awakening has corner pillars, while the well and the pit have a square perimeter.
  */
-public record RitePattern(TagKey<Block> centre, boolean lit, List<Corner> corners, TagKey<Block> pillar, int pillarHeight, TagKey<Block> topper) {
+public record RitePattern(TagKey<Block> centre, boolean lit, Optional<Pillars> pillars, Optional<Ring> ring,
+		boolean waterSource, boolean openSky, Optional<Integer> belowY, Optional<Integer> maxLight) {
+	private static final Codec<TagKey<Block>> BLOCK_TAG = TagKey.hashedCodec(Registries.BLOCK);
+
+	public record Pillars(List<Corner> corners, TagKey<Block> pillar, int pillarHeight, TagKey<Block> topper) {
+		public Pillars {
+			corners = List.copyOf(corners);
+		}
+	}
+
+	public record Ring(int radius, TagKey<Block> blocks, Optional<TagKey<Block>> cornerTop) {
+		public static final Codec<Ring> CODEC = RecordCodecBuilder.create(i -> i.group(
+			Codec.intRange(1, 16).fieldOf("radius").forGetter(Ring::radius),
+			BLOCK_TAG.fieldOf("blocks").forGetter(Ring::blocks),
+			BLOCK_TAG.optionalFieldOf("corner_top").forGetter(Ring::cornerTop)
+		).apply(i, Ring::new));
+	}
+
+	public RitePattern(TagKey<Block> centre, boolean lit, List<Corner> corners, TagKey<Block> pillar, int pillarHeight, TagKey<Block> topper) {
+		this(centre, lit, Optional.of(new Pillars(corners, pillar, pillarHeight, topper)), Optional.empty(),
+			false, false, Optional.empty(), Optional.empty());
+	}
+
 	/** A pillar's place: blocks east (x) and south (z) of the centre. */
 	public record Corner(int x, int z) {
 		public static final Codec<Corner> CODEC = Codec.list(Codec.INT, 2, 2).xmap(list -> new Corner(list.get(0), list.get(1)), corner -> List.of(corner.x, corner.z));
 	}
 
-	public static final Codec<RitePattern> CODEC = RecordCodecBuilder.create(i -> i.group(
-		TagKey.hashedCodec(Registries.BLOCK).fieldOf("centre").forGetter(RitePattern::centre),
+	// Keep the original, flat pillar fields for existing data packs.
+	private static final Codec<RitePattern> PILLAR_CODEC = RecordCodecBuilder.create(i -> i.group(
+		BLOCK_TAG.fieldOf("centre").forGetter(RitePattern::centre),
 		Codec.BOOL.optionalFieldOf("lit", false).forGetter(RitePattern::lit),
 		Corner.CODEC.listOf(1, 16).fieldOf("corners").forGetter(RitePattern::corners),
-		TagKey.hashedCodec(Registries.BLOCK).fieldOf("pillar").forGetter(RitePattern::pillar),
+		BLOCK_TAG.fieldOf("pillar").forGetter(RitePattern::pillar),
 		Codec.intRange(1, 8).fieldOf("pillar_height").forGetter(RitePattern::pillarHeight),
-		TagKey.hashedCodec(Registries.BLOCK).fieldOf("topper").forGetter(RitePattern::topper)
+		BLOCK_TAG.fieldOf("topper").forGetter(RitePattern::topper)
 	).apply(i, RitePattern::new));
 
-	public RitePattern {
-		corners = List.copyOf(corners);
+	private static final Codec<RitePattern> RING_CODEC = RecordCodecBuilder.create(i -> i.group(
+		BLOCK_TAG.fieldOf("centre").forGetter(RitePattern::centre),
+		Ring.CODEC.fieldOf("ring").forGetter(p -> p.ring.orElseThrow()),
+		Codec.BOOL.optionalFieldOf("water_source", false).forGetter(RitePattern::waterSource),
+		Codec.BOOL.optionalFieldOf("open_sky", false).forGetter(RitePattern::openSky),
+		Codec.INT.optionalFieldOf("below_y").forGetter(RitePattern::belowY),
+		Codec.intRange(0, 15).optionalFieldOf("max_light").forGetter(RitePattern::maxLight)
+	).apply(i, (centre, ring, water, sky, below, light) ->
+		new RitePattern(centre, false, Optional.empty(), Optional.of(ring), water, sky, below, light)));
+
+	public static final Codec<RitePattern> CODEC = Codec.either(PILLAR_CODEC, RING_CODEC)
+		.xmap(shape -> shape.map(pillars -> pillars, ring -> ring), pattern -> pattern.pillars.isPresent()
+			? Either.left(pattern) : Either.right(pattern));
+
+	public List<Corner> corners() {
+		return pillars.orElseThrow().corners();
 	}
 
-	// How far the farthest corner lies from the centre along an axis: 2 for corners at +-2
+	public TagKey<Block> pillar() {
+		return pillars.orElseThrow().pillar();
+	}
+
+	public int pillarHeight() {
+		return pillars.orElseThrow().pillarHeight();
+	}
+
+	public TagKey<Block> topper() {
+		return pillars.orElseThrow().topper();
+	}
+
 	public int reach() {
+		if (ring.isPresent()) return ring.get().radius();
 		int reach = 0;
-		for (Corner corner : corners) reach = Math.max(reach, Math.max(Math.abs(corner.x), Math.abs(corner.z)));
+		for (Corner corner : corners()) reach = Math.max(reach, Math.max(Math.abs(corner.x), Math.abs(corner.z)));
 		return reach;
 	}
 
-	// The side of the square field the corners span: 5 for corners at +-2
 	public int field() {
 		return 2 * reach() + 1;
 	}
