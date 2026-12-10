@@ -34,6 +34,10 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.PEDESTAL);
 				for (MasterDef def : Masters.all()) output.accept(def.item());
 				output.accept(VeldarItems.VELADIUM_INGOT);
+				output.accept(VeldarItems.VELADIUM_HELMET);
+				output.accept(VeldarItems.VELADIUM_CHESTPLATE);
+				output.accept(VeldarItems.VELADIUM_LEGGINGS);
+				output.accept(VeldarItems.VELADIUM_BOOTS);
 				output.accept(VeldarItems.CRYSTAL_POWDER);
 				output.accept(VeldarItems.SMALL_FOUNDRY);
 				output.accept(VeldarItems.MAGICAL_WORKBENCH);

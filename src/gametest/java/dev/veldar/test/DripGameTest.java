@@ -45,7 +45,7 @@ import dev.veldar.text.Cues.Cue;
  * reserve, a drop is paid only if the Ether left stays at or above the line, the line is the larger of 30% and the
  * remainder rule, a weak passive wakes only at the line plus 10% (no flicker), creative and spectator pay nothing, the
  * hourly line, the per-second price of the road, the coalesced payloads, the accounting, the switches of power_rules.json,
- * the drip numbers in the power files and their checks. The Железное Сердце at stage 1 (the Тяжёлый удар слабее, 4%)
+ * the drip numbers in the power files and their checks. Borrowed Железное Сердце at stage 1 (the Тяжёлый удар слабее, 4%)
  * carries the drops; at reserve 10 the line is 3.00 and a drop takes 0.40.
  */
 public class DripGameTest {
@@ -56,7 +56,7 @@ public class DripGameTest {
 
 	private static FakePlayer wearer(GameTestHelper helper) {
 		FakePlayer p = ManaTestUtil.survivor(helper);
-		p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 1));
+		p.setItemSlot(EquipmentSlot.CHEST, ManaTestUtil.guestMaster(helper, p, "iron_heart", 1));
 		return p;
 	}
 
@@ -193,7 +193,7 @@ public class DripGameTest {
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				p.getInventory().setItem(20, ManaTestUtil.tiered(helper, "dry_wind", p.nameAndId(), 1, 3));
 				helper.assertValueEqual(DripService.line(p), 570, Component.literal("30% of 19 without an event"));
-				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
+				p.setItemSlot(EquipmentSlot.HEAD, ManaTestUtil.guestMaster(helper, p, "night_hag", 2));
 				helper.assertValueEqual(DripService.line(p), 1200, Component.literal("the Калитка's 12"));
 				ManaService.set(p, 1250);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("12.50 - 0.76 is under 12"));
@@ -309,7 +309,7 @@ public class DripGameTest {
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				ServerPlayer p = c.player();
 				p.setGameMode(GameType.SURVIVAL);
-				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 1));
+				p.setItemSlot(EquipmentSlot.CHEST, ManaTestUtil.guestMaster(helper, p, "iron_heart", 1));
 				c.sent();
 				CueLog.heard(p);
 				ManaService.set(p, 320);
@@ -420,7 +420,7 @@ public class DripGameTest {
 				// The remainder rule off: the line is the share alone
 				TestUtil.withTable(table -> rules(table, new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, false)), () -> {
 					p.getInventory().setItem(20, ManaTestUtil.tiered(helper, "dry_wind", p.nameAndId(), 1, 3));
-					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
+					p.setItemSlot(EquipmentSlot.HEAD, ManaTestUtil.guestMaster(helper, p, "night_hag", 2));
 					helper.assertValueEqual(DripService.line(p), 570, Component.literal("30% of 19, no remainder"));
 				});
 			} finally {

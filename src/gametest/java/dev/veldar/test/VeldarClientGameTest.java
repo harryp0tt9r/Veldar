@@ -2456,12 +2456,23 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	 * old interim line «Эфир: 2 из 10» of 0.2.2 is gone.
 	 */
 	private static void mana(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
-		// The numbers below are exact: regeneration stands still for the step
+		// Isolate the birth reserve and regeneration rate from the worn masters in the shared fixture.
+		List<EquipmentSlot> slots = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
+		List<ItemStack> worn = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			List<ItemStack> saved = slots.stream().map(player::getItemBySlot).toList();
+			for (EquipmentSlot slot : slots) player.setItemSlot(slot, ItemStack.EMPTY);
+			return saved;
+		});
 		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
 		try {
 			manaSteps(context, singleplayer);
 		} finally {
 			ManaHooks.setRegenPause(realPause);
+			singleplayer.getServer().runOnServer(server -> {
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				for (int index = 0; index < slots.size(); index++) player.setItemSlot(slots.get(index), worn.get(index));
+			});
 		}
 	}
 
@@ -2534,11 +2545,11 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	/**
 	 * 0.2.5: the flask and the signs row as the player sees them, and the settings command. The checks that need no picture run
-	 * first (ManaHudClientChecks). Then, with a reserve of 18 (the rite's +8) and 6.5 of it in the flask: the shots at the GUI
+	 * first (ManaHudClientChecks). With the rite's +8, a reserve from the worn masters and 6.5 in the flask: the shots at the GUI
 	 * sizes of the design (the window's own 427x240, 320x240, 480x270 and 640x360; the GUI size of each is set and asserted),
 	 * the price of a power that is on cooldown after a real press of X (a press that works shows none), the red flash of a
 	 * refusal, F1, creative and spectator hiding it, and the settings typed through the chat screen: «/veldar hud text units» changes the
-	 * number to «6/18», the file is written, a bad value is refused with the config as it was; the hud line is answered by the client
+	 * number to units, the file is written, a bad value is refused with the config as it was; the hud line is answered by the client
 	 * alone (a server node for the completions, ALLOW_COMMAND on the client for the answer), and every other /veldar line, «/veldar help»
 	 * among them, goes to the server untouched while the completions of the tree show. Then the flask at scale 2 and the automatic
 	 * scale of a 1280x720 window at GUI scale 1, six signs in the row at the three sizes (one of them with no art of its own: the question
@@ -2562,15 +2573,23 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	private static void manaGaugeSteps(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		context.runOnClient(ManaHudClientChecks::run);
-		singleplayer.getServer().runOnServer(server -> {
+		int max = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			CooldownService.resetAll(player);
 			CombatClock.clear(player);
 			player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, false, false, false));
 			ManaService.set(player, 650);
+			int wornMasters = 0;
+			if (player.getItemBySlot(EquipmentSlot.HEAD).is(VeldarItems.NIGHT_HAG)) wornMasters++;
+			if (player.getItemBySlot(EquipmentSlot.CHEST).is(VeldarItems.IRON_HEART)) wornMasters++;
+			if (player.getItemBySlot(EquipmentSlot.LEGS).is(VeldarItems.STORM_PETREL)) wornMasters++;
+			if (player.getItemBySlot(EquipmentSlot.FEET).is(VeldarItems.STARFALL)) wornMasters++;
+			int expected = 1800 + 300 * wornMasters;
+			check(ManaService.maxCenti(player) == expected, "the rite and each worn master contribute to the reserve");
+			return expected;
 		});
-		context.waitFor(mc -> ClientMana.get() != null && ClientMana.get().maxCenti() == 1800 && ClientMana.get().centi() == 650, 40);
-		context.waitFor(mc -> ManaHud.holdsMaster() && Math.abs(ManaHud.shown() - 650F / 1800F) < 0.001F, 60);
+		context.waitFor(mc -> ClientMana.get() != null && ClientMana.get().maxCenti() == max && ClientMana.get().centi() == 650, 40);
+		context.waitFor(mc -> ManaHud.holdsMaster() && Math.abs(ManaHud.shown() - 650F / max) < 0.001F, 60);
 		context.runOnClient(mc -> {
 			mc.gui.hud.getChat().clearMessages(false);
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
@@ -2579,7 +2598,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		OVERLAY.clear();
 		CHAT.clear();
 
-		// The flask at the sizes of the design: 6.5 of 18, «6.5/18» beside it (the default text since 0.2.14)
+		// The flask at the sizes of the design, with 6.5 Ether and the reserve of the rite and worn equipment.
 		context.runOnClient(mc -> HudConfig.DEFAULT.apply());
 		guiShot(context, 854, 480, "mana_gauge_427x240");
 		guiShot(context, 640, 480, "mana_gauge_320x240");
@@ -2604,9 +2623,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(readyEvent > 0, "the loadout has an event that is ready, or the tick is not tested");
 		context.waitFor(mc -> ManaHud.remainderUnits() == readyEvent, 40);
 
-		bindweedPrices(context, singleplayer);
+		bindweedPrices(context, singleplayer, max);
 		singleplayer.getServer().runOnServer(server -> ManaService.set(singleplayer.getConnection().getServerPlayer(), 650));
-		context.waitFor(mc -> ClientMana.get().centi() == 650 && Math.abs(ManaHud.shown() - 650F / 1800F) < 0.001F, 40);
+		context.waitFor(mc -> ClientMana.get().centi() == 650 && Math.abs(ManaHud.shown() - 650F / max) < 0.001F, 40);
 
 		// 0.2.14: the flask in the top right corner under one harmful effect. Vanilla draws the harmful row at y 27 whether or not good
 		// effects exist, so the flask sits 51 px lower than bare (3 + 51), and the tooltip hint lines are in the shots of the masters above
@@ -2741,27 +2760,28 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		guiShot(context, 640, 480, "signs_gauge_bottom_left_320x240");
 		context.runOnClient(mc -> HudConfig.DEFAULT.apply());
 		context.runOnClient(mc -> ClientSigns.clear());
-		singleplayer.getServer().runOnServer(server -> {
+		int withoutRite = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			player.removeAttached(VeldarAttachments.MANA_GROWTH);
 			CooldownService.resetAll(player);
-			ManaService.fill(player);
+			return ManaService.fill(player);
 		});
-		context.waitFor(mc -> ClientMana.get().maxCenti() == 1000 && ClientMana.get().centi() == 1000, 40);
+		check(withoutRite == max - 800, "removing the rite removes eight from the reserve");
+		context.waitFor(mc -> ClientMana.get().maxCenti() == withoutRite && ClientMana.get().centi() == withoutRite, 40);
 		selectHotbar(context, PLAIN_PICKAXE_SLOT);
 		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 	}
 
-	private static void bindweedPrices(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
+	private static void bindweedPrices(ClientGameTestContext context, TestSingleplayerContext singleplayer, int max) {
 		BindweedScene scene = enterBindweedScene(context, singleplayer);
 		OVERLAY.clear();
 		try {
 			singleplayer.getServer().runOnServer(server -> {
 				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 				CooldownService.resetAll(player);
-				ManaService.set(player, 1800);
+				ManaService.fill(player);
 			});
-			context.waitFor(mc -> ClientMana.get().centi() == 1800 && Math.abs(ManaHud.shown() - 1F) < 0.001F, 40);
+			context.waitFor(mc -> ClientMana.get().centi() == max && Math.abs(ManaHud.shown() - 1F) < 0.001F, 40);
 			check(context.computeOnClient(mc -> ManaHud.previewTicks() == 0 && ManaHud.flashTicks() == 0), "no price shows before a press");
 			context.getInput().pressKey(VeldarKeys.ABILITY);
 			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(BINDWEED)), 40);
@@ -2769,7 +2789,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			context.getInput().pressKey(VeldarKeys.ABILITY);
 			context.waitFor(mc -> overlay(mc, SERPENT_HOTBAR_SLOT) > 0, 20);
 			singleplayer.getServer().runOnServer(server -> ManaService.set(singleplayer.getConnection().getServerPlayer(), 1200));
-			context.waitFor(mc -> Math.abs(ManaHud.shown() - 1200F / 1800F) < 0.001F, 20);
+			context.waitFor(mc -> Math.abs(ManaHud.shown() - 1200F / max) < 0.001F, 20);
 			context.getInput().pressKey(VeldarKeys.ABILITY);
 			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.BINDWEED_WAIT)), 20);
 			check(context.computeOnClient(mc -> ManaHud.previewTicks() == 0 && ManaHud.flashTicks() == 0),
@@ -2806,7 +2826,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 				ManaService.fill(player);
 				ManaService.warm(player);
 			});
-			context.waitFor(mc -> ClientMana.get().centi() == 1800, 20);
+			context.waitFor(mc -> ClientMana.get().centi() == max, 20);
 			context.getInput().pressKey(VeldarKeys.ABILITY);
 			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(BINDWEED)), 40);
 			singleplayer.getServer().runOnServer(server -> ManaService.set(singleplayer.getConnection().getServerPlayer(), 10));

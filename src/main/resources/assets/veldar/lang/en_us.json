@@ -323,6 +323,10 @@
 	"key.veldar.reserve_1": "Третья способность",
 
 	"item.veldar.veladium_ingot": "Слиток веладия",
+	"item.veldar.veladium_helmet": "Веладиевый шлем",
+	"item.veldar.veladium_chestplate": "Веладиевый нагрудник",
+	"item.veldar.veladium_leggings": "Веладиевые поножи",
+	"item.veldar.veladium_boots": "Веладиевые ботинки",
 	"block.veldar.last_hearth": "Последний Очаг",
 	"item.veldar.last_hearth": "Последний Очаг",
 	"block.veldar.crucible": "Малое Горнило",

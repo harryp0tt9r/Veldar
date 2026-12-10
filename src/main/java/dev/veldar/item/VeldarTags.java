@@ -19,6 +19,7 @@ public final class VeldarTags {
 
 	// Repair material of the masters' metal: empty, since masters are unbreakable and netherite must not repair them
 	public static final TagKey<Item> REPAIRS_MASTER = TagKey.create(Registries.ITEM, Veldar.id("repairs_master"));
+	public static final TagKey<Item> REPAIRS_VELADIUM = TagKey.create(Registries.ITEM, Veldar.id("repairs_veladium"));
 
 	// The four bosses the offensive powers leave alone, and the «вставшие» (the risen) Был человек needs; vanilla has no
 	// boss tag (CanAffect)

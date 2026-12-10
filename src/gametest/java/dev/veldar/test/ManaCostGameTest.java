@@ -320,7 +320,7 @@ public class ManaCostGameTest {
 	}
 
 	/**
-	 * The price is cut to the reserve when above it (the Заслон costs 14 and the reserve is 10: all of it), free at 0 or with
+	 * The price is cut to the reserve when above it (the Заслон costs 14 with an owned chestpiece and the reserve is 13: all of it), free at 0 or with
 	 * no class, and a reaction or a drop is not a key press' business. At least 1 when the price is above 0.
 	 */
 	@GameTest
@@ -330,12 +330,12 @@ public class ManaCostGameTest {
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 3));
 				ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
-				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 10, Component.literal("14 cut to the reserve of 10"));
-				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 10, Component.literal("12 cut to 10"));
+				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 13, Component.literal("14 cut to the reserve of 13"));
+				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 12, Component.literal("12 fits the reserve of 13"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "tocsin")), 0, Component.literal("no class: free"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "heavy_hit")), 0, Component.literal("a drop is paid by drip"));
 				reserveNineteen(helper, p);
-				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 14, Component.literal("14 within a reserve of 19"));
+				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 14, Component.literal("14 within a reserve of 22"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 12, Component.literal("12"));
 
 				ItemStack hoe = TestUtil.master(helper, "earth_rumble", p.nameAndId(), 3);
@@ -355,7 +355,7 @@ public class ManaCostGameTest {
 					ManaHooks.setCostMultiplier((player, g) -> 1.5);
 					helper.assertValueEqual(ManaService.cost(p, patrol), 3, Component.literal("2 x 1.5"));
 					ManaHooks.setCostMultiplier((player, g) -> 100.0);
-					helper.assertValueEqual(ManaService.cost(p, patrol), 19, Component.literal("200 cut to the reserve of 19"));
+					helper.assertValueEqual(ManaService.cost(p, patrol), 22, Component.literal("200 cut to the reserve of 22"));
 				} finally {
 					ManaHooks.setCostMultiplier(before);
 				}
@@ -415,7 +415,7 @@ public class ManaCostGameTest {
 			try {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("patrol FIRED"), Component.literal("fired"));
-				helper.assertValueEqual(ManaService.centi(p), 700, Component.literal("3 of 10 spent"));
+				helper.assertValueEqual(ManaService.centi(p), 1000, Component.literal("3 of 13 spent"));
 			} finally {
 				ManaHooks.setCostMultiplier(before);
 				ManaTestUtil.done(p);
@@ -532,7 +532,7 @@ public class ManaCostGameTest {
 			try {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("patrol FIRED"), Component.literal("fired"));
-				helper.assertValueEqual(ManaService.centi(p), 800, Component.literal("2 of 10 spent in creative"));
+				helper.assertValueEqual(ManaService.centi(p), 1100, Component.literal("2 of 13 spent in creative"));
 			} finally {
 				ManaTestUtil.done(p);
 			}

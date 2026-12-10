@@ -13,6 +13,7 @@ import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.access.AccessService;
 import dev.veldar.artifact.ArtifactData;
+import dev.veldar.artifact.ArtifactGroup;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.data.HearthData;
@@ -20,8 +21,12 @@ import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.VeldarAttachments;
-import dev.veldar.memory.MemoryRules;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.reserve.ReserveSources;
+import dev.veldar.master.MasterDef;
+import dev.veldar.master.Masters;
+import dev.veldar.memory.MemoryRules;
+import dev.veldar.power.PowerSlot;
 import dev.veldar.power.table.PowerTables;
 import dev.veldar.rite.EtherRites;
 
@@ -29,11 +34,10 @@ import dev.veldar.rite.EtherRites;
  * The numbers of the Ether core (docs/MANA_CORE.md, «Резерв: откуда он берётся» and «Восстановление»), as pure rules:
  * the reserve of a player and the rate Ether returns at. Nothing here writes anything.
  * <p>
- * reserve = min(100, 10 + items + growth) - pledge. Items in 0.2 are the memory of the player's own master items: +3 per
- * tier 1-3, at most 9, taken from the best single item on the player (worn or in the inventory), never the sum; an item
- * the player only has access to (a guest's) raises nothing, nor does an invalid or blank master. Growth is what
- * the Ether rites gave (step 0.2.5, the veldar:mana_growth attachment); the pledge (land a later power holds back) is a seam that
- * answers 0 until its step.
+ * reserve = min(100, 10 + items + growth) - pledge. Items give +3 per tier of the best owned master item carried
+ * (up to 9) and +3 per worn veladium piece (up to 12). An owned master in its armor slot counts as a veladium piece.
+ * Growth comes from permanent sources in the veldar:mana_growth attachment; the pledge (land a later power holds
+ * back) is a seam that answers 0 until its step.
  * <p>
  * rate = 0.05 + 0.003 x the full reserve per second, times the greater of the Hearth and second-wind factors. The Hearth
  * applies within 24 blocks of the lit Последний Очаг in the same world and is silent during the combat clock. Kept as whole
@@ -42,8 +46,10 @@ import dev.veldar.rite.EtherRites;
 public final class ManaRules {
 	public static final int BASE_RESERVE = 10;
 	public static final int TIER_STEP = 3;
-	// Items give at most 3 tiers x 3
+	// Memory gives at most 3 tiers x 3.
 	public static final int ITEMS_CAP = 9;
+	private static final int VELADIUM_PIECE_GAIN = 3;
+	private static final List<PowerSlot> ARMOR_SLOTS = List.of(PowerSlot.HEAD, PowerSlot.CHEST, PowerSlot.LEGS, PowerSlot.FEET);
 	// The rule's ceiling of the reserve, and the code's, which a later step may raise the rule to
 	public static final int RESERVE_CAP = 100;
 	public static final int CODE_CAP = 120;
@@ -79,7 +85,8 @@ public final class ManaRules {
 	}
 
 	public static Reserve breakdown(ServerPlayer player) {
-		return new Reserve(BASE_RESERVE, items(player), growth(player), pledge(player));
+		int itemGain = items(player) + VELADIUM_PIECE_GAIN * veladiumPieces(player);
+		return new Reserve(BASE_RESERVE, itemGain, growth(player), pledge(player));
 	}
 
 	public static int reserve(ServerPlayer player) {
@@ -104,6 +111,30 @@ public final class ManaRules {
 		return Math.min(ITEMS_CAP, TIER_STEP * best);
 	}
 
+	// At most one piece per worn slot. Access as a guest is enough for powers, but the bonus follows ownership.
+	public static int veladiumPieces(ServerPlayer player) {
+		MasterRegistry registry = MasterRegistry.get(player.level().getServer());
+		UUID who = player.getUUID();
+		int pieces = 0;
+		for (PowerSlot slot : ARMOR_SLOTS) {
+			ItemStack stack = player.getItemBySlot(slot.equipmentSlot());
+			if (stack.isEmpty() || PowerSlot.of(stack) != slot) continue;
+			if (countsAsVeladium(stack, registry, who)) pieces++;
+		}
+		return pieces;
+	}
+
+	private static boolean countsAsVeladium(ItemStack stack, MasterRegistry registry, UUID who) {
+		ArtifactData data = Artifacts.data(stack);
+		if (VeldarItems.isVeladiumArmor(stack)) {
+			return data == null || (!data.isMaster() && data.isOwner(who));
+		}
+		if (data == null || !data.isMaster()) return false;
+		MasterDef master = Masters.byItem(stack.getItem()).orElse(null);
+		return master != null && master.group() == ArtifactGroup.ARMOR
+			&& data.master().filter(master.id()::equals).isPresent() && ownsMaster(data, registry, who);
+	}
+
 	// The master stacks the player owns (genuine instance, his own) on him: worn or in the inventory, in slot order
 	public static List<ItemStack> ownMasters(ServerPlayer player) {
 		MasterRegistry registry = MasterRegistry.get(player.level().getServer());
@@ -120,7 +151,10 @@ public final class ManaRules {
 	// An issued master owned by this player
 	private static boolean ownsMaster(ItemStack stack, MasterRegistry registry, UUID who) {
 		ArtifactData data = Artifacts.data(stack);
-		if (data == null || data.master().isEmpty()) return false;
+		return data != null && ownsMaster(data, registry, who);
+	}
+
+	private static boolean ownsMaster(ArtifactData data, MasterRegistry registry, UUID who) {
 		MasterEntry entry = AccessService.masterEntry(data, registry);
 		return entry != null && entry.isOwner(who);
 	}

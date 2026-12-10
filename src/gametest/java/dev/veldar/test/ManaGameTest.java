@@ -93,7 +93,7 @@ public class ManaGameTest {
 					helper.assertValueEqual(ManaRules.items(p), 3 * tier, Component.literal("items at tier " + tier));
 					helper.assertValueEqual(ManaRules.reserve(p), 10 + 3 * tier, Component.literal("reserve at tier " + tier));
 				}
-				// Worn counts as well as carried, and one slot is as good as another
+				// Worn counts for the memory bonus, independently of the veladium armor contribution
 				p.getInventory().setItem(5, ItemStack.EMPTY);
 				p.setItemSlot(EquipmentSlot.CHEST, ManaTestUtil.tiered(helper, "iron_heart", p.nameAndId(), 1, 2));
 				helper.assertValueEqual(ManaRules.items(p), 6, Component.literal("a worn piece of tier 2"));
@@ -192,7 +192,7 @@ public class ManaGameTest {
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				ItemStack worn = ManaTestUtil.tiered(helper, "iron_heart", p.nameAndId(), 1, 3);
 				p.setItemSlot(EquipmentSlot.CHEST, worn);
-				helper.assertValueEqual(ManaService.fill(p), 1900, Component.literal("full at reserve 19"));
+				helper.assertValueEqual(ManaService.fill(p), 2200, Component.literal("full at reserve 22"));
 				rig.clear();
 
 				p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
@@ -204,8 +204,8 @@ public class ManaGameTest {
 				p.setItemSlot(EquipmentSlot.CHEST, worn);
 				ServerEntityEvents.EQUIPMENT_CHANGE.invoker().onChange(p, EquipmentSlot.CHEST, ItemStack.EMPTY, worn);
 				helper.assertValueEqual(ManaService.centi(p), 1000, Component.literal("put on again: not lifted"));
-				helper.assertValueEqual(ManaService.maxCenti(p), 1900, Component.literal("the room is back"));
-				helper.assertValueEqual(rig.payloads().getLast().maxCenti(), 1900, Component.literal("the client hears the bigger reserve"));
+				helper.assertValueEqual(ManaService.maxCenti(p), 2200, Component.literal("the room is back"));
+				helper.assertValueEqual(rig.payloads().getLast().maxCenti(), 2200, Component.literal("the client hears the bigger reserve"));
 				helper.assertValueEqual(rig.payloads().getLast().centi(), 1000, Component.literal("with the same Ether"));
 			} finally {
 				ManaTestUtil.done(p);

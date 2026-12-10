@@ -27,6 +27,7 @@ import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaSleep;
 import dev.veldar.mana.ManaSync;
+import dev.veldar.master.MasterService;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
 import dev.veldar.memory.MemoryService;
@@ -89,6 +90,13 @@ final class ManaTestUtil {
 		ManaSleep.forget(player.getUUID());
 		CooldownService.resetAll(player);
 		player.getInventory().clearContent();
+	}
+
+	// Grants the powers of a worn master without adding that armor's reserve to the fixture.
+	static ItemStack guestMaster(GameTestHelper helper, ServerPlayer guest, String path, int stage) {
+		ItemStack stack = TestUtil.master(helper, path, TestUtil.player(), stage);
+		MasterService.allow(helper.getLevel().getServer(), TestUtil.id(path), guest.nameAndId());
+		return stack;
 	}
 
 	// A master of the registry at a stage whose primary memory counter sits exactly on a tier's threshold (tier 0: nothing)
