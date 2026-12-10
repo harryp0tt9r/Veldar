@@ -507,5 +507,15 @@
 	"menu.veldar.workbench.magic_recipe": "Магия",
 	"menu.veldar.workbench.ether_cost": "%s эфира",
 	"menu.veldar.workbench.no_ether": "Не хватает эфира",
-	"menu.veldar.workbench.missing_crystals": "Не хватает осколков"
+	"menu.veldar.workbench.missing_crystals": "Не хватает осколков",
+	"block.veldar.jacinth_svetets": "Яхонтовый светец",
+	"block.veldar.serpentine_svetets": "Змеевиковый светец",
+	"block.veldar.rock_crystal_svetets": "Хрустальный светец",
+	"block.veldar.morion_svetets": "Морионовый светец",
+	"block.veldar.amber_svetets": "Янтарный светец",
+	"tag.item.veldar.svetets.jacinth_shard": "Осколок яхонта",
+	"tag.item.veldar.svetets.serpentine_shard": "Осколок змеевика",
+	"tag.item.veldar.svetets.rock_crystal_shard": "Осколок хрусталя",
+	"tag.item.veldar.svetets.morion_shard": "Осколок мориона",
+	"tag.item.veldar.svetets.amber_shard": "Осколок янтаря"
 }

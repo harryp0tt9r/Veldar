@@ -73,6 +73,7 @@ public final class VeldarItems {
 
 	// Loads the class, registering the items
 	public static void init() {
+		Svetets.init();
 	}
 
 	/**

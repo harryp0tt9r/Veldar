@@ -94,6 +94,7 @@ import dev.veldar.item.MasterBowItem;
 import dev.veldar.item.MasterItem;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.item.VeldarTags;
@@ -673,7 +674,7 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(tab.getDisplayName().getString(), "Наследие Велдаров", Component.literal("tab title"));
 		tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
 		List<ItemStack> items = List.copyOf(tab.getDisplayItems());
-		helper.assertValueEqual(items.size(), 7 + Masters.all().size(), Component.literal("Hearth + crucible + pedestal + masters + crafting"));
+		helper.assertValueEqual(items.size(), 12 + Masters.all().size(), Component.literal("Hearth + crucible + pedestal + masters + crafting + lamps"));
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
 		helper.assertTrue(items.get(1).is(VeldarItems.CRUCIBLE), "the crucible comes second");
 		helper.assertTrue(items.get(2).is(VeldarItems.PEDESTAL), "the pedestal comes third");
@@ -689,6 +690,9 @@ public class MasterItemsGameTest {
 		helper.assertTrue(items.get(crafting + 1).is(VeldarItems.CRYSTAL_POWDER), "crystal powder in the tab");
 		helper.assertTrue(items.get(crafting + 2).is(VeldarItems.SMALL_FOUNDRY), "small foundry in the tab");
 		helper.assertTrue(items.get(crafting + 3).is(VeldarItems.MAGICAL_WORKBENCH), "magical workbench in the tab");
+		for (Svetets lamp : Svetets.values()) {
+			helper.assertTrue(items.stream().anyMatch(stack -> stack.is(lamp.item())), lamp + " in the tab");
+		}
 		helper.assertTrue(ingot.is(VeldarItems.VELADIUM_INGOT), "the veladium ingot follows the masters");
 		helper.assertTrue(Artifacts.data(ingot) == null, "veladium is an ordinary item");
 		helper.assertTrue(asset("items/veladium_ingot.json") && asset("models/item/veladium_ingot.json")

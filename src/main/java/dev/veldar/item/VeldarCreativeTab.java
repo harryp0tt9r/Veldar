@@ -37,6 +37,7 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.CRYSTAL_POWDER);
 				output.accept(VeldarItems.SMALL_FOUNDRY);
 				output.accept(VeldarItems.MAGICAL_WORKBENCH);
+				for (Svetets lamp : Svetets.values()) output.accept(lamp.item());
 			})
 			.build());
 	}

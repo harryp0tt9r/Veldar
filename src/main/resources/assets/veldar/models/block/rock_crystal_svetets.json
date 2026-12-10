@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "veldar:block/rock_crystal_svetets",
+    "end": "veldar:block/svetets_cap"
+  }
+}
