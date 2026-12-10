@@ -24,20 +24,15 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 
-import dev.veldar.mana.ManaRules;
 import dev.veldar.protect.Protection;
 
 interface StationRecipe extends Recipe<StationRecipe.Input> {
 	int INPUTS = 3;
 
-	record Input(Container container, int offset) implements RecipeInput {
-		Input(Container container) {
-			this(container, 0);
-		}
-
+	record Input(Container container) implements RecipeInput {
 		@Override
 		public ItemStack getItem(int slot) {
-			return container.getItem(offset + slot);
+			return container.getItem(slot);
 		}
 
 		@Override
@@ -48,7 +43,7 @@ interface StationRecipe extends Recipe<StationRecipe.Input> {
 
 	record Requirement(Either<TagKey<Item>, Holder<Item>> ingredient, int count) {
 		// Resolve item tags against each stack, so a datapack can supply the tag later and an absent tag matches nothing.
-		private static final Codec<Requirement> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+		static final Codec<Requirement> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 			Codec.either(TagKey.hashedCodec(Registries.ITEM), Item.CODEC).fieldOf("ingredient").forGetter(Requirement::ingredient),
 			Codec.intRange(1, 99).optionalFieldOf("count", 1).forGetter(Requirement::count)
 		).apply(instance, Requirement::new));
@@ -76,24 +71,6 @@ interface StationRecipe extends Recipe<StationRecipe.Input> {
 		@Override
 		public RecipeType<Foundry> getType() {
 			return CraftingStations.FOUNDRY_RECIPE;
-		}
-	}
-
-	record Workbench(List<Requirement> ingredients, ItemStackTemplate result, int etherCenti) implements StationRecipe {
-		static final MapCodec<Workbench> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-			INGREDIENTS.fieldOf("ingredients").forGetter(Workbench::ingredients),
-			ItemStackTemplate.CODEC.fieldOf("result").forGetter(Workbench::result),
-			Codec.intRange(0, ManaRules.CODE_CAP * 100).fieldOf("ether_centi").forGetter(Workbench::etherCenti)
-		).apply(instance, Workbench::new));
-
-		@Override
-		public RecipeSerializer<Workbench> getSerializer() {
-			return CraftingStations.WORKBENCH_SERIALIZER;
-		}
-
-		@Override
-		public RecipeType<Workbench> getType() {
-			return CraftingStations.WORKBENCH_RECIPE;
 		}
 	}
 

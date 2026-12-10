@@ -30,9 +30,9 @@ public final class CraftingStations {
 		new ExtendedMenuType<>(WorkbenchMenu::new, BlockPos.STREAM_CODEC));
 
 	static final RecipeType<StationRecipe.Foundry> FOUNDRY_RECIPE = recipeType("foundry");
-	static final RecipeType<StationRecipe.Workbench> WORKBENCH_RECIPE = recipeType("magical_workbench");
+	static final RecipeType<WorkbenchRecipe> WORKBENCH_RECIPE = recipeType("magical_workbench");
 	static final RecipeSerializer<StationRecipe.Foundry> FOUNDRY_SERIALIZER = serializer("foundry", StationRecipe.Foundry.CODEC);
-	static final RecipeSerializer<StationRecipe.Workbench> WORKBENCH_SERIALIZER = serializer("magical_workbench", StationRecipe.Workbench.CODEC);
+	static final RecipeSerializer<WorkbenchRecipe> WORKBENCH_SERIALIZER = serializer("magical_workbench", WorkbenchRecipe.CODEC);
 
 	private CraftingStations() {
 	}

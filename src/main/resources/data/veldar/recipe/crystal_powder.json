@@ -1,6 +1,6 @@
 {
   "type": "veldar:magical_workbench",
-  "ingredients": [
+  "crystals": [
     { "ingredient": "#veldar:crystal_shards", "count": 2 }
   ],
   "result": { "id": "veldar:crystal_powder", "count": 1 },

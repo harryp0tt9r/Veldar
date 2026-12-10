@@ -2,6 +2,8 @@ package dev.veldar.test;
 
 import java.util.List;
 
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import net.minecraft.core.BlockPos;
@@ -12,6 +14,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.network.HashedStack;
+import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,6 +27,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.StackedItemContents;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.RecipeBookType;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -45,6 +51,10 @@ public final class CraftingStationsGameTest {
 	private static final BlockPos STATION = new BlockPos(3, 1, 3);
 	private static final int FUEL = 3;
 	private static final int FOUNDRY_OUTPUT = 4;
+	private static final int RESULT = WorkbenchMenu.RESULT;
+	private static final int GRID = WorkbenchMenu.CRAFTING_START;
+	private static final int CRYSTAL = WorkbenchMenu.CRYSTAL_START;
+	private static final int LEGACY_OUTPUT = 12;
 
 	@GameTest(maxTicks = 230)
 	public void foundryResumesAndSharesAfterRelog(GameTestHelper helper) {
@@ -167,49 +177,190 @@ public final class CraftingStationsGameTest {
 	}
 
 	@GameTest
-	public void workbenchChargesOnceForSharedIngredients(GameTestHelper helper) {
+	public void workbenchChargesOnlyTheViewerTakingTheSharedResult(GameTestHelper helper) {
 		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
 		var first = TestUtil.connect(helper);
 		var second = TestUtil.connect(helper);
 		try {
 			var one = openWorkbench(helper, first.player());
 			var two = openWorkbench(helper, second.player());
-			one.getSlot(WorkbenchMenu.MAGIC_START).set(new ItemStack(Items.AMETHYST_SHARD, 2));
-			helper.assertValueEqual(two.getSlot(WorkbenchMenu.MAGIC_START).getItem().getCount(), 2, "both viewers see the shared shards");
-
+			helper.assertValueEqual(one.priceCenti(), 0, "an empty workbench has no powder quote");
+			one.getSlot(CRYSTAL).set(new ItemStack(Items.AMETHYST_SHARD, 2));
 			ManaService.set(first.player(), 174);
-			boolean crafted = one.clickMenuButton(first.player(), WorkbenchMenu.CRAFT_BUTTON);
-			helper.assertFalse(crafted, "one hundredth short is insufficient");
-			helper.assertValueEqual(ManaService.centi(first.player()), 174, "failed craft keeps ether");
-			helper.assertValueEqual(one.getSlot(WorkbenchMenu.MAGIC_START).getItem().getCount(), 2, "failed craft keeps shards");
-			helper.assertTrue(one.getSlot(WorkbenchMenu.MAGIC_RESULT).getItem().isEmpty(), "failed craft keeps output empty");
+			ManaService.set(second.player(), 500);
+			one.broadcastChanges();
+			two.broadcastChanges();
+			helper.assertTrue(one.magicSelected() && two.magicSelected(), "the legacy powder recipe still decodes");
+			helper.assertValueEqual(one.status(), WorkbenchMenu.NO_ETHER, "one hundredth short is insufficient");
+			helper.assertValueEqual(one.priceCenti(), 175, "powder quote from data");
+			helper.assertValueEqual(one.etherCenti(), 174, "first viewer has personal Ether");
+			helper.assertValueEqual(two.etherCenti(), 500, "second viewer has different Ether");
+			helper.assertValueEqual(one.maxEtherCenti(), ManaService.maxCenti(first.player()), "reserve synced from actual player");
+			one.clicked(RESULT, 0, ContainerInput.PICKUP, first.player());
+			helper.assertTrue(one.getCarried().isEmpty(), "insufficient Ether transfers nothing");
+			helper.assertValueEqual(two.getSlot(CRYSTAL).getItem().getCount(), 2, "failed craft keeps shared shards");
 
-			ManaService.set(first.player(), 175);
-			ManaService.set(second.player(), 175);
-			helper.assertTrue(one.clickMenuButton(first.player(), WorkbenchMenu.CRAFT_BUTTON), "exact amount crafts");
-			helper.assertValueEqual(ManaService.centi(first.player()), 0, "configured ether paid exactly once");
-			helper.assertTrue(two.getSlot(WorkbenchMenu.MAGIC_START).getItem().isEmpty(), "configured ingredient count consumed");
-			helper.assertTrue(two.getSlot(WorkbenchMenu.MAGIC_RESULT).getItem().is(VeldarItems.CRYSTAL_POWDER), "other viewer sees paid output");
-			helper.assertFalse(one.clickMenuButton(first.player(), WorkbenchMenu.CRAFT_BUTTON), "repeated packet cannot craft for free");
-			helper.assertFalse(two.clickMenuButton(second.player(), WorkbenchMenu.CRAFT_BUTTON), "other viewer cannot spend the same shards");
-			helper.assertFalse(one.clickMenuButton(second.player(), WorkbenchMenu.CRAFT_BUTTON), "viewer cannot use the other menu");
-			helper.assertValueEqual(ManaService.centi(second.player()), 175, "other viewer was never charged");
-
-			two.getSlot(WorkbenchMenu.MAGIC_START + 2).set(new ItemStack(Items.AMETHYST_SHARD, 2));
-			two.getSlot(WorkbenchMenu.MAGIC_RESULT).set(new ItemStack(VeldarItems.CRYSTAL_POWDER, 64));
-			helper.assertFalse(two.clickMenuButton(second.player(), WorkbenchMenu.CRAFT_BUTTON), "full result refuses the craft");
-			helper.assertValueEqual(ManaService.centi(second.player()), 175, "blocked result keeps ether");
-			helper.assertValueEqual(two.getSlot(WorkbenchMenu.MAGIC_START + 2).getItem().getCount(), 2, "blocked result keeps ingredients");
-			helper.assertTrue(one.quickMoveStack(first.player(), WorkbenchMenu.MAGIC_RESULT).is(VeldarItems.CRYSTAL_POWDER),
-				"shift-click removes the physical powder");
-			helper.assertTrue(two.quickMoveStack(second.player(), WorkbenchMenu.MAGIC_RESULT).isEmpty(), "output cannot be collected twice");
-			helper.assertTrue(two.clickMenuButton(second.player(), WorkbenchMenu.CRAFT_BUTTON), "a free output allows the next craft");
-			helper.assertValueEqual(ManaService.centi(second.player()), 0, "only the successful second craft pays");
+			ManaService.add(first.player(), 1);
+			one.broadcastChanges();
+			helper.assertValueEqual(one.status(), WorkbenchMenu.READY, "regeneration updates the same menu");
+			helper.assertFalse(one.clickMenuButton(first.player(), WorkbenchMenu.SELECT_RECIPE_BUTTON), "only a collision has a choice button");
+			one.clicked(RESULT, 1, ContainerInput.PICKUP, first.player());
+			helper.assertTrue(one.getCarried().is(VeldarItems.CRYSTAL_POWDER), "right-click takes the full magic result");
+			helper.assertValueEqual(ManaService.centi(first.player()), 0, "the viewer who takes the result pays once");
+			helper.assertValueEqual(one.etherCenti(), 0, "the quote updates after payment");
+			helper.assertTrue(two.getResultSlot().getItem().is(VeldarItems.CRYSTAL_POWDER), "the other viewer still has a stale preview");
+			helper.assertTrue(two.quickMoveStack(second.player(), RESULT).isEmpty(), "the other viewer cannot spend shared shards twice");
+			helper.assertTrue(two.getSlot(CRYSTAL).getItem().isEmpty(), "exactly two shards were consumed");
+			helper.assertValueEqual(ManaService.centi(second.player()), 500, "the other viewer never paid");
 		} finally {
 			second.leave();
 			first.leave();
 		}
 		helper.succeed();
+	}
+
+	@GameTest
+	public void joinedMagicRecipeUsesGridAndSocketsAndChecksDestination(GameTestHelper helper) {
+		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var connection = TestUtil.connect(helper);
+		try {
+			var player = connection.player();
+			var menu = openWorkbench(helper, player);
+			var inventory = player.getInventory();
+			ManaService.set(player, 600);
+			menu.getSlot(GRID).set(new ItemStack(Items.OAK_PLANKS));
+			menu.getSlot(GRID + 4).set(new ItemStack(Items.OAK_PLANKS));
+			menu.broadcastChanges();
+			helper.assertTrue(menu.magicSelected() && !menu.hasCollision(), "diagonal planks match the magic materials only");
+			helper.assertValueEqual(menu.status(), WorkbenchMenu.MISSING_CRYSTALS, "materials without sockets report missing crystals");
+
+			menu.getSlot(CRYSTAL + 4).set(new ItemStack(Items.AMETHYST_SHARD));
+			helper.assertFalse(menu.getSlot(CRYSTAL).mayPlace(new ItemStack(Items.AMETHYST_SHARD)), "duplicate shard IDs cannot occupy two sockets");
+			helper.assertFalse(menu.getSlot(CRYSTAL).mayPlace(new ItemStack(Items.DIAMOND)), "ordinary ingredients cannot enter a socket");
+			helper.assertFalse(menu.canDragTo(menu.getSlot(CRYSTAL)), "dragging cannot split one shard ID across sockets");
+			menu.getSlot(CRYSTAL + 2).set(new ItemStack(Items.PRISMARINE_CRYSTALS));
+			menu.broadcastChanges();
+			helper.assertValueEqual(menu.status(), WorkbenchMenu.READY, "two different shards work in arbitrary positions");
+			helper.assertTrue(ItemStack.matches(menu.getResultSlot().getItem(), new ItemStack(Items.SPECTRAL_ARROW, 2)), "combined recipe's preview");
+			helper.assertValueEqual(menu.priceCenti(), 600, "combined recipe's cost from data");
+
+			menu.setCarried(new ItemStack(Items.DIRT));
+			menu.clicked(RESULT, 0, ContainerInput.PICKUP, player);
+			helper.assertTrue(menu.getCarried().is(Items.DIRT), "an incompatible cursor refuses the result");
+			menu.setCarried(new ItemStack(Items.SPECTRAL_ARROW, 63));
+			menu.clicked(RESULT, 1, ContainerInput.PICKUP, player);
+			helper.assertValueEqual(menu.getCarried().getCount(), 63, "right-click cannot partially transfer a paid recipe");
+			menu.setCarried(ItemStack.EMPTY);
+			menu.clicked(RESULT, 0, ContainerInput.SWAP, player);
+			menu.clicked(RESULT, 1, ContainerInput.THROW, player);
+			menu.clicked(RESULT, 0, ContainerInput.QUICK_CRAFT, player);
+			helper.assertFalse(menu.canDragTo(menu.getResultSlot()), "drag cannot target a virtual result");
+			helper.assertValueEqual(inventory.countItem(Items.SPECTRAL_ARROW), 0, "unsupported gestures transfer nothing");
+			helper.assertItemEntityNotPresent(Items.SPECTRAL_ARROW, STATION, 3);
+
+			for (int index = 0; index < 36; index++) inventory.setItem(index, new ItemStack(Items.DIRT, 64));
+			inventory.setItem(0, new ItemStack(Items.SPECTRAL_ARROW, 63));
+			helper.assertTrue(menu.quickMoveStack(player, RESULT).isEmpty(), "partial inventory room refuses the whole transfer");
+			helper.assertValueEqual(inventory.getItem(0).getCount(), 63, "failed shift-click inserts no partial output");
+			helper.assertValueEqual(ManaService.centi(player), 600, "every refused gesture preserves Ether");
+			helper.assertTrue(menu.getSlot(GRID).hasItem() && menu.getSlot(CRYSTAL + 2).hasItem() && menu.getSlot(CRYSTAL + 4).hasItem(),
+				"every refused gesture preserves both groups of ingredients");
+
+			inventory.setItem(0, ItemStack.EMPTY);
+			helper.assertTrue(ItemStack.matches(menu.quickMoveStack(player, RESULT), new ItemStack(Items.SPECTRAL_ARROW, 2)),
+				"shift-click transfers the full result when room exists");
+			helper.assertValueEqual(ManaService.centi(player), 0, "only the successful transfer costs Ether");
+			helper.assertTrue(menu.getSlot(GRID).getItem().isEmpty() && menu.getSlot(GRID + 4).getItem().isEmpty()
+				&& menu.getSlot(CRYSTAL + 2).getItem().isEmpty() && menu.getSlot(CRYSTAL + 4).getItem().isEmpty(),
+				"combined recipe consumes both materials and sockets");
+		} finally {
+			connection.leave();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void sameStackStalePacketCannotChargeAfterChoosingMagic(GameTestHelper helper) {
+		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var connection = TestUtil.connect(helper);
+		try {
+			var player = connection.player();
+			var menu = openWorkbench(helper, player);
+			setVertical(menu, Items.BIRCH_PLANKS, 3);
+			menu.getSlot(CRYSTAL).set(new ItemStack(Items.PRISMARINE_CRYSTALS, 3));
+			ManaService.set(player, 1000);
+			menu.broadcastChanges();
+			helper.assertTrue(menu.hasCollision() && !menu.magicSelected(), "a collision defaults to ordinary");
+			helper.assertValueEqual(menu.priceCenti(), 0, "ordinary selection has no Ether price");
+			int ordinaryState = menu.getStateId();
+			ItemStack ordinaryResult = menu.getResultSlot().getItem().copy();
+			helper.assertTrue(menu.clickMenuButton(player, WorkbenchMenu.SELECT_RECIPE_BUTTON), "the explicit button chooses magic");
+			menu.broadcastChanges();
+			helper.assertTrue(ItemStack.matches(menu.getResultSlot().getItem(), ordinaryResult), "same visible item and count in both modes");
+			helper.assertTrue(menu.getStateId() != ordinaryState, "switching mode advances the revision even for the same stack");
+			helper.assertValueEqual(menu.priceCenti(), 300, "only the selected magic quote is published");
+			connection.sent();
+
+			resultPacket(player, menu, ordinaryState);
+			helper.assertTrue(menu.getCarried().isEmpty(), "normal stale container packet cannot take the new paid offer");
+			helper.assertValueEqual(ManaService.centi(player), 1000, "stale packet did not pay");
+			helper.assertTrue(!TestUtil.Connected.only(connection.sent(), ClientboundContainerSetContentPacket.class).isEmpty(),
+				"server sent a full resynchronization");
+
+			int validState = menu.getStateId();
+			resultPacket(player, menu, validState);
+			resultPacket(player, menu, validState);
+			helper.assertValueEqual(menu.getCarried().getCount(), 8, "two quick honest clicks can take the same unchanged offer");
+			helper.assertValueEqual(ManaService.centi(player), 400, "each successful click pays once");
+			helper.assertValueEqual(menu.getSlot(CRYSTAL).getItem().getCount(), 1, "two successful clicks consume two crystals");
+
+			var sticksKey = ResourceKey.create(Registries.RECIPE, Identifier.withDefaultNamespace("stick"));
+			var ordinaryRecipe = helper.getLevel().recipeAccess().byKey(sticksKey).orElseThrow();
+			menu.handlePlacement(false, false, ordinaryRecipe, helper.getLevel(), player.getInventory());
+			helper.assertTrue(menu.hasCollision() && !menu.magicSelected(), "choosing the same ordinary recipe from the book clears the magic choice");
+			helper.assertTrue(menu.clickMenuButton(player, WorkbenchMenu.SELECT_RECIPE_BUTTON), "magic can be selected again explicitly");
+
+			setVertical(menu, Items.OAK_PLANKS, 1);
+			menu.getSlot(CRYSTAL + 2).set(new ItemStack(Items.AMETHYST_SHARD));
+			menu.broadcastChanges();
+			helper.assertTrue(menu.hasCollision() && !menu.magicSelected(), "a different collision resets the choice to ordinary");
+			helper.assertValueEqual(menu.priceCenti(), 0, "no stale price survives a recipe change");
+		} finally {
+			connection.leave();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void ordinaryShiftClickDoesNotCrossIntoAnIdenticalPaidResult(GameTestHelper helper) {
+		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var connection = TestUtil.connect(helper);
+		try {
+			var player = connection.player();
+			var menu = openWorkbench(helper, player);
+			setVertical(menu, Items.BIRCH_PLANKS, 1);
+			menu.getSlot(CRYSTAL).set(new ItemStack(Items.PRISMARINE_CRYSTALS, 2));
+			ManaService.set(player, 500);
+			menu.broadcastChanges();
+			menu.clicked(RESULT, 0, ContainerInput.QUICK_MOVE, player);
+			helper.assertValueEqual(player.getInventory().countItem(Items.STICK), 4, "ordinary shift-click ends at the ordinary recipe boundary");
+			helper.assertTrue(menu.magicSelected() && menu.getResultSlot().getItem().is(Items.STICK), "same output is now offered by another recipe");
+			helper.assertValueEqual(ManaService.centi(player), 500, "the ordinary action did not pay for the new magic result");
+			helper.assertValueEqual(menu.getSlot(CRYSTAL).getItem().getCount(), 2, "no socket consumed by the ordinary action");
+		} finally {
+			connection.leave();
+		}
+		helper.succeed();
+	}
+
+	private static void resultPacket(ServerPlayer player, WorkbenchMenu menu, int state) {
+		player.connection.handleContainerClick(new ServerboundContainerClickPacket(menu.containerId, state, (short) RESULT,
+			(byte) 0, ContainerInput.PICKUP, Int2ObjectMaps.emptyMap(), HashedStack.EMPTY));
+	}
+
+	private static void setVertical(WorkbenchMenu menu, Item plank, int count) {
+		menu.getSlot(GRID).set(new ItemStack(plank, count));
+		menu.getSlot(GRID + 3).set(new ItemStack(plank, count));
 	}
 
 	@GameTest
@@ -226,10 +377,10 @@ public final class CraftingStationsGameTest {
 				new ItemStack(Items.WHEAT), new ItemStack(Items.WHEAT), new ItemStack(Items.WHEAT)
 			};
 			for (int index = 0; index < cake.length; index++) menu.getSlot(WorkbenchMenu.CRAFTING_START + index).set(cake[index]);
-			menu.getSlot(WorkbenchMenu.MAGIC_START).set(new ItemStack(Items.AMETHYST_SHARD, 2));
+			menu.getSlot(CRYSTAL).set(new ItemStack(Items.AMETHYST_SHARD, 2));
 			menu.broadcastChanges();
 			helper.assertTrue(menu.getResultSlot().getItem().is(Items.CAKE), "a vanilla three-row recipe has its own output");
-			helper.assertTrue(menu.getSlot(WorkbenchMenu.MAGIC_RESULT).getItem().isEmpty(), "ordinary preview does not populate paid output");
+			helper.assertTrue(!menu.magicSelected() && menu.priceCenti() == 0, "the shared result is ordinary and free");
 			helper.assertFalse(menu.canTakeItemForPickAll(new ItemStack(Items.CAKE), menu.getResultSlot()), "double-click cannot gather virtual output");
 			helper.assertTrue(menu.quickMoveStack(player, WorkbenchMenu.CRAFTING_RESULT).is(Items.CAKE), "shift-click crafts ordinary result");
 			helper.assertValueEqual(player.getInventory().countItem(Items.CAKE), 1, "one cake moved to player");
@@ -237,7 +388,7 @@ public final class CraftingStationsGameTest {
 				helper.assertTrue(menu.getSlot(WorkbenchMenu.CRAFTING_START + index).getItem().is(Items.BUCKET), "milk bucket returned");
 			}
 			helper.assertTrue(menu.getResultSlot().getItem().isEmpty(), "ordinary result recomputes after crafting");
-			helper.assertValueEqual(menu.getSlot(WorkbenchMenu.MAGIC_START).getItem().getCount(), 2, "ordinary craft leaves magic input alone");
+			helper.assertValueEqual(menu.getSlot(CRYSTAL).getItem().getCount(), 2, "ordinary craft leaves magic input alone");
 			helper.assertValueEqual(ManaService.centi(player), 0, "ordinary crafting is free");
 		} finally {
 			connection.leave();
@@ -258,15 +409,15 @@ public final class CraftingStationsGameTest {
 			helper.assertValueEqual(menu.getRecipeBookType(), RecipeBookType.CRAFTING, "vanilla crafting recipe book type");
 			helper.assertValueEqual(menu.getInputGridSlots().size(), 9, "book sees only the ordinary grid");
 			menu.getSlot(WorkbenchMenu.CRAFTING_START).set(new ItemStack(Items.STONE));
-			menu.getSlot(WorkbenchMenu.MAGIC_START).set(new ItemStack(Items.AMETHYST_SHARD, 2));
-			menu.getSlot(WorkbenchMenu.MAGIC_START + 1).set(new ItemStack(Items.STRING, 4));
+			menu.getSlot(CRYSTAL).set(new ItemStack(Items.AMETHYST_SHARD, 2));
 			inventory.setItem(9, new ItemStack(Items.COPPER_INGOT));
+			inventory.setItem(10, new ItemStack(Items.STRING));
 
 			menu.handlePlacement(false, false, recipe, helper.getLevel(), inventory);
-			helper.assertTrue(menu.getResultSlot().getItem().isEmpty(), "magical slots do not account for ordinary placement");
-			helper.assertValueEqual(menu.getSlot(WorkbenchMenu.MAGIC_START + 1).getItem().getCount(), 4, "failed placement leaves magical slots intact");
+			helper.assertFalse(menu.getResultSlot().getItem().is(Items.RABBIT_HIDE), "the book cannot count the crystal in a socket");
+			helper.assertValueEqual(menu.getSlot(CRYSTAL).getItem().getCount(), 2, "failed placement leaves sockets intact");
 
-			inventory.setItem(10, new ItemStack(Items.STRING));
+			inventory.setItem(11, new ItemStack(Items.AMETHYST_SHARD));
 			menu.getSlot(WorkbenchMenu.CRAFTING_START).set(new ItemStack(Items.STONE));
 			menu.handlePlacement(false, false, recipe, helper.getLevel(), inventory);
 			helper.assertTrue(menu.getResultSlot().getItem().is(Items.RABBIT_HIDE), "vanilla book places datapack ingredients and computes result");
@@ -276,7 +427,7 @@ public final class CraftingStationsGameTest {
 			helper.assertTrue(stacked.canCraft(recipe.value(), null), "the book counts the persistent ordinary grid");
 			menu.clicked(WorkbenchMenu.CRAFTING_RESULT, 0, ContainerInput.PICKUP, player);
 			helper.assertTrue(ItemStack.matches(menu.getCarried(), new ItemStack(Items.RABBIT_HIDE, 2)), "normal click takes the datapack result");
-			helper.assertTrue(menu.getResultSlot().getItem().isEmpty(), "datapack ingredients were consumed");
+			helper.assertFalse(menu.getResultSlot().getItem().is(Items.RABBIT_HIDE), "datapack ingredients were consumed");
 		} finally {
 			connection.leave();
 		}
@@ -329,43 +480,82 @@ public final class CraftingStationsGameTest {
 			var readLegacy = BlockEntity.loadStatic(pos, legacyState, legacy, TestUtil.regs(helper));
 			helper.assertTrue(readLegacy instanceof Container container && container.isEmpty(), "older inventory-less workbench loads empty");
 
-			first.getSlot(WorkbenchMenu.CRAFTING_START).set(new ItemStack(Items.OAK_PLANKS));
-			first.getSlot(WorkbenchMenu.CRAFTING_START + 3).set(new ItemStack(Items.OAK_PLANKS));
+			setVertical(first, Items.OAK_PLANKS, 1);
 			ItemStack shards = new ItemStack(Items.AMETHYST_SHARD, 4);
 			shards.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("shards to keep"));
-			first.getSlot(WorkbenchMenu.MAGIC_START).set(shards);
-			ManaService.set(connected.player(), 175);
-			helper.assertTrue(first.clickMenuButton(connected.player(), WorkbenchMenu.CRAFT_BUTTON), "produce a physical output");
+			first.getSlot(CRYSTAL).set(shards);
+			var physical = (Container) block;
+			physical.setItem(9, new ItemStack(Items.DIAMOND, 3));
+			physical.setItem(11, new ItemStack(Items.EMERALD));
+			physical.setItem(LEGACY_OUTPUT, new ItemStack(VeldarItems.CRYSTAL_POWDER));
 			first.broadcastChanges();
-			helper.assertTrue(first.getResultSlot().getItem().is(Items.STICK), "virtual output exists at time of save");
+			helper.assertTrue(first.legacyOutput() && first.getResultSlot().getItem().is(VeldarItems.CRYSTAL_POWDER), "paid legacy output has first priority");
 			connected.player().closeContainer();
 			helper.assertValueEqual(connected.player().getInventory().countItem(VeldarItems.CRYSTAL_POWDER), 0, "closing leaves paid powder in block");
 			back = ManaTestUtil.relog(helper, connected);
 			moveNear(helper, back.player());
 			var reopened = openWorkbench(helper, back.player());
-			helper.assertTrue(reopened.getSlot(WorkbenchMenu.MAGIC_RESULT).getItem().is(VeldarItems.CRYSTAL_POWDER), "paid output survives relog");
+			helper.assertTrue(reopened.getResultSlot().getItem().is(VeldarItems.CRYSTAL_POWDER), "paid legacy output survives relog");
 
-			CompoundTag data = block.saveWithFullMetadata(TestUtil.regs(helper));
-			var restored = BlockEntity.loadStatic(pos, block.getBlockState(), data, TestUtil.regs(helper));
+			CompoundTag saved = block.saveWithFullMetadata(TestUtil.regs(helper));
+			var restored = BlockEntity.loadStatic(pos, block.getBlockState(), saved, TestUtil.regs(helper));
 			helper.assertTrue(restored instanceof Container, "persistent container reloads");
 			helper.getLevel().setBlockEntity(restored);
 			helper.assertFalse(reopened.stillValid(back.player()), "menu of old entity is stale");
-			helper.assertFalse(reopened.clickMenuButton(back.player(), WorkbenchMenu.CRAFT_BUTTON), "stale menu cannot consume saved shards");
+			helper.assertTrue(reopened.quickMoveStack(back.player(), RESULT).isEmpty(), "stale menu cannot withdraw saved items");
 			var loaded = openWorkbench(helper, back.player());
-			helper.assertTrue(ItemStack.matches(loaded.getSlot(WorkbenchMenu.MAGIC_START).getItem(), shards.copyWithCount(2)), "magic ingredients retain components");
-			helper.assertTrue(loaded.getSlot(WorkbenchMenu.MAGIC_RESULT).getItem().is(VeldarItems.CRYSTAL_POWDER), "NBT retains paid output");
-			helper.assertTrue(loaded.getResultSlot().getItem().is(Items.STICK), "ordinary preview is rebuilt from saved inputs");
+			helper.assertTrue(ItemStack.matches(loaded.getSlot(CRYSTAL).getItem(), shards), "new socket contents retain components");
+			helper.assertTrue(loaded.getResultSlot().getItem().is(VeldarItems.CRYSTAL_POWDER), "NBT retains paid output");
 			helper.destroyBlock(STATION);
 			helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
 			helper.assertFalse(loaded.stillValid(back.player()), "replacement invalidates the loaded menu");
-			helper.assertTrue(loaded.quickMoveStack(back.player(), WorkbenchMenu.MAGIC_RESULT).isEmpty(), "old paid output has become a drop only");
+			helper.assertTrue(loaded.quickMoveStack(back.player(), RESULT).isEmpty(), "old paid output has become a drop only");
 			helper.assertItemEntityCountIs(Items.OAK_PLANKS, STATION, 2, 2);
-			helper.assertItemEntityCountIs(Items.AMETHYST_SHARD, STATION, 2, 2);
+			helper.assertItemEntityCountIs(Items.AMETHYST_SHARD, STATION, 2, 4);
+			helper.assertItemEntityCountIs(Items.DIAMOND, STATION, 2, 3);
+			helper.assertItemEntityCountIs(Items.EMERALD, STATION, 2, 1);
 			helper.assertItemEntityCountIs(VeldarItems.CRYSTAL_POWDER, STATION, 2, 1);
 			helper.assertItemEntityNotPresent(Items.STICK, STATION, 2);
 		} finally {
 			if (back != null) back.leave();
 			else connected.leave();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void legacyOutputAndUnrecognizedInputsAreWithdrawnOnceForFree(GameTestHelper helper) {
+		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var physical = (Container) helper.getLevel().getBlockEntity(helper.absolutePos(STATION));
+		physical.setItem(9, new ItemStack(Items.DIAMOND, 2));
+		physical.setItem(LEGACY_OUTPUT, new ItemStack(VeldarItems.CRYSTAL_POWDER, 64));
+		physical.getItem(LEGACY_OUTPUT).setCount(65); // Simulate a saved stack from an earlier stack-size limit.
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		try {
+			var one = openWorkbench(helper, first.player());
+			var two = openWorkbench(helper, second.player());
+			ManaService.set(first.player(), 0);
+			ManaService.set(second.player(), 0);
+			var inventory = first.player().getInventory();
+			for (int index = 0; index < 36; index++) inventory.setItem(index, new ItemStack(Items.DIRT, 64));
+			helper.assertTrue(one.quickMoveStack(first.player(), RESULT).isEmpty(), "old output cannot be taken into a full inventory");
+			helper.assertValueEqual(physical.getItem(LEGACY_OUTPUT).getCount(), 65, "blocked destination leaves the entire old stack");
+			inventory.setItem(0, ItemStack.EMPTY);
+			helper.assertTrue(ItemStack.matches(one.quickMoveStack(first.player(), RESULT), new ItemStack(VeldarItems.CRYSTAL_POWDER, 64)),
+				"previously paid powder is free to collect up to the current stack limit");
+			helper.assertTrue(two.quickMoveStack(second.player(), RESULT).isEmpty(), "the other stale menu cannot take the same powder");
+			helper.assertTrue(ItemStack.matches(two.quickMoveStack(second.player(), RESULT), new ItemStack(VeldarItems.CRYSTAL_POWDER)),
+				"the excess above the current limit remains available");
+			helper.assertTrue(two.getResultSlot().getItem().is(Items.DIAMOND), "the previous arbitrary input is returned next");
+			helper.assertTrue(ItemStack.matches(two.quickMoveStack(second.player(), RESULT), new ItemStack(Items.DIAMOND, 2)),
+				"unknown previous contents are available without payment or loss");
+			helper.assertTrue(one.quickMoveStack(first.player(), RESULT).isEmpty(), "unknown previous contents cannot be collected twice");
+			helper.assertValueEqual(ManaService.centi(first.player()), 0, "legacy powder costs nothing on collection");
+			helper.assertValueEqual(ManaService.centi(second.player()), 0, "legacy materials cost nothing on collection");
+		} finally {
+			second.leave();
+			first.leave();
 		}
 		helper.succeed();
 	}
@@ -401,12 +591,11 @@ public final class CraftingStationsGameTest {
 			ItemStack protectedCopper = new ItemStack(Items.COPPER_INGOT);
 			protectedCopper.set(VeldarComponents.ARTIFACT, artifact.get(VeldarComponents.ARTIFACT));
 			helper.assertFalse(menu.getSlot(WorkbenchMenu.CRAFTING_START).mayPlace(protectedCopper), "ordinary grid refuses an artifact");
-			helper.assertFalse(menu.getSlot(WorkbenchMenu.MAGIC_START).mayPlace(protectedCopper), "magic grid refuses an artifact");
-			helper.assertFalse(menu.getSlot(WorkbenchMenu.MAGIC_RESULT).mayPlace(new ItemStack(VeldarItems.CRYSTAL_POWDER)),
-				"paid output rejects deposits");
-			inventory.setItem(9, new ItemStack(Items.AMETHYST_SHARD));
-			helper.assertTrue(menu.quickMoveStack(player, WorkbenchMenu.PLAYER_START).is(Items.AMETHYST_SHARD), "test-only mineral shifts into ordinary crafting");
-			helper.assertTrue(menu.getSlot(WorkbenchMenu.CRAFTING_START).getItem().is(Items.AMETHYST_SHARD), "stand-in is absent from the world tag");
+			helper.assertFalse(menu.getSlot(CRYSTAL).mayPlace(protectedCopper), "magic grid refuses an artifact");
+			helper.assertFalse(menu.getResultSlot().mayPlace(new ItemStack(VeldarItems.CRYSTAL_POWDER)), "shared output rejects deposits");
+			inventory.setItem(9, new ItemStack(Items.DIAMOND));
+			helper.assertTrue(menu.quickMoveStack(player, WorkbenchMenu.PLAYER_START).is(Items.DIAMOND), "ordinary mineral shifts into crafting");
+			helper.assertTrue(menu.getSlot(GRID).getItem().is(Items.DIAMOND), "ordinary ingredient lands in the shared grid");
 
 			inventory.setItem(9, protectedCopper);
 			inventory.setItem(10, new ItemStack(Items.STRING));
@@ -432,18 +621,17 @@ public final class CraftingStationsGameTest {
 			var menu = openWorkbench(helper, connection.player());
 			var player = connection.player();
 			ManaService.fill(player);
-			menu.getSlot(WorkbenchMenu.MAGIC_START).set(new ItemStack(Items.DIAMOND, 64));
-			helper.assertFalse(menu.clickMenuButton(player, WorkbenchMenu.CRAFT_BUTTON), "ordinary vanilla minerals cannot craft powder");
-			menu.getSlot(WorkbenchMenu.MAGIC_START).set(ItemStack.EMPTY);
+			helper.assertFalse(menu.getSlot(CRYSTAL).mayPlace(new ItemStack(Items.DIAMOND)), "a vanilla mineral is not a crystal");
+			helper.assertTrue(menu.quickMoveStack(player, RESULT).isEmpty(), "an empty socket cannot craft powder");
 
 			var tag = TagKey.create(Registries.ITEM, Veldar.id("crystal_shards"));
 			var shards = level.registryAccess().lookupOrThrow(Registries.ITEM).get(tag).stream().flatMap(holders -> holders.stream()).toList();
 			for (var shard : shards) {
 				player.getInventory().setItem(9, new ItemStack(shard, 2));
 				helper.assertTrue(menu.quickMoveStack(player, WorkbenchMenu.PLAYER_START).is(shard), "tagged world shard moves by shift-click");
-				helper.assertTrue(menu.getSlot(WorkbenchMenu.MAGIC_START).getItem().is(shard), "tagged world shard lands in the first magic slot");
-				helper.assertTrue(menu.clickMenuButton(player, WorkbenchMenu.CRAFT_BUTTON), "each world shard can be ground");
-				helper.assertTrue(menu.quickMoveStack(player, WorkbenchMenu.MAGIC_RESULT).is(VeldarItems.CRYSTAL_POWDER), "world ingredient produces powder");
+				helper.assertTrue(menu.getSlot(CRYSTAL).getItem().is(shard), "tagged world shard lands in the first magic slot");
+				menu.broadcastChanges();
+				helper.assertTrue(menu.quickMoveStack(player, RESULT).is(VeldarItems.CRYSTAL_POWDER), "each world ingredient produces powder");
 			}
 		} finally {
 			connection.leave();

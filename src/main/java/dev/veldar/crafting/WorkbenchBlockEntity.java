@@ -16,8 +16,11 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 final class WorkbenchBlockEntity extends BaseContainerBlockEntity implements ExtendedMenuProvider<BlockPos> {
 	static final int GRID_SIZE = 9;
-	static final int MAGIC_OUTPUT = GRID_SIZE + StationRecipe.INPUTS;
-	static final int SIZE = MAGIC_OUTPUT + 1;
+	// Existing worlds stored the previous magic inputs in 9..11 and the paid output in 12.
+	static final int LEGACY_INPUTS = GRID_SIZE;
+	static final int LEGACY_OUTPUT = LEGACY_INPUTS + StationRecipe.INPUTS;
+	static final int SOCKETS = LEGACY_OUTPUT + 1;
+	static final int SIZE = SOCKETS + WorkbenchSockets.COUNT;
 
 	private NonNullList<ItemStack> items = NonNullList.withSize(SIZE, ItemStack.EMPTY);
 	private int inventoryRevision;
@@ -38,6 +41,7 @@ final class WorkbenchBlockEntity extends BaseContainerBlockEntity implements Ext
 
 	@Override
 	protected WorkbenchMenu createMenu(int window, Inventory inventory) {
+		migrateLegacyShards();
 		return new WorkbenchMenu(window, inventory, this);
 	}
 
@@ -58,8 +62,23 @@ final class WorkbenchBlockEntity extends BaseContainerBlockEntity implements Ext
 
 	@Override
 	public boolean canPlaceItem(int slot, ItemStack stack) {
-		if (slot >= MAGIC_OUTPUT) return false;
-		return slot < GRID_SIZE ? StationRecipe.isOrdinary(stack) : StationRecipe.canUseIngredient(stack);
+		if (slot < GRID_SIZE) return StationRecipe.isOrdinary(stack);
+		return slot >= SOCKETS && WorkbenchSockets.mayPlace(this, slot, stack);
+	}
+
+	private void migrateLegacyShards() {
+		for (int oldSlot = LEGACY_INPUTS; oldSlot < LEGACY_OUTPUT; oldSlot++) {
+			ItemStack stack = getItem(oldSlot);
+			if (!stack.is(WorkbenchSockets.WORLD_SHARDS)) continue;
+			for (int socket = SOCKETS; socket < SIZE; socket++) {
+				ItemStack stored = getItem(socket);
+				if (!WorkbenchSockets.mayPlace(this, socket, stack)
+						|| !StationRecipe.canAdd(stored, stack, getMaxStackSize())) continue;
+				setItem(socket, stack.copyWithCount(stored.getCount() + stack.getCount()));
+				setItem(oldSlot, ItemStack.EMPTY);
+				break;
+			}
+		}
 	}
 
 	@Override

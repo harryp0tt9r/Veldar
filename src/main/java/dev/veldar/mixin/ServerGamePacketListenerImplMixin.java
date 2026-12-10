@@ -10,12 +10,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.entity.Relative;
 
+import dev.veldar.crafting.WorkbenchMenu;
 import dev.veldar.petrel.BeatenPath;
 import dev.veldar.protect.ProtectionNotice;
 import dev.veldar.starfall.CatchFall;
@@ -46,6 +48,14 @@ public abstract class ServerGamePacketListenerImplMixin {
 				ProtectionNotice.CLICKER.set(before);
 			}
 		}
+	}
+
+	@Inject(method = "handleContainerClick", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/inventory/AbstractContainerMenu;suppressRemoteUpdates()V"), cancellable = true)
+	private void veldar$verifyWorkbenchResult(ServerboundContainerClickPacket packet, CallbackInfo ci) {
+		ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
+		if (packet.slotNum() == WorkbenchMenu.RESULT && player.containerMenu instanceof WorkbenchMenu menu
+				&& !menu.acceptsResultPacket(player, packet.stateId())) ci.cancel();
 	}
 
 	// Early returns handled refused or non-player movement. The tail has the accepted feet position and ground flag.

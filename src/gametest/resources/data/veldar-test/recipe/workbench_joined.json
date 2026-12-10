@@ -1,0 +1,13 @@
+{
+  "type": "veldar:magical_workbench",
+  "materials": [
+    { "ingredient": "minecraft:oak_planks" },
+    { "ingredient": "minecraft:oak_planks" }
+  ],
+  "crystals": [
+    { "ingredient": "#veldar-test:crafting_shards" },
+    { "ingredient": "minecraft:prismarine_crystals" }
+  ],
+  "result": { "id": "minecraft:spectral_arrow", "count": 2 },
+  "ether_centi": 600
+}

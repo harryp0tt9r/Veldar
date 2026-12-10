@@ -1,16 +1,16 @@
 package dev.veldar.crafting;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.recipebook.ServerPlaceRecipe;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.TagKey;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -24,42 +24,68 @@ import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.RecipeBookType;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 
-import dev.veldar.Veldar;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.mana.ManaService;
 
 public final class WorkbenchMenu extends AbstractCraftingMenu {
-	public static final int CRAFTING_RESULT = 0;
-	public static final int CRAFTING_START = CRAFTING_RESULT + 1;
-	public static final int MAGIC_START = CRAFTING_START + WorkbenchBlockEntity.GRID_SIZE;
-	public static final int MAGIC_RESULT = MAGIC_START + StationRecipe.INPUTS;
-	public static final int PLAYER_START = MAGIC_RESULT + 1;
+	public static final int RESULT = 0;
+	public static final int CRAFTING_RESULT = RESULT;
+	public static final int CRAFTING_START = RESULT + 1;
+	public static final int CRYSTAL_START = CRAFTING_START + WorkbenchBlockEntity.GRID_SIZE;
+	public static final int PLAYER_START = CRYSTAL_START + WorkbenchSockets.COUNT;
 
-	public static final int CRAFT_BUTTON = 0;
+	public static final int SELECT_RECIPE_BUTTON = 0;
 	public static final int NO_RECIPE = 0;
 	public static final int READY = 1;
 	public static final int NO_ETHER = 2;
-	public static final int OUTPUT_BLOCKED = 3;
+	public static final int MISSING_CRYSTALS = 3;
 
-	private static final TagKey<Item> CRYSTAL_SHARDS = TagKey.create(Registries.ITEM, Veldar.id("crystal_shards"));
+	private static final int STATE_ID_MASK = 0x7fff;
+	private static final int MAX_STATE_AGE = STATE_ID_MASK / 2;
+
+	private enum Kind { EMPTY, ORDINARY, MAGIC, LEGACY }
+
+	private record Offer(Kind kind, @Nullable RecipeHolder<?> recipe, ItemStack result, int status, int price, int legacySlot) {
+		static final Offer EMPTY = new Offer(Kind.EMPTY, null, ItemStack.EMPTY, NO_RECIPE, 0, -1);
+
+		boolean sameOffer(Offer other) {
+			return kind == other.kind && Objects.equals(recipe, other.recipe) && ItemStack.matches(result, other.result)
+				&& status == other.status && price == other.price && legacySlot == other.legacySlot;
+		}
+	}
+
+	private record Collision(ResourceKey<Recipe<?>> ordinary, ResourceKey<Recipe<?>> magic) {
+	}
 
 	private final Container items;
 	private final WorkbenchGrid grid;
-	private final StationRecipe.Input input;
+	private final WorkbenchRecipe.Input magicInput;
 	private final DataSlot status = addDataSlot(DataSlot.standalone());
 	private final DataSlot price = addDataSlot(DataSlot.standalone());
+	private final DataSlot currentEther = addDataSlot(DataSlot.standalone());
+	private final DataSlot maximumEther = addDataSlot(DataSlot.standalone());
+	private final DataSlot mode = addDataSlot(DataSlot.standalone());
+	private final DataSlot collisionAvailable = addDataSlot(DataSlot.standalone());
 	private final ContainerLevelAccess access;
 	private final @Nullable WorkbenchBlockEntity workbench;
 	private final Player owner;
-	private @Nullable RecipeManager previewSource;
-	private int previewRevision;
+	private Offer offer = Offer.EMPTY;
+	private Offer publishedOffer = Offer.EMPTY;
+	private int offerStateId;
+	private @Nullable Collision collision;
+	private @Nullable Collision selectedMagic;
+	private @Nullable RecipeManager matchSource;
+	private int matchRevision;
+	private @Nullable RecipeHolder<CraftingRecipe> ordinaryMatch;
+	private @Nullable RecipeHolder<WorkbenchRecipe> magicMatch;
+	private boolean crystalsReady;
 
 	WorkbenchMenu(int window, Inventory inventory, BlockPos pos) {
 		this(window, inventory, new SimpleContainer(WorkbenchBlockEntity.SIZE),
@@ -78,9 +104,9 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 		this.workbench = workbench;
 		owner = inventory.player;
 		grid = new WorkbenchGrid(items);
-		input = new StationRecipe.Input(items, WorkbenchBlockEntity.GRID_SIZE);
+		magicInput = new WorkbenchRecipe.Input(items, true);
 
-		addSlot(new ResultSlot(owner, grid, resultSlots, 0, 96, 46));
+		addSlot(new ResultSlot(owner, grid, resultSlots, 0, 102, 47));
 		for (int index = 0; index < grid.getContainerSize(); index++) {
 			int x = 28 + index % grid.getWidth() * 18;
 			int y = 28 + index / grid.getWidth() * 18;
@@ -91,28 +117,25 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 				}
 			});
 		}
-		addMagicInput(0, 141, 37);
-		addMagicInput(1, 159, 22);
-		addMagicInput(2, 177, 37);
-		addSlot(new Slot(items, WorkbenchBlockEntity.MAGIC_OUTPUT, 186, 69) {
-			@Override
-			public boolean mayPlace(ItemStack stack) {
-				return false;
-			}
-		});
+		addCrystalSlot(0, 132, 51);
+		addCrystalSlot(1, 146, 30);
+		addCrystalSlot(2, 168, 23);
+		addCrystalSlot(3, 190, 30);
+		addCrystalSlot(4, 204, 51);
 		addStandardInventorySlots(inventory, 33, 106);
 
 		if (owner instanceof ServerPlayer player) {
-			refreshCraftingPreview(player);
-			refreshMagicStatus(player);
+			refreshOffer(player, true);
+			publishedOffer = offer;
 		}
 	}
 
-	private void addMagicInput(int index, int x, int y) {
-		addSlot(new Slot(items, WorkbenchBlockEntity.GRID_SIZE + index, x, y) {
+	private void addCrystalSlot(int index, int x, int y) {
+		int slot = WorkbenchBlockEntity.SOCKETS + index;
+		addSlot(new Slot(items, slot, x, y) {
 			@Override
 			public boolean mayPlace(ItemStack stack) {
-				return StationRecipe.canUseIngredient(stack);
+				return WorkbenchSockets.mayPlace(items, slot, stack);
 			}
 		});
 	}
@@ -129,7 +152,7 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 
 	@Override
 	public List<Slot> getInputGridSlots() {
-		return slots.subList(CRAFTING_START, MAGIC_START);
+		return slots.subList(CRAFTING_START, CRYSTAL_START);
 	}
 
 	@Override
@@ -181,43 +204,71 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 			}
 		};
 		List<Slot> inputs = getInputGridSlots();
+		selectedMagic = null; // Choosing an ordinary recipe from the book is an explicit choice, even if the grid stays the same.
 		try {
 			return ServerPlaceRecipe.placeRecipe(placement, grid.getWidth(), grid.getHeight(), inputs, inputs,
 				inventory, typedRecipe, useMaxItems, allowDrop);
 		} finally {
 			grid.setChanged();
-			updateCraftingPreview();
+			updateOffer();
 		}
 	}
 
 	@Override
 	public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
-		return slot != getResultSlot() && super.canTakeItemForPickAll(stack, slot);
+		return slot.index != RESULT && super.canTakeItemForPickAll(stack, slot);
+	}
+
+	@Override
+	public boolean canDragTo(Slot slot) {
+		return slot.index != RESULT && (slot.index < CRYSTAL_START || slot.index >= PLAYER_START) && super.canDragTo(slot);
 	}
 
 	@Override
 	public void clicked(int index, int button, ContainerInput click, Player player) {
-		if (!stillValid(player) || (index == CRAFTING_RESULT && !canTakeCraftingPreview(player))) return;
+		if (!stillValid(player) || player.isSpectator()) return;
+		if (index == RESULT) {
+			if (player instanceof ServerPlayer actor) {
+				if (!verifyOffer(actor)) return;
+				if (offer.kind() != Kind.ORDINARY) {
+					if (click == ContainerInput.PICKUP && (button == 0 || button == 1)) takeSpecial(actor, false);
+					else if (click == ContainerInput.QUICK_MOVE) takeSpecial(actor, true);
+					return;
+				}
+				if (click == ContainerInput.QUICK_MOVE) {
+					shiftCraftOrdinary(actor);
+					return;
+				}
+			} else if (magicSelected() || legacyOutput()) {
+				// The click still goes to the server. The vanilla ResultSlot cannot predict an Ether transaction.
+				return;
+			}
+		}
 		super.clicked(index, button, click, player);
-		updateCraftingPreview();
+		updateOffer();
 	}
 
-	private boolean canTakeCraftingPreview(Player player) {
-		if (!(player instanceof ServerPlayer serverPlayer)) return true;
+	private void shiftCraftOrdinary(ServerPlayer player) {
+		Offer initial = offer;
+		do {
+			if (quickMoveStack(player, RESULT).isEmpty()) break;
+		} while (offer.sameOffer(initial));
+	}
 
-		ItemStack displayed = resultSlots.getItem(0);
-		var displayedRecipe = resultSlots.getRecipeUsed();
-		refreshCraftingPreview(serverPlayer);
-		// Another viewer may have changed the grid before this player's next menu sync.
-		return !displayed.isEmpty() && ItemStack.matches(displayed, resultSlots.getItem(0))
-			&& Objects.equals(displayedRecipe, resultSlots.getRecipeUsed());
+	private boolean verifyOffer(ServerPlayer player) {
+		Offer displayed = offer;
+		refreshOffer(player, true);
+		return offer.status() == READY && offer.sameOffer(displayed);
 	}
 
 	@Override
 	public ItemStack quickMoveStack(Player player, int index) {
-		if (index < 0 || index >= slots.size() || !stillValid(player)) return ItemStack.EMPTY;
-		boolean ordinaryResult = index == CRAFTING_RESULT;
-		if (ordinaryResult && !canTakeCraftingPreview(player)) return ItemStack.EMPTY;
+		if (index < 0 || index >= slots.size() || !stillValid(player) || player.isSpectator()) return ItemStack.EMPTY;
+		boolean ordinaryResult = index == RESULT;
+		if (ordinaryResult && player instanceof ServerPlayer actor) {
+			if (!verifyOffer(actor)) return ItemStack.EMPTY;
+			if (offer.kind() != Kind.ORDINARY) return takeSpecial(actor, true);
+		}
 
 		Slot slot = getSlot(index);
 		if (!slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY;
@@ -232,14 +283,14 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 		else slot.setChanged();
 		slot.onTake(player, stack);
 		if (ordinaryResult && !stack.isEmpty()) player.drop(stack, false, Prediction.PREDICTED);
-		updateCraftingPreview();
+		updateOffer();
 		return original;
 	}
 
 	private boolean moveFromPlayer(ItemStack stack, int index) {
-		if (stack.is(CRYSTAL_SHARDS)) {
-			if (moveItemStackTo(stack, MAGIC_START, MAGIC_START + 1, false)) return true;
-		} else if (moveItemStackTo(stack, CRAFTING_START, MAGIC_START, false)) {
+		if (stack.is(WorkbenchSockets.CRYSTALS)) {
+			if (moveItemStackTo(stack, CRYSTAL_START, PLAYER_START, false)) return true;
+		} else if (moveItemStackTo(stack, CRAFTING_START, CRYSTAL_START, false)) {
 			return true;
 		}
 		int hotbar = slots.size() - Inventory.getSelectionSize();
@@ -247,77 +298,180 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 			: moveItemStackTo(stack, PLAYER_START, hotbar, false);
 	}
 
+	private ItemStack takeSpecial(ServerPlayer player, boolean toInventory) {
+		ItemStack result = offer.result().copy();
+		List<Delivery> delivery = toInventory ? inventoryDelivery(result) : List.of();
+		ItemStack carried = getCarried();
+		if (toInventory ? delivery.isEmpty() : roomFor(carried, result, result.getMaxStackSize()) < result.getCount()) {
+			return ItemStack.EMPTY;
+		}
+
+		if (offer.kind() == Kind.MAGIC) {
+			if (!(offer.recipe().value() instanceof WorkbenchRecipe recipe)) return ItemStack.EMPTY;
+			var consumption = recipe.consumption(magicInput);
+			if (consumption == null || !ManaService.spend(player, recipe.etherCenti(), null)) return ItemStack.EMPTY;
+			consumption.apply(magicInput);
+		} else if (offer.kind() == Kind.LEGACY) {
+			items.removeItem(offer.legacySlot(), result.getCount());
+		} else {
+			return ItemStack.EMPTY;
+		}
+
+		if (toInventory) delivery.forEach(part -> part.slot().setByPlayer(part.stack()));
+		else setCarried(result.copyWithCount(carried.getCount() + result.getCount()));
+		refreshOffer(player, true);
+		return result;
+	}
+
+	private record Delivery(Slot slot, ItemStack stack) {
+	}
+
+	private List<Delivery> inventoryDelivery(ItemStack result) {
+		List<Delivery> delivery = new ArrayList<>();
+		int remaining = result.getCount();
+		// Follow vanilla shift-click priority: merge first, then use an empty inventory slot, from the end of the hotbar.
+		for (boolean empty : new boolean[] {false, true}) {
+			for (int index = slots.size() - 1; index >= PLAYER_START; index--) {
+				Slot slot = getSlot(index);
+				ItemStack existing = slot.getItem();
+				if (existing.isEmpty() != empty || !slot.mayPlace(result)) continue;
+				int moved = Math.min(remaining, roomFor(existing, result, slot.getMaxStackSize(result)));
+				if (moved <= 0) continue;
+				delivery.add(new Delivery(slot, result.copyWithCount(existing.getCount() + moved)));
+				remaining -= moved;
+				if (remaining == 0) return delivery;
+			}
+		}
+		return List.of();
+	}
+
+	private static int roomFor(ItemStack existing, ItemStack result, int max) {
+		return existing.isEmpty() || ItemStack.isSameItemSameComponents(existing, result) ? max - existing.getCount() : 0;
+	}
+
 	@Override
 	public boolean clickMenuButton(Player player, int button) {
-		if (button != CRAFT_BUTTON || !(player instanceof ServerPlayer serverPlayer) || !stillValid(player) || player.isSpectator()) {
+		if (button != SELECT_RECIPE_BUTTON || !(player instanceof ServerPlayer actor) || !stillValid(player) || player.isSpectator()) {
 			return false;
 		}
-		var recipe = findMagicRecipe(serverPlayer);
-		if (recipe == null) return false;
-
-		int[] counts = recipe.match(input);
-		ItemStack result = recipe.assemble(input);
-		int outputSlot = WorkbenchBlockEntity.MAGIC_OUTPUT;
-		ItemStack output = items.getItem(outputSlot);
-		if (counts == null || !StationRecipe.canAdd(output, result, items.getMaxStackSize())) return false;
-		if (!ManaService.spend(serverPlayer, recipe.etherCenti(), null)) return false;
-
-		StationRecipe.consume(input, counts);
-		items.setItem(outputSlot, result.copyWithCount(output.getCount() + result.getCount()));
-		items.setChanged();
+		Collision displayed = collision;
+		refreshOffer(actor, true);
+		if (collision == null || !collision.equals(displayed)) return false;
+		selectedMagic = selectedMagic == null ? collision : null;
+		refreshOffer(actor, false);
 		return true;
 	}
 
-	private StationRecipe.@Nullable Workbench findMagicRecipe(ServerPlayer player) {
-		return player.level().recipeAccess().getRecipeFor(CraftingStations.WORKBENCH_RECIPE, input, player.level())
-			.map(RecipeHolder::value).orElse(null);
-	}
-
-	private void updateCraftingPreview() {
-		if (owner instanceof ServerPlayer player) refreshCraftingPreview(player);
-	}
-
-	private void refreshCraftingPreview(ServerPlayer player) {
-		ServerLevel level = player.level();
-		previewSource = level.recipeAccess();
-		if (workbench != null) previewRevision = workbench.inventoryRevision();
-
-		resultSlots.setRecipeUsed(null);
-		resultSlots.setItem(0, ItemStack.EMPTY);
-		if (grid.isEmpty() || grid.getItems().stream().anyMatch(stack -> !StationRecipe.isOrdinary(stack))) return;
-
+	private void matchRecipes(ServerLevel level) {
+		matchSource = level.recipeAccess();
+		if (workbench != null) matchRevision = workbench.inventoryRevision();
 		var craftingInput = grid.asCraftInput();
-		var recipe = previewSource.getRecipeFor(RecipeType.CRAFTING, craftingInput, level).orElse(null);
-		if (recipe == null) return;
-		ItemStack result = recipe.value().assemble(craftingInput);
-		if (!result.isEmpty() && StationRecipe.isOrdinary(result) && result.isItemEnabled(level.enabledFeatures())
-				&& resultSlots.setRecipeUsed(player, recipe)) {
-			resultSlots.setItem(0, result);
+		ordinaryMatch = grid.getItems().stream().allMatch(StationRecipe::isOrdinary)
+			? matchSource.getRecipeFor(RecipeType.CRAFTING, craftingInput, level).orElse(null) : null;
+		magicMatch = matchSource.getRecipeFor(CraftingStations.WORKBENCH_RECIPE, magicInput, level).orElse(null);
+		crystalsReady = magicMatch != null;
+		if (magicMatch == null && !magicInput.isEmpty()) {
+			var materialsOnly = new WorkbenchRecipe.Input(items, false);
+			magicMatch = matchSource.getRecipeFor(CraftingStations.WORKBENCH_RECIPE, materialsOnly, level).orElse(null);
 		}
 	}
 
-	private void refreshMagicStatus(ServerPlayer player) {
-		var recipe = findMagicRecipe(player);
-		if (recipe == null) {
-			status.set(NO_RECIPE);
-			price.set(0);
-		} else {
-			int cost = recipe.etherCenti();
-			boolean room = StationRecipe.canAdd(items.getItem(WorkbenchBlockEntity.MAGIC_OUTPUT), recipe.assemble(input), items.getMaxStackSize());
-			status.set(!room ? OUTPUT_BLOCKED : ManaService.centi(player) < cost ? NO_ETHER : READY);
-			price.set(cost);
+	private ItemStack ordinaryResult(ServerPlayer player) {
+		if (ordinaryMatch == null) return ItemStack.EMPTY;
+		ItemStack result = ordinaryMatch.value().assemble(grid.asCraftInput());
+		return !result.isEmpty() && StationRecipe.isOrdinary(result) && result.isItemEnabled(player.level().enabledFeatures())
+			&& resultSlots.setRecipeUsed(player, ordinaryMatch) ? result : ItemStack.EMPTY;
+	}
+
+	private @Nullable Offer legacyOffer() {
+		ItemStack paid = items.getItem(WorkbenchBlockEntity.LEGACY_OUTPUT);
+		if (!paid.isEmpty()) return legacyOfferAt(WorkbenchBlockEntity.LEGACY_OUTPUT, paid);
+		for (int slot = WorkbenchBlockEntity.LEGACY_INPUTS; slot < WorkbenchBlockEntity.LEGACY_OUTPUT; slot++) {
+			ItemStack legacy = items.getItem(slot);
+			if (!legacy.isEmpty()) return legacyOfferAt(slot, legacy);
 		}
+		return null;
+	}
+
+	private static Offer legacyOfferAt(int slot, ItemStack stack) {
+		var result = stack.copyWithCount(Math.min(stack.getCount(), stack.getMaxStackSize()));
+		return new Offer(Kind.LEGACY, null, result, READY, 0, slot);
+	}
+
+	private Offer chooseOffer(ServerPlayer player, int ether) {
+		var legacy = legacyOffer();
+		if (legacy != null) {
+			collision = null;
+			selectedMagic = null;
+			return legacy;
+		}
+
+		ItemStack ordinary = ordinaryResult(player);
+		ItemStack magic = magicMatch == null ? ItemStack.EMPTY : magicMatch.value().assemble(magicInput);
+		boolean validMagic = !magic.isEmpty() && StationRecipe.isOrdinary(magic) && magic.isItemEnabled(player.level().enabledFeatures())
+			&& magic.getCount() <= magic.getMaxStackSize();
+		collision = !ordinary.isEmpty() && validMagic && crystalsReady ? new Collision(ordinaryMatch.id(), magicMatch.id()) : null;
+		if (!Objects.equals(collision, selectedMagic)) selectedMagic = null;
+		if (!ordinary.isEmpty() && selectedMagic == null) return new Offer(Kind.ORDINARY, ordinaryMatch, ordinary, READY, 0, -1);
+		if (!validMagic) return Offer.EMPTY;
+		int cost = magicMatch.value().etherCenti();
+		int availability = !crystalsReady ? MISSING_CRYSTALS : ether < cost ? NO_ETHER : READY;
+		return new Offer(Kind.MAGIC, magicMatch, magic, availability, cost, -1);
+	}
+
+	private void refreshOffer(ServerPlayer player, boolean force) {
+		ServerLevel level = player.level();
+		if (force || matchSource != level.recipeAccess() || workbench != null && matchRevision != workbench.inventoryRevision()) {
+			matchRecipes(level);
+		}
+		int ether = ManaService.centi(player);
+		offer = chooseOffer(player, ether);
+		if (offer.kind() != Kind.ORDINARY) resultSlots.setRecipeUsed(null);
+		resultSlots.setItem(0, offer.result().copy());
+		status.set(offer.status());
+		price.set(offer.price());
+		mode.set(offer.kind().ordinal());
+		collisionAvailable.set(collision != null ? 1 : 0);
+		currentEther.set(ether);
+		maximumEther.set(ManaService.maxCenti(player));
+	}
+
+	private void updateOffer() {
+		if (owner instanceof ServerPlayer player) refreshOffer(player, false);
 	}
 
 	@Override
 	public void broadcastChanges() {
 		if (owner instanceof ServerPlayer player && workbench != null && stillValid(player)) {
-			if (previewRevision != workbench.inventoryRevision() || previewSource != player.level().recipeAccess()) {
-				refreshCraftingPreview(player);
+			refreshOffer(player, false);
+			if (!offer.sameOffer(publishedOffer)) {
+				publishOffer();
+				return;
 			}
-			refreshMagicStatus(player);
 		}
 		super.broadcastChanges();
+		if (((getStateId() - offerStateId) & STATE_ID_MASK) > MAX_STATE_AGE) offerStateId = getStateId();
+	}
+
+	private void publishOffer() {
+		publishedOffer = offer;
+		// A mode/recipe/price change may show the exact same ItemStack. Full sync still advances the wire state ID.
+		broadcastFullState();
+		offerStateId = getStateId();
+	}
+
+	/** The vanilla handler may accept an old state ID for a click. A workbench result can charge Ether, so pin its offer. */
+	public boolean acceptsResultPacket(ServerPlayer player, int stateId) {
+		refreshOffer(player, true);
+		if (!offer.sameOffer(publishedOffer)) {
+			publishOffer();
+			return false;
+		}
+		int age = (getStateId() - stateId) & STATE_ID_MASK;
+		int offerAge = (getStateId() - offerStateId) & STATE_ID_MASK;
+		if (age <= MAX_STATE_AGE && age <= offerAge) return true;
+		broadcastFullState();
+		return false;
 	}
 
 	public int status() {
@@ -326,5 +480,25 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 
 	public int priceCenti() {
 		return price.get();
+	}
+
+	public int etherCenti() {
+		return currentEther.get();
+	}
+
+	public int maxEtherCenti() {
+		return maximumEther.get();
+	}
+
+	public boolean magicSelected() {
+		return mode.get() == Kind.MAGIC.ordinal();
+	}
+
+	public boolean hasCollision() {
+		return collisionAvailable.get() != 0;
+	}
+
+	public boolean legacyOutput() {
+		return mode.get() == Kind.LEGACY.ordinal();
 	}
 }
