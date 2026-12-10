@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [" G ", "ICI", "SSS"],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:crafting_table",
+    "S": "minecraft:polished_deepslate"
+  },
+  "result": { "id": "veldar:magical_workbench", "count": 1 }
+}

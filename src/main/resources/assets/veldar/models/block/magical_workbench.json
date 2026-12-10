@@ -1,0 +1,456 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "atlas": "veldar:block/magical_workbench",
+    "particle": "#atlas"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        39,
+        211,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.65,
+        0.65,
+        0.65
+      ]
+    }
+  },
+  "elements": [
+    {
+      "name": "Leg 1: stepped shoe",
+      "from": [1.375, 0, 1.375],
+      "to": [4.125, 1.125, 4.125],
+      "faces": {
+        "north": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 1: turned post",
+      "from": [1.75, 1.125, 1.75],
+      "to": [3.75, 9.75, 3.75],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 1: brass ferrule",
+      "from": [1.5625, 7.25, 1.5625],
+      "to": [3.9375, 8.25, 3.9375],
+      "faces": {
+        "north": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "up": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "down": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 2: stepped shoe",
+      "from": [11.875, 0, 1.375],
+      "to": [14.625, 1.125, 4.125],
+      "faces": {
+        "north": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 2: turned post",
+      "from": [12.25, 1.125, 1.75],
+      "to": [14.25, 9.75, 3.75],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 2: brass ferrule",
+      "from": [12.0625, 7.25, 1.5625],
+      "to": [14.4375, 8.25, 3.9375],
+      "faces": {
+        "north": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "up": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "down": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 3: stepped shoe",
+      "from": [1.375, 0, 11.875],
+      "to": [4.125, 1.125, 14.625],
+      "faces": {
+        "north": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 3: turned post",
+      "from": [1.75, 1.125, 12.25],
+      "to": [3.75, 9.75, 14.25],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 3: brass ferrule",
+      "from": [1.5625, 7.25, 12.0625],
+      "to": [3.9375, 8.25, 14.4375],
+      "faces": {
+        "north": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "up": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "down": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 4: stepped shoe",
+      "from": [11.875, 0, 11.875],
+      "to": [14.625, 1.125, 14.625],
+      "faces": {
+        "north": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 4: turned post",
+      "from": [12.25, 1.125, 12.25],
+      "to": [14.25, 9.75, 14.25],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Leg 4: brass ferrule",
+      "from": [12.0625, 7.25, 12.0625],
+      "to": [14.4375, 8.25, 14.4375],
+      "faces": {
+        "north": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.25, 4.0, 5.5], "texture": "#atlas"},
+        "up": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "down": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Lower shelf",
+      "from": [2.5, 2, 3],
+      "to": [13.5, 3.25, 13.5],
+      "faces": {
+        "north": {"uv": [0.0, 0.0, 4.0, 1.25], "texture": "#atlas"},
+        "east": {"uv": [0.0, 0.0, 4.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 0.0, 4.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 0.0, 4.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Rear stretcher",
+      "from": [3.5, 4.5, 12.25],
+      "to": [12.5, 6, 13.75],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 0.0, 4.0, 1.25], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Apron and backboard",
+      "from": [0.9375, 8.25, 0.9375],
+      "to": [15.0625, 11.125, 15.0625],
+      "faces": {
+        "north": {"uv": [0.0, 0.0, 4.0, 2.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 0.0, 4.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 0.0, 4.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 0.0, 4.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"},
+        "down": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Inset drawer",
+      "from": [5, 8.5, 0.6875],
+      "to": [11, 10.875, 0.9375],
+      "faces": {
+        "north": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "up": {"uv": [0.25, 0.5, 3.75, 1.75], "texture": "#atlas"},
+        "down": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Stone tabletop",
+      "from": [0.5, 11.125, 0.5],
+      "to": [15.5, 12.875, 15.5],
+      "faces": {
+        "north": {"uv": [12.0, 0.0, 16.0, 1.75], "texture": "#atlas"},
+        "east": {"uv": [12.0, 0.0, 16.0, 1.75], "texture": "#atlas"},
+        "south": {"uv": [12.0, 0.0, 16.0, 1.75], "texture": "#atlas"},
+        "west": {"uv": [12.0, 0.0, 16.0, 1.75], "texture": "#atlas"},
+        "up": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"},
+        "down": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Stone work mat",
+      "from": [3.625, 12.875, 1.625],
+      "to": [12.375, 13.125, 10.625],
+      "faces": {
+        "north": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 4.0, 8.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 1: brass rim",
+      "from": [1.4375, 12.875, 7.8125],
+      "to": [3.3125, 13.375, 9.6875],
+      "faces": {
+        "north": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 1: crystal",
+      "from": [1.825, 13.375, 8.2],
+      "to": [2.925, 14.125, 9.3],
+      "rotation": {"origin": [2.375, 13.375, 8.75], "axis": "y", "angle": 22.5},
+      "light_emission": 7,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 1: crystal facet",
+      "from": [2.025, 14.125, 8.4],
+      "to": [2.725, 14.625, 9.1],
+      "rotation": {"origin": [2.375, 13.375, 8.75], "axis": "y", "angle": 22.5},
+      "light_emission": 9,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 2: brass rim",
+      "from": [3.6875, 12.875, 11.3125],
+      "to": [5.5625, 13.375, 13.1875],
+      "faces": {
+        "north": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 2: crystal",
+      "from": [4.075, 13.375, 11.7],
+      "to": [5.175, 14.625, 12.8],
+      "rotation": {"origin": [4.625, 13.375, 12.25], "axis": "y", "angle": 22.5},
+      "light_emission": 7,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 2: crystal facet",
+      "from": [4.275, 14.625, 11.9],
+      "to": [4.975, 15.125, 12.6],
+      "rotation": {"origin": [4.625, 13.375, 12.25], "axis": "y", "angle": 22.5},
+      "light_emission": 9,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 3: brass rim",
+      "from": [6.875, 12.875, 12.5],
+      "to": [9.125, 13.375, 14.75],
+      "faces": {
+        "north": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 3: crystal",
+      "from": [7.375, 13.375, 13.0],
+      "to": [8.625, 15.0, 14.25],
+      "rotation": {"origin": [8, 13.375, 13.625], "axis": "y", "angle": 45},
+      "light_emission": 7,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 3: crystal facet",
+      "from": [7.575, 15.0, 13.2],
+      "to": [8.425, 15.5, 14.05],
+      "rotation": {"origin": [8, 13.375, 13.625], "axis": "y", "angle": 45},
+      "light_emission": 9,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 4: brass rim",
+      "from": [10.4375, 12.875, 11.3125],
+      "to": [12.3125, 13.375, 13.1875],
+      "faces": {
+        "north": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 4: crystal",
+      "from": [10.825, 13.375, 11.7],
+      "to": [11.925, 14.625, 12.8],
+      "rotation": {"origin": [11.375, 13.375, 12.25], "axis": "y", "angle": -22.5},
+      "light_emission": 7,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 4: crystal facet",
+      "from": [11.025, 14.625, 11.9],
+      "to": [11.725, 15.125, 12.6],
+      "rotation": {"origin": [11.375, 13.375, 12.25], "axis": "y", "angle": -22.5},
+      "light_emission": 9,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 5: brass rim",
+      "from": [12.6875, 12.875, 7.8125],
+      "to": [14.5625, 13.375, 9.6875],
+      "faces": {
+        "north": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 5: crystal",
+      "from": [13.075, 13.375, 8.2],
+      "to": [14.175, 14.125, 9.3],
+      "rotation": {"origin": [13.625, 13.375, 8.75], "axis": "y", "angle": -22.5},
+      "light_emission": 7,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Socket 5: crystal facet",
+      "from": [13.275, 14.125, 8.4],
+      "to": [13.975, 14.625, 9.1],
+      "rotation": {"origin": [13.625, 13.375, 8.75], "axis": "y", "angle": -22.5},
+      "light_emission": 9,
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"}
+      }
+    }
+  ]
+}

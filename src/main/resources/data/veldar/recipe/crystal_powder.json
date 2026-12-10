@@ -1,0 +1,8 @@
+{
+  "type": "veldar:magical_workbench",
+  "crystals": [
+    { "ingredient": "#veldar:crystal_shards", "count": 2 }
+  ],
+  "result": { "id": "veldar:crystal_powder", "count": 1 },
+  "ether_centi": 100
+}

@@ -1,0 +1,29 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "atlas": "veldar:block/small_foundry_on",
+    "particle": "#atlas"
+  },
+  "elements": [
+    {
+      "name": "Live fire inside firebox",
+      "from": [9.25, 4.4, 4.2375],
+      "to": [13.75, 8.125, 4.25],
+      "light_emission": 15,
+      "shade": false,
+      "faces": {
+        "north": {"uv": [0.0, 0.0, 8.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Heat inside flue",
+      "from": [10.625, 15.4375, 10.125],
+      "to": [12.75, 15.45, 12.875],
+      "light_emission": 13,
+      "shade": false,
+      "faces": {
+        "up": {"uv": [8.0, 0.0, 16.0, 8.0], "texture": "#atlas"}
+      }
+    }
+  ]
+}

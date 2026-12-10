@@ -1,0 +1,356 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "atlas": "veldar:block/small_foundry",
+    "particle": "#atlas"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        34,
+        214,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.645,
+        0.645,
+        0.645
+      ]
+    }
+  },
+  "elements": [
+    {
+      "name": "Hewn plinth",
+      "from": [0.5, 0, 0.5],
+      "to": [15.5, 2, 15.5],
+      "faces": {
+        "north": {"uv": [0.0, 1.0, 4.0, 2.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 2.25, 4.0, 3.25], "texture": "#atlas"},
+        "south": {"uv": [0.0, 3.0, 4.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 2.25, 4.0, 3.25], "texture": "#atlas"},
+        "up": {"uv": [0.0, 0.0, 4.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [0.0, 0.0, 4.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Firebox lintel and crown",
+      "from": [7.75, 8.5, 2.25],
+      "to": [15.25, 12.25, 14.75],
+      "faces": {
+        "north": {"uv": [8.0, 9.0, 12.0, 11.25], "texture": "#atlas"},
+        "east": {"uv": [8.0, 4.25, 12.0, 7.75], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Firebox heel",
+      "from": [7.75, 2, 2.25],
+      "to": [15.25, 4, 14.75],
+      "faces": {
+        "north": {"uv": [4.0, 2.5, 8.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Firebox rear and ash bed",
+      "from": [7.75, 4, 4.25],
+      "to": [15.25, 8.5, 14.75],
+      "faces": {
+        "north": {"uv": [4.0, 4.0, 8.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Left firebrick jamb",
+      "from": [7.75, 4, 2.25],
+      "to": [9.25, 8.5, 4.25],
+      "faces": {
+        "north": {"uv": [0.5, 4.25, 1.75, 7.75], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Left brass firebox post",
+      "from": [7.625, 3.75, 1.875],
+      "to": [9.375, 8.875, 2.5],
+      "faces": {
+        "north": {"uv": [12.0, 0.0, 13.5, 4.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Right firebrick jamb",
+      "from": [13.75, 4, 2.25],
+      "to": [15.25, 8.5, 4.25],
+      "faces": {
+        "north": {"uv": [0.5, 4.25, 1.75, 7.75], "texture": "#atlas"},
+        "east": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 4.0, 4.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Right brass firebox post",
+      "from": [13.625, 3.75, 1.875],
+      "to": [15.375, 8.875, 2.5],
+      "faces": {
+        "north": {"uv": [12.0, 0.0, 13.5, 4.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Firebox mouth sill",
+      "from": [8.9, 3.75, 1.75],
+      "to": [14.1, 4.4, 6.25],
+      "faces": {
+        "north": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [8.5, 0.25, 11.5, 2.25], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Firebox mouth cap",
+      "from": [8.9, 8.125, 1.75],
+      "to": [14.1, 8.9, 6.25],
+      "faces": {
+        "north": {"uv": [12.0, 8.25, 16.0, 9.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Raised hood",
+      "from": [8.25, 12.25, 3.5],
+      "to": [14.75, 13.75, 14.25],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 1.0], "texture": "#atlas"},
+        "east": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Flue foot",
+      "from": [9.5, 13.75, 9],
+      "to": [13.875, 14.25, 14],
+      "faces": {
+        "north": {"uv": [12.0, 8.0, 16.0, 9.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Flue throat",
+      "from": [10, 14.25, 9.5],
+      "to": [13.375, 15.4375, 13.5],
+      "faces": {
+        "north": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 8.0, 8.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Flue front rim",
+      "from": [9.5, 15.4375, 9],
+      "to": [13.875, 16, 10.125],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 0.0, 8.0, 1.25], "texture": "#atlas"},
+        "down": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Flue back rim",
+      "from": [9.5, 15.4375, 12.875],
+      "to": [13.875, 16, 14],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 0.0, 8.0, 1.25], "texture": "#atlas"},
+        "down": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Flue west rim",
+      "from": [9.5, 15.4375, 10.125],
+      "to": [10.625, 16, 12.875],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 0.0, 8.0, 1.25], "texture": "#atlas"},
+        "down": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Flue east rim",
+      "from": [12.75, 15.4375, 10.125],
+      "to": [13.875, 16, 12.875],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [4.0, 0.0, 8.0, 1.25], "texture": "#atlas"},
+        "down": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Casting stand",
+      "from": [1.25, 2, 2.25],
+      "to": [6.75, 5.25, 12.75],
+      "faces": {
+        "north": {"uv": [8.0, 8.0, 12.0, 12.0], "texture": "#atlas"},
+        "east": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [8.0, 4.0, 12.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Casting bench",
+      "from": [0.75, 5.25, 1.625],
+      "to": [7.25, 6.625, 13.375],
+      "faces": {
+        "north": {"uv": [4.0, 0.0, 8.0, 1.25], "texture": "#atlas"},
+        "east": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "down": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Mold pocket",
+      "from": [1.875, 6.625, 4],
+      "to": [6.375, 6.9375, 10.75],
+      "faces": {
+        "north": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 4.0, 16.0, 8.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Mold front rim",
+      "from": [1.25, 6.625, 3.5],
+      "to": [7, 7.625, 4.5],
+      "faces": {
+        "north": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "up": {"uv": [0.0, 8.0, 4.0, 9.25], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Mold back rim",
+      "from": [1.25, 6.625, 10.25],
+      "to": [7, 7.625, 11.25],
+      "faces": {
+        "north": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "up": {"uv": [0.0, 8.0, 4.0, 9.25], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Mold west rim",
+      "from": [1.25, 6.625, 4.5],
+      "to": [2.375, 7.625, 10.25],
+      "faces": {
+        "north": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "up": {"uv": [0.0, 8.0, 4.0, 9.25], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Mold east rim",
+      "from": [5.875, 6.625, 4.5],
+      "to": [7, 7.625, 10.25],
+      "faces": {
+        "north": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 8.0, 4.0, 12.0], "texture": "#atlas"},
+        "up": {"uv": [0.0, 8.0, 4.0, 9.25], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Tap mount",
+      "from": [7.25, 8.75, 5.75],
+      "to": [8.25, 10.75, 8.75],
+      "faces": {
+        "north": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 0.0, 14.5, 4.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 8.0, 16.0, 12.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Pouring spout",
+      "from": [5.375, 8.625, 6.25],
+      "to": [7.25, 9.875, 8.25],
+      "faces": {
+        "north": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [0.0, 8.5, 4.0, 10.25], "texture": "#atlas"},
+        "down": {"uv": [8.0, 0.0, 12.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Spout lip",
+      "from": [4.875, 8.25, 6.4375],
+      "to": [5.375, 9.25, 8.0625],
+      "faces": {
+        "north": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "east": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "south": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "west": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "up": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"},
+        "down": {"uv": [12.0, 0.0, 16.0, 4.0], "texture": "#atlas"}
+      }
+    }
+  ]
+}

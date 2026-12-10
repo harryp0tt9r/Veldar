@@ -507,5 +507,17 @@
 	"block.veldar.morion_druse": "Друза мориона",
 	"item.veldar.morion_shard": "Осколок мориона",
 	"block.veldar.amber_druse": "Друза янтаря",
-	"item.veldar.amber_shard": "Осколок янтаря"
+	"item.veldar.amber_shard": "Осколок янтаря",
+
+	"block.veldar.small_foundry": "Малая литейная кузня",
+	"block.veldar.magical_workbench": "Магический верстак",
+	"item.veldar.crystal_powder": "Порошок кристаллов",
+	"menu.veldar.workbench.recipe_book": "Книга рецептов",
+	"menu.veldar.workbench.crystal_socket": "Гнездо для осколков",
+	"menu.veldar.foundry.progress": "Плавка: %s %%",
+	"menu.veldar.workbench.ordinary_recipe": "Обычный",
+	"menu.veldar.workbench.magic_recipe": "Магия",
+	"menu.veldar.workbench.ether_cost": "%s эфира",
+	"menu.veldar.workbench.no_ether": "Не хватает эфира",
+	"menu.veldar.workbench.missing_crystals": "Не хватает осколков"
 }

@@ -23,6 +23,7 @@ import dev.veldar.combat.HeavyHit;
 import dev.veldar.combat.MaceCap;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.crafting.CraftingStations;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.crystal.CrystalLoot;
 import dev.veldar.crystal.CrystalWorldgen;
@@ -83,6 +84,7 @@ public class Veldar implements ModInitializer {
 		CrystalWorldgen.init();
 		CrystalLoot.init();
 		CrucibleBlockEntities.init();
+		CraftingStations.init();
 		// The table holds the registered items
 		Masters.bootstrap();
 		VeldarCreativeTab.init();

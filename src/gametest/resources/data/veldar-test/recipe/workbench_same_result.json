@@ -1,0 +1,10 @@
+{
+  "type": "veldar:magical_workbench",
+  "materials": [
+    { "ingredient": "minecraft:birch_planks" },
+    { "ingredient": "minecraft:birch_planks" }
+  ],
+  "crystals": [{ "ingredient": "minecraft:prismarine_crystals" }],
+  "result": { "id": "minecraft:stick", "count": 4 },
+  "ether_centi": 300
+}

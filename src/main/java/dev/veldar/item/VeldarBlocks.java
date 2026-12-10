@@ -11,6 +11,8 @@ import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 
 import dev.veldar.Veldar;
+import dev.veldar.crafting.FoundryBlock;
+import dev.veldar.crafting.WorkbenchBlock;
 
 public final class VeldarBlocks {
 	public static final ResourceKey<Block> LAST_HEARTH_KEY = ResourceKey.create(Registries.BLOCK, Veldar.id("last_hearth"));
@@ -31,6 +33,19 @@ public final class VeldarBlocks {
 	public static final Block PEDESTAL = Registry.register(BuiltInRegistries.BLOCK, PEDESTAL_KEY,
 		new dev.veldar.crucible.PedestalBlock(BlockBehaviour.Properties.of().setId(PEDESTAL_KEY).mapColor(MapColor.STONE)
 			.strength(2.0F, 6.0F).sound(SoundType.STONE).pushReaction(PushReaction.IMMOVEABLE)));
+
+	public static final Block SMALL_FOUNDRY = craftingStation("small_foundry", true);
+	public static final Block MAGICAL_WORKBENCH = craftingStation("magical_workbench", false);
+
+	private static Block craftingStation(String path, boolean foundry) {
+		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, Veldar.id(path));
+		var properties = BlockBehaviour.Properties.of().setId(key).mapColor(foundry ? MapColor.METAL : MapColor.DEEPSLATE)
+			.strength(3.5F, 6.0F).noOcclusion().sound(foundry ? SoundType.METAL : SoundType.WOOD)
+			.pushReaction(PushReaction.IMMOVEABLE);
+		return Registry.register(BuiltInRegistries.BLOCK, key, foundry
+			? new FoundryBlock(properties.lightLevel(state -> state.getValue(FoundryBlock.LIT) ? 13 : 0))
+			: new WorkbenchBlock(properties));
+	}
 
 	private VeldarBlocks() {
 	}

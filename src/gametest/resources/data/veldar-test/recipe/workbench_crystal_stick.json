@@ -1,0 +1,6 @@
+{
+  "type": "veldar:magical_workbench",
+  "crystals": [{ "ingredient": "minecraft:prismarine_crystals" }],
+  "result": { "id": "minecraft:stick", "count": 4 },
+  "ether_centi": 275
+}

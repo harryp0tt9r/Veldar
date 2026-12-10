@@ -39,6 +39,9 @@ public final class VeldarCreativeTab {
 					output.accept(crystal.druseItem());
 					output.accept(crystal.shard());
 				}
+				output.accept(VeldarItems.CRYSTAL_POWDER);
+				output.accept(VeldarItems.SMALL_FOUNDRY);
+				output.accept(VeldarItems.MAGICAL_WORKBENCH);
 			})
 			.build());
 	}
