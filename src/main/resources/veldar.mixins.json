@@ -18,6 +18,8 @@
 		"PistonBaseBlockMixin",
 		"PortalForcerMixin",
 		"RepairItemRecipeMixin",
+		"ResultSlotAccessor",
+		"ResultSlotMixin",
 		"ServerCommonPacketListenerImplMixin",
 		"ServerExplosionMixin",
 		"ServerGamePacketListenerImplMixin",

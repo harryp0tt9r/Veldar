@@ -15,6 +15,7 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -22,6 +23,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
+import dev.veldar.VeldarPermissions;
 import dev.veldar.client.AbilityScreen;
 import dev.veldar.client.VeldarKeys;
 import dev.veldar.data.VeldarAttachments;
@@ -35,17 +37,19 @@ import dev.veldar.power.PowerPreferences.Choice;
 public final class AbilityScreenClientGameTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
-		try (TestSingleplayerContext world = context.worldBuilder().create()) {
+		try (TestSingleplayerContext world = context.worldBuilder().adjustSettings(settings -> settings.setAllowCommands(false)).create()) {
 			world.getConnection().waitForChunksRender();
 			world.getServer().runOnServer(server -> {
 				ServerPlayer player = world.getConnection().getServerPlayer();
+				player.setGameMode(GameType.SURVIVAL);
+				if (VeldarPermissions.isAdmin(player)) throw new AssertionError("an ordinary player must be able to open the screen");
 				ItemStack bow = MasterService.reissue(server, Masters.byId(TestUtil.id("snake_tongue")).orElseThrow(),
 					player.nameAndId(), 3).stack();
 				player.getInventory().setSelectedSlot(0);
 				player.getInventory().setItem(0, bow);
 			});
 			context.waitFor(mc -> ClientPlayNetworking.canSend(AbilityRequestPayload.TYPE), 40);
-			context.setScreen(() -> new ChatScreen("/veldar-abilities-dev", false));
+			context.setScreen(() -> new ChatScreen("/veldar-abilities", false));
 			context.runOnClient(mc -> mc.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0)));
 
 			Component choose = Component.translatable("veldar.abilities.select", "H");

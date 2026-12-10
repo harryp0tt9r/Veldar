@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.mojang.brigadier.context.CommandContext;
+
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.KeyMapping;
@@ -17,6 +19,7 @@ import net.minecraft.resources.Identifier;
 
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -49,15 +52,18 @@ public final class AbilityScreen extends Screen {
 		ClientPlayNetworking.registerGlobalReceiver(AbilityViewPayload.TYPE, (payload, context) -> {
 			if (context.client().gui.screen() instanceof AbilityScreen screen) screen.receive(payload);
 		});
-		if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
-			ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> dispatcher.register(
-				ClientCommands.literal("veldar-abilities-dev").executes(context -> {
-					Minecraft client = context.getSource().getClient();
-					// Open after the chat screen has handled Enter and closed itself.
-					client.schedule(AbilityScreen::open);
-					return 1;
-				})));
-		}
+		ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> {
+			dispatcher.register(ClientCommands.literal("veldar-abilities").executes(AbilityScreen::openAfterChat));
+			if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
+				dispatcher.register(ClientCommands.literal("veldar-abilities-dev").executes(AbilityScreen::openAfterChat));
+			}
+		});
+	}
+
+	private static int openAfterChat(CommandContext<FabricClientCommandSource> context) {
+		// Open after the chat screen has handled Enter and closed itself.
+		context.getSource().getClient().schedule(AbilityScreen::open);
+		return 1;
 	}
 
 	public static boolean open() {

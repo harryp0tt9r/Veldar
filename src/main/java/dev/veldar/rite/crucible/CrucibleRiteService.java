@@ -101,7 +101,7 @@ public final class CrucibleRiteService {
 			return refuse(owner, "shards");
 		}
 		int price = definition.price(reserve);
-		CrucibleRitePayment payment = payers(level, crucible.getBlockPos(), owner, entry, price, false);
+		CrucibleRitePayment payment = CrucibleRitePayment.of(initialPayers(level, crucible.getBlockPos(), owner, entry), price);
 		if (!payment.canPay()) return refuse(owner, "ether");
 		List<CrucibleBlockEntity.PedestalAt> layout = crucible.pedestals(level);
 		if (!offeringsMatch(layout, definition, owner, null)) return refuse(owner, "pedestals");
@@ -148,6 +148,7 @@ public final class CrucibleRiteService {
 			return;
 		}
 		rite.elapsed++;
+		rite.activeHelpers.removeIf(player -> !eligibleHelper(player, level, centre.pos()));
 		if (rite.elapsed >= DURATION_TICKS) {
 			commit(rite, crucible, online);
 			return;
@@ -192,8 +193,7 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
-		CrucibleRitePayment payment = rite.initialPayment.retain(
-			payers(level, rite.centre.pos(), online, current, rite.price, false).players());
+		CrucibleRitePayment payment = paymentWithActiveHelpers(rite, rite.initialPayment, online, level);
 		if (!payment.canPay()) {
 			online.sendSystemMessage(text("ether"));
 			finishAbort(rite, null);
@@ -270,20 +270,27 @@ public final class CrucibleRiteService {
 		return true;
 	}
 
-	private static CrucibleRitePayment payers(ServerLevel level, BlockPos centre, ServerPlayer owner, MasterEntry entry,
-			int price, boolean penalty) {
+	private static List<ServerPlayer> initialPayers(ServerLevel level, BlockPos centre, ServerPlayer owner, MasterEntry entry) {
 		List<ServerPlayer> players = new ArrayList<>(4);
 		players.add(owner);
 		level.players().stream()
-			.filter(candidate -> candidate instanceof ServerPlayer)
-			.map(candidate -> (ServerPlayer) candidate)
 			.filter(candidate -> !candidate.getUUID().equals(owner.getUUID()))
-			.filter(candidate -> candidate.isAlive() && candidate.isCrouching() && entry.grants(candidate.getUUID()))
-			.filter(candidate -> near(candidate, centre, HELPER_RADIUS))
+			.filter(candidate -> entry.grants(candidate.getUUID()) && eligibleHelper(candidate, level, centre))
 			.sorted(Comparator.comparing(candidate -> candidate.getUUID().toString()))
 			.limit(3)
 			.forEach(players::add);
-		return CrucibleRitePayment.of(players, penalty ? (price + 1) / 2 : price);
+		return players;
+	}
+
+	private static boolean eligibleHelper(ServerPlayer player, ServerLevel level, BlockPos centre) {
+		return player.level() == level && !player.isRemoved() && player.isAlive() && player.isCrouching()
+			&& near(player, centre, HELPER_RADIUS);
+	}
+
+	private static CrucibleRitePayment paymentWithActiveHelpers(Rite rite, CrucibleRitePayment payment,
+			ServerPlayer owner, ServerLevel level) {
+		rite.activeHelpers.removeIf(player -> !eligibleHelper(player, level, rite.centre.pos()));
+		return payment.retain(owner, rite.activeHelpers);
 	}
 
 	private static @Nullable ServerPlayer owner(ServerLevel level, UUID id) {
@@ -377,10 +384,9 @@ public final class CrucibleRiteService {
 		if (level == null || !level.hasChunkAt(pos)
 			|| !(level.getBlockEntity(pos) instanceof CrucibleBlockEntity crucible)
 			|| !validStructure(rite, crucible, rite.owner)) return false;
-		MasterEntry entry = MasterRegistry.get(level.getServer()).entry(rite.master);
-		if (entry == null) return false;
 		var shards = CrucibleRiteShards.plan(crucible, rite.owner.getUUID(), rite.definition.shards(), true);
-		CrucibleRitePayment payment = payers(level, pos, rite.owner, entry, rite.price, true);
+		CrucibleRitePayment halfPrice = CrucibleRitePayment.of(rite.initialPayment.players(), (rite.price + 1) / 2);
+		CrucibleRitePayment payment = paymentWithActiveHelpers(rite, halfPrice, rite.owner, level);
 		if (shards.isEmpty() || !payment.canPay()) return false;
 		payment.spend();
 		shards.orElseThrow().spend(crucible, rite.owner.getUUID());
@@ -416,6 +422,7 @@ public final class CrucibleRiteService {
 	private static void flag(ServerPlayer player, AbortFlag flag) {
 		for (Rite rite : RITES.values()) {
 			if (rite.owner.getUUID().equals(player.getUUID())) FLAGS.put(player.getUUID(), flag);
+			else rite.activeHelpers.remove(player);
 		}
 	}
 
@@ -526,6 +533,7 @@ public final class CrucibleRiteService {
 		private final CrucibleRiteCatalog.Definition definition;
 		private final int price;
 		private final CrucibleRitePayment initialPayment;
+		private final List<ServerPlayer> activeHelpers;
 		private final List<BlockPos> pedestals;
 		private final List<ItemStack> snapshots;
 		private final long startTick;
@@ -544,6 +552,7 @@ public final class CrucibleRiteService {
 			this.definition = definition;
 			this.price = price;
 			this.initialPayment = initialPayment;
+			this.activeHelpers = new ArrayList<>(initialPayment.players().subList(1, initialPayment.players().size()));
 			this.pedestals = List.copyOf(pedestals);
 			this.snapshots = snapshots.stream().map(ItemStack::copy).toList();
 			this.startTick = startTick;

@@ -53,6 +53,7 @@ import dev.veldar.artifact.Notch;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
@@ -940,8 +941,14 @@ public class EtherRiteGameTest {
 			s.put(s.centre.north(), Blocks.STONE.defaultBlockState());
 			helper.assertTrue(RiteStructure.check(s.level, s.centre, pattern).kind() == RiteStructure.Kind.RING, "wrong brick");
 			s.put(s.centre.north(), Blocks.STONE_BRICKS.defaultBlockState());
-			s.put(s.centre.offset(1, 1, 1), Blocks.AIR.defaultBlockState());
+			BlockPos top = s.centre.offset(1, 1, 1);
+			s.put(top, Blocks.AIR.defaultBlockState());
 			helper.assertTrue(RiteStructure.check(s.level, s.centre, pattern).kind() == RiteStructure.Kind.RING_TOP, "missing Svetets");
+			s.put(top, Blocks.LANTERN.defaultBlockState());
+			helper.assertTrue(RiteStructure.check(s.level, s.centre, pattern).kind() == RiteStructure.Kind.RING_TOP,
+				"a vanilla lantern cannot replace a Svetets");
+			s.put(top, Svetets.AMBER.block().defaultBlockState());
+			helper.assertTrue(RiteStructure.check(s.level, s.centre, pattern) == null, "all five colors work in the well");
 			for (int x = -1; x <= 1; x++) {
 				for (int z = -1; z <= 1; z++) {
 					if (x != 0 || z != 0) s.put(s.centre.offset(x, 0, z), Blocks.AIR.defaultBlockState());
@@ -1132,11 +1139,12 @@ public class EtherRiteGameTest {
 
 	private static void buildWell(Scene s) {
 		s.put(s.centre.below(), Blocks.STONE_BRICKS.defaultBlockState());
+		int corner = 0;
 		for (int x = -1; x <= 1; x++) {
 			for (int z = -1; z <= 1; z++) {
 				if (x == 0 && z == 0) continue;
 				s.put(s.centre.offset(x, 0, z), Blocks.STONE_BRICKS.defaultBlockState());
-				if (x != 0 && z != 0) s.put(s.centre.offset(x, 1, z), Blocks.LANTERN.defaultBlockState());
+				if (x != 0 && z != 0) s.put(s.centre.offset(x, 1, z), Svetets.values()[corner++].block().defaultBlockState());
 			}
 		}
 		s.put(s.centre, Blocks.WATER.defaultBlockState());

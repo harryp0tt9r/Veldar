@@ -20,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import dev.veldar.Veldar;
 import dev.veldar.crafting.CrystalChargerBlock;
 import dev.veldar.crafting.WorkbenchMenu;
+import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
@@ -39,14 +40,18 @@ public final class CrystalChargingGameTest {
 			var player = connection.player();
 			player.openMenu((MenuProvider) helper.getLevel().getBlockEntity(helper.absolutePos(STATION))).orElseThrow();
 			var menu = (WorkbenchMenu) player.containerMenu;
-			for (String kind : CrystalShardFixtures.KINDS) {
-				Item shard = item(kind + "_shard");
-				Item wrongShard = item(kind.equals("amber") ? "morion_shard" : "amber_shard");
-				Item cut = item("cut_" + kind);
+			for (CrystalKind kind : CrystalKind.values()) {
+				Item shard = kind.shard();
+				Item wrongShard = kind == CrystalKind.AMBER ? CrystalKind.MORION.shard() : CrystalKind.AMBER.shard();
+				String name = BuiltInRegistries.ITEM.getKey(shard).getPath().replaceFirst("_shard$", "");
+				Item cut = item("cut_" + name);
 				ManaService.set(player, 1000);
 
 				// Even six shards in the socket alone still produce powder.
-				menu.getSlot(SOCKET).set(new ItemStack(shard, 6));
+				ItemStack six = new ItemStack(shard, 6);
+				helper.assertTrue(menu.getSlot(SOCKET).mayPlace(six), "the registered world shard fits a real socket");
+				menu.getSlot(SOCKET).set(six);
+				helper.assertFalse(menu.getSlot(SOCKET + 1).mayPlace(six), "a second socket rejects the same kind");
 				menu.broadcastChanges();
 				helper.assertTrue(menu.quickMoveStack(player, RESULT).is(VeldarItems.CRYSTAL_POWDER), "powder stays reachable");
 				helper.assertValueEqual(menu.getSlot(SOCKET).getItem().getCount(), 4, "powder consumes two shards");

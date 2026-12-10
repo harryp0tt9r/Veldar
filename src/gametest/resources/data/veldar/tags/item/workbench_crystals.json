@@ -1,11 +1,3 @@
 {
-  "values": [
-    "#veldar-test:crafting_shards",
-    "minecraft:prismarine_crystals",
-    "minecraft:redstone",
-    "minecraft:slime_ball",
-    "minecraft:quartz",
-    "minecraft:flint",
-    "minecraft:honeycomb"
-  ]
+  "values": ["#veldar-test:crafting_shards", "minecraft:prismarine_crystals"]
 }

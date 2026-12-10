@@ -321,6 +321,51 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void lateHelpersCannotReplaceTheOriginalPayers(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+				List<ServerPlayer> players = orderedPayers(scene.addHelpers(4));
+				ServerPlayer late = players.get(1);
+				for (ServerPlayer player : players.subList(1, players.size())) {
+					player.snapTo(scene.owner.getX() + 1, scene.owner.getY(), scene.owner.getZ());
+				}
+				setCrouching(late, false);
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "three original helpers join");
+				setCrouching(late, true);
+				scene.tick(160);
+				helper.assertValueEqual(scene.entry().stage(), 2, "the original group completes");
+				assertFinalShares(helper, players, List.of(3, 0, 3, 3, 2));
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void paidFailureTransfersDepartedHelpersShareAndIgnoresLateHelpers(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+				List<ServerPlayer> players = orderedPayers(scene.addHelpers(4));
+				ServerPlayer late = players.get(1);
+				ServerPlayer departed = players.get(2);
+				for (ServerPlayer player : players.subList(1, players.size())) {
+					player.snapTo(scene.owner.getX() + 1, scene.owner.getY(), scene.owner.getZ());
+				}
+				setCrouching(late, false);
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "three original helpers join");
+				setCrouching(late, true);
+				net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DAMAGE.invoker().afterDamage(
+					departed, helper.getLevel().damageSources().generic(), 1.0F, 1.0F, false);
+				scene.owner.snapTo(scene.owner.getX() + 20, scene.owner.getY(), scene.owner.getZ());
+				scene.tick(1);
+				scene.assertUnchanged(1400);
+				helper.assertValueEqual(players.stream().map(ManaService::centi).toList(),
+					List.of(1400, 1800, 1800, 1700, 1700), "the original half-price split is 2+2+1+1 before transfer");
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void sequentialHelperDeparturesFourToOnePreserveTotal(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			for (int departed = 1; departed <= 3; departed++) {

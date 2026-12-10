@@ -9,7 +9,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ResultSlot;
+import net.minecraft.world.item.ItemStack;
 
+import dev.veldar.artifact.Artifacts;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.protect.ProtectionNotice;
 
 /**
@@ -32,5 +36,21 @@ public abstract class AbstractContainerMenuMixin {
 				ProtectionNotice.CLICKER.set(before);
 			}
 		}
+	}
+
+	// Shift-click copies into the destination before ResultSlot.onTake gets the now empty source stack.
+	@WrapMethod(method = "moveItemStackTo")
+	private boolean veldar$transferArmorWithSmith(ItemStack stack, int first, int end, boolean reverse, Operation<Boolean> original) {
+		AbstractContainerMenu menu = (AbstractContainerMenu) (Object) this;
+		if (VeldarItems.isVeladiumArmor(stack) && !menu.slots.isEmpty()
+				&& menu.getSlot(0) instanceof ResultSlot result && result.getItem() == stack
+				&& ((ResultSlotAccessor) result).veldar$crafter() instanceof ServerPlayer smith) {
+			ItemStack crafted = stack.copy();
+			Artifacts.recordSmith(smith, crafted);
+			if (!original.call(crafted, first, end, reverse)) return false;
+			stack.setCount(crafted.getCount());
+			return true;
+		}
+		return original.call(stack, first, end, reverse);
 	}
 }

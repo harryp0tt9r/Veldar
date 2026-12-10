@@ -28,7 +28,9 @@ import dev.veldar.access.AccessResult;
 import dev.veldar.access.AccessService;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactSchema;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
+import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.VeldarSeason;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
@@ -67,6 +69,13 @@ public class VeladiumArmorGameTest {
 				ItemStack output = menu.quickMoveStack(player, CraftingMenu.RESULT_SLOT);
 				helper.assertTrue(output.is(piece.item()) && VeldarItems.isVeladiumArmor(output), "take the craftable armor piece");
 				helper.assertValueEqual(player.getInventory().countItem(piece.item()), 1, "one output was delivered");
+				ItemStack delivered = player.getInventory().getNonEquipmentItems().stream()
+					.filter(stack -> stack.is(piece.item())).findFirst().orElseThrow();
+				var smith = Notch.smith(player.nameAndId(), Notch.day(helper.getLevel().getServer()));
+				helper.assertValueEqual(Artifacts.notches(delivered).entries(), List.of(smith),
+					"the delivered vanilla shift-click output carries its smith");
+				helper.assertValueEqual(Artifacts.notches(TestUtil.roundTripNbt(helper, delivered)).entries(), List.of(smith),
+					"the crafted smith survives inventory serialization");
 				helper.assertTrue(menu.getInputGridSlots().stream().allMatch(slot -> slot.getItem().isEmpty()), "all ingots consumed");
 				helper.assertFalse(output.has(VeldarComponents.ARTIFACT), "ordinary armor output");
 

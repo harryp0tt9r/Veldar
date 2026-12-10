@@ -1,6 +1,8 @@
 package dev.veldar.test;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 
@@ -25,6 +27,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.StackedItemContents;
 import net.minecraft.world.inventory.ContainerInput;
@@ -41,6 +44,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.Artifacts;
+import dev.veldar.artifact.Notch;
 import dev.veldar.crafting.FoundryBlock;
 import dev.veldar.crafting.FoundryBlockEntity;
 import dev.veldar.crafting.FoundryMenu;
@@ -91,22 +96,19 @@ public final class CraftingStationsGameTest {
 			helper.assertTrue(menu.quickMoveStack(player, RESULT).isEmpty(), "materials alone cannot craft any lamp");
 			helper.assertTrue(menu.getSlot(GRID).hasItem() && menu.getSlot(GRID + 4).hasItem(), "failed craft preserves both materials");
 
-			craftSvetets(helper, player, menu, Svetets.JACINTH, Items.REDSTONE, "jacinth_shard");
-			craftSvetets(helper, player, menu, Svetets.SERPENTINE, Items.SLIME_BALL, "serpentine_shard");
-			craftSvetets(helper, player, menu, Svetets.ROCK_CRYSTAL, Items.QUARTZ, "rock_crystal_shard");
-			craftSvetets(helper, player, menu, Svetets.MORION, Items.FLINT, "morion_shard");
-			craftSvetets(helper, player, menu, Svetets.AMBER, Items.HONEYCOMB, "amber_shard");
+			menu.getSlot(CRYSTAL + 4).set(new ItemStack(Items.REDSTONE));
+			menu.broadcastChanges();
+			helper.assertTrue(menu.quickMoveStack(player, RESULT).isEmpty(), "a vanilla substitute cannot make a Svetets");
+			menu.getSlot(CRYSTAL + 4).set(ItemStack.EMPTY);
+			craftSvetets(helper, player, menu, Svetets.JACINTH, CrystalKind.JACINTH.shard());
+			craftSvetets(helper, player, menu, Svetets.SERPENTINE, CrystalKind.SERPENTINE.shard());
+			craftSvetets(helper, player, menu, Svetets.ROCK_CRYSTAL, CrystalKind.ROCK_CRYSTAL.shard());
+			craftSvetets(helper, player, menu, Svetets.MORION, CrystalKind.MORION.shard());
+			craftSvetets(helper, player, menu, Svetets.AMBER, CrystalKind.AMBER.shard());
 		} finally {
 			connection.leave();
 		}
 		helper.succeed();
-	}
-
-	private static void craftSvetets(GameTestHelper helper, ServerPlayer player, WorkbenchMenu menu,
-			Svetets lamp, Item fixture, String worldShard) {
-		craftSvetets(helper, player, menu, lamp, fixture);
-		BuiltInRegistries.ITEM.getOptional(Veldar.id(worldShard))
-			.ifPresent(shard -> craftSvetets(helper, player, menu, lamp, shard));
 	}
 
 	private static void craftSvetets(GameTestHelper helper, ServerPlayer player, WorkbenchMenu menu,
@@ -536,6 +538,56 @@ public final class CraftingStationsGameTest {
 	}
 
 	@GameTest
+	public void ordinaryArmorRecordsOnlyThePlayerWhoTakesIt(GameTestHelper helper) {
+		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		try {
+			ServerPlayer firstPlayer = first.player();
+			ServerPlayer secondPlayer = second.player();
+			firstPlayer.setGameMode(GameType.SURVIVAL);
+			secondPlayer.setGameMode(GameType.SURVIVAL);
+			var one = openWorkbench(helper, firstPlayer);
+			var two = openWorkbench(helper, secondPlayer);
+			for (int index : new int[]{0, 2, 3, 5}) {
+				one.getSlot(GRID + index).set(new ItemStack(VeldarItems.VELADIUM_INGOT, 2));
+			}
+			one.broadcastChanges();
+			two.broadcastChanges();
+			helper.assertTrue(one.getResultSlot().getItem().is(VeldarItems.VELADIUM_BOOTS), "ordinary boots recipe is ready");
+
+			for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+				firstPlayer.getInventory().setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+			}
+			one.clicked(RESULT, 0, ContainerInput.QUICK_MOVE, firstPlayer);
+			helper.assertTrue(Artifacts.notches(one.getResultSlot().getItem()).isEmpty()
+				&& Artifacts.notches(two.getResultSlot().getItem()).isEmpty(), "failed shift-click leaves both previews unmarked");
+			helper.assertValueEqual(one.getSlot(GRID).getItem().getCount(), 2, "failed shift-click consumes no ingots");
+
+			two.clicked(RESULT, 0, ContainerInput.PICKUP, secondPlayer);
+			ItemStack pickedUp = two.getCarried();
+			helper.assertTrue(pickedUp.is(VeldarItems.VELADIUM_BOOTS), "the second player takes one pair");
+			int day = Notch.day(helper.getLevel().getServer());
+			helper.assertValueEqual(Artifacts.notches(pickedUp).entries(), List.of(Notch.smith(secondPlayer.nameAndId(), day)),
+				"the successful pickup names the second player");
+			helper.assertValueEqual(two.getSlot(GRID).getItem().getCount(), 1, "exactly one craft was consumed");
+
+			firstPlayer.getInventory().setItem(0, ItemStack.EMPTY);
+			one.broadcastChanges();
+			one.clicked(RESULT, 0, ContainerInput.QUICK_MOVE, firstPlayer);
+			ItemStack delivered = firstPlayer.getInventory().getItem(0);
+			helper.assertTrue(delivered.is(VeldarItems.VELADIUM_BOOTS), "shift-click delivers to the freed inventory slot");
+			helper.assertValueEqual(Artifacts.notches(delivered).entries(), List.of(Notch.smith(firstPlayer.nameAndId(), day)),
+				"shift-click marks the delivered output with its own smith");
+			helper.assertTrue(one.getResultSlot().getItem().isEmpty(), "the two successful crafts consume the grid");
+		} finally {
+			second.leave();
+			first.leave();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
 	public void workbenchPersistsPhysicalSlotsAndDropsOnlyThoseSlots(GameTestHelper helper) {
 		var legacyPalette = StringTag.valueOf("veldar:magical_workbench");
 		var legacyState = BlockState.CODEC.parse(NbtOps.INSTANCE, legacyPalette).getOrThrow();
@@ -843,6 +895,38 @@ public final class CraftingStationsGameTest {
 		drop.discard();
 		helper.assertTrue(mined.is(crystal.shard()) && mined.getCount() >= 2, "the pickaxe yields this druse's shards");
 		return mined;
+	}
+
+	@GameTest
+	public void publishedPowderRequiresWorldShards(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var key = ResourceKey.create(Registries.RECIPE, Veldar.id("crystal_powder"));
+		helper.assertTrue(level.recipeAccess().byKey(key).isPresent(), "the powder recipe loads with its original ID");
+		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var connection = TestUtil.connect(helper);
+		try {
+			var menu = openWorkbench(helper, connection.player());
+			var player = connection.player();
+			ManaService.fill(player);
+			helper.assertFalse(menu.getSlot(CRYSTAL).mayPlace(new ItemStack(Items.DIAMOND)), "a vanilla mineral is not a crystal");
+			helper.assertTrue(menu.quickMoveStack(player, RESULT).isEmpty(), "an empty socket cannot craft powder");
+
+			var tag = TagKey.create(Registries.ITEM, Veldar.id("crystal_shards"));
+			var shards = level.registryAccess().lookupOrThrow(Registries.ITEM).get(tag).stream().flatMap(holders -> holders.stream()).toList();
+			helper.assertValueEqual(shards.stream().map(holder -> holder.value()).collect(Collectors.toSet()),
+				Arrays.stream(CrystalKind.values()).map(CrystalKind::shard).collect(Collectors.toSet()),
+				"the published tag contains exactly the five registered shard types");
+			for (var shard : shards) {
+				player.getInventory().setItem(9, new ItemStack(shard, 2));
+				helper.assertTrue(menu.quickMoveStack(player, WorkbenchMenu.PLAYER_START).is(shard), "tagged world shard moves by shift-click");
+				helper.assertTrue(menu.getSlot(CRYSTAL).getItem().is(shard), "tagged world shard lands in the first magic slot");
+				menu.broadcastChanges();
+				helper.assertTrue(menu.quickMoveStack(player, RESULT).is(VeldarItems.CRYSTAL_POWDER), "each world ingredient produces powder");
+			}
+		} finally {
+			connection.leave();
+		}
+		helper.succeed();
 	}
 
 	private static FoundryBlockEntity foundry(GameTestHelper helper) {

@@ -2,7 +2,6 @@ package dev.veldar.rite.crucible;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 import net.minecraft.server.level.ServerPlayer;
 
@@ -27,20 +26,17 @@ record CrucibleRitePayment(List<ServerPlayer> players, List<Integer> shares) {
 		return new CrucibleRitePayment(players, shares(price, players.size()));
 	}
 
-	CrucibleRitePayment retain(List<ServerPlayer> activePlayers) {
+	CrucibleRitePayment retain(ServerPlayer owner, List<ServerPlayer> activeHelpers) {
 		List<ServerPlayer> retainedPlayers = new ArrayList<>(players.size());
 		List<Integer> retainedShares = new ArrayList<>(players.size());
-		retainedPlayers.add(players.getFirst());
+		retainedPlayers.add(owner);
 		int ownerShare = shares.getFirst();
 		for (int i = 1; i < players.size(); i++) {
-			ServerPlayer initialPlayer = players.get(i);
-			ServerPlayer activePlayer = activePlayers.stream()
-				.filter(candidate -> candidate.getUUID().equals(initialPlayer.getUUID()))
-				.findFirst().orElse(null);
-			if (activePlayer == null) {
+			ServerPlayer helper = players.get(i);
+			if (!activeHelpers.contains(helper)) {
 				ownerShare += shares.get(i);
 			} else {
-				retainedPlayers.add(activePlayer);
+				retainedPlayers.add(helper);
 				retainedShares.add(shares.get(i));
 			}
 		}
@@ -63,7 +59,4 @@ record CrucibleRitePayment(List<ServerPlayer> players, List<Integer> shares) {
 		}
 	}
 
-	boolean contains(UUID player) {
-		return players.stream().anyMatch(candidate -> candidate.getUUID().equals(player));
-	}
 }
