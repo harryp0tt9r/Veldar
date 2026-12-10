@@ -16,6 +16,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
@@ -105,16 +107,16 @@ public class CrystalOutpostGameTest {
 		helper.assertValueEqual(vanilla.size(), 8, "Feature plate and all seven vanilla decorations still generate");
 		Veldar.LOGGER.info("Outpost sample at seed {}: {} outposts, {} Veldar pieces and {} druses", seed, outposts, pieces, druses);
 
-		int offset = 1;
+		var origin = helper.absolutePos(new BlockPos(1, 2, 1));
 		for (Identifier id : List.of(STOCKPILE, QUARRY)) {
 			var piece = samples.get(id);
 			var old = piece.getBoundingBox();
-			var origin = helper.absolutePos(new BlockPos(offset, 2, 1));
 			piece.move(origin.getX() - old.minX(), origin.getY() - old.minY(), origin.getZ() - old.minZ());
 			var box = piece.getBoundingBox();
 			piece.place(level, level.structureManager(), generator, RandomSource.create(seed), box, origin, false);
 			int placed = 0;
-			for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+			var positions = BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ());
+			for (BlockPos pos : positions) {
 				var block = level.getBlockState(pos);
 				if (block.is(CrystalKind.SERPENTINE.druse())) {
 					helper.assertTrue(block.canSurvive(level, pos), id + " druse at " + pos + " has solid support after rotation");
@@ -122,7 +124,9 @@ public class CrystalOutpostGameTest {
 				}
 			}
 			helper.assertValueEqual(placed, DRUSES.get(id), id + " placed the expected druses");
-			offset += 6;
+			for (BlockPos pos : positions) {
+				level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+			}
 		}
 		helper.succeed();
 	}
