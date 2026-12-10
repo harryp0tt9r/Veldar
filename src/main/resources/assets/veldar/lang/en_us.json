@@ -495,5 +495,15 @@
 	"veldar.master.lodestar.memory.unit": "переходов",
 	"veldar.master.lodestar.memory.tier.1": "Путь стал короче.",
 	"veldar.master.lodestar.memory.tier.2": "Звезда помнит дорогу домой.",
-	"veldar.master.lodestar.memory.tier.3": "Расстояние больше не властно над вами."
+	"veldar.master.lodestar.memory.tier.3": "Расстояние больше не властно над вами.",
+	"block.veldar.jacinth_druse": "Jacinth Druse",
+	"item.veldar.jacinth_shard": "Jacinth Shard",
+	"block.veldar.serpentine_druse": "Serpentine Druse",
+	"item.veldar.serpentine_shard": "Serpentine Shard",
+	"block.veldar.rock_crystal_druse": "Rock Crystal Druse",
+	"item.veldar.rock_crystal_shard": "Rock Crystal Shard",
+	"block.veldar.morion_druse": "Morion Druse",
+	"item.veldar.morion_shard": "Morion Shard",
+	"block.veldar.amber_druse": "Amber Druse",
+	"item.veldar.amber_shard": "Amber Shard"
 }

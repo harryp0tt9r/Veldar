@@ -11,11 +11,12 @@ import net.minecraft.world.item.ItemStack;
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 
 import dev.veldar.Veldar;
+import dev.veldar.crystal.CrystalKind;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 
 /**
- * Tab veldar:artifacts: the Hearth, the crucible and its pedestal, a blank item for each master, and the veladium ingot.
+ * Tab veldar:artifacts: Veldar devices, master items and crafting resources.
  */
 public final class VeldarCreativeTab {
 	public static final ResourceKey<CreativeModeTab> KEY = ResourceKey.create(Registries.CREATIVE_MODE_TAB, Veldar.id("artifacts"));
@@ -34,6 +35,10 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.PEDESTAL);
 				for (MasterDef def : Masters.all()) output.accept(def.item());
 				output.accept(VeldarItems.VELADIUM_INGOT);
+				for (CrystalKind crystal : CrystalKind.values()) {
+					output.accept(crystal.druseItem());
+					output.accept(crystal.shard());
+				}
 			})
 			.build());
 	}

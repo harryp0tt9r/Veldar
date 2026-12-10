@@ -23,6 +23,8 @@ import dev.veldar.combat.HeavyHit;
 import dev.veldar.combat.MaceCap;
 import dev.veldar.command.VeldarCommands;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.crystal.CrystalKind;
+import dev.veldar.crystal.CrystalWorldgen;
 import dev.veldar.crucible.CrucibleBlockEntities;
 import dev.veldar.crucible.CrucibleService;
 import dev.veldar.data.VeldarAttachments;
@@ -76,6 +78,8 @@ public class Veldar implements ModInitializer {
 		VeldarComponents.init();
 		VeldarBlocks.init();
 		VeldarItems.init();
+		CrystalKind.init();
+		CrystalWorldgen.init();
 		CrucibleBlockEntities.init();
 		// The table holds the registered items
 		Masters.bootstrap();

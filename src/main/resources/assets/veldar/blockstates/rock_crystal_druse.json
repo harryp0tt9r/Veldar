@@ -1,0 +1,30 @@
+{
+	"variants": {
+		"facing=up": {
+			"model": "veldar:block/rock_crystal_druse"
+		},
+		"facing=down": {
+			"model": "veldar:block/rock_crystal_druse",
+			"x": 180
+		},
+		"facing=north": {
+			"model": "veldar:block/rock_crystal_druse",
+			"x": 90
+		},
+		"facing=east": {
+			"model": "veldar:block/rock_crystal_druse",
+			"x": 90,
+			"y": 90
+		},
+		"facing=south": {
+			"model": "veldar:block/rock_crystal_druse",
+			"x": 90,
+			"y": 180
+		},
+		"facing=west": {
+			"model": "veldar:block/rock_crystal_druse",
+			"x": 90,
+			"y": 270
+		}
+	}
+}
