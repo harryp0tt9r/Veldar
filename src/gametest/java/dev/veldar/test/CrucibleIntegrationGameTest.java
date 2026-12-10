@@ -1,6 +1,7 @@
 package dev.veldar.test;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -42,6 +43,7 @@ import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.master.MasterItems;
@@ -359,15 +361,18 @@ public final class CrucibleIntegrationGameTest {
 		ResourceKey<net.minecraft.world.item.crafting.Recipe<?>> key = ResourceKey.create(Registries.RECIPE, TestUtil.id("crucible"));
 		RecipeHolder<?> holder = helper.getLevel().getServer().getRecipeManager().byKey(key).orElseThrow();
 		CraftingRecipe recipe = (CraftingRecipe) holder.value();
-		List<ItemStack> ingredients = List.of(new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT),
-			new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT), new ItemStack(Items.BLAST_FURNACE));
-		CraftingInput input = CraftingInput.of(5, 1, ingredients);
-		helper.assertTrue(recipe.matches(input, helper.getLevel()), "reloaded recipe accepts the exact five ingredients");
-		helper.assertTrue(recipe.assemble(input).is(VeldarItems.CRUCIBLE), "reloaded recipe assembles the crucible");
-		helper.assertFalse(recipe.matches(CraftingInput.of(4, 1, ingredients.subList(0, 4)), helper.getLevel()),
-			"reloaded recipe rejects a missing ingredient");
-		helper.assertFalse(recipe.matches(CraftingInput.of(6, 1, java.util.stream.Stream.concat(ingredients.stream(),
-			java.util.stream.Stream.of(new ItemStack(Items.DIRT))).toList()), helper.getLevel()),
-			"reloaded recipe rejects an extra ingredient");
+		List<ItemStack> ingredients = new ArrayList<>(List.of(
+			new ItemStack(VeldarItems.VELADIUM_INGOT), new ItemStack(VeldarItems.VELADIUM_INGOT),
+			new ItemStack(VeldarItems.VELADIUM_INGOT), new ItemStack(VeldarItems.VELADIUM_INGOT),
+			new ItemStack(Items.BLAST_FURNACE), new ItemStack(CrystalKind.JACINTH.shard()),
+			new ItemStack(CrystalKind.AMBER.shard()), ItemStack.EMPTY, ItemStack.EMPTY));
+		CraftingInput input = CraftingInput.of(3, 3, ingredients);
+		helper.assertTrue(recipe.matches(input, helper.getLevel()), "reloaded recipe accepts the exact seven ingredients");
+		helper.assertTrue(ItemStack.matches(recipe.assemble(input), new ItemStack(VeldarItems.CRUCIBLE)), "reloaded recipe produces one crucible");
+		ingredients.set(6, ItemStack.EMPTY);
+		helper.assertFalse(recipe.matches(CraftingInput.of(3, 3, ingredients), helper.getLevel()), "reloaded recipe rejects a missing shard");
+		ingredients.set(6, new ItemStack(CrystalKind.AMBER.shard()));
+		ingredients.set(7, new ItemStack(Items.DIRT));
+		helper.assertFalse(recipe.matches(CraftingInput.of(3, 3, ingredients), helper.getLevel()), "reloaded recipe rejects an extra ingredient");
 	}
 }

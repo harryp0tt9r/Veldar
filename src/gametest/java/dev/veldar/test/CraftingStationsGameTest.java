@@ -648,7 +648,7 @@ public final class CraftingStationsGameTest {
 	}
 
 	@GameTest(maxTicks = 830)
-	public void publishedPowderRequiresWorldShards(GameTestHelper helper) {
+	public void mineWorldShardsToCraftCrucible(GameTestHelper helper) {
 		var level = helper.getLevel();
 		var key = ResourceKey.create(Registries.RECIPE, Veldar.id("crystal_powder"));
 		helper.assertTrue(level.recipeAccess().byKey(key).isPresent(), "the published powder recipe is loaded");
@@ -656,6 +656,7 @@ public final class CraftingStationsGameTest {
 		var tagged = TestUtil.regs(helper).lookupOrThrow(Registries.ITEM).getOrThrow(tag);
 		helper.assertValueEqual(tagged.size(), CrystalKind.values().length, "the world shard tag contains only the five world shards");
 		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		helper.setBlock(new BlockPos(2, 0, 2), Blocks.STONE);
 		var connection = TestUtil.connect(helper);
 		try {
 			var player = connection.player();
@@ -690,23 +691,74 @@ public final class CraftingStationsGameTest {
 			}
 			helper.assertValueEqual(player.getInventory().countItem(VeldarItems.CRYSTAL_POWDER), 5, "all five powder batches reached the inventory");
 
+			var firstShard = mineDruse(helper, player, CrystalKind.JACINTH).split(1);
+			var secondShard = mineDruse(helper, player, CrystalKind.AMBER).split(1);
 			player.closeContainer();
-			var foundry = foundry(helper);
+			var foundryPos = STATION.east(2);
+			helper.setBlock(foundryPos, VeldarBlocks.SMALL_FOUNDRY);
+			var foundry = helper.getBlockEntity(foundryPos, FoundryBlockEntity.class);
 			int powderSlot = player.getInventory().findSlotMatchingItem(new ItemStack(VeldarItems.CRYSTAL_POWDER));
 			foundry.setItem(0, player.getInventory().removeItem(powderSlot, 4));
 			foundry.setItem(1, new ItemStack(Items.IRON_INGOT, 4));
 			foundry.setItem(2, new ItemStack(Items.GOLD_INGOT, 4));
 			foundry.setItem(FUEL, new ItemStack(Items.COAL));
-		} finally {
+
+			helper.runAfterDelay(810, () -> {
+				try {
+					finishWorldCrucible(helper, player, foundry, firstShard, secondShard);
+					helper.succeed();
+				} finally {
+					connection.leave();
+				}
+			});
+		} catch (RuntimeException | Error failure) {
 			connection.leave();
+			throw failure;
 		}
-		helper.runAfterDelay(810, () -> {
-			var foundry = helper.getBlockEntity(STATION, FoundryBlockEntity.class);
-			helper.assertTrue(ItemStack.matches(foundry.getItem(FOUNDRY_OUTPUT), new ItemStack(VeldarItems.VELADIUM_INGOT, 4)),
-				"four batches of mined crystal powder smelt into four veladium ingots");
-			for (int index = 0; index < 3; index++) helper.assertTrue(foundry.getItem(index).isEmpty(), "the melt consumed each ingredient");
-			helper.succeed();
-		});
+	}
+
+	private static void finishWorldCrucible(GameTestHelper helper, ServerPlayer player, FoundryBlockEntity foundry,
+			ItemStack firstShard, ItemStack secondShard) {
+		var ingots = new ItemStack(VeldarItems.VELADIUM_INGOT, 4);
+		helper.assertTrue(ItemStack.matches(foundry.getItem(FOUNDRY_OUTPUT), ingots),
+			"four batches of mined crystal powder smelt into four veladium ingots");
+		for (int index = 0; index < 3; index++) helper.assertTrue(foundry.getItem(index).isEmpty(), "the melt consumed each ingredient");
+		helper.assertTrue(ItemStack.matches(openFoundry(player, foundry).quickMoveStack(player, FOUNDRY_OUTPUT), ingots),
+			"the player takes all four smelted ingots from the foundry");
+		player.closeContainer();
+
+		var menu = openWorkbench(helper, player);
+		for (int index = 0; index < 4; index++) menu.getSlot(GRID + index).set(new ItemStack(Items.IRON_INGOT));
+		menu.getSlot(GRID + 4).set(new ItemStack(Items.BLAST_FURNACE));
+		menu.broadcastChanges();
+		helper.assertTrue(menu.getResultSlot().getItem().isEmpty(), "the old iron path is gone");
+
+		var inventory = player.getInventory();
+		int ingotSlot = inventory.findSlotMatchingItem(ingots);
+		for (int index = 0; index < 3; index++) menu.getSlot(GRID + index).set(inventory.removeItem(ingotSlot, 1));
+		menu.getSlot(GRID + 5).set(firstShard);
+		menu.getSlot(GRID + 6).set(secondShard);
+		menu.broadcastChanges();
+		helper.assertTrue(menu.getResultSlot().getItem().isEmpty(), "iron cannot replace the fourth veladium ingot");
+
+		menu.getSlot(GRID + 3).set(inventory.removeItem(ingotSlot, 1));
+		menu.getSlot(GRID + 4).set(ItemStack.EMPTY);
+		menu.broadcastChanges();
+		helper.assertTrue(menu.getResultSlot().getItem().isEmpty(), "the blast furnace is required");
+
+		menu.getSlot(GRID + 4).set(new ItemStack(Items.BLAST_FURNACE));
+		menu.getSlot(GRID + 6).set(ItemStack.EMPTY);
+		menu.broadcastChanges();
+		helper.assertTrue(menu.getResultSlot().getItem().isEmpty(), "one shard is insufficient");
+
+		menu.getSlot(GRID + 6).set(secondShard);
+		menu.broadcastChanges();
+		int ether = ManaService.centi(player);
+		helper.assertTrue(ItemStack.matches(menu.quickMoveStack(player, RESULT), new ItemStack(VeldarItems.CRUCIBLE)),
+			"four smelted ingots, a blast furnace and two different mined shards craft the crucible");
+		helper.assertValueEqual(inventory.countItem(VeldarItems.CRUCIBLE), 1, "one crucible reached the player's inventory");
+		helper.assertValueEqual(ManaService.centi(player), ether, "ordinary crucible crafting costs no Ether");
+		for (int index = 0; index < 7; index++) helper.assertTrue(menu.getSlot(GRID + index).getItem().isEmpty(), "all seven inputs were consumed");
 	}
 
 	private static ItemStack mineDruse(GameTestHelper helper, ServerPlayer player, CrystalKind crystal) {

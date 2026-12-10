@@ -2,14 +2,13 @@
   "type": "minecraft:crafting_shapeless",
   "category": "misc",
   "ingredients": [
-    "minecraft:iron_ingot",
-    "minecraft:iron_ingot",
-    "minecraft:iron_ingot",
-    "minecraft:iron_ingot",
-    "minecraft:blast_furnace"
+    "veldar:veladium_ingot",
+    "veldar:veladium_ingot",
+    "veldar:veladium_ingot",
+    "veldar:veladium_ingot",
+    "minecraft:blast_furnace",
+    "#veldar:crystal_shards",
+    "#veldar:crystal_shards"
   ],
-  "result": {
-    "id": "veldar:crucible",
-    "count": 1
-  }
+  "result": { "id": "veldar:crucible", "count": 1 }
 }

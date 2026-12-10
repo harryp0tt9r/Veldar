@@ -1,5 +1,6 @@
 package dev.veldar.test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,6 +27,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.PedestalBlockEntity;
+import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
@@ -270,14 +272,19 @@ public class CrucibleGameTest {
 		ResourceKey<net.minecraft.world.item.crafting.Recipe<?>> key = ResourceKey.create(Registries.RECIPE, TestUtil.id("crucible"));
 		RecipeHolder<?> holder = helper.getLevel().getServer().getRecipeManager().byKey(key).orElseThrow();
 		net.minecraft.world.item.crafting.CraftingRecipe recipe = (net.minecraft.world.item.crafting.CraftingRecipe) holder.value();
-		List<ItemStack> ingredients = List.of(new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT),
-			new ItemStack(Items.IRON_INGOT), new ItemStack(Items.IRON_INGOT), new ItemStack(Items.BLAST_FURNACE));
-		CraftingInput input = CraftingInput.of(5, 1, ingredients);
-		helper.assertTrue(recipe.matches(input, helper.getLevel()), "exact five ingredients match");
-		helper.assertTrue(recipe.assemble(input).is(VeldarItems.CRUCIBLE), "crucible result");
-		helper.assertFalse(recipe.matches(CraftingInput.of(4, 1, ingredients.subList(0, 4)), helper.getLevel()), "missing ingredient fails");
-		helper.assertFalse(recipe.matches(CraftingInput.of(6, 1, java.util.stream.Stream.concat(ingredients.stream(),
-			java.util.stream.Stream.of(new ItemStack(Items.DIRT))).toList()), helper.getLevel()), "extra ingredient fails");
+		List<ItemStack> ingredients = new ArrayList<>(List.of(
+			new ItemStack(VeldarItems.VELADIUM_INGOT), new ItemStack(VeldarItems.VELADIUM_INGOT),
+			new ItemStack(VeldarItems.VELADIUM_INGOT), new ItemStack(VeldarItems.VELADIUM_INGOT),
+			new ItemStack(Items.BLAST_FURNACE), new ItemStack(CrystalKind.JACINTH.shard()),
+			new ItemStack(CrystalKind.JACINTH.shard()), ItemStack.EMPTY, ItemStack.EMPTY));
+		CraftingInput input = CraftingInput.of(3, 3, ingredients);
+		helper.assertTrue(recipe.matches(input, helper.getLevel()), "crucible recipe accepts the exact seven ingredients");
+		helper.assertTrue(ItemStack.matches(recipe.assemble(input), new ItemStack(VeldarItems.CRUCIBLE)), "crucible recipe produces one crucible");
+		ingredients.set(6, ItemStack.EMPTY);
+		helper.assertFalse(recipe.matches(CraftingInput.of(3, 3, ingredients), helper.getLevel()), "crucible recipe rejects a missing shard");
+		ingredients.set(6, new ItemStack(CrystalKind.JACINTH.shard()));
+		ingredients.set(7, new ItemStack(Items.DIRT));
+		helper.assertFalse(recipe.matches(CraftingInput.of(3, 3, ingredients), helper.getLevel()), "crucible recipe rejects an extra ingredient");
 		helper.succeed();
 	}
 
