@@ -29,8 +29,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.Veldar;
 import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
@@ -50,6 +52,7 @@ public final class CrucibleRiteService {
 	public static final double OWNER_RADIUS = 5.0;
 	public static final double HELPER_RADIUS = 4.0;
 
+	private static final Identifier SETTLE_BEFORE_LEAVE = Veldar.id("crucible_settle_before_leave");
 	private static final Map<GlobalPos, Rite> RITES = new HashMap<>();
 	private static final Map<GlobalPos, Claim> CLAIMS = new HashMap<>();
 	private static final Map<UUID, AbortFlag> FLAGS = new HashMap<>();
@@ -70,11 +73,10 @@ public final class CrucibleRiteService {
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) flag(player, AbortFlag.DEATH);
 		});
-		ServerPlayerEvents.LEAVE.register(player -> {
-			flag(player, AbortFlag.LOGOUT);
-			SmallCrucibleRites.onLeave(player);
-		});
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> clear());
+		// The player list saves immediately after LEAVE, and ManaService cleans up runtime in the default phase.
+		ServerPlayerEvents.LEAVE.addPhaseOrdering(SETTLE_BEFORE_LEAVE, Event.DEFAULT_PHASE);
+		ServerPlayerEvents.LEAVE.register(SETTLE_BEFORE_LEAVE, CrucibleRiteService::onLeave);
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> clear());
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> clear());
 	}
 
@@ -421,9 +423,27 @@ public final class CrucibleRiteService {
 
 	private static void flag(ServerPlayer player, AbortFlag flag) {
 		for (Rite rite : RITES.values()) {
-			if (rite.owner.getUUID().equals(player.getUUID())) FLAGS.put(player.getUUID(), flag);
-			else rite.activeHelpers.remove(player);
+			if (rite.owner.getUUID().equals(player.getUUID())) {
+				FLAGS.merge(player.getUUID(), flag, (pending, next) -> pending == AbortFlag.PVP ? pending : next);
+			} else {
+				rite.activeHelpers.remove(player);
+			}
 		}
+	}
+
+	private static void onLeave(ServerPlayer player) {
+		UUID id = player.getUUID();
+		AbortFlag reason = FLAGS.getOrDefault(id, AbortFlag.LOGOUT);
+		// The integrated server closes when its local owner leaves. Treat Save and Quit like a server stop.
+		boolean closingWorld = player.level().getServer().isSingleplayerOwner(player.nameAndId());
+		for (Rite rite : List.copyOf(RITES.values())) {
+			if (rite.owner.getUUID().equals(id)) {
+				finishAbort(rite, closingWorld ? null : reason.messageKey());
+			} else {
+				rite.activeHelpers.remove(player);
+			}
+		}
+		SmallCrucibleRites.onLeave(player);
 	}
 
 	private static boolean refuse(ServerPlayer player, String reason) {

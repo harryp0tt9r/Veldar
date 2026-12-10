@@ -538,6 +538,47 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void playerLogoutPersistsTheirShareAndPvpRemainsFree(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			for (boolean pvp : new boolean[]{false, true}) {
+				TestUtil.Connected connection = TestUtil.connect(helper);
+				try (Scene scene = new Scene(helper, "dry_wind", 30, 2, connection.player(), null)) {
+					scene.useShippedRite();
+					ServerPlayer assistant = scene.addHelpers(1).get(1);
+					ItemStack centre = scene.crucible.getItem().copy();
+					List<ItemStack> gifts = scene.pedestals.stream().map(pedestal -> pedestal.getItem().copy()).toList();
+					List<ItemStack> stock = scene.crucible.getStock(scene.owner.getUUID()).stream().map(ItemStack::copy).toList();
+					helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "the connected owner starts a joint rite");
+					scene.tick(25);
+					if (pvp) {
+						net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DAMAGE.invoker().afterDamage(
+							scene.owner, helper.getLevel().damageSources().playerAttack(assistant), 1.0F, 1.0F, false);
+					}
+
+					connection = ManaTestUtil.relog(helper, connection);
+					helper.assertValueEqual(ManaService.centi(connection.player()), pvp ? 3000 : 2700,
+						"the fresh login sees the owner's saved share");
+					helper.assertValueEqual(ManaService.centi(assistant), pvp ? 1800 : 1500,
+						"the helper's share is charged exactly once");
+					scene.assertUnchanged(pvp ? 3000 : 2700);
+					if (!pvp) stock.forEach(stack -> stack.shrink(4));
+					scene.assertStock(stock);
+					helper.assertTrue(ItemStack.matches(centre, scene.crucible.getItem()), "the rite leaves the centre stack");
+					helper.assertFalse(CrucibleRiteService.isClaimed(scene.crucible), "the centre claim is released");
+					for (int i = 0; i < gifts.size(); i++) {
+						PedestalBlockEntity pedestal = scene.pedestals.get(i);
+						helper.assertTrue(ItemStack.matches(gifts.get(i), pedestal.getItemForRender()), "the offering is intact and visible");
+						helper.assertFalse(CrucibleRiteService.isClaimed(pedestal), "the pedestal claim is released");
+					}
+				} finally {
+					connection.leave();
+				}
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void structureSwapBreakClaimsAndRestartAreFree(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 5)) {
@@ -751,12 +792,12 @@ public final class CrucibleRiteEngineGameTest {
 			this(helper, master, reserve, stackCount, null, null, CENTRE);
 		}
 
-		private Scene(GameTestHelper helper, String master, int reserve, int stackCount, @org.jspecify.annotations.Nullable FakePlayer existing,
+		private Scene(GameTestHelper helper, String master, int reserve, int stackCount, @org.jspecify.annotations.Nullable ServerPlayer existing,
 				@org.jspecify.annotations.Nullable ItemStack existingStack) {
 			this(helper, master, reserve, stackCount, existing, existingStack, CENTRE);
 		}
 
-		private Scene(GameTestHelper helper, String master, int reserve, int stackCount, @org.jspecify.annotations.Nullable FakePlayer existing,
+		private Scene(GameTestHelper helper, String master, int reserve, int stackCount, @org.jspecify.annotations.Nullable ServerPlayer existing,
 				@org.jspecify.annotations.Nullable ItemStack existingStack, BlockPos centre) {
 			this.helper = helper;
 			this.master = master;
