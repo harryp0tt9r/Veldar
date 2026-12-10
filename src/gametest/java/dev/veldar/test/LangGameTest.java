@@ -255,6 +255,7 @@ public class LangGameTest {
 		for (int stage = 0; stage <= 3; stage++) keys.add(ArtifactData.stageKey(stage));
 		keys.add(Notch.translationKey(Notch.ISSUED));
 		keys.add(Notch.translationKey(Notch.FRAMED));
+		keys.add(Notch.translationKey(Notch.SMITH));
 		keys.add(VeldarTags.FRAME_TWO.getTranslationKey());
 		keys.add(VeldarTags.FRAME_THREE.getTranslationKey());
 		for (ArtifactGroup group : ArtifactGroup.values()) {

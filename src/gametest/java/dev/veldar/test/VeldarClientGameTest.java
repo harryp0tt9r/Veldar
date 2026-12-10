@@ -1376,16 +1376,19 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	// 0.1.6: a held diamond sword framed in place, its tooltip with and without Shift, notches on a plain sword
 	private static Components framedSword(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
-		singleplayer.getServer().runOnServer(server -> {
+		int smithDay = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			player.getInventory().setItem(SWORD_SLOT, new ItemStack(Items.DIAMOND_SWORD));
 			ItemStack plain = new ItemStack(Items.IRON_SWORD);
 			plain.set(VeldarComponents.NOTCHES, Notches.EMPTY.add(new Notch(Notch.ISSUED, List.of("Олег"), 2, Optional.empty(), false)));
+			check(Artifacts.recordSmith(player, plain), "the server records the smith on the result");
 			player.getInventory().setItem(PLAIN_SLOT, plain);
 			player.getInventory().setSelectedSlot(SWORD_SLOT);
+			return Notch.day(server);
 		});
 		context.waitFor(mc -> mc.player.getMainHandItem().is(Items.DIAMOND_SWORD)
-			&& mc.player.getInventory().getItem(PLAIN_SLOT).has(VeldarComponents.NOTCHES));
+			&& Artifacts.notches(mc.player.getInventory().getItem(PLAIN_SLOT)).entries().stream()
+				.anyMatch(notch -> Notch.SMITH.equals(notch.kind()) && notch.who().equals(Optional.of(mc.player.getUUID()))));
 
 		// Framed in place on the server: only the slot sync brings the components to the client
 		singleplayer.getServer().runOnServer(server -> {
@@ -1407,7 +1410,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			"Помнит первую победу.", "Зарубки:", " Вручена: Миша (день 2)", " Вручена: Катя (день 4)", "ещё 2: держите Shift");
 		check(lines.stream().noneMatch(l -> l.contains("Оправлена")), "the oldest notches stay hidden without Shift: " + lines);
 		List<String> plain = tooltip(context, PLAIN_SLOT);
-		expectLines(plain, "Зарубки:", " Вручена: Олег (день 2)");
+		expectLines(plain, "Зарубки:", " Вручена: Олег (день 2)", " Кузнец: " + name + " (день " + smithDay + ")");
 		check(!plain.contains("Артефакт"), "notches alone do not make an artifact: " + plain);
 
 		context.getInput().pressKey(options -> options.keyInventory);

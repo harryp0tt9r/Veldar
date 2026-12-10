@@ -872,6 +872,44 @@ public class MemoryHooksGameTest {
 		helper.succeed();
 	}
 
+	@GameTest
+	public void copiedSwordsShareOneBatchAndKillLimit(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer player = ManaTestUtil.survivor(helper);
+			ServerLevel level = helper.getLevel();
+			DamageSource attack = level.damageSources().playerAttack(player);
+			long[] clock = {75_000};
+			var before = MemoryHooks.setClock(server -> clock[0]);
+			try {
+				ItemStack original = TestUtil.master(helper, "dry_wind", player.nameAndId(), 1);
+				ItemStack copy = original.copy();
+				player.getInventory().setItem(0, original);
+				player.getInventory().setItem(1, copy);
+				for (int i = 0; i < 40; i++) {
+					player.getInventory().setSelectedSlot(i % 2);
+					MemoryHooks.killed(player, new Zombie(EntityTypes.ZOMBIE, level), attack);
+				}
+				helper.assertValueEqual(MemoryHooks.pending(player, MemoryCounter.KILLS), 20, Component.literal("copies share one burst"));
+				helper.assertValueEqual(count(original, MemoryCounter.KILLS) + count(copy, MemoryCounter.KILLS), 0,
+					Component.literal("both stacks still await the batch"));
+				MemoryHooks.flush(player, true);
+				MemoryHooks.flush(player, true);
+				helper.assertValueEqual(count(original, MemoryCounter.KILLS) + count(copy, MemoryCounter.KILLS), 20,
+					Component.literal("the batch was written once across the two stacks"));
+				clock[0] += 300;
+				for (int slot = 0; slot < 2; slot++) {
+					player.getInventory().setSelectedSlot(slot);
+					MemoryHooks.killed(player, new Zombie(EntityTypes.ZOMBIE, level), attack);
+				}
+				helper.assertValueEqual(MemoryHooks.pending(player, MemoryCounter.KILLS), 1, Component.literal("one token refills after 15 seconds"));
+			} finally {
+				MemoryHooks.setClock(before);
+				done(player);
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
 	// Змееуст: a bucket of 20, one back every 10 s; the same target at most 3 times among the last 8; a chicken is no target
 	@GameTest
 	public void bowBucketAndTargets(GameTestHelper helper) {

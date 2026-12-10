@@ -27,6 +27,7 @@ public record Notch(String kind, List<String> args, int day, Optional<UUID> who,
 	public static final String ISSUED = "issued", FRAMED = "framed", UNKNOWN = "unknown";
 	// The first Ether rite (0.2.5): its text carries the day itself, «Пробуждение: день N»
 	public static final String AWAKENING = "awakening";
+	public static final String SMITH = "smith";
 
 	public static final Codec<Notch> CODEC = RecordCodecBuilder.create(i -> i.group(
 		ArtifactMemory.KEY.fieldOf("kind").forGetter(Notch::kind),
@@ -63,6 +64,10 @@ public record Notch(String kind, List<String> args, int day, Optional<UUID> who,
 
 	public static Notch framed(NameAndId owner, int day) {
 		return new Notch(FRAMED, List.of(owner.name()), day, Optional.of(owner.id()), true);
+	}
+
+	public static Notch smith(NameAndId crafter, int day) {
+		return new Notch(SMITH, List.of(crafter.name()), day, Optional.of(crafter.id()), true);
 	}
 
 	// «Пробуждение: день N», N the world's day counted from 1; pinned. The day field keeps the zero-based day like every notch
