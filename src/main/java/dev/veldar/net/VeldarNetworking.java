@@ -12,6 +12,8 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 import dev.veldar.crucible.CrucibleItemStrike;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.power.AbilityPreferencesService;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.table.PowerTables;
 
@@ -37,11 +39,19 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(BindweedRoadPayload.TYPE, BindweedRoadPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(BindweedVisualPayload.TYPE, BindweedVisualPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AdderVisualPayload.TYPE, AdderVisualPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(AbilityViewPayload.TYPE, AbilityViewPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(AbilityRequestPayload.TYPE, AbilityRequestPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(CrucibleStrikePayload.TYPE, CrucibleStrikePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundConfiguration().register(VersionHelloPayload.TYPE, VersionHelloPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundConfiguration().register(VersionReplyPayload.TYPE, VersionReplyPayload.STREAM_CODEC);
 		// Play handlers already run on the server thread
+		ServerPlayNetworking.registerGlobalReceiver(AbilityRequestPayload.TYPE, (payload, context) -> {
+			ServerPlayer player = context.player();
+			if (!ServerPlayNetworking.canSend(player, AbilityViewPayload.TYPE)
+					|| !VeldarAttachments.runtime(player).admitAbilityRequest(player.level().getServer().getTickCount())) return;
+			ServerPlayNetworking.send(player, AbilityPreferencesService.request(player, payload.key(), payload.choice()));
+		});
 		ServerPlayNetworking.registerGlobalReceiver(KeyPressPayload.TYPE, (payload, context) -> KeyPressHandler.handle(context.player(), payload.key()));
 		ServerPlayNetworking.registerGlobalReceiver(CrucibleStrikePayload.TYPE,
 			(payload, context) -> CrucibleItemStrike.strike(context.player(), payload.pos(), payload.revision()));

@@ -67,6 +67,7 @@ public class VeldarClient implements ClientModInitializer {
 			(payload, context) -> context.responseSender().sendPacket(new VersionReplyPayload(VersionCheck.protocolVersion())));
 		StrangerPrediction.register();
 		VeldarKeys.register();
+		AbilityScreen.register();
 		ArmorCooldownHud.register();
 		Veldar.LOGGER.info("Veldar client loaded");
 	}

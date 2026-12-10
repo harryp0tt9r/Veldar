@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 
 import dev.veldar.Veldar;
+import dev.veldar.power.PowerPreferences;
 
 /**
  * Player attachments (§2.7 with A57): the toggles and the Ether (0.2.2) are saved and copied on death; the runtime state
@@ -19,6 +20,8 @@ import dev.veldar.Veldar;
 public final class VeldarAttachments {
 	public static final AttachmentType<PowerToggles> TOGGLES = AttachmentRegistry.create(Veldar.id("toggles"),
 		builder -> builder.persistent(PowerToggles.CODEC).copyOnDeath());
+	public static final AttachmentType<PowerPreferences> POWER_PREFERENCES = AttachmentRegistry.create(Veldar.id("power_preferences"),
+		builder -> builder.persistent(PowerPreferences.CODEC).copyOnDeath());
 	// Not synced with Fabric's attachment sync: ManaPayload carries the value, the reserve and the rate in one message
 	public static final AttachmentType<ManaState> MANA = AttachmentRegistry.create(Veldar.id("mana"),
 		builder -> builder.persistent(ManaState.CODEC).copyOnDeath());
@@ -54,6 +57,10 @@ public final class VeldarAttachments {
 
 	public static Oskomina oskomina(Player player) {
 		return player.getAttachedOrElse(OSKOMINA, Oskomina.EMPTY);
+	}
+
+	public static PowerPreferences preferences(ServerPlayer player) {
+		return player.getAttachedOrElse(POWER_PREFERENCES, PowerPreferences.EMPTY);
 	}
 
 	public static PowerToggles toggles(ServerPlayer player) {
