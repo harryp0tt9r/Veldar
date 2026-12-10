@@ -673,7 +673,7 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(tab.getDisplayName().getString(), "Наследие Велдаров", Component.literal("tab title"));
 		tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
 		List<ItemStack> items = List.copyOf(tab.getDisplayItems());
-		helper.assertValueEqual(items.size(), 24, Component.literal("Hearth + crucible + pedestal + 10 masters + ingot + 10 crystals"));
+		helper.assertValueEqual(items.size(), 25, Component.literal("Hearth + crucible + pedestal + 10 masters + ingot + infusion + 10 crystals"));
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
 		helper.assertTrue(items.get(1).is(VeldarItems.CRUCIBLE), "the crucible comes second");
 		helper.assertTrue(items.get(2).is(VeldarItems.PEDESTAL), "the pedestal comes third");
@@ -687,11 +687,16 @@ public class MasterItemsGameTest {
 		ItemStack ingot = items.get(13);
 		helper.assertTrue(ingot.is(VeldarItems.VELADIUM_INGOT), "the veladium ingot follows the masters");
 		helper.assertTrue(Artifacts.data(ingot) == null, "veladium is an ordinary item");
-		helper.assertValueEqual(items.subList(14, 24).stream()
+		ItemStack infusion = items.get(14);
+		helper.assertTrue(infusion.is(VeldarItems.ETHER_INFUSION), "the infusion follows the ingot");
+		helper.assertTrue(Artifacts.data(infusion) == null, "the infusion is an ordinary item");
+		helper.assertTrue(asset("items/ether_infusion.json") && asset("models/item/ether_infusion.json")
+			&& asset("textures/item/ether_infusion.png"), "the infusion has its complete visual resources");
+		helper.assertValueEqual(items.subList(15, 25).stream()
 			.map(stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()).toList(),
 			List.of("veldar:jacinth_druse", "veldar:jacinth_shard", "veldar:serpentine_druse", "veldar:serpentine_shard",
 				"veldar:rock_crystal_druse", "veldar:rock_crystal_shard", "veldar:morion_druse", "veldar:morion_shard",
-				"veldar:amber_druse", "veldar:amber_shard"), Component.literal("crystals follow the ingot in pairs"));
+				"veldar:amber_druse", "veldar:amber_shard"), Component.literal("crystals follow the infusion in pairs"));
 		helper.assertTrue(asset("items/veladium_ingot.json") && asset("models/item/veladium_ingot.json")
 			&& asset("textures/item/veladium_ingot.png"), "the ingot has its complete visual resources");
 		helper.succeed();
