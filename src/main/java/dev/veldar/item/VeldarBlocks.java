@@ -11,6 +11,7 @@ import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 
 import dev.veldar.Veldar;
+import dev.veldar.crafting.CrystalChargerBlock;
 import dev.veldar.crafting.FoundryBlock;
 import dev.veldar.crafting.WorkbenchBlock;
 
@@ -36,6 +37,12 @@ public final class VeldarBlocks {
 
 	public static final Block SMALL_FOUNDRY = craftingStation("small_foundry", true);
 	public static final Block MAGICAL_WORKBENCH = craftingStation("magical_workbench", false);
+
+	private static final ResourceKey<Block> CRYSTAL_CHARGER_KEY = ResourceKey.create(Registries.BLOCK, Veldar.id("crystal_charger"));
+	public static final Block CRYSTAL_CHARGER = Registry.register(BuiltInRegistries.BLOCK, CRYSTAL_CHARGER_KEY,
+		new CrystalChargerBlock(BlockBehaviour.Properties.of().setId(CRYSTAL_CHARGER_KEY).mapColor(MapColor.DEEPSLATE)
+			.strength(3.5F, 6.0F).sound(SoundType.STONE).pushReaction(PushReaction.IMMOVEABLE)
+			.lightLevel(state -> state.getValue(CrystalChargerBlock.LIT) ? 7 : 0)));
 
 	private static Block craftingStation(String path, boolean foundry) {
 		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, Veldar.id(path));

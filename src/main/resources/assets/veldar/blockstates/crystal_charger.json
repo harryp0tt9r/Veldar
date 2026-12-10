@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "veldar:block/crystal_charger"
+    },
+    "lit=true": {
+      "model": "veldar:block/crystal_charger_active"
+    }
+  }
+}

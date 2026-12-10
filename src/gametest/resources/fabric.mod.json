@@ -5,6 +5,7 @@
 	"name": "Veldar tests",
 	"environment": "*",
 	"entrypoints": {
+		"main": ["dev.veldar.test.CrystalShardFixtures"],
 		"fabric-gametest": [
 			"dev.veldar.test.VeldarGameTest",
 			"dev.veldar.test.ComponentsGameTest",
@@ -79,6 +80,7 @@
 			"dev.veldar.test.ObeliskSeamsGameTest",
 			"dev.veldar.test.CrucibleGameTest",
 			"dev.veldar.test.CraftingStationsGameTest",
+			"dev.veldar.test.CrystalChargingGameTest",
 			"dev.veldar.test.SmallCrucibleGameTest",
 			"dev.veldar.test.CrucibleIntegrationGameTest",
 			"dev.veldar.test.ReserveSourcesGameTest",
@@ -87,6 +89,7 @@
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.test.CraftingStationsClientGameTest",
+			"dev.veldar.test.CrystalChargingClientGameTest",
 			"dev.veldar.test.WaymarksLeapClientGameTest",
 			"dev.veldar.test.VeldarClientGameTest",
 			"dev.veldar.test.CrucibleClientGameTest",

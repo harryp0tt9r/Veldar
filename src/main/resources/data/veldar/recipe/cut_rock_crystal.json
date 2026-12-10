@@ -1,0 +1,20 @@
+{
+  "type": "veldar:magical_workbench",
+  "materials": [
+    {
+      "ingredient": "#veldar:cutting_shards/rock_crystal",
+      "count": 1
+    }
+  ],
+  "crystals": [
+    {
+      "ingredient": "#veldar:cutting_shards/rock_crystal",
+      "count": 5
+    }
+  ],
+  "result": {
+    "id": "veldar:cut_rock_crystal",
+    "count": 1
+  },
+  "ether_centi": 100
+}
