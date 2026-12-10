@@ -30,7 +30,8 @@ public enum CrystalKind {
 		ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, Veldar.id(name + "_druse"));
 		druse = Registry.register(BuiltInRegistries.BLOCK, blockKey, new AmethystClusterBlock(7, 3,
 			BlockBehaviour.Properties.of().setId(blockKey).mapColor(mapColor).strength(1.5F)
-				.sound(SoundType.AMETHYST_CLUSTER).noOcclusion().lightLevel(state -> 4).pushReaction(PushReaction.POPPED)));
+				.sound(SoundType.AMETHYST_CLUSTER).noOcclusion().lightLevel(state -> 4)
+				.pushReaction(PushReaction.POPPED).postProcess((state, level, pos) -> pos)));
 		ResourceKey<Item> druseKey = ResourceKey.create(Registries.ITEM, blockKey.identifier());
 		druseItem = Registry.register(BuiltInRegistries.ITEM, druseKey,
 			new BlockItem(druse, new Item.Properties().setId(druseKey).useBlockDescriptionPrefix()));

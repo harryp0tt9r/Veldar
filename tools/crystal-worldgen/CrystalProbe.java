@@ -12,7 +12,6 @@ import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BiomeTags;
@@ -56,7 +55,13 @@ public final class CrystalProbe implements DedicatedServerModInitializer {
 	}
 
 	public static void record(WorldGenLevel level, BlockPos origin, Block block, String feature, boolean success) {
-		var id = BuiltInRegistries.BLOCK.getKey(block);
+		String id = BuiltInRegistries.BLOCK.getKey(block).toString();
+		if (id.equals("veldar:rock_crystal_druse") && feature.equals("geode")) {
+			int groundY = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, origin.getX(), origin.getZ()) - 1;
+			if (origin.getY() < 72 || !level.getBiome(origin.atY(groundY)).is(BiomeTags.IS_MOUNTAIN)) {
+				throw new AssertionError("Rock crystal geode attempted outside highland terrain at " + origin);
+			}
+		}
 		PLACEMENTS.add(new Placement(level.getLevel(), origin.getX() >> 4, origin.getZ() >> 4,
 			id + "/" + feature, success));
 	}
@@ -69,7 +74,7 @@ public final class CrystalProbe implements DedicatedServerModInitializer {
 			var nether = server.getLevel(Level.NETHER);
 			inspect(nether, "basalt", b -> b.is(Biomes.BASALT_DELTAS), 64, 12);
 			inspect(nether, "wastes", b -> b.is(Biomes.NETHER_WASTES), 64, 12);
-			inspectArea(overworld, "mountains", findHighlands(overworld), 14);
+			inspect(overworld, "mountains", b -> b.is(Biomes.STONY_PEAKS), 160, 12);
 			inspect(overworld, "deep", b -> b.is(Biomes.DEEP_DARK), -35, 10);
 			inspect(overworld, "lush", b -> b.is(Biomes.LUSH_CAVES), 10, 8);
 			inspect(overworld, "jungle", b -> b.is(BiomeTags.IS_JUNGLE), 100, 8);
@@ -95,45 +100,6 @@ public final class CrystalProbe implements DedicatedServerModInitializer {
 		var found = target == null ? null : level.findClosestBiome3d(target, start, 4096, 32, 32);
 		if (target != null && found == null) throw new AssertionError("Missing sample biome " + label);
 		if (found != null) start = found.getFirst();
-		inspectArea(level, label, start, radius);
-	}
-
-	private static BlockPos findHighlands(ServerLevel level) {
-		var pipeline = level.getChunkSource();
-		var generator = pipeline.getGenerator();
-		var sampler = pipeline.randomState();
-		BlockPos best = BlockPos.ZERO;
-		int bestScore = 0;
-		for (int x = -8192; x <= 8192; x += 4096) {
-			for (int z = -8192; z <= 8192; z += 4096) {
-				var peak = level.findClosestBiome3d(b -> b.is(Biomes.STONY_PEAKS) || b.is(Biomes.JAGGED_PEAKS),
-					new BlockPos(x, 160, z), 3072, 64, 32);
-				if (peak == null) continue;
-				BlockPos center = peak.getFirst();
-				int score = 0;
-				for (int dx = -192; dx <= 192; dx += 48) {
-					for (int dz = -192; dz <= 192; dz += 48) {
-						int blockX = center.getX() + dx;
-						int blockZ = center.getZ() + dz;
-						int top = generator.getBaseHeight(blockX, blockZ, Heightmap.Types.OCEAN_FLOOR_WG, level, sampler);
-						if (top <= 90) continue;
-						var biome = level.getUncachedNoiseBiome(QuartPos.fromBlock(blockX),
-							QuartPos.fromBlock(top - 1), QuartPos.fromBlock(blockZ));
-						if (biome.is(BiomeTags.IS_MOUNTAIN)) score++;
-					}
-				}
-				if (score > bestScore) {
-					best = center;
-					bestScore = score;
-				}
-			}
-		}
-		if (bestScore == 0) throw new AssertionError("Could not find mountains in the terrain preview");
-		System.out.println("CRYSTAL MOUNTAIN TERRAIN " + best + " score=" + bestScore);
-		return best;
-	}
-
-	private void inspectArea(ServerLevel level, String label, BlockPos start, int radius) {
 		System.out.println("CRYSTAL SAMPLE START " + label + " " + start);
 		Map<String, Integer> counts = new HashMap<>();
 		var pos = new BlockPos.MutableBlockPos();
@@ -141,6 +107,7 @@ public final class CrystalProbe implements DedicatedServerModInitializer {
 			for (int z = (start.getZ() >> 4) - radius; z < (start.getZ() >> 4) + radius; z++) {
 				var chunk = level.getChunk(x, z);
 				if (chunk == null) throw new AssertionError("Missing chunk");
+				chunk.postProcessGeneration(level);
 				for (int i = 0; i < chunk.getSectionsCount(); i++) {
 					var section = chunk.getSection(i);
 					if (!section.maybeHas(s -> BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString().startsWith("veldar:"))) continue;
@@ -155,6 +122,7 @@ public final class CrystalProbe implements DedicatedServerModInitializer {
 							|| id.equals("veldar:rock_crystal_druse") && pos.getY() <= 0) {
 							throw new AssertionError("Unexpected " + id + " at " + pos + " in " + label);
 						}
+						if (!state.canSurvive(level, pos)) throw new AssertionError("Unsupported " + id + " at " + pos);
 						var facing = state.getValue(AmethystClusterBlock.FACING);
 						var support = level.getBlockState(pos.relative(facing.getOpposite()));
 						String supportId = BuiltInRegistries.BLOCK.getKey(support.getBlock()).getPath();

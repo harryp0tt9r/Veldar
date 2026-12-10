@@ -56,7 +56,8 @@ public final class CrystalWorldgen {
 	}
 
 	private static void add(String name, Predicate<BiomeSelectionContext> biomes) {
-		add(name, biomes, GenerationStep.Decoration.UNDERGROUND_DECORATION);
+		// Mount druses after sculk, springs and other cave features have changed their supports.
+		add(name, biomes, GenerationStep.Decoration.TOP_LAYER_MODIFICATION);
 	}
 
 	private static void add(String name, Predicate<BiomeSelectionContext> biomes, GenerationStep.Decoration step) {
