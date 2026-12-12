@@ -573,6 +573,13 @@
 
 	"veldar.abilities.title": "Способности",
 	"veldar.abilities.ore": "Руда",
+	"veldar.abilities.area": "Область",
+	"veldar.abilities.area.title": "Область укладки",
+	"veldar.abilities.area.dimensions": "Ширина × длина",
+	"veldar.abilities.area.loading": "Загружаем выбор…",
+	"veldar.abilities.area.saving": "Сохраняем выбор…",
+	"veldar.abilities.area.timeout": "Сервер не ответил",
+	"veldar.abilities.area.unavailable": "Возьми Гул Земли второй ступени в основную руку",
 	"veldar.bindweed_target.title": "Вьюн · цель поиска",
 	"veldar.bindweed_target.automatic": "Авто",
 	"veldar.bindweed_target.loading": "Запрашиваем список руд…",

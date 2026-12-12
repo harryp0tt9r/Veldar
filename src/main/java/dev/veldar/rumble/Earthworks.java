@@ -36,18 +36,22 @@ import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.block.Columns;
+import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarTags;
 import dev.veldar.mana.ManaService;
+import dev.veldar.net.EarthworksAreaRequestPayload;
+import dev.veldar.net.EarthworksAreaViewPayload;
 import dev.veldar.net.EarthworksPreviewPayload;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerEffect;
 import dev.veldar.power.PowerEffects;
+import dev.veldar.power.PowerSlot;
 import dev.veldar.protect.Protection;
 import dev.veldar.sign.SignService;
 
-/** Stage-II shovel work: preview a short strip and commit only the cells the player saw. */
+/** Stage-II shovel work: preview the chosen area and commit only the cells the player saw. */
 public final class Earthworks implements PowerEffect {
 	public static final Identifier POWER = Veldar.id("earthworks");
 	private static final int PREVIEW_TICKS = 100;
@@ -61,7 +65,7 @@ public final class Earthworks implements PowerEffect {
 		}
 	}
 
-	private record Preview(ServerLevel level, UUID instance, Aim aim, ItemStack material, List<BlockPos> cells, long expires,
+	private record Preview(ServerLevel level, UUID instance, Aim aim, EarthworksArea area, ItemStack material, List<BlockPos> cells, long expires,
 			UUID id, boolean seen) {
 		boolean holds(ServerPlayer player) {
 			if (player.level() != level || !player.isAlive() || player.isRemoved() || player.isSpectator()
@@ -71,7 +75,7 @@ public final class Earthworks implements PowerEffect {
 		}
 
 		Preview acknowledged() {
-			return new Preview(level, instance, aim, material, cells, expires, id, true);
+			return new Preview(level, instance, aim, area, material, cells, expires, id, true);
 		}
 	}
 
@@ -100,6 +104,21 @@ public final class Earthworks implements PowerEffect {
 		if (preview != null && !preview.seen() && preview.id().equals(id) && preview.holds(player)) {
 			PREVIEWS.put(player, preview.acknowledged());
 		}
+	}
+
+	public static EarthworksAreaViewPayload configure(ServerPlayer player, EarthworksAreaRequestPayload request) {
+		EarthworksArea current = player.getAttachedOrElse(VeldarAttachments.EARTHWORKS_AREA, EarthworksArea.STRIP);
+		var entry = LoadoutService.sounding(player, POWER);
+		boolean allowed = player.isAlive() && !player.isRemoved() && !player.isSpectator() && entry != null
+			&& entry.slot() == PowerSlot.MAINHAND && entry.instance().equals(request.instance());
+		EarthworksArea selected = request.area().isEmpty() ? current : EarthworksArea.CODEC.byName(request.area().get());
+		if (!allowed || selected == null) return new EarthworksAreaViewPayload(request.requestId(), current.getSerializedName(), false);
+		if (selected != current) {
+			if (selected == EarthworksArea.STRIP) player.removeAttached(VeldarAttachments.EARTHWORKS_AREA);
+			else player.setAttached(VeldarAttachments.EARTHWORKS_AREA, selected);
+			cancel(player);
+		}
+		return new EarthworksAreaViewPayload(request.requestId(), selected.getSerializedName(), true);
 	}
 
 	@Override
@@ -138,16 +157,18 @@ public final class Earthworks implements PowerEffect {
 			return EffectResult.refused();
 		}
 
+		EarthworksArea area = ServerPlayNetworking.canSend(player, EarthworksAreaViewPayload.TYPE)
+			? player.getAttachedOrElse(VeldarAttachments.EARTHWORKS_AREA, EarthworksArea.STRIP) : EarthworksArea.STRIP;
 		int unit = player.isCreative() ? 0 : ManaService.cost(ctx);
-		List<BlockPos> cells = cells(level, player, aim, ground, capacity(ctx, unit));
+		List<BlockPos> cells = cells(level, player, aim, ground, area, capacity(ctx, unit));
 		Preview prior = PREVIEWS.get(player);
 		if (prior == null || !prior.holds(player) || !prior.instance().equals(artifact.instance()) || !prior.aim().equals(aim)
-			|| !prior.cells().containsAll(cells)) {
+			|| prior.area() != area || !prior.cells().containsAll(cells)) {
 			if (cells.isEmpty()) {
 				cancel(player);
 				return EffectResult.refused();
 			}
-			var preview = new Preview(level, artifact.instance(), aim, offhand.copyWithCount(1), cells,
+			var preview = new Preview(level, artifact.instance(), aim, area, offhand.copyWithCount(1), cells,
 				level.getGameTime() + PREVIEW_TICKS, UUID.randomUUID(), false);
 			PREVIEWS.put(player, preview);
 			send(player, preview, PREVIEW_TICKS);
@@ -199,7 +220,7 @@ public final class Earthworks implements PowerEffect {
 
 	private static int capacity(PowerContext ctx, int unit) {
 		ServerPlayer player = ctx.player();
-		if (player.isCreative()) return 6;
+		if (player.isCreative()) return EarthworksArea.MAX_CELLS;
 		int supply = player.getOffhandItem().getCount();
 		if (unit == 0) return supply;
 		ManaService.Shortfall shortfall = ManaService.shortfall(player, ctx.grant(), unit);
@@ -209,12 +230,12 @@ public final class Earthworks implements PowerEffect {
 		return Math.min(supply, (ManaService.centi(player) - floor) / (unit * 100));
 	}
 
-	private static List<BlockPos> cells(ServerLevel level, ServerPlayer player, Aim aim, BlockState ground, int limit) {
-		List<BlockPos> cells = new ArrayList<>(6);
+	private static List<BlockPos> cells(ServerLevel level, ServerPlayer player, Aim aim, BlockState ground, EarthworksArea area, int limit) {
+		List<BlockPos> cells = new ArrayList<>(area.width() * area.length());
 		BlockPos first = aim.anchor().relative(aim.face());
 		Direction right = aim.outward().getClockWise();
-		for (int row = 0; row < 2; row++) {
-			for (int side : SIDES) {
+		for (int row = 0; row < area.length(); row++) {
+			for (int side : SIDES.subList(0, area.width())) {
 				if (cells.size() >= limit) return List.copyOf(cells);
 				BlockPos pos = first.relative(aim.outward(), row).relative(right, side);
 				if (allowedCell(level, player, pos, ground)) cells.add(pos);

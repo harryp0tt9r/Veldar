@@ -1,6 +1,8 @@
 package dev.veldar.test;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
@@ -26,14 +28,18 @@ import net.fabricmc.fabric.impl.networking.RegistrationPayload;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.block.BlockGuards;
 import dev.veldar.block.PlacedBlocks;
+import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
+import dev.veldar.net.EarthworksAreaRequestPayload;
+import dev.veldar.net.EarthworksAreaViewPayload;
 import dev.veldar.net.EarthworksPreviewPayload;
 import dev.veldar.net.EarthworksPreviewSeenPayload;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
 import dev.veldar.rumble.Earthworks;
+import dev.veldar.rumble.EarthworksArea;
 import dev.veldar.sign.SignService;
 
 @SuppressWarnings("UnstableApiUsage")
@@ -205,6 +211,79 @@ public class EarthworksGameTest {
 			helper.assertValueEqual(ManaService.centi(player), 1000, "the two refusals cost nothing");
 		});
 		helper.succeed();
+	}
+
+	@GameTest
+	public void selectingASquareInvalidatesThePreviousContour(GameTestHelper helper) {
+		withBuilder(helper, (scene, conn) -> {
+			ServerPlayer player = conn.player();
+			player.connection.handleCustomPayload(new ServerboundCustomPayloadPacket(new RegistrationPayload(
+				RegistrationPayload.REGISTER, List.of(EarthworksAreaViewPayload.TYPE.id()))));
+			BlockPos anchor = scene.set(3, 2, 2, Blocks.STONE);
+			Vec3 hit = Vec3.atCenterOf(anchor);
+			player.snapTo(hit.x, anchor.getY(), hit.z + 4);
+			player.lookAt(EntityAnchorArgument.Anchor.EYES, hit);
+			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.DIRT, 9));
+			UUID shovel = BlockScene.instance(player.getMainHandItem());
+
+			press(player);
+			EarthworksPreviewPayload old = lastPreview(conn);
+			helper.assertValueEqual(old.cells().size(), 6, "old players default to the 3×2 strip");
+			seen(player, old);
+
+			helper.assertFalse(select(conn, UUID.randomUUID(), "square").accepted(), "a different instance cannot change the saved area");
+			helper.assertFalse(select(conn, shovel, "10x10").accepted(), "areas are limited to the supported sizes");
+			EarthworksAreaViewPayload selected = select(conn, shovel, "square");
+			helper.assertTrue(selected.accepted() && selected.area().equals("square"), "the held shovel can select a square");
+			helper.assertFalse(SignService.has(player, Earthworks.POWER), "changing area clears the old preview");
+			helper.assertValueEqual(ManaService.centi(player), 1000, "selection is free");
+
+			seen(player, old);
+			press(player);
+			EarthworksPreviewPayload square = lastPreview(conn);
+			helper.assertValueEqual(square.cells().size(), 9, "a 3×3 square is previewed");
+			helper.assertTrue(square.cells().contains(anchor.south(3).west()), "the outside corner is included");
+			press(player);
+			helper.assertTrue(square.cells().stream().allMatch(scene::air), "the previous acknowledgement cannot confirm the square");
+			seen(player, square);
+			press(player);
+			helper.assertValueEqual(scene.count(square.cells(), Blocks.DIRT), 9, "the current contour confirms all nine cells");
+			helper.assertTrue(player.getOffhandItem().isEmpty(), "nine blocks were consumed");
+			helper.assertValueEqual(ManaService.centi(player), 100, "only successful placements were charged");
+		});
+		helper.succeed();
+	}
+
+	@GameTest
+	public void aClientWithoutTheAreaMenuCanStillUseTheStrip(GameTestHelper helper) {
+		withBuilder(helper, (scene, conn) -> {
+			ServerPlayer player = conn.player();
+			BlockPos anchor = scene.set(3, 2, 2, Blocks.STONE);
+			aimFromSouth(player, anchor);
+			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.DIRT, 9));
+			player.setAttached(VeldarAttachments.EARTHWORKS_AREA, EarthworksArea.SQUARE);
+
+			press(player);
+			EarthworksPreviewPayload strip = lastPreview(conn);
+			helper.assertValueEqual(strip.cells().size(), 6, "older clients only receive the original strip");
+			seen(player, strip);
+			press(player);
+			helper.assertValueEqual(scene.count(strip.cells(), Blocks.DIRT), 6, "the older client can still place the strip");
+			helper.assertValueEqual(player.getAttached(VeldarAttachments.EARTHWORKS_AREA), EarthworksArea.SQUARE,
+				"the saved choice is still available when rejoining with an updated client");
+		});
+		helper.succeed();
+	}
+
+	private static EarthworksAreaViewPayload select(TestUtil.Connected conn, UUID shovel, String area) {
+		UUID request = UUID.randomUUID();
+		conn.player().connection.handleCustomPayload(new ServerboundCustomPayloadPacket(
+			new EarthworksAreaRequestPayload(request, shovel, Optional.of(area))));
+		return TestUtil.Connected.only(conn.sent(), ClientboundCustomPayloadPacket.class).stream()
+			.map(ClientboundCustomPayloadPacket::payload)
+			.filter(EarthworksAreaViewPayload.class::isInstance)
+			.map(EarthworksAreaViewPayload.class::cast)
+			.filter(view -> view.requestId().equals(request)).findFirst().orElseThrow();
 	}
 
 	private static void withBuilder(GameTestHelper helper, BiConsumer<BlockScene, TestUtil.Connected> body) {

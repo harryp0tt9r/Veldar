@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 
 import dev.veldar.Veldar;
 import dev.veldar.power.PowerPreferences;
+import dev.veldar.rumble.EarthworksArea;
 
 /**
  * Player attachments (§2.7 with A57): the toggles and the Ether (0.2.2) are saved and copied on death; the runtime state
@@ -26,6 +27,8 @@ public final class VeldarAttachments {
 		builder -> builder.persistent(PowerPreferences.CODEC).copyOnDeath());
 	public static final AttachmentType<String> BINDWEED_TARGET = AttachmentRegistry.create(Veldar.id("bindweed_target"),
 		builder -> builder.persistent(Codec.STRING).copyOnDeath());
+	public static final AttachmentType<EarthworksArea> EARTHWORKS_AREA = AttachmentRegistry.create(Veldar.id("earthworks_area"),
+		builder -> builder.persistent(EarthworksArea.CODEC).copyOnDeath());
 	// Not synced with Fabric's attachment sync: ManaPayload carries the value, the reserve and the rate in one message
 	public static final AttachmentType<ManaState> MANA = AttachmentRegistry.create(Veldar.id("mana"),
 		builder -> builder.persistent(ManaState.CODEC).copyOnDeath());
