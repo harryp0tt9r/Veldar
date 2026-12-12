@@ -23,10 +23,13 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import dev.veldar.Veldar;
 import dev.veldar.VeldarPermissions;
+import dev.veldar.chase.Adder;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.protect.Protection;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.master.MasterService;
 import dev.veldar.rumble.WideDig;
 import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SmallCrucibleRecipe;
@@ -96,6 +99,9 @@ public final class CrucibleBlock extends BaseEntityBlock {
 			if (held.is(VeldarItems.WIDE_DIG_UPGRADE) && crucible.getItem().is(VeldarItems.EARTH_RUMBLE)) {
 				return WideDig.tune((ServerPlayer) player, crucible, held) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 			}
+			if (held.is(VeldarItems.VELADIUM_INGOT) && crucible.getItem().is(VeldarItems.SNAKE_TONGUE)) {
+				return tuneSecondSnake((ServerPlayer) player, crucible, held) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+			}
 			if (ordinary && !held.isEmpty()) return InteractionResult.CONSUME;
 			if (!ordinary && held.isEmpty() && player instanceof ServerPlayer serverPlayer) {
 				return CrucibleRiteService.start(serverPlayer, crucible) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
@@ -110,6 +116,25 @@ public final class CrucibleBlock extends BaseEntityBlock {
 		boolean placed = SmallCrucibleRecipe.isOrdinary(held) ? crucible.placeOrdinaryItem(held)
 			: crucible.placeItem(serverLevel, player.getUUID(), held);
 		return placed ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+	}
+
+	private static boolean tuneSecondSnake(ServerPlayer player, CrucibleBlockEntity crucible, ItemStack offering) {
+		var owner = player.getUUID();
+		if (!crucible.isMasterOwner(crucible.getItem(), owner)) return false;
+		var stock = crucible.getStock(owner);
+		int remaining = 6;
+		for (ItemStack stack : stock) {
+			if (!stack.is(CrystalKind.JACINTH.shard())) continue;
+			int take = Math.min(remaining, stack.getCount());
+			stack.shrink(take);
+			remaining -= take;
+			if (remaining == 0) break;
+		}
+		if (remaining > 0 || !MasterService.promote(player.level().getServer(), Veldar.id("snake_tongue"),
+				Adder.SECOND_SNAKE, MasterService.PromoteSource.RITE, false).changed()) return false;
+		crucible.setStock(owner, stock);
+		offering.shrink(1);
+		return true;
 	}
 
 	@Override

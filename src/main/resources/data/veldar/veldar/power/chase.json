@@ -4,10 +4,12 @@
 		"mark_ticks": 240,
 		"bonus": 0.2,
 		"steer": 1,
-		"cone_degrees": 6,
+		"cone_degrees": 12,
 		"steer_range": 32,
-		"steer_spread": 0.2,
+		"steer_spread": 0,
 		"min_turn_degrees": 0.05,
+		"max_turn_degrees": 12,
+		"near_miss": 1,
 		"trail_radius": 48
 	},
 	"drip": {

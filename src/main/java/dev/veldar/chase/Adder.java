@@ -53,15 +53,19 @@ import org.jspecify.annotations.Nullable;
 /** Подколодная: one charged arrow, one ground crawler, a timed bite and an independent poison. */
 public final class Adder {
 	public static final Identifier POWER = Veldar.id("adder");
+	public static final Identifier SECOND_SNAKE = Veldar.id("adder_second_snake");
 	public static final Identifier HOLD = Veldar.id("snake_hold");
-	private static final AttachmentType<UUID> ARROW = AttachmentRegistry.create(Veldar.id("arrow_tag"));
+	private static final AttachmentType<ChargedShot> ARROW = AttachmentRegistry.create(Veldar.id("arrow_tag"));
+	private record ChargedShot(UUID session, boolean secondSnake) {
+	}
+
 	private static final ResourceKey<DamageType> VENOM = ResourceKey.create(Registries.DAMAGE_TYPE, POWER);
 	private static final Map<MinecraftServer, State> STATES = new IdentityHashMap<>();
 
 	record Rules(double search, float bite, double speed, int crawlTicks, int stuckTicks, int holdTicks, double hold,
 			float poisonDamage, int poisonPeriod, int poisonHits) {
 		static Rules read(PowerDef def) {
-			return new Rules(Math.clamp(def.param("search", 18F), 0F, 64F), Math.max(0F, def.param("bite", 10F)),
+			return new Rules(Math.clamp(def.param("search", 18F), 0F, 64F), Math.max(0F, def.param("bite", 18F)),
 				Math.clamp(def.param("crawl_speed", 0.3F), 0.01F, 1F),
 				Math.clamp(Math.round(def.param("crawl_ticks", 60F)), 1, 200),
 				Math.clamp(Math.round(def.param("stuck_ticks", 5F)), 1, 200),
@@ -75,6 +79,7 @@ public final class Adder {
 	private static final class State {
 		final Set<ServerPlayer> charged = new HashSet<>();
 		final List<AdderCrawler> crawlers = new ArrayList<>();
+		final List<AdderCrawler> newCrawlers = new ArrayList<>();
 		final Map<Mob, Wound> wounds = new HashMap<>();
 	}
 
@@ -170,24 +175,30 @@ public final class Adder {
 		var data = Artifacts.data(weapon);
 		if (entry == null || entry.slot() != PowerSlot.MAINHAND || data == null || !entry.instance().equals(data.instance())) return;
 		clearCharge(player);
-		arrow.setAttached(ARROW, VeldarAttachments.runtime(player).getOrCreateAdderSession());
+		arrow.setAttached(ARROW, new ChargedShot(VeldarAttachments.runtime(player).getOrCreateAdderSession(),
+			entry.power().param("adder_second_snake", 0F) > 0.5F));
 	}
 
 	/** The first block or entity hit consumes the attachment before any search work is enqueued. */
 	public static void impact(AbstractArrow arrow, Vec3 point) {
-		UUID session = arrow.getAttached(ARROW);
-		if (session == null || !(arrow.level() instanceof ServerLevel level)) return;
-		arrow.removeAttached(ARROW);
-		if (arrow.getOwner() instanceof ServerPlayer owner && ownerPresent(owner, level, session)) {
-			start(owner, point);
-		}
+		impact(arrow, point, null);
 	}
 
-	static void start(ServerPlayer owner, Vec3 impact) {
+	public static void impact(AbstractArrow arrow, Vec3 point, @Nullable Mob direct) {
+		ChargedShot shot = arrow.getAttached(ARROW);
+		if (shot == null || !(arrow.level() instanceof ServerLevel level)) return;
+		arrow.removeAttached(ARROW);
+		if (!(arrow.getOwner() instanceof ServerPlayer owner) || !ownerPresent(owner, level, shot.session())) return;
+		// The crawler resolves the entity at its first scheduler tick, after vanilla has dealt the arrow damage.
 		Powers.def(POWER).ifPresent(def -> {
-			UUID session = VeldarAttachments.runtime(owner).getOrCreateAdderSession();
-			state(owner.level().getServer()).crawlers.add(new AdderCrawler(owner, session, impact, Rules.read(def)));
+			var reserved = new HashSet<UUID>();
+			State state = state(level.getServer());
+			state.crawlers.add(new AdderCrawler(owner, shot.session(), point, Rules.read(def), direct, reserved, shot.secondSnake(), false));
 		});
+	}
+
+	static void secondCrawler(AdderCrawler crawler, ServerLevel level) {
+		state(level.getServer()).newCrawlers.add(crawler);
 	}
 
 	static void refreshSearchSign(ServerPlayer owner, AdderCrawler completedSearch) {
@@ -216,6 +227,8 @@ public final class Adder {
 			return true;
 		});
 		state.crawlers.removeIf(crawler -> !crawler.tick());
+		state.crawlers.addAll(state.newCrawlers);
+		state.newCrawlers.clear();
 		for (Mob mob : List.copyOf(state.wounds.keySet())) {
 			Wound wound = state.wounds.get(mob);
 			if (wound != null) tickWound(mob, state, wound, server.getTickCount());

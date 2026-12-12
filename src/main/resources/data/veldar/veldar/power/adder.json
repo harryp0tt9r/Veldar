@@ -3,7 +3,7 @@
 	"params": {
 		"charge_ticks": 200,
 		"search": 18,
-		"bite": 10,
+		"bite": 18,
 		"crawl_speed": 0.3,
 		"crawl_ticks": 60,
 		"stuck_ticks": 5,

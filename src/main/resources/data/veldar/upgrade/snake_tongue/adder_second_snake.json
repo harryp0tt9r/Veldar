@@ -1,0 +1,8 @@
+{
+	"master": "veldar:snake_tongue",
+	"tuning": "veldar:adder_second_snake",
+	"required_stage": 2,
+	"params": {
+		"adder_second_snake": 1
+	}
+}

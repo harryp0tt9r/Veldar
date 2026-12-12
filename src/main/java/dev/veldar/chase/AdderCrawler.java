@@ -1,7 +1,11 @@
 package dev.veldar.chase;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
@@ -25,12 +29,21 @@ final class AdderCrawler {
 	private static final double MIN_MOVE = 1E-6;
 
 	private enum Contact { NONE, BITTEN, BLOCKED }
+	private enum Acquisition { BUSY, EMPTY, FOUND }
+	private record Candidate(Mob mob, BlockPos feet, int priority) {
+	}
 	private final ServerPlayer owner;
 	private final ServerLevel level;
 	private final UUID session;
 	private final Vec3 impact;
 	private final Adder.Rules rules;
 	private final AdderVisual visual;
+	private final Set<UUID> reserved;
+	private final boolean secondary;
+	private @Nullable Mob direct;
+	private boolean releaseSecond;
+	private boolean reacquiring;
+	private int chaseUntil;
 	private @Nullable Mob target;
 	private @Nullable BlockPos cell;
 	private @Nullable BlockPos destination;
@@ -44,12 +57,17 @@ final class AdderCrawler {
 	private int still;
 	private boolean budgetBusy;
 
-	AdderCrawler(ServerPlayer owner, UUID session, Vec3 impact, Adder.Rules rules) {
+	AdderCrawler(ServerPlayer owner, UUID session, Vec3 impact, Adder.Rules rules, @Nullable Mob direct,
+			Set<UUID> reserved, boolean releaseSecond, boolean secondary) {
 		this.owner = owner;
 		this.level = owner.level();
 		this.session = session;
 		this.impact = impact;
 		this.rules = rules;
+		this.direct = direct;
+		this.reserved = reserved;
+		this.releaseSecond = releaseSecond;
+		this.secondary = secondary;
 		this.visual = new AdderVisual(level);
 		this.position = impact;
 		this.spawned = level.getServer().getTickCount();
@@ -62,18 +80,42 @@ final class AdderCrawler {
 		}
 		int now = level.getServer().getTickCount();
 		if (cell == null && !findOrigin()) return finish(false, 0);
-		if (target == null) {
-			int age = now - spawned;
-			if (age >= SEARCH_TICKS) return finish(false, 0);
-			if (now >= nextSearch || age == SEARCH_TICKS - 1) acquireTarget(now);
-			if (target == null) {
-				if (age <= 1) AdderEffects.searching(owner, SEARCH_TICKS - age);
-				if (age <= 1 || age % 10 == 0) visual.publish(0, false, false);
-				return true;
-			}
-			Adder.refreshSearchSign(owner, this);
+		if (target != null && !Adder.targetPresent(level, target)) {
+			if (reacquiring || !target.isDeadOrDying()) return finish(false, 0);
+			reacquiring = true;
+			target = null;
+			destination = null;
+			still = 0;
 		}
-		if (!Adder.targetPresent(level, target)) return finish(false, 0);
+		if (target == null) {
+			if (reacquiring) {
+				if (now >= chaseUntil) return finish(false, 0);
+				// Return along the existing edge to a valid cell center before planning the new route.
+				double retreat = walk(null);
+				if (retreat > MIN_MOVE || !position.equals(Vec3.atBottomCenterOf(cell))) {
+					if (retreat <= MIN_MOVE && ++still >= rules.stuckTicks()) return finish(false, 0);
+					if (retreat > MIN_MOVE) still = 0;
+					visual.publish(retreat, false, false);
+					return true;
+				}
+				Acquisition result = acquireTarget(now);
+				if (result == Acquisition.BUSY) return true;
+				if (result == Acquisition.EMPTY) return finish(false, 0);
+			} else {
+				int age = now - spawned;
+				if (age >= SEARCH_TICKS) return secondary ? false : finish(false, 0);
+				Acquisition result = now >= nextSearch || age == SEARCH_TICKS - 1 ? acquireTarget(now) : Acquisition.EMPTY;
+				if (result != Acquisition.FOUND) {
+					if (secondary) return result == Acquisition.BUSY;
+					if (age <= 1) AdderEffects.searching(owner, SEARCH_TICKS - age);
+					if (age <= 1 || age % 10 == 0) visual.publish(0, false, false);
+					return true;
+				}
+				chaseUntil = now + rules.crawlTicks();
+				if (secondary) showRelease();
+				else Adder.refreshSearchSign(owner, this);
+			}
+		}
 		Contact contact = tryBite();
 		if (contact != Contact.NONE) return finish(contact == Contact.BITTEN, 0);
 
@@ -88,20 +130,20 @@ final class AdderCrawler {
 		}
 		contact = tryBite();
 		if (contact != Contact.NONE) return finish(contact == Contact.BITTEN, distance);
-		if (still >= rules.stuckTicks() || chasing >= rules.crawlTicks()) return finish(false, distance);
+		if (still >= rules.stuckTicks() || now + 1 >= chaseUntil) return finish(false, distance);
 		visual.publish(distance, false, false);
 		return true;
 	}
 
 	int searchRemaining(ServerPlayer player, int tick) {
-		if (owner != player || target != null || cell == null || !Adder.ownerPresent(owner, level, session)) return 0;
+		if (owner != player || target != null || secondary || reacquiring || cell == null || !Adder.ownerPresent(owner, level, session)) return 0;
 		return Math.max(0, SEARCH_TICKS - (tick - spawned));
 	}
 
 	private boolean finish(boolean struck, double distance) {
 		visual.publish(distance, struck, true);
 		if (Adder.ownerPresent(owner, level, session)) {
-			if (target == null) Adder.refreshSearchSign(owner, this);
+			if (target == null && !secondary && !reacquiring) Adder.refreshSearchSign(owner, this);
 			AdderEffects.ended(owner, struck);
 			if (!struck && cell != null) Ambience.ADDER_TIMEOUT.playAt(level, position);
 		}
@@ -120,27 +162,50 @@ final class AdderCrawler {
 		cell = ground(BlockPos.containing(impact));
 		if (cell == null) return false;
 		position = Vec3.atBottomCenterOf(cell);
-		visual.append(position);
-		Ambience.ADDER_RELEASE.playAt(level, position);
+		if (!secondary) showRelease();
 		return true;
 	}
 
-	private void acquireTarget(int now) {
+	private void showRelease() {
+		visual.append(position);
+		Ambience.ADDER_RELEASE.playAt(level, position);
+	}
+
+	private Acquisition acquireTarget(int now) {
 		BlockPos from = cell;
-		if (from == null) return;
+		if (from == null) return Acquisition.EMPTY;
+		Map<BlockPos, Candidate> byFeet = new HashMap<>();
+		List<Mob> candidates = new ArrayList<>();
 		var search = PathCrawler.search(level, from, PathCrawler.MAX_NODES, () -> {
 			double rangeSquared = rules.search() * rules.search();
-			Mob found = level.getEntitiesOfClass(Mob.class, new AABB(impact, impact).inflate(rules.search()),
-				mob -> Adder.targetPresent(level, mob) && mob.distanceToSqr(impact) <= rangeSquared)
-				.stream().min(Comparator.comparingDouble(mob -> mob.distanceToSqr(impact))).orElse(null);
-			if (found == null) return null;
-			target = found;
-			BlockPos feet = found.blockPosition();
-			return candidate -> candidate.equals(feet) ? feet : null;
-		}, null, found -> false);
+			candidates.addAll(level.getEntitiesOfClass(Mob.class, new AABB(impact, impact).inflate(rules.search()),
+				mob -> !reserved.contains(mob.getUUID()) && Adder.targetPresent(level, mob) && mob.distanceToSqr(impact) <= rangeSquared));
+			if (candidates.isEmpty()) return null;
+			candidates.sort(Comparator.comparing((Mob mob) -> mob != direct)
+				.thenComparingDouble(mob -> mob.distanceToSqr(impact)).thenComparing(Mob::getUUID));
+			for (int i = 0; i < candidates.size(); i++) {
+				Mob mob = candidates.get(i);
+				BlockPos feet = mob.blockPosition();
+				byFeet.putIfAbsent(feet, new Candidate(mob, feet, -i));
+			}
+			return byFeet::get;
+		}, Candidate::priority, candidate -> candidate.priority() == 0);
 		nextSearch = now + (search.busy() ? 1 : RETRY_TICKS);
-		if (target != null) lastPlan = now;
-		if (search.route() != null) follow(search.route());
+		if (search.busy()) return Acquisition.BUSY;
+		if (search.route() == null) return Acquisition.EMPTY;
+		lastPlan = now;
+		Candidate found = search.route().target();
+		target = found.mob();
+		reserved.add(target.getUUID());
+		direct = null;
+		follow(search.route().cells(), found.feet());
+		if (releaseSecond) {
+			releaseSecond = false;
+			if (candidates.size() > 1) {
+				Adder.secondCrawler(new AdderCrawler(owner, session, impact, rules, null, reserved, false, true), level);
+			}
+		}
+		return Acquisition.FOUND;
 	}
 
 	private @Nullable BlockPos ground(BlockPos top) {
@@ -152,14 +217,14 @@ final class AdderCrawler {
 		return null;
 	}
 
-	private double walk(BlockPos targetCell) {
+	private double walk(@Nullable BlockPos targetCell) {
 		double remaining = rules.speed();
 		while (remaining > MIN_MOVE) {
 			BlockPos from = cell;
 			if (from == null || !PathCrawler.standable(level, from)) break;
 			Vec3 start = Vec3.atBottomCenterOf(from);
 			boolean atCenter = position.equals(start);
-			if (atCenter && !targetCell.equals(destination) && !plan(from, targetCell)) break;
+			if (atCenter && (targetCell == null || !targetCell.equals(destination) && !plan(from, targetCell))) break;
 			if (nextCell >= route.size()) break;
 
 			BlockPos to = route.get(nextCell);
@@ -198,13 +263,13 @@ final class AdderCrawler {
 		var search = PathCrawler.search(level, from, PathCrawler.MAX_NODES, candidate -> candidate.equals(targetCell) ? targetCell : null, null);
 		budgetBusy = search.busy();
 		if (search.route() == null) return false;
-		follow(search.route());
+		follow(search.route().cells(), search.route().target());
 		return true;
 	}
 
-	private void follow(PathCrawler.Route<BlockPos> planned) {
-		destination = planned.target();
-		route = planned.cells();
+	private void follow(List<BlockPos> cells, BlockPos feet) {
+		destination = feet;
+		route = cells;
 		nextCell = 1;
 	}
 
