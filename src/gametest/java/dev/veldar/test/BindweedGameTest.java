@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 import net.minecraft.core.BlockPos;
@@ -31,17 +32,24 @@ import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.fabric.impl.networking.RegistrationPayload;
 
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaHooks;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
+import dev.veldar.net.BindweedTargetRequestPayload;
+import dev.veldar.net.BindweedTargetViewPayload;
+import dev.veldar.net.BindweedTargetViewPayload.Status;
 import dev.veldar.net.BindweedVisualPayload;
 import dev.veldar.path.PathCrawler;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
+import dev.veldar.power.PowerPreferences;
 import dev.veldar.serpent.Bindweed;
+import dev.veldar.serpent.BindweedTargetService;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
@@ -59,7 +67,7 @@ public class BindweedGameTest {
 			try {
 				tunnel(scene, 10);
 				BlockPos target = scene.set(10, 1, 2, Blocks.DEEPSLATE_IRON_ORE);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				choose(helper, player, "iron");
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				helper.assertValueEqual(spent(player), 600L, "the only charge on the activation tick is the search");
 				helper.assertTrue(CooldownService.ready(player, Bindweed.POWER), "no lock while following the trail");
@@ -100,9 +108,11 @@ public class BindweedGameTest {
 			try (BlockScene scene = new BlockScene(helper)) {
 				tunnel(scene, 10);
 				scene.set(10, 1, 2, Blocks.IRON_ORE);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.GOLD_NUGGET));
+				helper.assertValueEqual(target(player, true, "gold").status(), Status.ORE_UNAVAILABLE, "unknown gold is rejected on write");
+				// A choice made earlier under a different loadout may still be in the player save.
+				player.setAttached(VeldarAttachments.BINDWEED_TARGET, "gold");
 				press(helper, player, DispatchReport.Outcome.REFUSED, SignIds.BINDWEED_UNAVAILABLE);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.IRON_NUGGET));
+				choose(helper, player, "iron");
 				ManaService.set(player, 601);
 				press(helper, player, DispatchReport.Outcome.REFUSED, SignIds.BINDWEED_REFUSED);
 				helper.assertValueEqual(ManaService.centi(player), 601, "neither refusal spends");
@@ -173,7 +183,7 @@ public class BindweedGameTest {
 				scene.cube(5, 3, 1, 3, 3, 3, Blocks.STONE);
 				BlockPos ceiling = scene.abs(6, 3, 2);
 				BlockPos ore = scene.set(6, 4, 2, Blocks.IRON_ORE);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				choose(helper, player, "iron");
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				move(helper, player, 6);
 				helper.runAfterDelay(11, () -> {
@@ -208,7 +218,7 @@ public class BindweedGameTest {
 				scene.cube(3, 0, 1, 3, 4, 12, Blocks.STONE);
 				BlockPos wall = scene.abs(3, 1, 6);
 				BlockPos ore = scene.set(4, 1, 11, Blocks.IRON_ORE);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				choose(helper, player, "iron");
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				Vec3 end = helper.absoluteVec(new Vec3(2.5, 1, 6.5));
 				player.snapTo(end.x, end.y, end.z);
@@ -233,16 +243,24 @@ public class BindweedGameTest {
 	}
 
 	@GameTest(setupTicks = 31, padding = 48)
-	public void offhandFiltersOutCloserOre(GameTestHelper helper) {
+	public void savedTargetFiltersOutCloserOreDespiteAnOffhandSample(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer player = miner(helper, 2);
 			try (BlockScene scene = new BlockScene(helper)) {
 				tunnel(scene, 10);
 				scene.set(5, 1, 3, Blocks.COAL_ORE);
 				scene.set(10, 1, 2, Blocks.DEEPSLATE_IRON_ORE);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				choose(helper, player, "iron");
+				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.COAL));
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
-				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 9, "raw iron selects the farther deepslate iron");
+				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 9, "saved iron selects the farther deepslate iron");
+				choose(helper, player, "coal");
+				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 9, "changing the target leaves the active path in place");
+				helper.assertValueEqual(spent(player), 600L, "neither choice spent any Ether");
+				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED_STOPPED);
+				CooldownService.resetAll(player);
+				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
+				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 4, "the next search picks coal");
 			} finally {
 				done(player);
 			}
@@ -257,7 +275,7 @@ public class BindweedGameTest {
 			try (BlockScene scene = new BlockScene(helper)) {
 				tunnel(scene, 35);
 				scene.set(35, 1, 2, Blocks.IRON_ORE);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				choose(helper, player, "iron");
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED_EMPTY);
 				helper.assertValueEqual(spent(player), 200L, "ore 33 blocks away is out of radius despite its reachable face");
 				helper.assertValueEqual(CooldownService.remainingTicks(player, Bindweed.POWER), 160, "empty search still starts the lock");
@@ -321,7 +339,7 @@ public class BindweedGameTest {
 			try {
 				tunnel(scene, 10);
 				scene.set(10, 1, 2, Blocks.COAL_ORE);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.COAL));
+				choose(helper, player, "coal");
 				ManaService.set(player, ManaService.maxCenti(player));
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				helper.runAfterDelay(301, () -> {
@@ -409,19 +427,22 @@ public class BindweedGameTest {
 				tunnel(scene, 42);
 				scene.set(5, 1, 3, Blocks.GOLD_ORE);
 				scene.set(42, 1, 2, Blocks.DIAMOND_ORE);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.DIAMOND));
+				helper.assertValueEqual(target(player, true, "diamond").status(), Status.ORE_UNAVAILABLE,
+					"the current stage cannot save diamond");
+				player.setAttached(VeldarAttachments.BINDWEED_TARGET, "diamond");
 				press(helper, player, DispatchReport.Outcome.REFUSED, SignIds.BINDWEED_UNAVAILABLE);
 				helper.assertValueEqual(spent(player), 0L, "a tuning requiring stage three is unavailable at stage two");
 
 				registry.setStage(master, 3);
-				player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+				choose(helper, player, null);
+				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.DIAMOND));
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 4, "nearby gold wins over the farther diamond");
 				helper.assertValueEqual(spent(player), 800L, "the nearer ore's tier determines the price");
 				Bindweed.cancel(player);
 				CooldownService.resetAll(player);
 				ManaService.fill(player);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.DIAMOND));
+				choose(helper, player, "diamond");
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 41, "stage three reaches diamond around 40 blocks away");
 				helper.assertValueEqual(spent(player), 2000L, "the specific high-tier cast costs twelve");
@@ -488,7 +509,7 @@ public class BindweedGameTest {
 			try (BlockScene scene = new BlockScene(helper)) {
 				tunnel(scene, 10);
 				BlockPos ore = scene.set(10, 1, 2, Blocks.IRON_ORE);
-				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.RAW_IRON));
+				choose(helper, player, "iron");
 				border.setCenter(ore.getX() - 16, ore.getZ() + 0.5);
 				border.setSize(32);
 				helper.assertTrue(border.isWithinBounds(ore.west()), "the last air cell is inside the border");
@@ -627,6 +648,70 @@ public class BindweedGameTest {
 				if (!started) cleanup.run();
 			}
 		}, "great_serpent", "dry_wind");
+	}
+
+	@GameTest
+	public void choicesArePrivateValidatedAndIndependentOfAbilityPriorities(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer player = miner(helper, 2);
+			try {
+				ItemStack pickaxe = player.getMainHandItem();
+				UUID instance = Artifacts.data(pickaxe).instance();
+				int ether = ManaService.centi(player);
+				var preferences = new PowerPreferences(Map.of(
+					PowerKey.X, new PowerPreferences.Choice(instance, Bindweed.POWER),
+					PowerKey.Z, new PowerPreferences.Choice(UUID.randomUUID(), TestUtil.id("legacy_z")),
+					PowerKey.H, new PowerPreferences.Choice(UUID.randomUUID(), TestUtil.id("legacy_h"))));
+				player.setAttached(VeldarAttachments.POWER_PREFERENCES, preferences);
+				var view = target(player, false, null);
+				helper.assertValueEqual(view.saved(), Optional.empty(), "old players start in Auto");
+				helper.assertValueEqual(view.ores().stream().map(BindweedTargetViewPayload.Ore::id).toList(),
+					List.of("coal", "copper", "iron", "quartz"), "only ores available at stage two, in table order");
+
+				choose(helper, player, "iron");
+				var forbidden = target(player, true, "diamond");
+				helper.assertValueEqual(forbidden.status(), Status.ORE_UNAVAILABLE, "diamond is not unlocked");
+				helper.assertValueEqual(forbidden.saved(), Optional.of("iron"), "a rejected update preserves the saved ore");
+
+				player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+				var clear = new BindweedTargetRequestPayload(UUID.randomUUID(), instance, true, Optional.empty());
+				var lost = BindweedTargetService.request(player, clear);
+				helper.assertValueEqual(lost.requestId(), clear.requestId(), "the response echoes the request id");
+				helper.assertValueEqual(lost.status(), Status.ARTIFACT_UNAVAILABLE, "Auto also requires the same equipped artifact");
+				helper.assertTrue(lost.ores().isEmpty(), "an invalid loadout exposes no ore choices");
+				helper.assertValueEqual(lost.saved(), Optional.of("iron"), "removing the axe does not erase the setting");
+
+				player.setItemSlot(EquipmentSlot.MAINHAND, pickaxe);
+				var wrong = new BindweedTargetRequestPayload(UUID.randomUUID(), UUID.randomUUID(), true, Optional.of("copper"));
+				helper.assertValueEqual(BindweedTargetService.request(player, wrong).status(), Status.ARTIFACT_UNAVAILABLE,
+					"the request cannot write against another artifact instance");
+				player.setGameMode(GameType.SPECTATOR);
+				helper.assertValueEqual(BindweedTargetService.request(player, clear).status(), Status.ARTIFACT_UNAVAILABLE,
+					"spectators cannot write settings");
+				player.setGameMode(GameType.SURVIVAL);
+				choose(helper, player, "copper");
+				choose(helper, player, null);
+				helper.assertFalse(player.hasAttached(VeldarAttachments.BINDWEED_TARGET), "Auto clears the personal attachment");
+				helper.assertValueEqual(ManaService.centi(player), ether, "reading and choosing ores costs no Ether");
+				helper.assertValueEqual(VeldarAttachments.preferences(player), preferences, "X, Z and H preferences are unchanged");
+				helper.assertFalse(Bindweed.active(player), "choosing a target never starts a trail");
+				helper.assertTrue(CooldownService.ready(player, Bindweed.POWER), "choosing a target never starts a cooldown");
+			} finally {
+				done(player);
+			}
+		}, "great_serpent", "dry_wind");
+		helper.succeed();
+	}
+
+	private static BindweedTargetViewPayload target(ServerPlayer player, boolean write, @Nullable String ore) {
+		return BindweedTargetService.request(player, new BindweedTargetRequestPayload(UUID.randomUUID(),
+			Artifacts.data(player.getMainHandItem()).instance(), write, Optional.ofNullable(ore)));
+	}
+
+	private static void choose(GameTestHelper helper, ServerPlayer player, @Nullable String ore) {
+		var view = target(player, true, ore);
+		helper.assertValueEqual(view.status(), Status.OK, "the ore update was accepted");
+		helper.assertValueEqual(view.saved(), Optional.ofNullable(ore), "the response confirms the saved choice");
 	}
 
 	private static List<BindweedVisualPayload> visibleRoutes(TestUtil.Connected connection) {

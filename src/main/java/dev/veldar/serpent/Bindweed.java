@@ -94,20 +94,22 @@ public final class Bindweed {
 		}
 	}
 
-	private record Rules(int stage, Map<String, Float> upgrades, Map<String, BindweedOres.Ore> ores) {
+	record Rules(int stage, Map<String, Float> upgrades, BindweedOres.Table ores) {
 		static Rules read(PowerContext ctx) {
 			ArtifactData data = Artifacts.data(ctx.stack());
 			MasterRegistry registry = MasterRegistry.get(ctx.player().level().getServer());
 			// LoadoutService has already applied the cumulative stage and tuning parameters to the definition.
-			return new Rules(LoadoutService.stage(data, registry), ctx.power().params(), BindweedOres.all());
+			return new Rules(LoadoutService.stage(data, registry), ctx.power().params(), BindweedOres.snapshot());
 		}
 
 		float parameter(PowerContext ctx, String name, float fallback) {
 			return upgrades.getOrDefault("bindweed." + name, ctx.power().param(name, fallback));
 		}
 
-		boolean knows(String name, BindweedOres.Ore ore) {
-			return !ore.blocks().isEmpty() && (ore.known() || upgrades.getOrDefault("bindweed.ore." + name, 0F) > 0);
+		boolean knows(String name) {
+			BindweedOres.Ore ore = ores.ores().get(name);
+			return ore != null && !ores.byOre().get(name).isEmpty()
+				&& (ore.known() || upgrades.getOrDefault("bindweed.ore." + name, 0F) > 0);
 		}
 
 		int pathLimit(PowerContext ctx) {
@@ -153,10 +155,8 @@ public final class Bindweed {
 			@Override
 			public EffectResult precheck(PowerContext ctx) {
 				Rules rules = Rules.read(ctx);
-				String name = BindweedOres.oreFor(ctx.player().getOffhandItem(), rules.ores());
-				if (name == null || rules.knows(name, rules.ores().get(name))) return EffectResult.PROCEED;
-				showFeedback(ctx.player(), SignIds.BINDWEED_UNAVAILABLE);
-				return EffectResult.refused();
+				String name = ctx.player().getAttached(VeldarAttachments.BINDWEED_TARGET);
+				return name == null || rules.knows(name) ? EffectResult.PROCEED : unavailable(ctx.player());
 			}
 
 			@Override
@@ -203,14 +203,15 @@ public final class Bindweed {
 
 	private static EffectResult start(PowerContext ctx, Rules rules) {
 		ServerPlayer player = ctx.player();
-		String requested = BindweedOres.oreFor(player.getOffhandItem(), rules.ores());
+		String requested = player.getAttached(VeldarAttachments.BINDWEED_TARGET);
+		if (requested != null && !rules.knows(requested)) return unavailable(player);
 		double multiplier = multiplier(ctx);
-		int basePrice = rules.searchPrice(ctx, requested == null ? null : rules.ores().get(requested), multiplier);
+		int basePrice = rules.searchPrice(ctx, requested == null ? null : rules.ores().ores().get(requested), multiplier);
 		if (ManaService.paidPowerSilent(player) || ManaService.centi(player) < basePrice * 100) return shortfall(player, basePrice * 100);
 
 		boolean preferValuable = requested == null && rules.upgrades().getOrDefault("bindweed.prefer_valuable", 0F) > 0F;
-		var ores = BindweedOres.matching(entry -> (requested == null || requested.equals(entry.getKey()))
-			&& rules.knows(entry.getKey(), entry.getValue()));
+		var ores = requested == null ? rules.ores().matching(entry -> rules.knows(entry.getKey()))
+			: rules.ores().byOre().get(requested);
 		var discovery = new BindweedSearch(player.level(), player.position().add(0, 0.5, 0), rules.searchRadius(ctx), ores, preferValuable);
 		var search = PathCrawler.search(player.level(), player.blockPosition(), rules.pathLimit(ctx),
 			discovery::endpoints, Endpoint::routePriority, Endpoint::exposed);
@@ -229,7 +230,7 @@ public final class Bindweed {
 		}
 
 		Endpoint target = route.target();
-		int searchCost = rules.searchPrice(ctx, target.vein().kind(), multiplier) * 100;
+		int searchCost = (requested == null ? rules.searchPrice(ctx, target.vein().kind(), multiplier) : basePrice) * 100;
 		double roadRate = rules.drain(ctx);
 		int required = searchCost + (int) Math.ceil((player.isCreative() ? 0 : roadRate) * multiplier * 100 * WALK_MARGIN * route.length() / WALK_SPEED);
 		if (ManaService.centi(player) < required || !ManaService.spend(player, searchCost, POWER)) return shortfall(player, required);
@@ -242,6 +243,11 @@ public final class Bindweed {
 		Ambience.BINDWEED_START.play(player);
 		created.visual.publish(player.position(), 0, LIFETIME, 0);
 		return EffectResult.pending();
+	}
+
+	private static EffectResult unavailable(ServerPlayer player) {
+		showFeedback(player, SignIds.BINDWEED_UNAVAILABLE);
+		return EffectResult.refused();
 	}
 
 	private static void tick(MinecraftServer server) {

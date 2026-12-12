@@ -7,8 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
-import org.jspecify.annotations.Nullable;
-
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
@@ -19,7 +17,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -30,17 +27,32 @@ import dev.veldar.Veldar;
 
 final class BindweedOres {
 	private static final Identifier FILE = Veldar.id("vyun/ores.json");
-	private record Table(Map<String, Ore> ores, Map<Block, Map.Entry<String, Ore>> byBlock) {
-		static final Table EMPTY = new Table(Map.of(), Map.of());
+	record Table(Map<String, Ore> ores, Map<String, Map<Block, Ore>> byOre,
+			Map<Block, Map.Entry<String, Ore>> byBlock) {
+		static final Table EMPTY = new Table(Map.of(), Map.of(), Map.of());
 
 		static Table of(Map<String, Ore> ores) {
+			Map<String, Map<Block, Ore>> byOre = new HashMap<>();
 			Map<Block, Map.Entry<String, Ore>> byBlock = new HashMap<>();
 			ores.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+				Map<Block, Ore> blocks = new HashMap<>();
 				for (Identifier id : entry.getValue().blocks()) {
-					BuiltInRegistries.BLOCK.getOptional(id).ifPresent(block -> byBlock.putIfAbsent(block, entry));
+					BuiltInRegistries.BLOCK.getOptional(id).ifPresent(block -> {
+						blocks.put(block, entry.getValue());
+						byBlock.putIfAbsent(block, entry);
+					});
 				}
+				byOre.put(entry.getKey(), Map.copyOf(blocks));
 			});
-			return new Table(Map.copyOf(ores), Map.copyOf(byBlock));
+			return new Table(Map.copyOf(ores), Map.copyOf(byOre), Map.copyOf(byBlock));
+		}
+
+		Map<Block, Ore> matching(Predicate<Map.Entry<String, Ore>> accepts) {
+			Map<Block, Ore> result = new HashMap<>();
+			byBlock.forEach((block, entry) -> {
+				if (accepts.test(entry)) result.put(block, entry.getValue());
+			});
+			return result;
 		}
 	}
 
@@ -82,24 +94,7 @@ final class BindweedOres {
 		}
 	}
 
-	static Map<String, Ore> all() {
-		return table.ores();
-	}
-
-	static Map<Block, Ore> matching(Predicate<Map.Entry<String, Ore>> accepts) {
-		Map<Block, Ore> result = new HashMap<>();
-		table.byBlock().forEach((block, entry) -> {
-			if (accepts.test(entry)) result.put(block, entry.getValue());
-		});
-		return result;
-	}
-
-	static @Nullable String oreFor(ItemStack item, Map<String, Ore> snapshot) {
-		if (item.isEmpty()) return null;
-		Identifier id = BuiltInRegistries.ITEM.getKey(item.getItem());
-		for (var entry : snapshot.entrySet()) {
-			if (entry.getValue().items().contains(id)) return entry.getKey();
-		}
-		return null;
+	static Table snapshot() {
+		return table;
 	}
 }

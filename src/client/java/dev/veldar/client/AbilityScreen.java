@@ -16,6 +16,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EquipmentSlot;
 
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -28,6 +29,7 @@ import dev.veldar.net.AbilityViewPayload;
 import dev.veldar.net.AbilityViewPayload.Action;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerPreferences.Choice;
+import dev.veldar.serpent.Bindweed;
 
 /** A player-only snapshot of equipment and power preferences. Opening and editing require the optional play channel. */
 public final class AbilityScreen extends Screen {
@@ -41,7 +43,7 @@ public final class AbilityScreen extends Screen {
 	private int left;
 	private int rows;
 
-	private record Line(Component name, @Nullable Component slot, @Nullable Action action, @Nullable Choice choice) {
+	private record Line(Component name, @Nullable Component slot, @Nullable Action action, @Nullable Choice choice, boolean hasBindweedTarget) {
 	}
 
 	private AbilityScreen() {
@@ -52,6 +54,7 @@ public final class AbilityScreen extends Screen {
 		ClientPlayNetworking.registerGlobalReceiver(AbilityViewPayload.TYPE, (payload, context) -> {
 			if (context.client().gui.screen() instanceof AbilityScreen screen) screen.receive(payload);
 		});
+		BindweedTargetScreen.register();
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> {
 			dispatcher.register(ClientCommands.literal("veldar-abilities").executes(AbilityScreen::openAfterChat));
 			if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
@@ -85,11 +88,14 @@ public final class AbilityScreen extends Screen {
 		lines.clear();
 		for (AbilityViewPayload.Artifact artifact : updated.artifacts()) {
 			Component slot = text("slot." + artifact.slot().getSerializedName());
-			lines.add(new Line(text("artifact", slot, artifact.name()), null, null, null));
+			lines.add(new Line(text("artifact", slot, artifact.name()), null, null, null, false));
 			for (Action action : artifact.actions()) {
 				Component name = powerName(action.power());
 				if (action.sneak() && action.assignable()) name = text("sneak", name);
-				lines.add(new Line(text("artifact", slot, name), slot, action, new Choice(artifact.instance(), action.power())));
+				boolean hasBindweedTarget = artifact.slot() == EquipmentSlot.MAINHAND && Bindweed.POWER.equals(action.power())
+					&& BindweedTargetScreen.available();
+				lines.add(new Line(text("artifact", slot, name), slot, action, new Choice(artifact.instance(), action.power()),
+					hasBindweedTarget));
 			}
 		}
 		rebuildWidgets();
@@ -110,6 +116,10 @@ public final class AbilityScreen extends Screen {
 			}
 			for (int i = 0; i < rows && start + i < lines.size(); i++) {
 				Line line = lines.get(start + i);
+				if (line.hasBindweedTarget()) {
+					button(text("ore"), left + panelWidth - 143, 101 + i * ROW_HEIGHT, 59,
+						() -> BindweedTargetScreen.open(this, line.choice().instance()));
+				}
 				if (line.action() == null || !line.action().assignable()) continue;
 				PowerKey key = line.action().key();
 				boolean selected = view.preference(key).filter(line.choice()::equals).isPresent();
@@ -133,6 +143,10 @@ public final class AbilityScreen extends Screen {
 
 	private Button button(Component label, int x, int y, int buttonWidth, Runnable action) {
 		return addRenderableWidget(Button.builder(label, button -> action.run()).bounds(x, y, buttonWidth, 20).build());
+	}
+
+	void refresh() {
+		request(PowerKey.NONE, Optional.empty());
 	}
 
 	private void move(int delta) {
@@ -163,7 +177,10 @@ public final class AbilityScreen extends Screen {
 			Line line = lines.get(start + i);
 			int y = 107 + i * ROW_HEIGHT;
 			if (line.action() == null) drawLine(graphics, line.name(), y, panelWidth, 0xFFFFFFFF);
-			else graphics.text(font, font.split(line.name(), panelWidth - 100).getFirst(), left + 10, y, 0xFFB8C6D9);
+			else {
+				int labelWidth = panelWidth - (line.hasBindweedTarget() ? 157 : 100);
+				graphics.text(font, font.split(line.name(), Math.max(12, labelWidth)).getFirst(), left + 10, y, 0xFFB8C6D9);
+			}
 		}
 		if (view.rejected()) drawLine(graphics, text("rejected"), height - 42, panelWidth, 0xFFFFC46B);
 	}
