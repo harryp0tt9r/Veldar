@@ -156,10 +156,11 @@ public class PowerTableGameTest {
 			Map.ofEntries(Map.entry("max_stacks", 5F), Map.entry("boss_max", 3F), Map.entry("weak_max", 3F), Map.entry("stack_ticks", 160F),
 				Map.entry("full_charge", 0.9F), Map.entry("cut_per_stack", 0.08F), Map.entry("slow_per_stack", 0.03F), Map.entry("dried_scale", 0.2F),
 				Map.entry("dried_taken", 0.1F), Map.entry("spread_min", 3F), Map.entry("spread_radius", 4F), Map.entry("spread_stacks", 2F),
-				Map.entry("spread_per_tick", 8F)))
+				Map.entry("spread_per_tick", 8F), Map.entry("wither_ticks", 20F), Map.entry("wither_threshold", 0.25F),
+				Map.entry("wither_damage_cap", 4F), Map.entry("wither_damage_share", 0.1F)))
 			.dripping(per("first_dry", 0.04)),
 		row("dry_wind", "thirst", "Жажда", PowerKind.ACTIVE, PowerKey.X, 2, 200, 3, ManaClass.WORK, List.of(),
-			Map.of("range", 4F, "min_stacks", 2F, "food_per_stack", 1F, "damage_per_stack", 1.5F, "heal_per_stack", 1F, "heal_cap", 5F)),
+			Map.of("range", 4F, "burst_radius", 4F, "max_targets", 4F, "min_stacks", 2F, "damage_per_stack", 1.5F)),
 		row("dry_wind", "census", "Перепись", PowerKind.ACTIVE, PowerKey.H, 3, 400, 20, ManaClass.WORK, List.of(), Map.of()),
 		row("snake_tongue", "chase", "Гон", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.of("mark_ticks", 240F, "bonus", 0.2F, "steer", 1F, "cone_degrees", 6F, "steer_range", 32F, "steer_spread", 0.2F, "min_turn_degrees", 0.05F,
@@ -179,7 +180,8 @@ public class PowerTableGameTest {
 		row("great_serpent", "wary", "Сторожкий", PowerKind.ACTIVE, PowerKey.H, 3, 400, 14, ManaClass.WORK, List.of(), Map.of()),
 		row("windfall", "berserk", "Берсерк", PowerKind.ACTIVE, PowerKey.X, 1, 400, 3, ManaClass.WORK, List.of(),
 			Map.of("ticks", 200F, "attack_speed", 0.25F, "damage_bonus", 0.3F, "damage_taken", 0.4F)),
-		row("windfall", "smoke", "Дымокур", PowerKind.ACTIVE, PowerKey.H, 2, 300, 11, ManaClass.WORK, List.of(), Map.of()),
+		row("windfall", "smoke", "Дымокур", PowerKind.ACTIVE, PowerKey.H, 2, 300, 11, ManaClass.WORK, List.of(),
+			Map.of("radius", 4F, "cone_degrees", 110F, "max_targets", 3F, "interrupt_ticks", 12F, "melee_ready_ticks", 4F)),
 		row("windfall", "once_human", "Был человек", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 0, null, List.of(), Map.of("mercy", 6F, "return", 8F)),
 		row("earth_rumble", "trench", "Ров", PowerKind.ACTIVE, PowerKey.X, 1, 160, 3, ManaClass.WORK, List.of(),
 			Map.of("range", 6F, "length", 8F, "width", 2F, "depth", 2F, "follow", 3F, "wear", 8F, "fence_reach", 24F, "people_margin", 2F)),

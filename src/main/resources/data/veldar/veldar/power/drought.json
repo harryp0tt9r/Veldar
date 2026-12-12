@@ -13,7 +13,11 @@
 		"spread_min": 3,
 		"spread_radius": 4,
 		"spread_stacks": 2,
-		"spread_per_tick": 8
+		"spread_per_tick": 8,
+		"wither_ticks": 20,
+		"wither_threshold": 0.25,
+		"wither_damage_cap": 4,
+		"wither_damage_share": 0.1
 	},
 	"drip": {
 		"trigger": "first_dry",

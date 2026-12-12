@@ -47,6 +47,7 @@ public enum Ambience {
 	HEAVY_HIT(sound("block.chain.hit", 0.5F, 1.0F)),
 	// The wheeze of Сухота at a mob's third stack (quiet)
 	DROUGHT_WHEEZE(sound("entity.wither_skeleton.ambient", 0.4F, 0.7F)),
+	SMOKE_SWEEP(sound("entity.player.attack.sweep", 1.0F, 0.85F)),
 	// The Берсерк (0.2.13): a short high roar at the press (volume 1: about 16 blocks)
 	BERSERK_ROAR(sound("entity.ravager.roar", 1.0F, 1.4F)),
 	// The Гон (0.2.12): the dull squelch of a След laid (volume 0.9: about 14 blocks) and the faint hiss of a turned arrow

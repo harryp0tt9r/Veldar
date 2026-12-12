@@ -71,6 +71,7 @@ import dev.veldar.starfall.Leap;
 import dev.veldar.trail.TrailMemory;
 import dev.veldar.upgrade.UpgradeLoader;
 import dev.veldar.windfall.Berserk;
+import dev.veldar.windfall.Smoke;
 
 public class Veldar implements ModInitializer {
 	public static final String MOD_ID = "veldar";
@@ -118,6 +119,7 @@ public class Veldar implements ModInitializer {
 		Drought.init();
 		Thirst.init();
 		Berserk.init();
+		Smoke.init();
 		// The short marks of the powers (server memory, drawn every 10 ticks) and the first power that places them: the
 		// Подхват of the Звездопад boots (painless fall, ring, Падучие, bounce)
 		TrailMemory.init();
