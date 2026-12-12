@@ -13,7 +13,9 @@ import org.apache.commons.io.FileUtils;
 
 import net.minecraft.SharedConstants;
 
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
@@ -22,6 +24,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.metadata.pack.PackFormat;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -34,6 +37,7 @@ import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -44,9 +48,14 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.Veldar;
 import dev.veldar.chase.Adder;
 import dev.veldar.chase.Chase;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.crystal.CrystalKind;
+import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarItems;
+import dev.veldar.data.MasterRegistry;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
 import dev.veldar.power.DispatchReport.Outcome;
@@ -137,7 +146,7 @@ public class AdderGameTest {
 			helper.runAfterDelay(10, () -> helper.assertValueEqual(near.getHealth(), HEALTH, "the route takes time around the wall"));
 			helper.runAfterDelay(34, () -> {
 				try (scene) {
-					helper.assertValueEqual(near.getHealth(), HEALTH - 10, "the closest enemy is bitten after the corner and both steps");
+					helper.assertValueEqual(near.getHealth(), HEALTH - 18, "the closest enemy is bitten after the corner and both steps");
 					helper.assertTrue(Chase.marked(near), "the bite lays След");
 					helper.assertValueEqual(far.getHealth(), HEALTH, "the farther enemy is untouched");
 					helper.assertValueEqual(villager.getHealth(), villagerHealth, "the closer villager is skipped");
@@ -163,18 +172,18 @@ public class AdderGameTest {
 			helper.assertFalse(mob.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "first impact only enqueues the crawler");
 			helper.assertTrue(Chase.marked(mob), "Гон marks the real arrow hit");
 			helper.runAfterDelay(8, () -> {
-				helper.assertValueEqual(mob.getHealth(), arrowHealth - 10, "the crawler bite lands even during the arrow's hurt cooldown");
+				helper.assertValueEqual(mob.getHealth(), arrowHealth - 18, "the crawler bite lands even during the arrow's hurt cooldown");
 				helper.assertValueEqual(mob.getAttributeValue(Attributes.MOVEMENT_SPEED), SPEED / 2, "the transient hold halves movement speed");
 				helper.assertTrue(mob.getActiveEffects().isEmpty(), "biting adds no vanilla status effects");
 			});
-			helper.runAfterDelay(25, () -> helper.assertValueEqual(mob.getHealth(), arrowHealth - 11, "poison damages a poison-immune zombie once in the first second"));
+			helper.runAfterDelay(25, () -> helper.assertValueEqual(mob.getHealth(), arrowHealth - 19, "poison damages a poison-immune zombie once in the first second"));
 			helper.runAfterDelay(67, () -> {
-				helper.assertValueEqual(mob.getHealth(), arrowHealth - 13, "three ticks of poison after three seconds");
+				helper.assertValueEqual(mob.getHealth(), arrowHealth - 21, "three ticks of poison after three seconds");
 				helper.assertValueEqual(mob.getAttributeValue(Attributes.MOVEMENT_SPEED), SPEED, "the hold expired after three seconds");
 			});
 			helper.runAfterDelay(140, () -> {
 				try (scene) {
-					helper.assertValueEqual(mob.getHealth(), arrowHealth - 16, "poison ran independently for exactly six hits");
+					helper.assertValueEqual(mob.getHealth(), arrowHealth - 24, "poison ran independently for exactly six hits");
 					helper.assertTrue(mob.getActiveEffects().isEmpty(), "the custom poison stays out of the vanilla effect list");
 				}
 				helper.succeed();
@@ -206,8 +215,10 @@ public class AdderGameTest {
 					scene.block(2, 0, 0, false);
 					scene.block(2, 1, 0, false);
 				});
-				helper.runAfterDelay(17, () -> {
-					helper.assertTrue(behind.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "the crawler retries during the five-tick wait and reaches the same target");
+				helper.runAfterDelay(7, () -> helper.assertTrue(scene.ownerCrawlers().stream()
+					.anyMatch(crawler -> readField(crawler, crawler.getClass(), "target") == behind), "the first five-tick retry after opening acquires the enemy"));
+				helper.runAfterDelay(19, () -> {
+					helper.assertTrue(behind.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "the crawler reaches the enemy at the regular movement speed");
 					behind.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
 					helper.assertFalse(behind.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "unloading removes the transient modifier");
 					scene.close();
@@ -228,17 +239,17 @@ public class AdderGameTest {
 			Zombie target = scene.zombie(1, 0, 0);
 			scene.fireIntoGround();
 			helper.runAfterDelay(33, () -> {
-				helper.assertValueEqual(target.getHealth(), HEALTH - 11, "the first bite and its first poison tick landed");
+				helper.assertValueEqual(target.getHealth(), HEALTH - 19, "the first bite and its first poison tick landed");
 				CooldownService.resetAll(scene.player);
 				scene.fireIntoGround();
 			});
 			helper.runAfterDelay(64, () -> {
-				helper.assertValueEqual(target.getHealth(), HEALTH - 22, "the new poison clock replaced the old one");
+				helper.assertValueEqual(target.getHealth(), HEALTH - 38, "the new poison clock replaced the old one");
 				helper.assertValueEqual(target.getAttributeValue(Attributes.MOVEMENT_SPEED), SPEED / 2, "the hold refreshed without stacking");
 			});
 			helper.runAfterDelay(165, () -> {
 				try (scene) {
-					helper.assertValueEqual(target.getHealth(), HEALTH - 27, "six ticks after the refresh and only one before");
+					helper.assertValueEqual(target.getHealth(), HEALTH - 43, "six ticks after the refresh and only one before");
 					helper.assertValueEqual(target.getAttributeValue(Attributes.MOVEMENT_SPEED), SPEED, "the refreshed hold eventually expires");
 				}
 				helper.succeed();
@@ -325,7 +336,7 @@ public class AdderGameTest {
 			Zombie ahead = scene.zombie(11, 0, 2);
 			scene.fireIntoGround(1, 0);
 			helper.runAfterDelay(6, () -> {
-				helper.assertValueEqual(bitten.getHealth(), HEALTH - 10, "the first crawler bit before the trip");
+				helper.assertValueEqual(bitten.getHealth(), HEALTH - 18, "the first crawler bit before the trip");
 				helper.assertTrue(bitten.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(Adder.HOLD), "the first bite holds");
 				CooldownService.resetAll(player);
 				scene.fireIntoGround(8, 2);
@@ -354,7 +365,7 @@ public class AdderGameTest {
 			helper.runAfterDelay(35, () -> {
 				try {
 					helper.assertValueEqual(ahead.getHealth(), HEALTH, "the old crawler never reached its target");
-					helper.assertValueEqual(bitten.getHealth(), HEALTH - 10, "returning cannot preserve the old poison");
+					helper.assertValueEqual(bitten.getHealth(), HEALTH - 18, "returning cannot preserve the old poison");
 				} finally {
 					close.run();
 				}
@@ -486,7 +497,7 @@ public class AdderGameTest {
 			}
 
 			helper.runAfterDelay(26, () -> helper.assertValueEqual(near.getHealth(), HEALTH, "the eight-step bypass takes more than 26 ticks"));
-			helper.runAfterDelay(27, () -> helper.assertValueEqual(near.getHealth(), HEALTH - 10,
+			helper.runAfterDelay(27, () -> helper.assertValueEqual(near.getHealth(), HEALTH - 18,
 				"an enemy two blocks away is bitten after the eight-step bypass at search=3"));
 			helper.runAfterDelay(28, () -> {
 				near.discard();
@@ -541,7 +552,7 @@ public class AdderGameTest {
 				"the crawler replans through the open row"));
 			helper.runAfterDelay(21, () -> helper.assertValueEqual(target.getHealth(), HEALTH, "the crawler must finish the bypass before biting"));
 			helper.runAfterDelay(22, () -> {
-				helper.assertValueEqual(target.getHealth(), HEALTH - 10, "the crawler bites after retreating and going around the wall");
+				helper.assertValueEqual(target.getHealth(), HEALTH - 18, "the crawler bites after retreating and going around the wall");
 				target.discard();
 				for (int x = -2; x <= 4; x++) scene.block(x, -1, 1, false);
 				scene.block(3, 0, 0, false);
@@ -608,7 +619,7 @@ public class AdderGameTest {
 			});
 			helper.runAfterDelay(43, () -> {
 				try (scene) {
-					helper.assertValueEqual(target.getHealth(), HEALTH - 10, "the late target is bitten within its chase time");
+					helper.assertValueEqual(target.getHealth(), HEALTH - 18, "the late target is bitten within its chase time");
 					helper.assertTrue(SignService.has(scene.player, SignIds.ADDER_HIT), "the bite shows only its result icon");
 				}
 				helper.succeed();
@@ -650,6 +661,183 @@ public class AdderGameTest {
 			try (scene) {
 				helper.assertTrue(scene.crawler() == null, "both crawlers have expired");
 				helper.assertFalse(SignService.has(scene.player, SignIds.ADDER_SEARCH), "the last search clears the icon");
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(setupTicks = 80, maxTicks = 60)
+	public void unenchantedMasterBowAndBiteKillAFreshHusk(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 95);
+		try {
+			scene.floor(9, 2);
+			Zombie husk = scene.mob(EntityTypes.HUSK, 5, 0, 0);
+			Zombie decoy = scene.zombie(4, 0, 1);
+			float before = husk.getHealth();
+			float[] arrowDamage = {0};
+			TestUtil.withMasters(helper, () -> {
+				scene.equipUnenchanted();
+				ManaService.fill(scene.player);
+				scene.press(Outcome.FIRED);
+				scene.releaseTowards(husk.getBoundingBox().getCenter());
+				arrowDamage[0] = before - husk.getHealth();
+				helper.assertTrue(arrowDamage[0] > 0 && husk.isAlive(), "a noncritical vanilla-strength arrow damages the fresh husk first");
+				helper.assertValueEqual(decoy.getHealth(), HEALTH, "the arrow did not hit the closer decoy");
+			}, "snake_tongue");
+			helper.runAfterDelay(6, () -> {
+				try (scene) {
+					helper.assertFalse(husk.isAlive(), "the bite kills the standard fresh husk before any poison tick");
+					helper.assertValueEqual(decoy.getHealth(), HEALTH, "the living direct target has priority over the adjacent decoy");
+					helper.assertValueEqual(scene.spent(), 800L, "one dispatch pays for the arrow and its crawler");
+					Veldar.LOGGER.info("Adder playtest: unenchanted bow, 19-tick draw, 7-block flight, fresh husk HP={}, arrow damage={}, lethal bite took remaining HP={}",
+						before, arrowDamage[0], before - arrowDamage[0]);
+				}
+				helper.succeed();
+			});
+		} catch (RuntimeException | Error failure) {
+			scene.close();
+			throw failure;
+		}
+	}
+
+	@GameTest(setupTicks = 175, maxTicks = 170)
+	public void unenchantedHuskPlaytestMeasuresArrowBiteAndPoisonSeparately(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 95, 10, 3);
+		scene.floor(9, 2);
+		Zombie husk = scene.mob(EntityTypes.HUSK, 5, 0, 0);
+		husk.getAttribute(Attributes.MAX_HEALTH).setBaseValue(HEALTH);
+		husk.setHealth(HEALTH);
+		TestUtil.withMasters(helper, () -> {
+			scene.equipUnenchanted();
+			ManaService.fill(scene.player);
+			scene.press(Outcome.FIRED);
+			scene.releaseTowards(husk.getBoundingBox().getCenter());
+		}, "snake_tongue");
+		float afterArrow = husk.getHealth();
+		helper.assertTrue(Math.abs(HEALTH - afterArrow - 5.904F) < 0.001F, "the natural husk armor reduces the unenchanted noncritical arrow");
+		helper.runAfterDelay(6, () -> helper.assertValueEqual(husk.getHealth(), afterArrow - 18F, "the bite lands before poison starts"));
+		helper.runAfterDelay(24, () -> helper.assertValueEqual(husk.getHealth(), afterArrow - 19F, "one point of poison after one second"));
+		helper.runAfterDelay(130, () -> {
+			try (scene) {
+				float poison = afterArrow - 18F - husk.getHealth();
+				helper.assertValueEqual(poison, 6F, "the six poison ticks each deal one point");
+				Veldar.LOGGER.info("Adder playtest: damage to high-HP husk at 7 blocks, arrow={}, bite=18, poison={} over 6 hits",
+					HEALTH - afterArrow, poison);
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(setupTicks = 100, maxTicks = 75)
+	public void lethalArrowFallsBackToAReachableEnemyAroundAWall(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 70);
+		scene.floor(10, 4);
+		scene.wall(5, 1);
+		Zombie killed = scene.zombie(4, 0, 0);
+		killed.setHealth(1);
+		Zombie reachable = scene.zombie(7, 0, 2);
+		Zombie isolated = scene.zombie(4, 0, 2);
+		scene.wall(3, 2);
+		scene.wall(5, 2);
+		scene.wall(4, 1);
+		scene.wall(4, 3);
+		TestUtil.withMasters(helper, () -> {
+			scene.equip(2);
+			ManaService.fill(scene.player);
+			scene.press(Outcome.FIRED);
+			scene.releaseTowards(killed.getBoundingBox().getCenter());
+			helper.assertFalse(killed.isAlive(), "the vanilla arrow killed its direct victim before the crawler tick");
+		}, "snake_tongue");
+		helper.runAfterDelay(23, () -> {
+			try (scene) {
+				helper.assertValueEqual(reachable.getHealth(), HEALTH - 18, "the fallback crawls around the wall to the reachable enemy");
+				helper.assertValueEqual(isolated.getHealth(), HEALTH, "the enclosed enemy stays untouched");
+				helper.assertValueEqual(scene.spent(), 800L, "fallback charges for one X only");
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(setupTicks = 115, maxTicks = 75)
+	public void groundImpactReacquiresOnceWhenTheFirstEnemyDies(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 55);
+		scene.floor(10, 3);
+		Zombie first = scene.zombie(4, 0, 0);
+		Zombie replacement = scene.zombie(5, 0, 2);
+		Zombie third = scene.zombie(8, 0, 1);
+		scene.fireNaturalGround(false);
+		helper.runAfterDelay(4, () -> first.setHealth(0));
+		helper.runAfterDelay(9, () -> {
+			Object crawler = scene.crawler();
+			helper.assertTrue(crawler != null && readField(crawler, crawler.getClass(), "target") == replacement,
+				"the serpent retargets from its cell after the first enemy dies");
+		});
+		helper.runAfterDelay(13, () -> replacement.setHealth(0));
+		helper.runAfterDelay(40, () -> {
+			try (scene) {
+				helper.assertValueEqual(third.getHealth(), HEALTH, "a second death cannot grant a third target");
+				helper.assertValueEqual(scene.crawlers(), 0, "one replacement exhausts the crawler");
+				helper.assertValueEqual(scene.spent(), 800L, "retargeting adds no mana cost");
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(setupTicks = 145, maxTicks = 65)
+	public void earnedTuningSendsTwoSnakesAndReservesTheirTargets(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 30);
+		scene.floor(11, 3);
+		Zombie first = scene.zombie(4, 0, 0);
+		Zombie second = scene.zombie(6, 0, 2);
+		Zombie replacement = scene.zombie(8, 0, 0);
+		scene.fireNaturalGround(true);
+		helper.runAfterDelay(4, () -> {
+			helper.assertValueEqual(scene.crawlers(), 2, "one charged arrow produced two chasing snakes");
+			helper.assertTrue(scene.ownerCrawlers().stream().map(crawler -> readField(crawler, crawler.getClass(), "target"))
+				.toList().containsAll(List.of(first, second)), "the initial targets are distinct");
+			first.setHealth(0);
+		});
+		helper.runAfterDelay(34, () -> {
+			try (scene) {
+				helper.assertValueEqual(second.getHealth(), HEALTH - 18, "the second snake alone bites its reserved target");
+				helper.assertValueEqual(replacement.getHealth(), HEALTH - 18, "the first snake takes the unclaimed replacement");
+				helper.assertValueEqual(scene.spent(), 800L, "one charge and two snakes cost eight ether");
+				helper.assertValueEqual(scene.crawlers(), 0, "both visuals and paths finish");
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(setupTicks = 160, maxTicks = 60)
+	public void tuningWithOnlyOneEnemyKeepsOneSnake(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 180);
+		scene.floor(11, 3);
+		Zombie only = scene.zombie(4, 0, 0);
+		scene.fireNaturalGround(true);
+		helper.runAfterDelay(4, () -> helper.assertValueEqual(scene.crawlers(), 1, "one eligible enemy only releases one snake"));
+		helper.runAfterDelay(18, () -> {
+			try (scene) {
+				helper.assertValueEqual(only.getHealth(), HEALTH - 18, "the single enemy is bitten once");
+				helper.assertValueEqual(scene.spent(), 800L, "the charge price stays eight ether");
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(setupTicks = 195, maxTicks = 55)
+	public void tuningWithTwoStableEnemiesBitesEachExactlyOnce(GameTestHelper helper) {
+		Scene scene = new Scene(helper, 205);
+		scene.floor(11, 3);
+		Zombie first = scene.zombie(4, 0, 0);
+		Zombie second = scene.zombie(6, 0, 0);
+		scene.fireNaturalGround(true);
+		helper.runAfterDelay(4, () -> helper.assertValueEqual(scene.crawlers(), 2, "two eligible enemies release two snakes"));
+		helper.runAfterDelay(22, () -> {
+			try (scene) {
+				helper.assertValueEqual(first.getHealth(), HEALTH - 18, "the first enemy is bitten once");
+				helper.assertValueEqual(second.getHealth(), HEALTH - 18, "the second enemy is bitten once");
+				helper.assertValueEqual(scene.spent(), 800L, "one X costs eight ether");
+				helper.assertTrue(CooldownService.remainingTicks(scene.player, Adder.POWER) > 0, "the shot retains the original cooldown");
 			}
 			helper.succeed();
 		});
@@ -711,6 +899,11 @@ public class AdderGameTest {
 		void equip(int stage) {
 			player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", player.nameAndId(), stage));
 			player.getInventory().setItem(9, new ItemStack(Items.ARROW, 16));
+		}
+
+		void equipUnenchanted() {
+			equip(2);
+			player.getMainHandItem().set(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
 		}
 
 		void press(Outcome expected) {
@@ -788,6 +981,57 @@ public class AdderGameTest {
 			spawned.add(arrow);
 			arrow.setCritArrow(false);
 			return arrow;
+		}
+
+		void releaseTowards(Vec3 point) {
+			player.lookAt(EntityAnchorArgument.Anchor.EYES, point);
+			ItemStack bow = player.getMainHandItem();
+			((BowItem) bow.getItem()).releaseUsing(bow, level, player, bow.getUseDuration(player) - 19);
+			AbstractArrow arrow = level.getEntitiesOfClass(AbstractArrow.class, new AABB(player.position(), player.position()).inflate(4),
+				candidate -> candidate.getOwner() == player && !spawned.contains(candidate)).getFirst();
+			spawned.add(arrow);
+			helper.assertFalse(arrow.isCritArrow(), "the 19-tick draw leaves vanilla critical damage disabled");
+			for (int tick = 0; tick < 8 && !arrow.isRemoved(); tick++) {
+				arrow.tickCount++;
+				arrow.tick();
+			}
+		}
+
+		void fireNaturalGround(boolean tune) {
+			TestUtil.withMasters(helper, () -> {
+				equip(2);
+				if (tune) earnSecondSnake();
+				ManaService.fill(player);
+				press(Outcome.FIRED);
+				releaseTowards(at(0, 0, 0));
+				helper.assertValueEqual(Adder.heldTicks(player), 0, "a real ground strike spends the only held charge");
+			}, "snake_tongue");
+		}
+
+		private void earnSecondSnake() {
+			BlockPos pos = new BlockPos(4, 1, 4);
+			helper.setBlock(pos, VeldarBlocks.CRUCIBLE);
+			var crucible = CrucibleTestUtil.crucible(helper, pos);
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "place the owner's bow in the crucible");
+			ItemStack ingots = new ItemStack(VeldarItems.VELADIUM_INGOT, 2);
+			player.setItemInHand(InteractionHand.MAIN_HAND, ingots);
+			CrucibleTestUtil.click(helper, player, pos);
+			helper.assertValueEqual(ingots.getCount(), 2, "missing shards do not consume the ingot");
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CrystalKind.JACINTH.shard(), 7));
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "deposit the player's jacinth in the crucible");
+			player.setItemInHand(InteractionHand.MAIN_HAND, ingots);
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "apply the tuning with an ingot");
+			helper.assertValueEqual(ingots.getCount(), 1, "one ingot was consumed");
+			helper.assertValueEqual(crucible.getStock(player.getUUID()).getFirst().getCount(), 1, "six shards were consumed");
+			helper.assertTrue(MasterRegistry.get(level.getServer()).entry(TestUtil.id("snake_tongue")).tuning().contains(Adder.SECOND_SNAKE),
+				"the physical interaction writes the normal tuning");
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CrystalKind.JACINTH.shard(), 5));
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "fund a duplicate attempt");
+			player.setItemInHand(InteractionHand.MAIN_HAND, ingots);
+			CrucibleTestUtil.click(helper, player, pos);
+			helper.assertValueEqual(ingots.getCount(), 1, "a repeated interaction consumes no ingot");
+			helper.assertValueEqual(crucible.getStock(player.getUUID()).getFirst().getCount(), 6, "a repeated interaction consumes no shards");
+			player.setItemInHand(InteractionHand.MAIN_HAND, crucible.takeItem(player.getUUID(), false).orElseThrow());
 		}
 
 		AbstractArrow groundShot(int x, int z) {

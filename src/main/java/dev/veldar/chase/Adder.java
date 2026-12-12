@@ -50,7 +50,7 @@ import dev.veldar.scheduler.VeldarScheduler;
 
 import org.jspecify.annotations.Nullable;
 
-/** Подколодная: one charged arrow, one ground crawler, a timed bite and an independent poison. */
+/** Подколодная: one charged arrow, ground crawlers, timed bites and independent poison. */
 public final class Adder {
 	public static final Identifier POWER = Veldar.id("adder");
 	public static final Identifier SECOND_SNAKE = Veldar.id("adder_second_snake");

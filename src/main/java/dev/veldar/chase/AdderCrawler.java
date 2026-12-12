@@ -79,7 +79,9 @@ final class AdderCrawler {
 			return false;
 		}
 		int now = level.getServer().getTickCount();
-		if (cell == null && !findOrigin()) return finish(false, 0);
+		// If impact ran before this end-of-tick pass, defer direct-target validation to the next tick.
+		if (direct != null && now == spawned) return true;
+		if (cell == null && !findOrigin()) return !secondary && finish(false, 0);
 		if (target != null && !Adder.targetPresent(level, target)) {
 			if (reacquiring || !target.isDeadOrDying()) return finish(false, 0);
 			reacquiring = true;
