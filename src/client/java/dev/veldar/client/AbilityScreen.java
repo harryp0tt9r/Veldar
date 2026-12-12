@@ -29,6 +29,7 @@ import dev.veldar.net.AbilityViewPayload;
 import dev.veldar.net.AbilityViewPayload.Action;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerPreferences.Choice;
+import dev.veldar.rumble.Earthworks;
 import dev.veldar.serpent.Bindweed;
 
 /** A player-only snapshot of equipment and power preferences. Opening and editing require the optional play channel. */
@@ -43,7 +44,11 @@ public final class AbilityScreen extends Screen {
 	private int left;
 	private int rows;
 
-	private record Line(Component name, @Nullable Component slot, @Nullable Action action, @Nullable Choice choice, boolean hasBindweedTarget) {
+	private enum Settings {
+		ORE, AREA
+	}
+
+	private record Line(Component name, @Nullable Component slot, @Nullable Action action, @Nullable Choice choice, @Nullable Settings settings) {
 	}
 
 	private AbilityScreen() {
@@ -55,6 +60,7 @@ public final class AbilityScreen extends Screen {
 			if (context.client().gui.screen() instanceof AbilityScreen screen) screen.receive(payload);
 		});
 		BindweedTargetScreen.register();
+		EarthworksAreaScreen.register();
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> {
 			dispatcher.register(ClientCommands.literal("veldar-abilities").executes(AbilityScreen::openAfterChat));
 			if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
@@ -88,17 +94,22 @@ public final class AbilityScreen extends Screen {
 		lines.clear();
 		for (AbilityViewPayload.Artifact artifact : updated.artifacts()) {
 			Component slot = text("slot." + artifact.slot().getSerializedName());
-			lines.add(new Line(text("artifact", slot, artifact.name()), null, null, null, false));
+			lines.add(new Line(text("artifact", slot, artifact.name()), null, null, null, null));
 			for (Action action : artifact.actions()) {
 				Component name = powerName(action.power());
 				if (action.sneak() && action.assignable()) name = text("sneak", name);
-				boolean hasBindweedTarget = artifact.slot() == EquipmentSlot.MAINHAND && Bindweed.POWER.equals(action.power())
-					&& BindweedTargetScreen.available();
 				lines.add(new Line(text("artifact", slot, name), slot, action, new Choice(artifact.instance(), action.power()),
-					hasBindweedTarget));
+					settings(artifact, action)));
 			}
 		}
 		rebuildWidgets();
+	}
+
+	private static @Nullable Settings settings(AbilityViewPayload.Artifact artifact, Action action) {
+		if (artifact.slot() != EquipmentSlot.MAINHAND) return null;
+		if (Bindweed.POWER.equals(action.power()) && BindweedTargetScreen.available()) return Settings.ORE;
+		if (Earthworks.POWER.equals(action.power()) && EarthworksAreaScreen.available()) return Settings.AREA;
+		return null;
 	}
 
 	@Override
@@ -116,10 +127,10 @@ public final class AbilityScreen extends Screen {
 			}
 			for (int i = 0; i < rows && start + i < lines.size(); i++) {
 				Line line = lines.get(start + i);
-				if (line.hasBindweedTarget()) {
-					button(text("ore"), left + panelWidth - 143, 101 + i * ROW_HEIGHT, 59,
-						() -> BindweedTargetScreen.open(this, line.choice().instance()));
-				}
+				if (line.settings() == Settings.ORE) button(text("ore"), left + panelWidth - 143, 101 + i * ROW_HEIGHT, 59,
+					() -> BindweedTargetScreen.open(this, line.choice().instance()));
+				if (line.settings() == Settings.AREA) button(text("area"), left + panelWidth - 143, 101 + i * ROW_HEIGHT, 59,
+					() -> EarthworksAreaScreen.open(this, line.choice().instance()));
 				if (line.action() == null || !line.action().assignable()) continue;
 				PowerKey key = line.action().key();
 				boolean selected = view.preference(key).filter(line.choice()::equals).isPresent();
@@ -178,7 +189,7 @@ public final class AbilityScreen extends Screen {
 			int y = 107 + i * ROW_HEIGHT;
 			if (line.action() == null) drawLine(graphics, line.name(), y, panelWidth, 0xFFFFFFFF);
 			else {
-				int labelWidth = panelWidth - (line.hasBindweedTarget() ? 157 : 100);
+				int labelWidth = panelWidth - (line.settings() != null ? 157 : 100);
 				graphics.text(font, font.split(line.name(), Math.max(12, labelWidth)).getFirst(), left + 10, y, 0xFFB8C6D9);
 			}
 		}

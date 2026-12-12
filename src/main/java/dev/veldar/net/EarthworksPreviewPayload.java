@@ -13,6 +13,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 import dev.veldar.Veldar;
+import dev.veldar.rumble.EarthworksArea;
 
 /** The player's private outline. An empty list clears it. */
 public record EarthworksPreviewPayload(Identifier dimension, UUID preview, List<BlockPos> cells, int ticks)
@@ -21,7 +22,7 @@ public record EarthworksPreviewPayload(Identifier dimension, UUID preview, List<
 	public static final StreamCodec<ByteBuf, EarthworksPreviewPayload> STREAM_CODEC = StreamCodec.composite(
 		Identifier.STREAM_CODEC, EarthworksPreviewPayload::dimension,
 		UUIDUtil.STREAM_CODEC, EarthworksPreviewPayload::preview,
-		BlockPos.STREAM_CODEC.apply(ByteBufCodecs.list(6)), EarthworksPreviewPayload::cells,
+		BlockPos.STREAM_CODEC.apply(ByteBufCodecs.list(EarthworksArea.MAX_CELLS)), EarthworksPreviewPayload::cells,
 		ByteBufCodecs.VAR_INT, EarthworksPreviewPayload::ticks,
 		EarthworksPreviewPayload::new);
 
