@@ -1061,13 +1061,10 @@ public class AdderGameTest {
 
 		float fireAt(Zombie mob) {
 			TestUtil.withMasters(helper, () -> {
-				equip(2);
+				equipUnenchanted();
 				ManaService.fill(player);
 				press(Outcome.FIRED);
-				AbstractArrow arrow = shoot();
-				arrow.setPos(mob.position().add(-1, 0.9, 0));
-				arrow.setDeltaMovement(2, 0, 0);
-				arrow.tick();
+				releaseTowards(mob.getBoundingBox().getCenter());
 			}, "snake_tongue");
 			return mob.getHealth();
 		}
