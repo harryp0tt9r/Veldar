@@ -929,14 +929,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.runOnClient(mc -> mc.gui.hud.setOverlayMessage(Component.empty(), false));
 	}
 
-	/**
-	 * 0.2.12: the Гон. A skeleton (white, so that the green dust shows on it) that stands still and carries a След is 6 blocks ahead
-	 * and 0.4 to the side, which an aimed arrow passes (it must cross the mob's own box), but the middle of the skeleton is 3.9 degrees
-	 * off the aim (the player looks 5 degrees down; level it would be 7, outside the cone of 6). The bow is drawn for the shot and the
-	 * picture is taken when the client has the dust of a pass of the След on screen; then the bow is let go: the server turns the arrow
-	 * once, takes one drop of 0.20, the arrow hits the skeleton, and the След is still there. A След left on a living mob must not
-	 * outlive the server.
-	 */
+	/** A near miss against a marked skeleton, fired with the real bow and charged one drop. */
 	private static void chase(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		ManaHooks.RegenPause realPause = ManaHooks.setRegenPause(player -> true);
 		try {
@@ -973,13 +966,13 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
 			mc.player.setYRot(start.side() > 0 ? 0F : 180F);
-			mc.player.setXRot(5F);
+			mc.player.setXRot(3F);
 		});
 		// The skeleton, 6 blocks ahead and 0.4 to the side, marked by a След of the player
 		int mobId = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			Skeleton skeleton = EntityTypes.SKELETON.create(server.overworld(), EntitySpawnReason.COMMAND);
-			skeleton.snapTo(start.x() - 0.4, start.y(), start.z() + start.side() * 6.0, 0F, 0F);
+			skeleton.snapTo(start.x() - start.side() * 0.9, start.y(), start.z() + start.side() * 8.0, 0F, 0F);
 			skeleton.setNoAi(true);
 			skeleton.setPersistenceRequired();
 			// A skeleton's head keeps the sun from burning it
@@ -1006,7 +999,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> Integer.parseInt(mc.particleEngine.countParticles().substring(mc.particleEngine.countParticles().indexOf("T ") + 2).trim()) >= 1, 20);
 		context.takeScreenshot("chase_bow_drawn_at_marked_mob");
 		context.getInput().releaseKey(options -> options.keyUse);
-		// The arrow was turned at the shot and hits the skeleton 6 blocks off (an aimed one passes it by 0.4); the drop paid shows the turn
+		// The undeflected trajectory passes to the side. The hit and single Ether drop show the correction.
 		// The skeleton's health is read on the server: the client's copy is cut to its own maximum of 20 until the attributes arrive
 		boolean struck = false;
 		for (int tick = 0; tick < 80 && !struck; tick++) {
@@ -1020,6 +1013,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 				+ player.getYRot() + " pitch " + player.getXRot() + ", arrows " + server.overworld().getEntitiesOfClass(AbstractArrow.class, player.getBoundingBox().inflate(60)).stream()
 					.map(a -> a.position() + " " + a.getDeltaMovement()).toList() + ", Ether " + ManaService.centi(player);
 		}));
+		context.waitFor(mc -> mc.level.getEntity(mobId) instanceof Mob mob && mob.hurtTime > 0, 20);
+		context.takeScreenshot(TestScreenshotOptions.of("chase_paid_turn_hit").disableCounterPrefix());
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			Mob mob = (Mob) server.overworld().getEntity(mobId);

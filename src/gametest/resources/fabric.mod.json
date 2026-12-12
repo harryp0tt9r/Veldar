@@ -106,6 +106,7 @@
 			"dev.veldar.test.CrucibleClientGameTest",
 			"dev.veldar.test.ChillClientGameTest",
 			"dev.veldar.test.TrailEffectsClientGameTest",
+			"dev.veldar.test.SnakeTongueClientGameTest",
 			"dev.veldar.test.EarthworksClientGameTest",
 			"dev.veldar.test.BulwarkThirstClientGameTest"
 		]
