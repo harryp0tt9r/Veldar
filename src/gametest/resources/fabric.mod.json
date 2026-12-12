@@ -68,6 +68,7 @@
 			"dev.veldar.test.PathCrawlerChunkGameTest",
 			"dev.veldar.test.WideDigGameTest",
 			"dev.veldar.test.TrenchGameTest",
+			"dev.veldar.test.EarthworksGameTest",
 			"dev.veldar.test.PriceQuoteGameTest",
 			"dev.veldar.test.SignsGameTest",
 			"dev.veldar.test.EtherRiteGameTest",
@@ -104,6 +105,7 @@
 			"dev.veldar.test.CrucibleClientGameTest",
 			"dev.veldar.test.ChillClientGameTest",
 			"dev.veldar.test.TrailEffectsClientGameTest",
+			"dev.veldar.test.EarthworksClientGameTest",
 			"dev.veldar.test.BulwarkThirstClientGameTest"
 		]
 	},

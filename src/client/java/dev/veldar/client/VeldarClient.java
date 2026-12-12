@@ -47,6 +47,7 @@ public class VeldarClient implements ClientModInitializer {
 		ClientPatrol.register();
 		ClientAdder.register();
 		ClientBindweed.register();
+		ClientEarthworks.register();
 		// The Ether: the payload receiver, the view object and the flask in its corner (ManaHud), the price quote, the signs
 		// row and its payload, and the settings command of the flask; all dropped with the connection
 		HudConfig.reload();

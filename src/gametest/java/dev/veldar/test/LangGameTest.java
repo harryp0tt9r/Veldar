@@ -103,7 +103,7 @@ public class LangGameTest {
 		Map.entry("snake_tongue", List.of("chase", "adder", "atonement")),
 		Map.entry("great_serpent", List.of("vein_heart", "bindweed", "wary")),
 		Map.entry("windfall", List.of("berserk", "smoke", "once_human")),
-		Map.entry("earth_rumble", List.of("trench", "pitfall", "radunitsa")),
+		Map.entry("earth_rumble", List.of("trench", "earthworks", "radunitsa")),
 		Map.entry("lodestar", List.of("hearth_path", "guide", "flare")));
 
 	@GameTest
@@ -276,6 +276,7 @@ public class LangGameTest {
 		keys.add(GraveMenu.TITLE_KEY);
 		keys.add(VeldarItems.LAST_HEARTH.getDescriptionId());
 		keys.add(VeldarItems.VELADIUM_INGOT.getDescriptionId());
+		keys.add(VeldarItems.WIDE_DIG_UPGRADE.getDescriptionId());
 		for (int line = 1; line <= HearthBlockItem.DESC_LINES; line++) keys.add(HearthBlockItem.descKey(line));
 		keys.add(VeldarCreativeTab.TITLE_KEY);
 		keys.add(VeldarTags.ARTIFACT_IMMUNE.getTranslationKey());

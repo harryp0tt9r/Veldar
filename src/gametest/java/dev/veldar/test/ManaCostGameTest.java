@@ -50,7 +50,7 @@ public class ManaCostGameTest {
 	private static final Identifier WICKET = TestUtil.id("wicket");
 	private static final Identifier BULWARK = TestUtil.id("bulwark");
 	private static final Identifier TRENCH = TestUtil.id("trench");
-	private static final Identifier PITFALL = TestUtil.id("pitfall");
+	private static final Identifier REMAINDER_EVENT = TestUtil.id("bulwark");
 	private static final Identifier RADUNITSA = TestUtil.id("radunitsa");
 
 	private static DispatchReport press(GameTestHelper helper, FakePlayer player, PowerKey key) {
@@ -449,7 +449,7 @@ public class ManaCostGameTest {
 
 	/**
 	 * The remainder rule with an event: the work power may not take the Ether under the price of the cheapest READY event
-	 * of the loadout (Западня 14). With the event on cooldown it keeps what the reaction needs (Радуница 4); with the flag
+	 * of the loadout (Заслон 14). With the event on cooldown it keeps what the reaction needs (Радуница 4); with the flag
 	 * off it keeps nothing. The Ров answers with its stub here (0.2.10 gave it a real effect, which wants ground to dig):
 	 * the test is about the Ether step of the dispatcher.
 	 */
@@ -462,16 +462,18 @@ public class ManaCostGameTest {
 				addTierThreeMaster(helper, p, 19);
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "earth_rumble", p.nameAndId(), 3));
 
+				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
+
 				ManaService.Remainder both = ManaService.remainder(p);
-				helper.assertValueEqual(both, new ManaService.Remainder(1400, PITFALL), Component.literal("the event, the larger of the two"));
+				helper.assertValueEqual(both, new ManaService.Remainder(1400, REMAINDER_EVENT), Component.literal("the event, the larger of the two"));
 
 				ManaService.set(p, 1600);
 				DispatchReport held = press(helper, p, PowerKey.X);
-				helper.assertValueEqual(steps(held), List.of("trench REMAINDER"), Component.literal("the Ров keeps the Западня's 14"));
+				helper.assertValueEqual(steps(held), List.of("trench REMAINDER"), Component.literal("the Ров keeps the Заслон's 14"));
 				assertCues(helper, held, "the event kept", Cue.NOT_ENOUGH);
 
-				// The Западня cooling down: only the reaction's 4 are kept
-				CooldownService.start(PowerContext.of(p, p.getMainHandItem(), grant(p.getMainHandItem(), "pitfall")));
+				// The Заслон cooling down: only the reaction's 4 are kept
+				CooldownService.start(PowerContext.of(p, p.getItemBySlot(EquipmentSlot.CHEST), grant(p.getItemBySlot(EquipmentSlot.CHEST), "bulwark")));
 				helper.assertValueEqual(ManaService.remainder(p), new ManaService.Remainder(400, RADUNITSA), Component.literal("the reaction alone"));
 				ManaService.set(p, 600);
 				DispatchReport reaction = press(helper, p, PowerKey.X);
@@ -494,7 +496,7 @@ public class ManaCostGameTest {
 				if (real != null) PowerEffects.register(TRENCH, real);
 				ManaTestUtil.done(p);
 			}
-		}, "dry_wind", "earth_rumble");
+		}, "dry_wind", "earth_rumble", "iron_heart");
 		helper.succeed();
 	}
 

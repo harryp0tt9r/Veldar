@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,11 +27,15 @@ import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.BlockGuards;
+import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.item.VeldarTags;
 import dev.veldar.mana.DripService;
 import dev.veldar.mana.ManaService;
+import dev.veldar.master.MasterService;
 import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
 
@@ -57,6 +62,20 @@ import dev.veldar.power.LoadoutService;
  */
 public final class WideDig {
 	public static final Identifier POWER = Veldar.id("wide_dig");
+	private static final Identifier MASTER = Veldar.id("earth_rumble");
+
+	/** Uses the ordinary rite result on the current owner's shovel in an unclaimed crucible. */
+	public static boolean tune(ServerPlayer player, CrucibleBlockEntity crucible, ItemStack offering) {
+		var data = Artifacts.data(crucible.getItem());
+		if (data == null || data.master().filter(MASTER::equals).isEmpty()
+			|| !offering.is(VeldarItems.WIDE_DIG_UPGRADE) || !crucible.getItem().is(VeldarItems.EARTH_RUMBLE)
+			|| !crucible.canTakeItem(player.getUUID(), false)) return false;
+		if (!MasterService.promote(player.level().getServer(), MASTER, POWER, MasterService.PromoteSource.RITE, false).changed()) {
+			return false;
+		}
+		offering.shrink(1);
+		return true;
+	}
 	public static final String TRIGGER = "swing_3x3";
 
 	/** The face of the block a player started mining, for the plane. */

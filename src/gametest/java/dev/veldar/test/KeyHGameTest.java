@@ -50,6 +50,8 @@ import dev.veldar.power.Powers;
 import dev.veldar.power.Toggles;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTableValidator;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues.Cue;
 import dev.veldar.upgrade.UpgradeTable;
 
@@ -237,7 +239,8 @@ public class KeyHGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Masters.byId(TestUtil.id("earth_rumble")).orElseThrow().item()));
 				DispatchReport blank = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(blank), List.of(), Component.literal("a blank walks no entry"));
-				assertCues(helper, blank, "and is refused", Cue.REFUSE);
+				assertCues(helper, blank, "no automatic notice");
+				helper.assertTrue(SignService.has(p, SignIds.EARTHWORKS_REFUSED), "the refusal is shown by the Earthworks sign");
 				helper.assertTrue(CooldownService.ready(p, CANDLE) && CooldownService.ready(p, SURETY), "the armor was never reached");
 			} finally {
 				ManaTestUtil.done(p);

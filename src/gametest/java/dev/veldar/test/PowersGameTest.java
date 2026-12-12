@@ -145,7 +145,7 @@ public class PowersGameTest {
 				helper.assertTrue(PowerEffects.get(def.id()).isEmpty(), "no effect for " + def.kind() + " " + def.id());
 			}
 		}
-		helper.assertValueEqual(stubs.size(), 20, Component.literal("active powers"));
+		helper.assertValueEqual(stubs.size(), 21, Component.literal("active powers"));
 		ItemStack stack = new ItemStack(TestUtil.def("starfall").item());
 		PowerContext ctx = PowerContext.of(p, stack, Powers.masterGrants(TestUtil.id("starfall")).stream().filter(grant -> grant.power().equals(TestUtil.id("star_road"))).findFirst().orElseThrow());
 		PowerEffect stub = PowerEffects.get(TestUtil.id("star_road")).orElseThrow();

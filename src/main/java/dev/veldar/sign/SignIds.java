@@ -48,10 +48,14 @@ public final class SignIds {
 	public static final Identifier LEAP_WAIT = Veldar.id("leap_wait");
 	public static final Identifier LEAP_REFUSED = Veldar.id("leap_refused");
 
+	public static final Identifier EARTHWORKS = Veldar.id("earthworks");
+	public static final Identifier EARTHWORKS_REFUSED = EARTHWORKS.withSuffix("_refused");
+	public static final Identifier EARTHWORKS_WAIT = EARTHWORKS.withSuffix("_wait");
+
 	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL, BERSERK, BINDWEED,
 		BINDWEED_ARRIVED, BINDWEED_WALL, BINDWEED_EMPTY, BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_REFUSED, BINDWEED_WAIT,
 		ADDER, ADDER_WAIT, ADDER_SEARCH, ADDER_REFUSED, ADDER_STOPPED, ADDER_HIT,
-		WAYMARKS, WAYMARKS_WAIT, WAYMARKS_REFUSED, LEAP_WAIT, LEAP_REFUSED);
+		WAYMARKS, WAYMARKS_WAIT, WAYMARKS_REFUSED, LEAP_WAIT, LEAP_REFUSED, EARTHWORKS, EARTHWORKS_REFUSED, EARTHWORKS_WAIT);
 
 	private SignIds() {
 	}

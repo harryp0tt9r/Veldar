@@ -26,6 +26,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import dev.veldar.VeldarPermissions;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.protect.Protection;
+import dev.veldar.item.VeldarItems;
+import dev.veldar.rumble.WideDig;
 import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SmallCrucibleRecipe;
 import dev.veldar.rite.crucible.SmallCrucibleRites;
@@ -90,6 +92,9 @@ public final class CrucibleBlock extends BaseEntityBlock {
 					player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
 				}
 				return InteractionResult.FAIL;
+			}
+			if (held.is(VeldarItems.WIDE_DIG_UPGRADE) && crucible.getItem().is(VeldarItems.EARTH_RUMBLE)) {
+				return WideDig.tune((ServerPlayer) player, crucible, held) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 			}
 			if (ordinary && !held.isEmpty()) return InteractionResult.CONSUME;
 			if (!ordinary && held.isEmpty() && player instanceof ServerPlayer serverPlayer) {

@@ -373,7 +373,8 @@ public final class BlockBreaker {
 		boolean before = breaking;
 		breaking = true;
 		try {
-			done = player.gameMode.destroyBlock(pos);
+			// Vanilla can return true even if removeBlock was unsuccessful.
+			done = player.gameMode.destroyBlock(pos) && !level.getBlockState(pos).is(target.state().getBlock());
 		} catch (RuntimeException e) {
 			Veldar.LOGGER.error("[Veldar] узел блоков: {} не сломал {}", player.getPlainTextName(), pos, e);
 			done = false;

@@ -1,0 +1,172 @@
+package dev.veldar.test;
+
+import java.util.List;
+import java.util.function.BiConsumer;
+
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.fabricmc.fabric.impl.networking.RegistrationPayload;
+
+import dev.veldar.block.BlockGuards;
+import dev.veldar.block.PlacedBlocks;
+import dev.veldar.mana.ManaService;
+import dev.veldar.mana.ManaStats;
+import dev.veldar.net.EarthworksPreviewPayload;
+import dev.veldar.power.KeyPressHandler;
+import dev.veldar.power.PowerKey;
+import dev.veldar.rumble.Earthworks;
+import dev.veldar.sign.SignService;
+
+@SuppressWarnings("UnstableApiUsage")
+public class EarthworksGameTest {
+	@GameTest
+	public void previewConfirmationAndMaterialBudget(GameTestHelper helper) {
+		withBuilder(helper, (scene, conn) -> {
+			ServerPlayer player = conn.player();
+			BlockPos anchor = scene.set(3, 2, 2, Blocks.STONE);
+			aimFromSouth(player, anchor);
+			BlockPos first = scene.set(3, 2, 3, Blocks.AIR);
+			BlockPos occupied = scene.set(4, 2, 3, Blocks.STONE_BRICKS);
+			BlockPos second = scene.set(2, 2, 3, Blocks.AIR);
+			BlockPos beyond = scene.set(3, 2, 4, Blocks.AIR);
+			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.DIRT, 2));
+
+			press(player);
+			helper.assertValueEqual(lastPreview(conn), List.of(first, second), "near row, center first, occupied cell skipped");
+			helper.assertTrue(scene.air(first) && scene.air(second), "preview does not change the world");
+			helper.assertTrue(SignService.has(player, Earthworks.POWER), "preview has a timed sign");
+			helper.assertValueEqual(ManaService.centi(player), 1000, "preview is free");
+
+			press(player);
+			helper.assertTrue(scene.is(first, Blocks.DIRT) && scene.is(second, Blocks.DIRT), "the two outlined cells were placed");
+			helper.assertTrue(scene.is(occupied, Blocks.STONE_BRICKS) && scene.air(beyond), "the build and unpreviewed cell stay intact");
+			helper.assertTrue(player.getOffhandItem().isEmpty(), "two blocks consumed");
+			helper.assertTrue(PlacedBlocks.contains(scene.level, first), "placement was recorded through vanilla");
+			helper.assertValueEqual(ManaService.centi(player), 800, "one Ether per successful cell");
+			helper.assertValueEqual(ManaStats.spentCenti(player.getUUID(), Earthworks.POWER), 200L, "ledger counts actual placements");
+			helper.assertFalse(SignService.has(player, Earthworks.POWER), "the completed outline is cleared");
+
+			press(player);
+			helper.assertValueEqual(ManaService.centi(player), 800, "repeated H cannot spend on an empty stack");
+		});
+		helper.succeed();
+	}
+
+	@GameTest
+	public void cancelRedirectAndRevalidateProtection(GameTestHelper helper) {
+		withBuilder(helper, (scene, conn) -> {
+			ServerPlayer player = conn.player();
+			BlockPos a = scene.set(2, 2, 2, Blocks.STONE);
+			BlockPos b = scene.set(5, 2, 2, Blocks.STONE);
+			BlockPos fillA = scene.set(2, 2, 3, Blocks.AIR);
+			BlockPos fillB = scene.set(5, 2, 3, Blocks.AIR);
+			BlockPos other = scene.set(6, 2, 3, Blocks.AIR);
+			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.COARSE_DIRT, 6));
+			aimFromSouth(player, a);
+			press(player);
+			helper.assertTrue(lastPreview(conn).contains(fillA), "first face was previewed");
+			player.setShiftKeyDown(true);
+			press(player);
+			player.setShiftKeyDown(false);
+			helper.assertValueEqual(lastPreview(conn), List.of(), "crouching H cleared the contour");
+			helper.assertTrue(scene.air(fillA), "cancellation placed nothing");
+
+			press(player);
+			aimFromSouth(player, b);
+			press(player);
+			helper.assertTrue(lastPreview(conn).contains(fillB) && scene.air(fillA) && scene.air(fillB),
+				"moving to a different face opened a new preview");
+			for (int x = 4; x <= 6; x++) {
+				for (int z = 3; z <= 4; z++) scene.set(x, 2, z, Blocks.AIR);
+			}
+			BlockGuards.Guard guard = (level, who, pos, state) -> pos.equals(fillB) ? "test_claim" : null;
+			scene.setAbs(other, Blocks.STONE_BRICKS.defaultBlockState());
+			BlockGuards.register(BlockGuards.Scope.ZONES, guard);
+			try {
+				press(player);
+			} finally {
+				BlockGuards.unregister(guard);
+			}
+			helper.assertTrue(scene.air(fillB), "a new protection veto survived confirmation");
+			helper.assertTrue(scene.is(other, Blocks.STONE_BRICKS), "a freshly occupied cell survived confirmation");
+			helper.assertValueEqual(player.getOffhandItem().getCount(), 2, "only four successfully placed blocks leave the offhand");
+			helper.assertValueEqual(ManaService.centi(player), 600, "blocked cells consume no Ether");
+		});
+		helper.succeed();
+	}
+
+	@GameTest
+	public void limitedEtherAndChangedMaterialNeedAReview(GameTestHelper helper) {
+		withBuilder(helper, (scene, conn) -> {
+			ServerPlayer player = conn.player();
+			BlockPos a = scene.set(3, 2, 2, Blocks.STONE);
+			BlockPos center = scene.set(3, 2, 3, Blocks.AIR);
+			aimFromSouth(player, a);
+			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SAND, 6));
+			press(player);
+			helper.assertFalse(SignService.has(player, Earthworks.POWER), "falling blocks cannot be previewed");
+			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.DIRT, 6));
+			ManaService.set(player, 150);
+			press(player);
+			helper.assertValueEqual(lastPreview(conn), List.of(center), "only one affordable block is shown");
+			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.CLAY, 6));
+			press(player);
+			helper.assertTrue(scene.air(center), "a new offhand material never confirms another material's preview");
+			press(player);
+			helper.assertTrue(scene.is(center, Blocks.CLAY), "confirm the new material");
+			helper.assertValueEqual(ManaService.centi(player), 50, "one unit was spent");
+			helper.assertValueEqual(player.getOffhandItem().getCount(), 5, "one block was spent");
+		});
+		helper.succeed();
+	}
+
+	private static void withBuilder(GameTestHelper helper, BiConsumer<BlockScene, TestUtil.Connected> body) {
+		TestUtil.withMasters(helper, () -> {
+			TestUtil.Connected conn = TestUtil.connect(helper);
+			ServerPlayer player = conn.player();
+			try (BlockScene scene = new BlockScene(helper)) {
+				player.setGameMode(GameType.SURVIVAL);
+				player.setItemInHand(InteractionHand.MAIN_HAND, TestUtil.master(helper, "earth_rumble", player.nameAndId(), 2));
+				player.connection.handleCustomPayload(new ServerboundCustomPayloadPacket(new RegistrationPayload(
+					RegistrationPayload.REGISTER, List.of(EarthworksPreviewPayload.TYPE.id()))));
+				scene.ringOwner(player.getUUID());
+				scene.cube(0, 2, 2, 8, 2, 5, Blocks.AIR);
+				ManaService.fill(player);
+				body.accept(scene, conn);
+			} finally {
+				ManaTestUtil.done(player);
+				conn.leave();
+			}
+		}, "earth_rumble");
+	}
+
+	private static void aimFromSouth(ServerPlayer player, BlockPos anchor) {
+		Vec3 hit = Vec3.atCenterOf(anchor);
+		player.snapTo(hit.x, anchor.getY(), hit.z + 3.75);
+		player.lookAt(EntityAnchorArgument.Anchor.EYES, hit);
+	}
+
+	private static void press(ServerPlayer player) {
+		KeyPressHandler.handle(player, PowerKey.H);
+	}
+
+	private static List<BlockPos> lastPreview(TestUtil.Connected conn) {
+		return TestUtil.Connected.only(conn.sent(), ClientboundCustomPayloadPacket.class).stream()
+			.map(ClientboundCustomPayloadPacket::payload)
+			.filter(EarthworksPreviewPayload.class::isInstance)
+			.map(EarthworksPreviewPayload.class::cast)
+			.map(EarthworksPreviewPayload::cells).reduce((older, latest) -> latest).orElseThrow();
+	}
+}

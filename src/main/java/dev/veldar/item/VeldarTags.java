@@ -32,6 +32,8 @@ public final class VeldarTags {
 	public static final TagKey<Block> VEIN_NO_HEART = TagKey.create(Registries.BLOCK, Veldar.id("vein_no_heart"));
 
 	// What the shovel of the Гул Земли digs fast: the ground of the 3x3 digging and of the Ров (and later the Западня)
+	public static final TagKey<Block> EARTHWORKS_GROUND = TagKey.create(Registries.BLOCK, Veldar.id("earthworks_ground"));
+
 	public static final TagKey<Block> DIG_GROUND = TagKey.create(Registries.BLOCK, Veldar.id("dig_ground"));
 
 	// The blocks that look put there by hand (planks, bricks, glass...): the Ров stops at them with «постройка»

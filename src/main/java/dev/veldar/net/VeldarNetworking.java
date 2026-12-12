@@ -39,6 +39,7 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(PriceQuotePayload.TYPE, PriceQuotePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(BindweedRoadPayload.TYPE, BindweedRoadPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(BindweedVisualPayload.TYPE, BindweedVisualPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(EarthworksPreviewPayload.TYPE, EarthworksPreviewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AdderVisualPayload.TYPE, AdderVisualPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AbilityViewPayload.TYPE, AbilityViewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AbilityRequestPayload.TYPE, AbilityRequestPayload.STREAM_CODEC);

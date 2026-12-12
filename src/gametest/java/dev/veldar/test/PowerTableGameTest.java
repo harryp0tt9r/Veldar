@@ -109,10 +109,10 @@ public class PowerTableGameTest {
 	}
 
 	// The whole powers the docs silence during the combat clock (MASTER_POWERS.md «PvP»); the silent parts of the stubs have no flag
-	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin", "trench", "pitfall");
+	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin", "trench", "earthworks", "pitfall");
 
 	// Defined, but granted to nobody until its skill step
-	private static final Set<String> NOT_GRANTED = Set.of("wide_dig");
+	private static final Set<String> NOT_GRANTED = Set.of("wide_dig", "pitfall");
 	private static final Set<String> OFF_BY_DEFAULT = Set.of();
 
 	private static final List<Row> TABLE = List.of(
@@ -182,8 +182,9 @@ public class PowerTableGameTest {
 		row("earth_rumble", "trench", "Ров", PowerKind.ACTIVE, PowerKey.X, 1, 160, 3, ManaClass.WORK, List.of(),
 			Map.of("range", 6F, "length", 8F, "width", 2F, "depth", 2F, "follow", 3F, "wear", 8F, "fence_reach", 24F, "people_margin", 2F)),
 		row("earth_rumble", "gravedigger", "Могильщик", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, null, List.of(), Map.of()),
-		row("earth_rumble", "wide_dig", "Копание 3x3", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
+		row("earth_rumble", "wide_dig", "Широкий забой", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.of("min_extra", 2F)).dripping(per("swing_3x3", 0.006)),
+		row("earth_rumble", "earthworks", "Укладка грунта", PowerKind.ACTIVE, PowerKey.H, 2, 0, 1, ManaClass.WORK, List.of(), Map.of()),
 		row("earth_rumble", "pitfall", "Западня", PowerKind.ACTIVE, PowerKey.H, 2, 3000, 14, ManaClass.EVENT, List.of(),
 			Map.ofEntries(Map.entry("range", 24F), Map.entry("clod_speed", 1.5F), Map.entry("clod_gravity", 0.03F), Map.entry("clod_ticks", 40F),
 				Map.entry("size", 5F), Map.entry("corners", 0F), Map.entry("depth", 3F), Map.entry("delay_ticks", 10F), Map.entry("hold_ticks", 240F),
@@ -263,6 +264,15 @@ public class PowerTableGameTest {
 				// A price without a class would be charged as nothing; a class with a price of 0 keeps its price in the params
 				if (r.manaClass() == null) helper.assertValueEqual(g.mana(), 0, Component.literal("a free grant costs nothing: " + what));
 			}
+		}
+		for (Row r : TABLE) {
+			if (!NOT_GRANTED.contains(r.power())) continue;
+			PowerDef def = table.def(TestUtil.id(r.power())).orElseThrow();
+			helper.assertValueEqual(def.kind(), r.kind(), "kind of " + r.power());
+			helper.assertValueEqual(def.params(), r.params(), "parameters of " + r.power());
+			helper.assertValueEqual(def.drip(), r.drip(), "drip of " + r.power());
+			helper.assertValueEqual(def.name().getString(), r.name(), "name of " + r.power());
+			helper.assertValueEqual(def.silentInCombat(), SILENT_IN_COMBAT.contains(r.power()), "combat behavior of " + r.power());
 		}
 		helper.assertValueEqual(table.withCooldown().stream().map(Identifier::getPath).sorted().toList(),
 			TABLE.stream().filter(r -> r.cooldown() > 0 && !NOT_GRANTED.contains(r.power())).map(Row::power).sorted().toList(), Component.literal("powers with a cooldown"));
@@ -639,7 +649,7 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(stubs.errors(), 0, Component.literal("no errors"));
 		helper.assertValueEqual(stubs.warnings(), 1, Component.literal("the stubs line only: the parked Копание 3x3 is silent (0.2.14)"));
 		String line = stubs.problems().stream().map(PowerTableValidator.Problem::message).filter(m -> m.contains("заглушк")).findFirst().orElseThrow();
-		helper.assertTrue(line.contains("(20)") && line.contains("veldar:bulwark") && line.contains("veldar:flare"), line);
+		helper.assertTrue(line.contains("(21)") && line.contains("veldar:earthworks") && line.contains("veldar:bulwark") && line.contains("veldar:flare"), line);
 		helper.assertFalse(line.contains("veldar:tocsin") || line.contains("veldar:atonement"), "passives and toggles need no effect: " + line);
 		PowerTableValidator.Result coded = PowerTableValidator.validate(shipped.defs(), shipped.masters(), shipped.rules(), allMasters(), id -> true);
 		helper.assertValueEqual(coded.problems(), List.of(), Component.literal("all coded: nothing to say"));
@@ -846,26 +856,21 @@ public class PowerTableGameTest {
 				int chestT2 = TestUtil.def("iron_heart").memory().t2();
 				int helmetT2 = TestUtil.def("night_hag").memory().t2();
 				int bootsT2 = TestUtil.def("starfall").memory().t2();
-				int shovelT2 = TestUtil.def("earth_rumble").memory().t2();
 				// Below tier 2 nothing is cut
 				helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("event below tier 2"));
 				helper.assertValueEqual(duration(p, helmet, "patrol"), 400, Component.literal("work below tier 2"));
-				helper.assertValueEqual(duration(p, shovel, "pitfall"), 3000, Component.literal("Западня below tier 2: 150 s"));
 				chest.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.HITS_TAKEN, chestT2));
 				helmet.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.MINUTES_WORN, helmetT2));
 				boots.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.FALLS_ABSORBED, bootsT2));
-				shovel.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.GROUND_DUG, shovelT2));
 				// 0.2.14: the cut is the stage 1's alone. At the stage 3 these stacks were issued at, tier 2 cuts nothing
 				helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("stage 3: no cut on an event"));
 				helper.assertValueEqual(duration(p, chest, "tocsin"), 24000, Component.literal("stage 3: the Набат keeps its 20 minutes"));
 				helper.assertValueEqual(duration(p, helmet, "wicket"), 2400, Component.literal("stage 3: Калитка uncut"));
-				helper.assertValueEqual(duration(p, shovel, "pitfall"), 3000, Component.literal("stage 3: Западня uncut"));
 				// Stage 2, set in the registry (it wins over the stack's own snapshot): still no cut
 				stage(helper, 2);
 				helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("stage 2: no cut on an event"));
 				helper.assertValueEqual(duration(p, chest, "tocsin"), 24000, Component.literal("stage 2: the Набат uncut"));
 				helper.assertValueEqual(duration(p, helmet, "wicket"), 2400, Component.literal("stage 2: Калитка uncut"));
-				helper.assertValueEqual(duration(p, shovel, "pitfall"), 3000, Component.literal("stage 2: Западня uncut"));
 				// Stage 1 and the stage a master falls to (0): the cut stands
 				for (int stage : new int[] {1, 0}) {
 					stage(helper, stage);
@@ -876,7 +881,6 @@ public class PowerTableGameTest {
 					helper.assertValueEqual(duration(p, boots, "leap"), 120, Component.literal("Скок is a lock"));
 					helper.assertValueEqual(duration(p, boots, "star_road"), 200, Component.literal("and so is Звёздная дорога"));
 					helper.assertValueEqual(duration(p, shovel, "trench"), 160, Component.literal("Ров is a lock: 8 s whatever the tier"));
-					helper.assertValueEqual(duration(p, shovel, "pitfall"), 2250, Component.literal("Западня is an event: 3000 x 0.75 (the dev doc writes 2240, the card 112 s; the code derives it)"));
 				}
 				stage(helper, 1);
 				// The rules are the table's: a higher tier and a stronger cut and a lower floor
@@ -887,7 +891,6 @@ public class PowerTableGameTest {
 					helper.assertValueEqual(duration(p, chest, "bulwark"), 1500, Component.literal("a factor of one half"));
 					helper.assertValueEqual(duration(p, helmet, "patrol"), 400, Component.literal("a lock stays whatever the factor"));
 					helper.assertValueEqual(duration(p, shovel, "trench"), 160, Component.literal("Ров stays too"));
-					helper.assertValueEqual(duration(p, shovel, "pitfall"), 1500, Component.literal("Западня follows the factor"));
 				});
 				TestUtil.withTable(table -> new PowerTable(table.defs(), table.masters(), new PowerRules(2, 0.5, 0.7, 200), table.revision()), () -> {
 					helper.assertValueEqual(duration(p, chest, "bulwark"), 2100, Component.literal("the floor stops the cut at 70%"));

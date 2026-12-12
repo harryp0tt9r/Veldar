@@ -120,9 +120,9 @@ public final class SignRow {
 		Identifier sprite = sign.sprite();
 		if (id.equals(SignIds.BINDWEED_WALL)) sprite = Veldar.id("sign/bindweed");
 		if (id.equals(SignIds.BINDWEED_REFUSED) || id.equals(SignIds.ADDER_REFUSED)
-			|| id.equals(SignIds.WAYMARKS_REFUSED) || id.equals(SignIds.LEAP_REFUSED)) sprite = Veldar.id("sign/bindweed_unavailable");
+			|| id.equals(SignIds.WAYMARKS_REFUSED) || id.equals(SignIds.LEAP_REFUSED) || id.equals(SignIds.EARTHWORKS_REFUSED)) sprite = Veldar.id("sign/bindweed_unavailable");
 		if (id.equals(SignIds.ADDER_WAIT) || id.equals(SignIds.ADDER_SEARCH)
-			|| id.equals(SignIds.WAYMARKS_WAIT) || id.equals(SignIds.LEAP_WAIT)) sprite = Veldar.id("sign/bindweed_wait");
+			|| id.equals(SignIds.WAYMARKS_WAIT) || id.equals(SignIds.LEAP_WAIT) || id.equals(SignIds.EARTHWORKS_WAIT)) sprite = Veldar.id("sign/bindweed_wait");
 		if (id.equals(SignIds.ADDER_STOPPED)) sprite = Veldar.id("sign/bindweed_stopped");
 		if (id.equals(SignIds.ADDER_HIT)) sprite = Veldar.id("sign/bindweed_arrived");
 		return gui.getSprite(sprite) == gui.missingSprite() ? UNKNOWN : sprite;

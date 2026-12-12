@@ -18,14 +18,13 @@
 			"min_stage": 1
 		},
 		{
-			"power": "veldar:pitfall",
+			"power": "veldar:earthworks",
 			"source": "master",
 			"key": "h",
 			"priority": 20,
 			"min_stage": 2,
-			"cooldown": 3000,
-			"mana": 14,
-			"mana_class": "event"
+			"mana": 1,
+			"mana_class": "work"
 		},
 		{
 			"power": "veldar:radunitsa",
