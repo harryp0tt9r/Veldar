@@ -32,6 +32,8 @@ public final class BindweedTargetScreen extends Screen {
 	private static final String TEXT = "veldar.bindweed_target.";
 	private static final int OPTIONS_PER_PAGE = 10;
 	private static final int TIMEOUT = 100;
+	private static final Component ENTER = Component.translatable("key.keyboard.enter");
+	private static final Component ESCAPE = Component.translatable("key.keyboard.escape");
 	private static final int INK = 0xFFF0E8D5;
 	private static final int SUBTLE = 0xFFB0BDB3;
 	private static final int GOLD = 0xFFEAC977;
@@ -96,6 +98,8 @@ public final class BindweedTargetScreen extends Screen {
 	private void receive(BindweedTargetViewPayload view) {
 		if (!view.requestId().equals(requestId)) return;
 		requestId = null;
+		pendingTicks = 0;
+		timedOut = false;
 		boolean firstView = !loaded;
 		loaded = true;
 		saved = view.saved();
@@ -125,8 +129,8 @@ public final class BindweedTargetScreen extends Screen {
 
 	@Override
 	public void tick() {
-		if (requestId != null && --pendingTicks == 0) {
-			requestId = null;
+		if (pendingTicks > 0 && --pendingTicks == 0) {
+			// The latest reply still applies until the player sends a new request or leaves the screen.
 			timedOut = true;
 		}
 	}
@@ -160,7 +164,7 @@ public final class BindweedTargetScreen extends Screen {
 	}
 
 	private void confirm() {
-		if (requestId != null) return;
+		if (pendingTicks > 0) return;
 		if (timedOut && options.isEmpty()) request(false, Optional.empty());
 		else if (!options.isEmpty()) request(true, options.get(highlighted).ore());
 	}
@@ -268,7 +272,7 @@ public final class BindweedTargetScreen extends Screen {
 				centerX(), height - 37, SUBTLE);
 		}
 		drawStatus(graphics);
-		graphics.centeredText(font, text("controls"), centerX(), height - 12, SUBTLE);
+		graphics.centeredText(font, text("controls", ENTER, ESCAPE), centerX(), height - 12, SUBTLE);
 	}
 
 	private void drawOption(GuiGraphicsExtractor graphics, Point at, Option option, boolean focused) {
@@ -287,9 +291,9 @@ public final class BindweedTargetScreen extends Screen {
 	private void drawStatus(GuiGraphicsExtractor graphics) {
 		Component status;
 		int color = SUBTLE;
-		if (requestId != null) status = text(loaded ? "saving" : "loading");
+		if (pendingTicks > 0) status = text(loaded ? "saving" : "loading");
 		else if (timedOut) {
-			status = text(options.isEmpty() ? "retry" : "timeout");
+			status = options.isEmpty() ? text("retry", ENTER) : text("timeout");
 			color = WARNING;
 		} else if (this.status != Status.OK) {
 			status = text(this.status == Status.ORE_UNAVAILABLE ? "ore_rejected" : "artifact_rejected");

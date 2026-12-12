@@ -1,5 +1,8 @@
 package dev.veldar.test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -8,6 +11,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import org.apache.commons.io.FileUtils;
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
@@ -15,8 +22,10 @@ import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.server.packs.PackType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -24,9 +33,8 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
-
-import org.jspecify.annotations.Nullable;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -700,6 +708,57 @@ public class BindweedGameTest {
 				done(player);
 			}
 		}, "great_serpent", "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest(setupTicks = 37, padding = 48)
+	public void reloadRefusesRemovedOreAndAllowsTheNewTarget(GameTestHelper helper) throws IOException {
+		MinecraftServer server = helper.getLevel().getServer();
+		List<String> selectedPacks = List.copyOf(server.getPackRepository().getSelectedIds());
+		Path pack = Files.createTempDirectory(Files.createDirectories(server.getWorldPath(LevelResource.DATAPACK_DIR)), "veldar-bindweed-");
+		try {
+			var format = SharedConstants.getCurrentVersion().packVersion(PackType.SERVER_DATA);
+			String version = "[%d,%d]".formatted(format.major(), format.minor());
+			Files.writeString(pack.resolve("pack.mcmeta"),
+				"{\"pack\":{\"description\":\"Bindweed GameTest\",\"min_format\":%s,\"max_format\":%s}}".formatted(version, version));
+			Path table = pack.resolve("data/veldar/vyun/ores.json");
+			Files.createDirectories(table.getParent());
+			Files.writeString(table, """
+				{
+					"a_locked": {"items": [], "blocks": ["minecraft:copper_ore"], "tier": "high"},
+					"rich_copper": {"items": [], "blocks": ["minecraft:copper_ore"], "tier": "mid", "known": true}
+				}
+				""");
+			TestUtil.withMasters(helper, () -> {
+				FakePlayer player = miner(helper, 2);
+				try (BlockScene scene = new BlockScene(helper)) {
+					tunnel(scene, 10);
+					scene.set(10, 1, 2, Blocks.COPPER_ORE);
+					choose(helper, player, "iron");
+					server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "reload");
+
+					var view = target(player, false, null);
+					helper.assertValueEqual(view.saved(), Optional.of("iron"), "/reload preserves the now unavailable choice");
+					helper.assertValueEqual(view.ores().stream().map(BindweedTargetViewPayload.Ore::id).toList(),
+						List.of("rich_copper"), "/reload publishes the new eligible ore");
+					helper.assertValueEqual(target(player, true, "iron").status(), Status.ORE_UNAVAILABLE, "an old wheel cannot write removed iron");
+					press(helper, player, DispatchReport.Outcome.REFUSED, SignIds.BINDWEED_UNAVAILABLE);
+					helper.assertValueEqual(spent(player), 0L, "a removed ore cannot charge Ether");
+					helper.assertTrue(CooldownService.ready(player, Bindweed.POWER), "the refusal does not start a cooldown");
+
+					choose(helper, player, "rich_copper");
+					press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
+					helper.assertValueEqual(SignService.signs(player).getFirst().number(), 9, "the newer key finds its ore even when another key shares its block");
+					helper.assertValueEqual(spent(player), 800L, "the explicit search uses the new ore tier for pricing");
+				} finally {
+					done(player);
+				}
+			}, "great_serpent", "dry_wind");
+		} finally {
+			FileUtils.deleteDirectory(pack.toFile());
+			server.getPackRepository().reload();
+			server.reloadResources(selectedPacks).join();
+		}
 		helper.succeed();
 	}
 
