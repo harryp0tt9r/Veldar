@@ -573,6 +573,13 @@
 
 	"veldar.abilities.title": "Способности",
 	"veldar.abilities.ore": "Руда",
+	"veldar.abilities.area": "Area",
+	"veldar.abilities.area.title": "Placement area",
+	"veldar.abilities.area.dimensions": "Width × length",
+	"veldar.abilities.area.loading": "Loading selection…",
+	"veldar.abilities.area.saving": "Saving selection…",
+	"veldar.abilities.area.timeout": "The server did not respond",
+	"veldar.abilities.area.unavailable": "Hold Earth Rumble II in your main hand",
 	"veldar.bindweed_target.title": "Вьюн · цель поиска",
 	"veldar.bindweed_target.automatic": "Авто",
 	"veldar.bindweed_target.loading": "Запрашиваем список руд…",

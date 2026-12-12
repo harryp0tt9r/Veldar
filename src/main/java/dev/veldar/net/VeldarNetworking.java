@@ -42,6 +42,8 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(BindweedVisualPayload.TYPE, BindweedVisualPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(EarthworksPreviewPayload.TYPE, EarthworksPreviewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(EarthworksPreviewSeenPayload.TYPE, EarthworksPreviewSeenPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(EarthworksAreaViewPayload.TYPE, EarthworksAreaViewPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(EarthworksAreaRequestPayload.TYPE, EarthworksAreaRequestPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AdderVisualPayload.TYPE, AdderVisualPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AbilityViewPayload.TYPE, AbilityViewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AbilityRequestPayload.TYPE, AbilityRequestPayload.STREAM_CODEC);
@@ -69,6 +71,12 @@ public final class VeldarNetworking {
 			(payload, context) -> CrucibleItemStrike.strike(context.player(), payload.pos(), payload.revision()));
 		ServerPlayNetworking.registerGlobalReceiver(EarthworksPreviewSeenPayload.TYPE,
 			(payload, context) -> Earthworks.previewSeen(context.player(), payload.preview()));
+		ServerPlayNetworking.registerGlobalReceiver(EarthworksAreaRequestPayload.TYPE, (payload, context) -> {
+			ServerPlayer player = context.player();
+			if (!ServerPlayNetworking.canSend(player, EarthworksAreaViewPayload.TYPE)
+					|| !VeldarAttachments.runtime(player).admitAbilityRequest(player.level().getServer().getTickCount())) return;
+			ServerPlayNetworking.send(player, Earthworks.configure(player, payload));
+		});
 	}
 
 	// Players without the channel (test mock players) get nothing
