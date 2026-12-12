@@ -1,5 +1,7 @@
 package dev.veldar.data;
 
+import com.mojang.serialization.Codec;
+
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -22,6 +24,8 @@ public final class VeldarAttachments {
 		builder -> builder.persistent(PowerToggles.CODEC).copyOnDeath());
 	public static final AttachmentType<PowerPreferences> POWER_PREFERENCES = AttachmentRegistry.create(Veldar.id("power_preferences"),
 		builder -> builder.persistent(PowerPreferences.CODEC).copyOnDeath());
+	public static final AttachmentType<String> BINDWEED_TARGET = AttachmentRegistry.create(Veldar.id("bindweed_target"),
+		builder -> builder.persistent(Codec.STRING).copyOnDeath());
 	// Not synced with Fabric's attachment sync: ManaPayload carries the value, the reserve and the rate in one message
 	public static final AttachmentType<ManaState> MANA = AttachmentRegistry.create(Veldar.id("mana"),
 		builder -> builder.persistent(ManaState.CODEC).copyOnDeath());

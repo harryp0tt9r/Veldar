@@ -100,6 +100,7 @@
 			"dev.veldar.test.WaymarksLeapClientGameTest",
 			"dev.veldar.test.VeldarClientGameTest",
 			"dev.veldar.test.AbilityScreenClientGameTest",
+			"dev.veldar.test.BindweedTargetClientGameTest",
 			"dev.veldar.test.CrucibleClientGameTest",
 			"dev.veldar.test.ChillClientGameTest",
 			"dev.veldar.test.TrailEffectsClientGameTest",

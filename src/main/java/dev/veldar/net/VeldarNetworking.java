@@ -16,6 +16,7 @@ import dev.veldar.data.VeldarAttachments;
 import dev.veldar.power.AbilityPreferencesService;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.table.PowerTables;
+import dev.veldar.serpent.BindweedTargetService;
 
 /**
  * Payload types of the mod, registered in common init before any receiver (both sides need the codec): the registry
@@ -41,6 +42,8 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(AdderVisualPayload.TYPE, AdderVisualPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AbilityViewPayload.TYPE, AbilityViewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AbilityRequestPayload.TYPE, AbilityRequestPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(BindweedTargetViewPayload.TYPE, BindweedTargetViewPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(BindweedTargetRequestPayload.TYPE, BindweedTargetRequestPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(CrucibleStrikePayload.TYPE, CrucibleStrikePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundConfiguration().register(VersionHelloPayload.TYPE, VersionHelloPayload.STREAM_CODEC);
@@ -51,6 +54,12 @@ public final class VeldarNetworking {
 			if (!ServerPlayNetworking.canSend(player, AbilityViewPayload.TYPE)
 					|| !VeldarAttachments.runtime(player).admitAbilityRequest(player.level().getServer().getTickCount())) return;
 			ServerPlayNetworking.send(player, AbilityPreferencesService.request(player, payload.key(), payload.choice()));
+		});
+		ServerPlayNetworking.registerGlobalReceiver(BindweedTargetRequestPayload.TYPE, (payload, context) -> {
+			ServerPlayer player = context.player();
+			if (!ServerPlayNetworking.canSend(player, BindweedTargetViewPayload.TYPE)
+					|| !VeldarAttachments.runtime(player).admitAbilityRequest(player.level().getServer().getTickCount())) return;
+			ServerPlayNetworking.send(player, BindweedTargetService.request(player, payload));
 		});
 		ServerPlayNetworking.registerGlobalReceiver(KeyPressPayload.TYPE, (payload, context) -> KeyPressHandler.handle(context.player(), payload.key()));
 		ServerPlayNetworking.registerGlobalReceiver(CrucibleStrikePayload.TYPE,
