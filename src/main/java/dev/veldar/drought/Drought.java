@@ -290,7 +290,7 @@ public final class Drought {
 		dry.removeModifiers();
 		boolean accepted = false;
 		try {
-			accepted = damage <= 0 || mob.hurtServer(level, source, damage);
+			accepted = mob.hurtServer(level, source, damage);
 			return accepted;
 		} finally {
 			if (!accepted && mob.isAlive() && !mob.isRemoved() && DRY.putIfAbsent(id, dry) == null) dry.apply(rules());

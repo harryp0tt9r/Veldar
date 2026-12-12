@@ -2,6 +2,7 @@ package dev.veldar.test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.ToLongFunction;
 
@@ -128,6 +129,20 @@ public class ThirstGameTest {
 			s.aim(target.getBoundingBox().getCenter());
 			ManaService.set(s.player, 299);
 			s.refusal(target, Outcome.NO_MANA);
+		});
+	}
+
+	@GameTest
+	public void zeroDamageOverrideRefusesWithoutSpendingStacks(GameTestHelper helper) {
+		scene(helper, 2, s -> {
+			Zombie target = s.zombie(4.5, 2.5);
+			Zombie neighbor = s.zombie(4.5, 3.5);
+			Drought.lay(target, 3);
+			s.aim(target.getEyePosition());
+			TestUtil.withTable(table -> TestUtil.withParams(table, "thirst", Map.of("damage_per_stack", 0F)), () -> {
+				s.refusal(target, Outcome.REFUSED);
+				helper.assertTrue(neighbor.getHealth() == 20 && neighbor.damageCooldownTime == 0, "the refused burst never touched its neighbor");
+			});
 		});
 	}
 

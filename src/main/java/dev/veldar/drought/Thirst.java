@@ -51,13 +51,14 @@ public final class Thirst {
 		if (mob == null) return EffectResult.refused(Notice.cue(Cue.REFUSE));
 		int stacks = Drought.activeStacks(mob);
 		if (stacks < Math.max(1, Math.round(rules.param("min_stacks", 2F)))) return EffectResult.refused(Notice.cue(Cue.REFUSE));
+		float damage = rules.param("damage_per_stack", 1.5F) * stacks;
+		if (!Float.isFinite(damage) || damage <= 0) return EffectResult.refused(Notice.cue(Cue.REFUSE));
 
 		ServerLevel level = player.level();
 		Vec3 center = mob.getBoundingBox().getCenter();
 		float radius = Math.max(0, rules.param("burst_radius", 4F));
-		int neighbors = Math.max(0, Math.round(rules.param("max_targets", 4F)) - 1);
+		int neighbors = Math.max(1, Math.round(rules.param("max_targets", 4F))) - 1;
 		List<Mob> nearby = neighbors(player, mob, center, radius, neighbors);
-		float damage = Math.max(0, rules.param("damage_per_stack", 1.5F)) * stacks;
 		// Credit the caster without presenting this damage as a direct sword swing to Drought.
 		DamageSource source = new DamageSource(level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(DAMAGE), null, player);
 		// The center must accept the damage before any neighbor is hit or any Ether is spent.

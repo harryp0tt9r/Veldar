@@ -594,7 +594,8 @@ public class AdderGameTest {
 
 	@GameTest(setupTicks = 60, maxTicks = 250)
 	public void lateTargetStartsItsOwnChaseClock(GameTestHelper helper) {
-		Scene scene = new Scene(helper, 315, 13, 3);
+		// Keep the late target outside the search radius of the neighboring waiting-crawler tests.
+		Scene scene = new Scene(helper, 120, 13, 3);
 		scene.floor(12, 0);
 		scene.fireIntoGround();
 		helper.runAfterDelay(198, () -> {
