@@ -125,7 +125,7 @@ public class PowerTableGameTest {
 			Map.of("min_damage", 3F, "cut", 0.25F, "max_cut", 3F, "lock_ticks", 30F)).dripping(per("hit_taken", 0.04)),
 		row("iron_heart", "bulwark", "Заслон", PowerKind.ACTIVE, PowerKey.Z, 2, 3000, 14, ManaClass.EVENT, List.of(),
 			Map.of("window_ticks", 160F, "max_allies", 4F, "radius", 8F, "break_radius", 10F,
-				"raw_share", 0.5F, "health_budget", 12F, "min_health", 6F)),
+				"raw_share", 0.5F, "self_share", 0.6F, "health_budget", 12F, "min_health", 6F)),
 		row("iron_heart", "surety", "Порука", PowerKind.ACTIVE, PowerKey.H, 3, 7200, 12, ManaClass.EVENT, List.of(), Map.of()),
 		row("night_hag", "patrol", "Обход", PowerKind.ACTIVE, PowerKey.X, 1, 400, 2, ManaClass.WORK, List.of(PowerCondition.EMPTY_MAIN_HAND),
 			Map.of("ticks", 120F, "radius", 24F, "vertical", 12F, "max_marks", 12F, "friend_radius", 16F, "refresh_ticks", 5F, "guard_radius", 24F)),

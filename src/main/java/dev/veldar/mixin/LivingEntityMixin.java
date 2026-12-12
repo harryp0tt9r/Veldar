@@ -12,8 +12,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -47,14 +49,19 @@ public abstract class LivingEntityMixin {
 
 	@ModifyVariable(method = "getDamageAfterArmorAbsorb", at = @At("HEAD"), argsOnly = true)
 	private float veldar$beforeArmor(float amount, DamageSource source) {
-		return source instanceof OathDamage oath ? oath.beforeArmor()
-			: DamageHooks.apply(DamageHooks.Stage.PRE_ARMOR, (LivingEntity) (Object) this, source, amount);
+		return DamageHooks.apply(DamageHooks.Stage.PRE_ARMOR, (LivingEntity) (Object) this, source, amount);
 	}
 
 	@ModifyReturnValue(method = "getDamageAfterMagicAbsorb", at = @At("RETURN"))
 	private float veldar$afterArmor(float original, DamageSource source, float amount) {
-		// Even a piece broken by the transferred hit serves for that hit, as it did in the budget check.
-		if (source instanceof OathDamage oath && oath.armorWear() > 0) hurtArmor(source, oath.armorWear());
+		if (source instanceof OathDamage oath) {
+			// Check the full vanilla-adjusted share before committing these defensive side effects.
+			if (!oath.accept(original)) return 0;
+			if (oath.armorWear() > 0) hurtArmor(source, oath.armorWear());
+			if (oath.resistedStat() > 0 && (Object) this instanceof ServerPlayer player) {
+				player.awardStat(Stats.DAMAGE_RESISTED, oath.resistedStat());
+			}
+		}
 		return DamageHooks.apply(DamageHooks.Stage.AFTER_ARMOR, (LivingEntity) (Object) this, source, original);
 	}
 
@@ -70,8 +77,13 @@ public abstract class LivingEntityMixin {
 		target = "Lnet/minecraft/world/entity/LivingEntity;damageCooldownTime:I"), cancellable = true)
 	private void veldar$interceptBulwark(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> callback) {
 		if (!((Object) this instanceof ServerPlayer ally) || !Bulwark.couldIntercept(ally) || source instanceof OathDamage) return;
-		float passing = damageCooldownTime > 10 && !source.is(DamageTypeTags.BYPASSES_COOLDOWN) ? amount - lastHurt : amount;
-		if (Bulwark.intercept(ally, source, passing)) callback.setReturnValue(false);
+		boolean differential = damageCooldownTime > 10 && !source.is(DamageTypeTags.BYPASSES_COOLDOWN);
+		float passing = differential ? amount - lastHurt : amount;
+		if (Bulwark.intercept(ally, source, passing)) {
+			// A repeated hit in this cooldown must see the share we just intercepted.
+			if (differential) lastHurt = amount;
+			callback.setReturnValue(false);
+		}
 	}
 
 	@WrapOperation(method = "hurtServer", at = @At(value = "INVOKE",
@@ -85,6 +97,22 @@ public abstract class LivingEntityMixin {
 	private void veldar$deferOathArmorWear(LivingEntity entity, DamageSource source, float amount, Operation<Void> original) {
 		if (source instanceof OathDamage oath) oath.deferArmorWear(amount);
 		else original.call(entity, source, amount);
+	}
+
+	@WrapOperation(method = "getDamageAfterMagicAbsorb", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/server/level/ServerPlayer;awardStat(Lnet/minecraft/resources/Identifier;I)V", ordinal = 0))
+	private void veldar$deferOathResistanceStat(ServerPlayer player, Identifier stat, int amount, Operation<Void> original,
+			DamageSource source, float damage) {
+		if (source instanceof OathDamage oath) oath.deferResistedStat(amount);
+		else original.call(player, stat, amount);
+	}
+
+	// A refused share leaves the original blow to the ally or the next wearer.
+	@Inject(method = "hurtServer", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/LivingEntity;actuallyHurt(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)V",
+		shift = At.Shift.AFTER), cancellable = true, require = 2)
+	private void veldar$refuseOath(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> callback) {
+		if (source instanceof OathDamage oath && !oath.accepted()) callback.setReturnValue(false);
 	}
 
 	// A transferred hit is independent of vanilla's ordinary hurt cooldown in both directions.

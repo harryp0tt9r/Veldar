@@ -55,13 +55,20 @@ public final class HitSources {
 		return source.is(DamageTypes.EXPLOSION) || source.is(DamageTypes.PLAYER_EXPLOSION);
 	}
 
+	static boolean byPlayerOrOwned(DamageSource source) {
+		return byPlayer(source) || owner(source.getDirectEntity()) instanceof Player || owner(source.getEntity()) instanceof Player;
+	}
+
+	private static @Nullable Entity owner(@Nullable Entity entity) {
+		return entity instanceof TraceableEntity traceable ? traceable.getOwner() : null;
+	}
+
 	/** Bulwark needs a mob behind the hit, even for an explosion. */
 	static @Nullable Mob bulwarkAttacker(DamageSource source) {
-		if (byPlayer(source)) return null;
+		if (byPlayerOrOwned(source)) return null;
 		Entity cause = source.getEntity();
 		Entity direct = source.getDirectEntity();
-		Entity owner = direct instanceof TraceableEntity traceable ? traceable.getOwner() : null;
-		if (owner instanceof Player) return null;
+		Entity owner = owner(direct);
 		if (source.is(DamageTypeTags.IS_PROJECTILE) || source.is(DamageTypeTags.IS_EXPLOSION)) {
 			if (cause instanceof Mob mob) return mob;
 			if (owner instanceof Mob mob) return mob;
