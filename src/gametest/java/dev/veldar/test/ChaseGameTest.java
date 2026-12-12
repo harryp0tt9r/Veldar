@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.function.ToLongFunction;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -37,6 +38,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -195,7 +197,10 @@ public class ChaseGameTest {
 
 		/** Flies the arrow tick by tick the way the world would, until it is gone or this many ticks passed. */
 		void fly(AbstractArrow arrow, int ticks) {
-			for (int i = 0; i < ticks && !arrow.isRemoved(); i++) arrow.tick();
+			for (int i = 0; i < ticks && !arrow.isRemoved(); i++) {
+				arrow.tickCount++;
+				arrow.tick();
+			}
 		}
 
 		@Override
@@ -675,6 +680,33 @@ public class ChaseGameTest {
 			s.fly(plain, 8);
 			helper.assertValueEqual(far.getHealth(), 1000F, "no course correction to the farther mob");
 			helper.assertValueEqual(behind.getHealth(), 1000F, "no course correction behind the shooter");
+		});
+		helper.succeed();
+	}
+
+	@GameTest
+	public void aGrazingInterceptionAtAClosedGateRefusesTheTurn(GameTestHelper helper) {
+		scene(helper, s -> {
+			Zombie marked = s.zombie(s.x + 0.90, SKY + 0.48, s.z + 12.0);
+			Zombie interceptor = s.zombie(s.x + 1.12, SKY + 0.48, s.z + 9.90);
+			Chase.lay(s.player(), marked);
+			BlockPos gate = BlockPos.containing(s.x + 1, SKY + 1, s.z + 10);
+			s.level.setBlock(gate, Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.EAST), 2);
+			try {
+				AbstractArrow plain = s.shoot();
+				helper.assertValueEqual(ManaService.centi(s.player()), 1000, "the caught trajectory does not cost a drop");
+				s.fly(plain, 8);
+				same(helper, marked.getHealth(), 1000F, "the original shot still misses the marked mob");
+				same(helper, interceptor.getHealth(), 1000F, "the original shot still misses the interceptor");
+				plain.discard();
+				interceptor.discard();
+				AbstractArrow corrected = s.shoot();
+				helper.assertValueEqual(ManaService.centi(s.player()), 980, "the gate alone leaves room for correction");
+				s.fly(corrected, 8);
+				helper.assertTrue(marked.getHealth() < 1000F, "the paid arrow hits through the clear lane");
+			} finally {
+				s.level.setBlock(gate, Blocks.AIR.defaultBlockState(), 2);
+			}
 		});
 		helper.succeed();
 	}

@@ -171,7 +171,7 @@ public final class ChaseSteer {
 				Vec3 contact = box.clip(from, to).orElse(null);
 				if (contact == null && margin > 0) {
 					Vec3 edge = box.inflate(margin).clip(from, to).orElse(null);
-					if (edge != null && clear(level, player, edge, box.getCenter(), false)) contact = edge;
+					if (edge != null && grazesBody(level, arrow, box, edge)) contact = edge;
 				}
 				if (contact == null) continue;
 				double distance = from.distanceToSqr(contact);
@@ -183,6 +183,15 @@ public final class ChaseSteer {
 			if (nearest != null) return new FlightHit(nearest, path.getFirst().distanceTo(from) + Math.sqrt(best));
 		}
 		return null;
+	}
+
+	// Vanilla only needs the lateral ray to reach the actual box before the obstruction.
+	private static boolean grazesBody(ServerLevel level, AbstractArrow arrow, AABB box, Vec3 edge) {
+		Vec3 centre = box.getCenter();
+		if (!loaded(level, edge, centre)) return false;
+		Vec3 reachable = level.clipIncludingBorder(new ClipContext(edge, centre, ClipContext.Block.COLLIDER,
+			ClipContext.Fluid.NONE, arrow)).getLocation();
+		return box.clip(edge, reachable).isPresent();
 	}
 
 	private static boolean hittable(ServerPlayer shooter, Entity candidate) {

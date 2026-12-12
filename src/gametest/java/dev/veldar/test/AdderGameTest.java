@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.apache.commons.io.FileUtils;
 
@@ -23,6 +24,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.packs.metadata.pack.PackFormat;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -37,6 +39,7 @@ import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
@@ -49,11 +52,13 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.chase.Adder;
 import dev.veldar.chase.Chase;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.mana.ManaService;
@@ -467,7 +472,8 @@ public class AdderGameTest {
 		}
 	}
 
-	@GameTest(setupTicks = 36, maxTicks = 100)
+	// This test measures exact movement ticks and starts after the parallel path searches.
+	@GameTest(setupTicks = 390, maxTicks = 100)
 	public void obstaclesSearchRadiusDoesNotLimitTheRouteAroundWalls(GameTestHelper helper) throws IOException {
 		Scene scene = new Scene(helper, 290, 5, 20);
 		MinecraftServer server = scene.level.getServer();
@@ -841,6 +847,55 @@ public class AdderGameTest {
 			}
 			helper.succeed();
 		});
+	}
+
+	@GameTest(setupTicks = 175)
+	public void secondSnakeCannotTuneAnotherOwnersBowOrSpendProtectedItems(GameTestHelper helper) {
+		try (Scene scene = new Scene(helper, 185)) {
+			TestUtil.withMasters(helper, () -> {
+				var player = scene.player;
+				var owner = player.getUUID();
+				var registry = MasterRegistry.get(scene.level.getServer());
+				var bowId = TestUtil.id("snake_tongue");
+				BlockPos pos = new BlockPos(4, 1, 4);
+				helper.setBlock(pos, VeldarBlocks.CRUCIBLE);
+				var crucible = CrucibleTestUtil.crucible(helper, pos);
+
+				TestUtil.master(helper, "snake_tongue", new NameAndId(UUID.randomUUID(), "Other"), 2);
+				ItemStack otherMaster = TestUtil.master(helper, "dry_wind", player.nameAndId(), 2);
+				ItemStack wrongBow = new ItemStack(VeldarItems.SNAKE_TONGUE);
+				wrongBow.set(VeldarComponents.ARTIFACT, Artifacts.data(otherMaster));
+				player.setItemInHand(InteractionHand.MAIN_HAND, wrongBow);
+				helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "place a stack whose artifact data names a different master");
+				ItemStack ordinaryIngot = new ItemStack(VeldarItems.VELADIUM_INGOT);
+				crucible.setStock(owner, List.of(new ItemStack(CrystalKind.JACINTH.shard(), 6)));
+				player.setItemInHand(InteractionHand.MAIN_HAND, ordinaryIngot);
+				CrucibleTestUtil.click(helper, player, pos);
+				helper.assertFalse(ordinaryIngot.isEmpty(), "a mismatched bow consumes no ingot");
+				helper.assertTrue(registry.entry(bowId).tuning().isEmpty(), "a mismatched bow cannot tune the other owner's master");
+				crucible.takeItem(owner, false).orElseThrow();
+
+				scene.equip(2);
+				helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "place the genuine bow");
+				var protectedContents = ItemContainerContents.fromItems(List.of(crucible.getItem().copy()));
+				ItemStack protectedIngot = new ItemStack(VeldarItems.VELADIUM_INGOT);
+				protectedIngot.set(DataComponents.CONTAINER, protectedContents);
+				player.setItemInHand(InteractionHand.MAIN_HAND, protectedIngot);
+				CrucibleTestUtil.click(helper, player, pos);
+				helper.assertFalse(protectedIngot.isEmpty(), "a protected ingot survives");
+				helper.assertTrue(registry.entry(bowId).tuning().isEmpty(), "the protected ingot did not tune the bow");
+
+				ItemStack protectedShards = new ItemStack(CrystalKind.JACINTH.shard(), 6);
+				protectedShards.set(DataComponents.CONTAINER, protectedContents);
+				crucible.setStock(owner, List.of(protectedShards));
+				player.setItemInHand(InteractionHand.MAIN_HAND, ordinaryIngot);
+				CrucibleTestUtil.click(helper, player, pos);
+				helper.assertValueEqual(crucible.getStock(owner).getFirst().getCount(), 6, "old stock with protected contents survives");
+				helper.assertFalse(ordinaryIngot.isEmpty(), "failing to debit the shards does not spend the ingot");
+				helper.assertTrue(registry.entry(bowId).tuning().isEmpty(), "the protected shards did not tune the bow");
+			}, "snake_tongue", "dry_wind");
+		}
+		helper.succeed();
 	}
 
 	private static Vec3 crawlerPosition(Object crawler) {

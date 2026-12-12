@@ -46,4 +46,4 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 | `poison_damage`, `poison_period`, `poison_hits` of `power/adder.json` | 1 damage every 20 ticks for 6 hits |
 | Отвод prices | 3 / 4 / 8 and `self_mult` 1.5 |
 
-The grant and the numbers of the powers are changed by a line in the JSON (the key names will be set by the implementation).
+The grant and power parameters are read from JSON. Existing Chase keys still load. The solver bounds `cone_degrees` to 90°, `steer_range` to 64 blocks and `steer_spread` to the vanilla value of 1.

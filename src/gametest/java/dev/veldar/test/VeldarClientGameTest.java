@@ -989,14 +989,13 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> Integer.parseInt(mc.particleEngine.countParticles().substring(mc.particleEngine.countParticles().indexOf("T ") + 2).trim()) >= 1, 60);
 		// (an attribute is capped at 1024, so the skeleton has 1000 and the arrows of the scene cannot kill it)
 		check(singleplayer.getServer().computeOnServer(server -> ((Mob) server.overworld().getEntity(mobId)).getHealth() == 1000.0F), "the skeleton is unhurt before the shot");
-		// A full draw of the real bow
-		context.getInput().holdKey(options -> options.keyUse);
-		context.waitFor(mc -> mc.player.isUsingItem() && mc.player.getTicksUsingItem() >= 22, 40);
-		// A След lasts 12 s: laid again, so that the draw and the shot are well inside it
+		// Refresh the mark and wait for its particles before drawing.
 		singleplayer.getServer().runOnServer(server -> Chase.lay(singleplayer.getConnection().getServerPlayer(), (Mob) server.overworld().getEntity(mobId)));
-		// A pass of the След sends its dust at every tenth server tick: the picture is taken when the client has some of it on screen
 		context.runOnClient(mc -> mc.particleEngine.clearParticles());
 		context.waitFor(mc -> Integer.parseInt(mc.particleEngine.countParticles().substring(mc.particleEngine.countParticles().indexOf("T ") + 2).trim()) >= 1, 20);
+		// A partial draw shows the green trace without foreground critical-arrow particles.
+		context.getInput().holdKey(options -> options.keyUse);
+		context.waitFor(mc -> mc.player.isUsingItem() && mc.player.getTicksUsingItem() >= 14, 40);
 		context.takeScreenshot("chase_bow_drawn_at_marked_mob");
 		context.getInput().releaseKey(options -> options.keyUse);
 		// The undeflected trajectory passes to the side. The hit and single Ether drop show the correction.

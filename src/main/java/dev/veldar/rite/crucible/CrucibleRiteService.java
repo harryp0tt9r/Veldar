@@ -37,14 +37,18 @@ import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Notch;
+import dev.veldar.chase.Adder;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleLighting;
 import dev.veldar.crucible.CrucibleVisuals;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
+import dev.veldar.protect.Protection;
+import dev.veldar.ritual.RitualShardCost;
 
 public final class CrucibleRiteService {
 	public static final int DURATION_TICKS = 160;
@@ -52,6 +56,8 @@ public final class CrucibleRiteService {
 	public static final double OWNER_RADIUS = 5.0;
 	public static final double HELPER_RADIUS = 4.0;
 
+	private static final Identifier SNAKE_TONGUE = Veldar.id("snake_tongue");
+	private static final List<RitualShardCost> SECOND_SNAKE_COST = List.of(new RitualShardCost(Veldar.id("jacinth_shard"), 6));
 	private static final Identifier SETTLE_BEFORE_LEAVE = Veldar.id("crucible_settle_before_leave");
 	private static final Map<GlobalPos, Rite> RITES = new HashMap<>();
 	private static final Map<GlobalPos, Claim> CLAIMS = new HashMap<>();
@@ -78,6 +84,22 @@ public final class CrucibleRiteService {
 		ServerPlayerEvents.LEAVE.register(SETTLE_BEFORE_LEAVE, CrucibleRiteService::onLeave);
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> clear());
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> clear());
+	}
+
+	/** Applies the stage II tuning to the owner's current bow in an unclaimed crucible. */
+	public static boolean tuneSecondSnake(ServerPlayer player, CrucibleBlockEntity crucible, ItemStack offering) {
+		UUID owner = player.getUUID();
+		ItemStack bow = crucible.getItem();
+		ArtifactData data = Artifacts.data(bow);
+		if (data == null || data.master().filter(SNAKE_TONGUE::equals).isEmpty()
+			|| !bow.is(VeldarItems.SNAKE_TONGUE) || !offering.is(VeldarItems.VELADIUM_INGOT)
+			|| Protection.needsKeeping(offering) || !crucible.canTakeItem(owner, false)) return false;
+		var payment = CrucibleRiteShards.plan(crucible, owner, SECOND_SNAKE_COST, false);
+		if (payment.isEmpty() || !MasterService.promote(player.level().getServer(), SNAKE_TONGUE, Adder.SECOND_SNAKE,
+			MasterService.PromoteSource.RITE, false).changed()) return false;
+		payment.orElseThrow().spend(crucible, owner);
+		offering.shrink(1);
+		return true;
 	}
 
 	public static boolean start(ServerPlayer owner, CrucibleBlockEntity crucible) {
