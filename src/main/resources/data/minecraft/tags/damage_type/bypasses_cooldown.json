@@ -2,6 +2,7 @@
 	"values": [
 		"veldar:adder",
 		"veldar:debt",
+		"veldar:drought_withering",
 		"veldar:thirst"
 	]
 }

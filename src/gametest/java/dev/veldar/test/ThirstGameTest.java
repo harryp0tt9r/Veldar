@@ -32,8 +32,7 @@ import dev.veldar.drought.Drought;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.DispatchReport.Outcome;
-import dev.veldar.power.LoadoutService;
-import dev.veldar.power.PowerDispatcher;
+import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
 
 public class ThirstGameTest {
@@ -58,8 +57,8 @@ public class ThirstGameTest {
 			s.press(Outcome.FIRED);
 			helper.assertTrue(target.getHealth() == 12.5F, "five stacks deal exactly 7.5 to an armored dried mob");
 			helper.assertTrue(ManaService.centi(s.player) == mana - 300, "three Ether, with no Drought payment");
-			helper.assertTrue(s.player.getFoodData().getFoodLevel() == 15, "one food point per stack");
-			helper.assertTrue(s.player.getHealth() == 15, "healed five health");
+			helper.assertTrue(s.player.getFoodData().getFoodLevel() == 20, "food unchanged");
+			helper.assertTrue(s.player.getHealth() == 10, "health unchanged");
 			helper.assertTrue(Drought.stacks(target) == 0 && Drought.expires(target) == 0 && !Drought.paidBy(target, s.player),
 				"stack count, timer and paid set cleared");
 			helper.assertTrue(target.getScale() == 1 && target.getAttribute(Attributes.MOVEMENT_SPEED).getModifier(Drought.SLOW) == null,
@@ -69,30 +68,34 @@ public class ThirstGameTest {
 			Drought.lay(target, 2);
 			s.press(Outcome.ON_COOLDOWN);
 			helper.assertTrue(target.getHealth() == 12.5F && Drought.stacks(target) == 2, "repeat leaves damage and stacks alone");
-			helper.assertTrue(s.player.getHealth() == 15 && s.player.getFoodData().getFoodLevel() == 15 && ManaService.centi(s.player) == mana - 300,
+			helper.assertTrue(s.player.getHealth() == 10 && s.player.getFoodData().getFoodLevel() == 20 && ManaService.centi(s.player) == mana - 300,
 				"repeat leaves health, food and Ether alone");
 			helper.assertTrue(CooldownService.remainingTicks(s.player, THIRST) == 200, "repeat leaves the cooldown alone");
 		});
 	}
 
 	@GameTest
-	public void lethalDrainDoesNotSpreadAndAllowsExactlyEnoughFood(GameTestHelper helper) {
+	public void lethalBurstDoesNotSpreadFromTheCenterEvenWithNoFood(GameTestHelper helper) {
 		scene(helper, 2, s -> {
 			Zombie target = s.zombie(4.5, 2.5);
 			Zombie neighbor = s.zombie(4.5, 3.5);
 			target.setHealth(4);
 			Drought.lay(target, 3);
-			s.player.getFoodData().setFoodLevel(3);
+			s.player.getFoodData().setFoodLevel(0);
 			s.aim(target.getEyePosition());
 			s.press(Outcome.FIRED);
 			helper.assertTrue(!target.isAlive() && Drought.stacks(neighbor) == 0, "drain killed the target without spreading ash");
-			helper.assertTrue(s.player.getFoodData().getFoodLevel() == 0 && s.player.getHealth() == 13,
-				"exactly enough food, three health gained");
+			helper.assertTrue(neighbor.getHealth() == 15.5F, "the neighbor took one burst hit");
+			helper.assertTrue(s.player.getFoodData().getFoodLevel() == 0 && s.player.getHealth() == 10,
+				"burst went through with an empty food bar");
+			CooldownService.resetAll(s.player);
+			s.aim(neighbor.getBoundingBox().getCenter());
+			s.refusal(neighbor, Outcome.REFUSED);
 		});
 	}
 
 	@GameTest
-	public void pvpClockSilencesOnlyHealing(GameTestHelper helper) {
+	public void pvpClockDoesNotSilenceBurstAgainstMobs(GameTestHelper helper) {
 		scene(helper, 2, s -> {
 			MinecraftServer server = helper.getLevel().getServer();
 			boolean pvp = server.getGameRules().get(GameRules.PVP);
@@ -106,10 +109,10 @@ public class ThirstGameTest {
 				s.aim(target.getEyePosition());
 				int mana = ManaService.centi(s.player);
 				s.press(Outcome.FIRED);
-				helper.assertTrue(s.player.getHealth() == 10, "the running clock silenced healing");
+				helper.assertTrue(s.player.getHealth() == 10, "burst does not heal");
 				helper.assertTrue(target.getHealth() == 17 && Drought.stacks(target) == 0, "damage and drain went through");
-				helper.assertTrue(s.player.getFoodData().getFoodLevel() == 18 && ManaService.centi(s.player) == mana - 300,
-					"food and Ether were paid");
+				helper.assertTrue(s.player.getFoodData().getFoodLevel() == 20 && ManaService.centi(s.player) == mana - 300,
+					"one Ether payment and no food payment");
 				helper.assertTrue(CooldownService.remainingTicks(s.player, THIRST) == 200, "cooldown started");
 			} finally {
 				server.getGameRules().set(GameRules.PVP, pvp, server);
@@ -118,16 +121,13 @@ public class ThirstGameTest {
 	}
 
 	@GameTest
-	public void lowEtherAndLowFoodRefuseWithoutChangingState(GameTestHelper helper) {
+	public void lowEtherRefusesWithoutChangingState(GameTestHelper helper) {
 		scene(helper, 2, s -> {
 			Zombie target = s.zombie(4.5, 2.5);
 			Drought.lay(target, 5);
 			s.aim(target.getBoundingBox().getCenter());
 			ManaService.set(s.player, 299);
 			s.refusal(target, Outcome.NO_MANA);
-			ManaService.fill(s.player);
-			s.player.getFoodData().setFoodLevel(4);
-			s.refusal(target, Outcome.REFUSED);
 		});
 	}
 
@@ -138,15 +138,87 @@ public class ThirstGameTest {
 			s.player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(100);
 			s.player.attack(target);
 			Drought.lay(target, 4);
+			Zombie neighbor = s.zombie(4.5, 3.5);
 			helper.assertTrue(Drought.paidBy(target, s.player) && Drought.dried(target), "the target carries paid, drying stacks");
 			s.aim(target.getBoundingBox().getCenter());
 			target.setPermanentlyInvulnerable(true);
 			ManaService.fill(s.player);
 			s.refusal(target, Outcome.REFUSED);
 			helper.assertTrue(Drought.paidBy(target, s.player), "the original paid marker remains");
+			helper.assertTrue(neighbor.getHealth() == 20, "a refused center does not hit its neighbors");
 			target.setPermanentlyInvulnerable(false);
 			s.press(Outcome.FIRED);
 			helper.assertTrue(!Drought.paidBy(target, s.player) && Drought.stacks(target) == 0, "a later successful hit consumes the stacks");
+			helper.assertTrue(neighbor.getHealth() == 12.5F, "the neighbor took one hit when the center accepted");
+		});
+	}
+
+	@GameTest
+	public void refusalKeepsWitheringAndSuccessCancelsIt(GameTestHelper helper) {
+		scene(helper, 2, s -> {
+			ToLongFunction<MinecraftServer> previous = Drought.setClock(server -> s.now);
+			try {
+				Zombie target = s.zombie(4.5, 2.5);
+				Drought.lay(target, 5);
+				target.setHealth(5);
+				s.aim(target.getBoundingBox().getCenter());
+				target.setPermanentlyInvulnerable(true);
+				s.refusal(target, Outcome.REFUSED);
+				target.setPermanentlyInvulnerable(false);
+				s.now += 20;
+				Drought.pass(helper.getLevel().getServer(), mob -> mob == target);
+				helper.assertFalse(target.isAlive(), "the original withering still ran at its original time");
+
+				Zombie surviving = s.zombie(4.5, 3.5);
+				surviving.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+				surviving.setHealth(25);
+				Drought.lay(surviving, 5);
+				s.aim(surviving.getBoundingBox().getCenter());
+				s.press(Outcome.FIRED);
+				s.now += 20;
+				Drought.pass(helper.getLevel().getServer(), mob -> mob == surviving);
+				helper.assertTrue(surviving.getHealth() == 17.5F, "a successful burst prevents the pending execution");
+				CooldownService.resetAll(s.player);
+				s.refusal(surviving, Outcome.REFUSED);
+			} finally {
+				Drought.setClock(previous);
+			}
+		});
+	}
+
+	@GameTest
+	public void burstHitsThreeClosestVisibleEnemiesOnce(GameTestHelper helper) {
+		scene(helper, 2, s -> {
+			Zombie center = s.zombie(4.5, 2.5);
+			Zombie first = s.zombie(4.5, 3.3);
+			Zombie second = s.zombie(5.5, 2.0);
+			Zombie third = s.zombie(5.7, 3.2);
+			Zombie fourth = s.zombie(6.6, 3.8);
+			Zombie wallTarget = s.zombie(4.5, 0.6);
+			for (int height = 1; height <= 3; height++) helper.setBlock(new BlockPos(4, height, 1), Blocks.STONE);
+			Mob cow = EntityTypes.COW.create(helper.getLevel(), EntitySpawnReason.COMMAND);
+			s.spawn(cow, 5.2, 2.5);
+			Mob boss = EntityTypes.WARDEN.create(helper.getLevel(), EntitySpawnReason.COMMAND);
+			s.spawn(boss, 5.0, 3.0);
+			ServerPlayer other = s.connect(3.9, 3.1);
+			Drought.lay(center, 3);
+			s.aim(center.getBoundingBox().getCenter());
+			s.press(Outcome.FIRED);
+			for (Zombie hit : List.of(center, first, second, third)) helper.assertTrue(hit.getHealth() == 15.5F, "one burst hit per target");
+			for (Zombie missed : List.of(fourth, wallTarget)) helper.assertTrue(missed.getHealth() == 20, "out of the limit or behind the wall");
+			for (var excluded : List.of(cow, boss, other)) helper.assertTrue(excluded.getHealth() == excluded.getMaxHealth(),
+				"peaceful mobs, bosses and players are excluded from the burst");
+		});
+	}
+
+	@GameTest
+	public void aLivingBossCannotStartABurst(GameTestHelper helper) {
+		scene(helper, 2, s -> {
+			Mob boss = EntityTypes.WARDEN.create(helper.getLevel(), EntitySpawnReason.COMMAND);
+			s.spawn(boss, 4.5, 2.5);
+			Drought.lay(boss, 3);
+			s.aim(boss.getEyePosition());
+			s.refusal(boss, Outcome.REFUSED);
 		});
 	}
 
@@ -155,10 +227,10 @@ public class ThirstGameTest {
 		scene(helper, 2, s -> {
 			Zombie target = s.zombie(4.5, 2.5);
 			s.aim(target.getBoundingBox().getCenter());
-			Drought.lay(target, 1);
-			s.refusal(target, Outcome.REFUSED);
 			ToLongFunction<MinecraftServer> previous = Drought.setClock(server -> s.now);
 			try {
+				Drought.lay(target, 1);
+				s.refusal(target, Outcome.REFUSED);
 				Drought.lay(target, 4);
 				s.now = Drought.expires(target);
 				s.aim(target.getBoundingBox().getCenter());
@@ -275,7 +347,7 @@ public class ThirstGameTest {
 		}
 
 		void press(Outcome expected) {
-			DispatchReport report = PowerDispatcher.dispatch(player, PowerKey.X, LoadoutService.get(player));
+			DispatchReport report = KeyPressHandler.handle(player, PowerKey.X);
 			helper.assertTrue(report.outcome(THIRST).orElse(null) == expected, "Thirst: expected " + expected + ", got " + report.steps());
 			helper.assertTrue(report.actionBar().isEmpty() && report.chat().isEmpty(), "no text feedback");
 		}

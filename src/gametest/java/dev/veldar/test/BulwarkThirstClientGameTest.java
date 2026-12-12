@@ -19,6 +19,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.monster.zombie.Husk;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -34,11 +35,14 @@ import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import dev.veldar.Veldar;
 import dev.veldar.client.VeldarKeys;
 import dev.veldar.combat.Bulwark;
+import dev.veldar.cooldown.CooldownService;
 import dev.veldar.drought.Drought;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
+import dev.veldar.windfall.Berserk;
+import dev.veldar.windfall.Smoke;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
@@ -63,7 +67,8 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 			observing.set(true);
 			bulwark(context, singleplayer, origin, heard);
 			thirst(context, singleplayer, origin, heard);
-			check(!receivedText.get(), "the two powers sent no chat or action bar text");
+			smoke(context, singleplayer, origin, heard);
+			check(!receivedText.get(), "the powers sent no chat or action bar text");
 		} finally {
 			observing.set(false);
 			context.runOnClient(mc -> {
@@ -144,17 +149,22 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void thirst(ClientGameTestContext context, TestSingleplayerContext singleplayer, BlockPos origin, Set<Identifier> heard) {
-		int id = singleplayer.getServer().computeOnServer(server -> {
+		record Group(Husk center, Husk left, Husk right) {
+		}
+		Group group = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			player.getInventory().setSelectedSlot(0);
 			player.getInventory().setItem(0, master(player, "dry_wind"));
 			player.getFoodData().setFoodLevel(12);
 			player.setHealth(10);
 			ManaService.fill(player);
-			return husk(player, origin.south(3), 80).getId();
+			return new Group(husk(player, origin.south(3), 80), husk(player, origin.south(4).east(2), 80),
+				husk(player, origin.south(4).west(2), 80));
 		});
+		int id = group.center().getId();
 		context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
-		context.waitFor(mc -> mc.level.getEntity(id) != null && mc.player.getMainHandItem().is(VeldarItems.DRY_WIND), 40);
+		context.waitFor(mc -> mc.level.getEntity(id) != null && mc.level.getEntity(group.left().getId()) != null
+			&& mc.level.getEntity(group.right().getId()) != null && mc.player.getMainHandItem().is(VeldarItems.DRY_WIND), 40);
 		singleplayer.getServer().runOnServer(server -> {
 			Husk target = (Husk) server.overworld().getEntity(id);
 			Drought.lay(target, 5);
@@ -169,12 +179,58 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> heard.contains(SoundEvents.WITHER_SKELETON_AMBIENT.location())
 			&& scale((LivingEntity) mc.level.getEntity(id)) > 0.99
 			&& particles(mc.particleEngine.countParticles()) >= 8, 40);
-		shot(context, "thirst_thread");
+		shot(context, "thirst_burst");
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			Husk target = (Husk) server.overworld().getEntity(id);
 			check(Drought.stacks(target) == 0 && target.getHealth() == 72.5F, "X consumed the stacks and dealt 7.5 damage");
-			check(player.getHealth() == 15 && player.getFoodData().getFoodLevel() == 7, "X healed five and spent five food");
+			check(group.left().getHealth() == 72.5F && group.right().getHealth() == 72.5F, "X hit the group once per mob");
+			check(player.getHealth() == 10 && player.getFoodData().getFoodLevel() == 12, "X kept health and food unchanged");
+			group.center().discard();
+			group.left().discard();
+			group.right().discard();
+		});
+	}
+
+	private static void smoke(ClientGameTestContext context, TestSingleplayerContext singleplayer, BlockPos origin, Set<Identifier> heard) {
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.getInventory().setItem(0, master(player, "windfall"));
+			ManaService.fill(player);
+			player.setHealth(20);
+		});
+		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.WINDFALL), 40);
+		context.getInput().lookAt(origin.south(2).above());
+		context.getInput().pressKey(VeldarKeys.ABILITY);
+		context.waitFor(mc -> heard.contains(SoundEvents.RAVAGER_ROAR.location()), 30);
+
+		int id = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			Skeleton archer = EntityTypes.SKELETON.create(player.level(), EntitySpawnReason.COMMAND);
+			Vec3 at = Vec3.atBottomCenterOf(origin.south(2));
+			archer.snapTo(at.x, at.y, at.z);
+			archer.setPersistenceRequired();
+			archer.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+			archer.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+			archer.setTarget(player);
+			player.level().addFreshEntity(archer);
+			archer.reassessWeaponGoal();
+			return archer.getId();
+		});
+		context.waitFor(mc -> mc.level.getEntity(id) instanceof Skeleton archer && archer.isUsingItem(), 60);
+		context.getInput().pressKey(VeldarKeys.THIRD);
+		context.waitFor(mc -> heard.contains(SoundEvents.PLAYER_ATTACK_SWEEP.location())
+			&& particles(mc.particleEngine.countParticles()) >= 20, 35);
+		shot(context, "smoke_sweep");
+		context.getInput().pressKey(options -> options.keyAttack);
+		context.waitFor(mc -> mc.level.getEntity(id) instanceof Skeleton archer && archer.hurtTime > 0, 20);
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			Skeleton archer = (Skeleton) player.level().getEntity(id);
+			check(CooldownService.remainingTicks(player, Smoke.POWER) > 0, "H interrupted the draw and started the lock");
+			check(Berserk.raging(player), "H left Berserk running");
+			check(archer.getHealth() < archer.getMaxHealth(), "the follow-up attack hit the archer");
+			archer.discard();
 		});
 	}
 

@@ -61,6 +61,7 @@
 			"dev.veldar.test.WicketGameTest",
 			"dev.veldar.test.CuesGameTest",
 			"dev.veldar.test.BerserkGameTest",
+			"dev.veldar.test.SmokeGameTest",
 			"dev.veldar.test.NightWatchGameTest",
 			"dev.veldar.test.BlockNodeGameTest",
 			"dev.veldar.test.VeinHeartGameTest",

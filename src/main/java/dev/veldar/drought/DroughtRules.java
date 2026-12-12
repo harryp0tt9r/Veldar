@@ -18,13 +18,16 @@ import dev.veldar.power.PowerDef;
  * </ul>
  */
 record DroughtRules(int maxStacks, int bossMax, int weakMax, int stackTicks, double fullCharge, double cutPerStack, double slowPerStack,
-		double driedScale, double driedTaken, int spreadMin, double spreadRadius, int spreadStacks, int spreadPerTick) {
+		double driedScale, double driedTaken, int spreadMin, double spreadRadius, int spreadStacks, int spreadPerTick,
+		int witherTicks, double witherThreshold, double witherDamageCap, double witherDamageShare) {
 	static DroughtRules of(PowerDef def) {
 		return new DroughtRules(Math.max(1, Math.round(def.param("max_stacks", 5F))), Math.max(1, Math.round(def.param("boss_max", 3F))),
 			Math.max(1, Math.round(def.param("weak_max", 3F))), Math.max(1, Math.round(def.param("stack_ticks", 160F))), exact(def, "full_charge", 0.9F),
 			exact(def, "cut_per_stack", 0.08F), exact(def, "slow_per_stack", 0.03F), exact(def, "dried_scale", 0.2F), exact(def, "dried_taken", 0.1F),
 			Math.max(1, Math.round(def.param("spread_min", 3F))), exact(def, "spread_radius", 4F), Math.max(1, Math.round(def.param("spread_stacks", 2F))),
-			Math.max(0, Math.round(def.param("spread_per_tick", 8F))));
+			Math.max(0, Math.round(def.param("spread_per_tick", 8F))), Math.max(1, Math.round(def.param("wither_ticks", 20F))),
+			Math.clamp(exact(def, "wither_threshold", 0.25F), 0.0, 1.0), Math.max(0.0, exact(def, "wither_damage_cap", 4F)),
+			Math.clamp(exact(def, "wither_damage_share", 0.1F), 0.0, 1.0));
 	}
 
 	// The file's 0.08 is a float; as a double it would read 0.07999999821186066
