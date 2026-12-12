@@ -43,6 +43,7 @@ public final class SignIds {
 
 	// The shared road's lifetime, plus brief Z press feedback for the two stage-II powers.
 	public static final Identifier WAYMARKS = Veldar.id("waymarks");
+	public static final Identifier WAYMARKS_RUN = WAYMARKS.withSuffix("_run");
 	public static final Identifier WAYMARKS_WAIT = WAYMARKS.withSuffix("_wait");
 	public static final Identifier WAYMARKS_REFUSED = WAYMARKS.withSuffix("_refused");
 	public static final Identifier LEAP_WAIT = Veldar.id("leap_wait");
@@ -55,7 +56,7 @@ public final class SignIds {
 	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL, BERSERK, BINDWEED,
 		BINDWEED_ARRIVED, BINDWEED_WALL, BINDWEED_EMPTY, BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_REFUSED, BINDWEED_WAIT,
 		ADDER, ADDER_WAIT, ADDER_SEARCH, ADDER_REFUSED, ADDER_STOPPED, ADDER_HIT,
-		WAYMARKS, WAYMARKS_WAIT, WAYMARKS_REFUSED, LEAP_WAIT, LEAP_REFUSED, EARTHWORKS, EARTHWORKS_REFUSED, EARTHWORKS_WAIT);
+		WAYMARKS, WAYMARKS_RUN, WAYMARKS_WAIT, WAYMARKS_REFUSED, LEAP_WAIT, LEAP_REFUSED, EARTHWORKS, EARTHWORKS_REFUSED, EARTHWORKS_WAIT);
 
 	private SignIds() {
 	}

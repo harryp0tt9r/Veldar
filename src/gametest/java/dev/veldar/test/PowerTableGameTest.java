@@ -138,8 +138,10 @@ public class PowerTableGameTest {
 				"spark_from", 5F, "run_blocks", 1F))
 			.dripping(new DripEntry.PerSecond(0.007, 0.2)),
 		row("storm_petrel", "waymarks", "Вешки", PowerKind.ACTIVE, PowerKey.Z, 2, 3600, 18, ManaClass.EVENT, List.of(),
-			Map.of("min_cells", 24F, "cells", 250F, "duration_ticks", 24_000F, "bonus", 0.25F, "stack_cap", 0.40F,
-				"give_away_ticks", 400F, "exit_ramp_ticks", 20F, "marker_spacing", 8F, "horn_volume", 3F, "view_radius", 48F)),
+			Map.ofEntries(Map.entry("run_ticks", 100F), Map.entry("run_bonus", .40F), Map.entry("step_height", 1F),
+				Map.entry("cells", 250F), Map.entry("duration_ticks", 24_000F), Map.entry("bonus", .25F), Map.entry("stack_cap", .40F),
+				Map.entry("give_away_ticks", 400F), Map.entry("exit_ramp_ticks", 20F), Map.entry("marker_spacing", 5F),
+				Map.entry("horn_volume", 3F), Map.entry("view_radius", 48F))),
 		row("storm_petrel", "relay", "Перекладные", PowerKind.ACTIVE, PowerKey.H, 3, 2400, 17, ManaClass.EVENT, List.of(), Map.of()),
 		row("starfall", "catch_fall", "Подхват", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.ofEntries(Map.entry("landing_small", 5F), Map.entry("landing_big", 10F), Map.entry("ring_base", 1F), Map.entry("ring_per_block", 0.2F),

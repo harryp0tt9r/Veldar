@@ -19,6 +19,7 @@ import net.minecraft.world.entity.Relative;
 
 import dev.veldar.crafting.WorkbenchMenu;
 import dev.veldar.petrel.BeatenPath;
+import dev.veldar.petrel.Waymarks;
 import dev.veldar.protect.ProtectionNotice;
 import dev.veldar.starfall.CatchFall;
 
@@ -60,9 +61,10 @@ public abstract class ServerGamePacketListenerImplMixin {
 
 	// Early returns handled refused or non-player movement. The tail has the accepted feet position and ground flag.
 	@Inject(method = "handlePlayerPositionChange(DDDFFZZ)V", at = @At("TAIL"))
-	private void veldar$acceptedLeapMove(CallbackInfo ci) {
+	private void veldar$acceptedPlayerMove(CallbackInfo ci) {
 		ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
 		if (CatchFall.leapMoved(player)) BeatenPath.breakSteps(player);
+		else Waymarks.moved(player);
 	}
 
 	@Inject(method = "teleport(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;)V", at = @At("TAIL"))

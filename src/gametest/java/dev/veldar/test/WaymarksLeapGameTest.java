@@ -10,6 +10,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.Codec;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.TagParser;
@@ -21,6 +22,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
@@ -41,6 +43,7 @@ import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
 import dev.veldar.sign.SignService;
 import dev.veldar.starfall.CatchFall;
+import dev.veldar.trail.TrailMemory;
 
 public class WaymarksLeapGameTest {
 	private static final Identifier WAYMARKS = TestUtil.id("waymarks");
@@ -57,7 +60,9 @@ public class WaymarksLeapGameTest {
 			helper.assertValueEqual(CooldownService.remainingTicks(player, WAYMARKS), 3600, Component.literal("road cooldown"));
 			helper.assertValueEqual(CooldownService.remainingTicks(player, LEAP), 120, Component.literal("leap lock"));
 			helper.assertTrue(player.getDeltaMovement().y > 0, "Z launched the player");
-			assertSharedRoad(helper, player);
+			helper.assertTrue(Math.abs(player.getAttributeValue(Attributes.STEP_HEIGHT)
+				- player.getAttributeBaseValue(Attributes.STEP_HEIGHT)) < 1E-7, "pending Leap suppresses the raised step");
+			assertNoRecordedRoad(helper, player);
 		});
 	}
 
@@ -78,7 +83,7 @@ public class WaymarksLeapGameTest {
 				Component.literal("the earlier cooldowns leave the remaining slot and Ether to the boots"));
 			helper.assertValueEqual(ManaService.centi(player), 0, Component.literal("the boots paid their own price"));
 			helper.assertValueEqual(CooldownService.remainingTicks(player, LEAP), 120, Component.literal("only now the lock starts"));
-			assertSharedRoad(helper, player);
+			assertNoRecordedRoad(helper, player);
 		});
 	}
 
@@ -93,7 +98,9 @@ public class WaymarksLeapGameTest {
 			helper.assertValueEqual(CooldownService.remainingTicks(player, WAYMARKS), 3600, Component.literal("road cooldown"));
 			helper.assertTrue(CooldownService.ready(player, LEAP), "the refusal starts no lock");
 			helper.assertValueEqual(player.getDeltaMovement(), Vec3.ZERO, Component.literal("no impulse was applied"));
-			assertSharedRoad(helper, player);
+			assertNoRecordedRoad(helper, player);
+			helper.assertTrue(Math.abs(1.0 - player.getAttributeValue(Attributes.STEP_HEIGHT)) < 1E-7,
+				"the separately paid run raises step height immediately");
 		});
 	}
 
@@ -112,6 +119,7 @@ public class WaymarksLeapGameTest {
 			RouteData saved = read0310(helper, RouteData.CODEC, "routes");
 			RouteData.Route route = saved.find(petrel.instance());
 			helper.assertTrue(route != null, "saved RouteData is keyed by the original leggings UUID");
+			helper.assertValueEqual(route.owner(), Optional.of(owner.id()), Component.literal("saved RouteData owner"));
 			helper.assertValueEqual(route.view().size(), 224, Component.literal("all saved cells"));
 			RouteData.CellView cell = route.view().getFirst();
 			helper.assertValueEqual(cell.level(), Level.OVERWORLD, Component.literal("saved dimension"));
@@ -129,7 +137,7 @@ public class WaymarksLeapGameTest {
 				helper.assertValueEqual(KeyPressHandler.handle(player, PowerKey.Z).fired(), List.of(WAYMARKS, LEAP),
 					Component.literal("the decoded artifacts activate without reissue"));
 				helper.assertTrue(player.getDeltaMovement().y > 0, "the old boots launch the player");
-				assertSharedRoad(helper, player);
+				assertNoRecordedRoad(helper, player);
 			});
 		}, "storm_petrel", "starfall");
 		helper.succeed();
@@ -167,18 +175,15 @@ public class WaymarksLeapGameTest {
 		walker.setItemSlot(EquipmentSlot.FEET, boots);
 		ChillTestUtil.credits(walker, 40);
 		Vec3 from = walker.position();
+		BlockPos floor = BlockPos.containing(from.x, from.y - 0.01, from.z);
+		var level = walker.level();
+		var old = level.getBlockState(floor);
+		level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+		walker.setOnGround(true);
 		try {
-			for (int step = 0; step <= 28; step++) {
-				int row = step / 7;
-				int offset = step % 7;
-				int column = row % 2 == 0 ? offset : 6 - offset;
-				walker.snapTo(from.x + column, from.y, from.z + row);
-				walker.setOnGround(false);
-				walker.setOnGround(true);
-				BeatenPath.pass(walker);
-			}
 			test.accept(walker);
 		} finally {
+			level.setBlockAndUpdate(floor, old);
 			Waymarks.removeRoad(walker.getUUID());
 			RouteData.get(helper.getLevel().getServer()).forget(Artifacts.data(leggings).instance());
 			BeatenPath.forget(walker);
@@ -188,18 +193,8 @@ public class WaymarksLeapGameTest {
 		}
 	}
 
-	private static void assertSharedRoad(GameTestHelper helper, ServerPlayer walker) {
-		ServerPlayer stranger = ManaTestUtil.survivor(helper);
-		stranger.snapTo(walker.getX(), walker.getY(), walker.getZ());
-		stranger.setOnGround(true);
-		try {
-			BeatenPath.pass(stranger);
-			double ratio = stranger.getAttributeValue(Attributes.MOVEMENT_SPEED)
-				/ stranger.getAttributeBaseValue(Attributes.MOVEMENT_SPEED);
-			helper.assertTrue(Math.abs(1.25 - ratio) < 1E-5, "a stranger gets the shared road bonus: " + ratio);
-		} finally {
-			BeatenPath.forget(stranger);
-			SignService.clear(stranger);
-		}
+	private static void assertNoRecordedRoad(GameTestHelper helper, ServerPlayer walker) {
+		helper.assertTrue(TrailMemory.marksOf(helper.getLevel().getServer(), walker.getUUID()).stream()
+			.noneMatch(mark -> mark.power().equals(WAYMARKS)), "pressing Z from rest does not publish a shared road");
 	}
 }

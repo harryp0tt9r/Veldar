@@ -17,7 +17,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -99,8 +98,6 @@ public final class BeatenPath {
 		@Nullable UUID instance;
 		// The cell last stood in on the ground; none after a ride, a glide, a flight or a swim
 		boolean hasCell;
-		@Nullable ResourceKey<Level> recentLevel;
-		long recentCell;
 		@Nullable ResourceKey<Level> cellLevel;
 		long cell;
 		// The bonus the ground last gave (kept in the air), the bonus applied now, and the best count behind it
@@ -150,7 +147,6 @@ public final class BeatenPath {
 	}
 
 	public static void init() {
-		VeldarScheduler.every(1, "waymarks_walk", BeatenPath::recordWalks);
 		VeldarScheduler.every(PERIOD, "beaten_path", BeatenPath::pass);
 		VeldarScheduler.every(SAVE_PERIOD, "beaten_path_save", BeatenPath::flush);
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
@@ -184,11 +180,11 @@ public final class BeatenPath {
 		GIVEN_AWAY.clear();
 	}
 
-	// Tests only: forgets the wearer's state without touching his attribute
+	// Tests only: forgets the wearer's state without touching his personal speed modifier
 	public static void forget(ServerPlayer player) {
 		WALKERS.remove(player.getUUID());
 		GIVEN_AWAY.remove(player.getUUID());
-		Waymarks.forgetWalk(player);
+		Waymarks.cancel(player);
 		Waymarks.clearRider(player);
 	}
 
@@ -282,7 +278,6 @@ public final class BeatenPath {
 		if (!entry.instance().equals(walker.instance)) {
 			walker.instance = entry.instance();
 			walker.hasCell = false;
-			walker.recentLevel = null;
 		}
 		boolean carried = carried(player);
 		walker.look(player, carried);
@@ -294,7 +289,6 @@ public final class BeatenPath {
 		ResourceKey<Level> dimension = level.dimension();
 		BlockPos under = player.getOnPos();
 		boolean grounded = player.onGround();
-		recordWalk(player, walker, entry.instance());
 		if (carried) {
 			walker.hasCell = false;
 		} else if (grounded) {
@@ -342,37 +336,6 @@ public final class BeatenPath {
 		}
 	}
 
-	// Sample the recent walk every tick so a sprint does not leave holes between personal route passes.
-	private static void recordWalks(MinecraftServer server) {
-		WALKERS.forEach((id, walker) -> {
-			ServerPlayer player = server.getPlayerList().getPlayer(id);
-			if (player == null) return;
-			ArtifactData leggings = Artifacts.data(player.getItemBySlot(EquipmentSlot.LEGS));
-			if (!player.isAlive() || player.isSpectator() || leggings == null || !leggings.instance().equals(walker.instance)) {
-				walker.recentLevel = null;
-				return;
-			}
-			recordWalk(player, walker, leggings.instance());
-		});
-	}
-
-	private static void recordWalk(ServerPlayer player, Walker walker, UUID instance) {
-		if (offFoot(player)) {
-			walker.recentLevel = null;
-			return;
-		}
-		if (!player.onGround()) return;
-		ResourceKey<Level> dimension = player.level().dimension();
-		BlockPos under = Waymarks.footCell(player);
-		long cell = under.asLong();
-		if (dimension.equals(walker.recentLevel) && walker.recentCell != cell && stepped(walker.recentCell, cell)
-			&& Math.abs(BlockPos.getY(walker.recentCell) - under.getY()) <= 1) {
-			Waymarks.entered(player, instance, dimension, cell);
-		}
-		walker.recentLevel = dimension;
-		walker.recentCell = cell;
-	}
-
 	// Whether the two cells (BlockPos.asLong) are a step apart on foot: at most JUMP_BLOCKS along each horizontal axis
 	private static boolean stepped(long from, long to) {
 		return Math.abs(BlockPos.getX(from) - BlockPos.getX(to)) <= JUMP_BLOCKS && Math.abs(BlockPos.getZ(from) - BlockPos.getZ(to)) <= JUMP_BLOCKS;
@@ -389,16 +352,16 @@ public final class BeatenPath {
 
 	/** Breaks the walk at a real teleport, including teleports shorter than the walk-distance guard. */
 	public static void onTeleport(ServerPlayer player) {
-		breakSteps(player);
 		removeSharedSpeed(player);
+		breakSteps(player);
 	}
 
 	/** A launch or landing powered by Скок is not a step towards a road. */
 	public static void breakSteps(ServerPlayer player) {
+		Waymarks.interrupt(player);
 		Walker walker = WALKERS.get(player.getUUID());
 		if (walker == null) return;
 		walker.hasCell = false;
-		walker.recentLevel = null;
 		walker.restart(player);
 	}
 
@@ -408,6 +371,7 @@ public final class BeatenPath {
 	}
 
 	private static void removeSharedSpeed(ServerPlayer player) {
+		Waymarks.cancel(player);
 		Waymarks.clearRider(player);
 		applyAboveEffect(player, applied(player), speedEffect(player));
 	}
@@ -457,7 +421,7 @@ public final class BeatenPath {
 		AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
 		if (speed != null && speed.hasModifier(MODIFIER)) speed.removeModifier(MODIFIER);
 		Waymarks.clearRider(player);
-		Waymarks.forgetWalk(player);
+		Waymarks.cancel(player);
 	}
 
 	// One burst of dust in the colour of the Буревестник at the feet, to every player in range of the world's particles

@@ -1,7 +1,9 @@
 package dev.veldar.test;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -14,6 +16,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -24,10 +27,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -48,6 +54,7 @@ import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerDispatcher;
 import dev.veldar.power.PowerKey;
 import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.trail.Mark;
@@ -78,6 +85,7 @@ public class WaymarksGameTest {
 		final ToLongFunction<MinecraftServer> trailClock;
 		final ToLongFunction<MinecraftServer> signClock;
 		final List<Noise> noises = new ArrayList<>();
+		final Map<BlockPos, BlockState> blocks = new HashMap<>();
 		long tick = EARLY;
 
 		Scene(GameTestHelper helper) {
@@ -118,14 +126,35 @@ public class WaymarksGameTest {
 		}
 
 		void stand(ServerPlayer player, int east, int south) {
+			if (player.level() == level) set(cell(east, south), Blocks.STONE.defaultBlockState());
 			player.snapTo(start.x + east, start.y, start.z + south);
 			player.setOnGround(false);
 			player.setOnGround(true);
+			Waymarks.moved(player);
 			BeatenPath.pass(player);
+		}
+
+		void set(BlockPos pos, BlockState state) {
+			blocks.computeIfAbsent(pos, level::getBlockState);
+			if (!level.getBlockState(pos).equals(state)) level.setBlockAndUpdate(pos, state);
 		}
 
 		void walk(ServerPlayer player, int from, int through, int south) {
 			for (int x = from; x <= through; x++) stand(player, x, south);
+		}
+
+		void longWalk(ServerPlayer player, int last) {
+			for (int i = 0; i <= last; i++) {
+				int row = i / 20;
+				int column = row % 2 == 0 ? i % 20 : 19 - i % 20;
+				stand(player, column, row);
+			}
+		}
+
+		void startRoad(ServerPlayer player, int from, int through, int south) {
+			stand(player, from, south);
+			helper.assertTrue(press(player) == Outcome.FIRED, "fresh cast succeeds");
+			walk(player, from + 1, through, south);
 		}
 
 		BlockPos cell(int east, int south) {
@@ -156,6 +185,7 @@ public class WaymarksGameTest {
 				ManaTestUtil.done(player);
 			}
 			for (TestUtil.Connected connected : connections) connected.leave();
+			blocks.forEach(level::setBlockAndUpdate);
 			hornSpy = noise -> { };
 			BeatenPath.setRouteClock(routeClock);
 			BeatenPath.setTickClock(pathClock);
@@ -179,13 +209,18 @@ public class WaymarksGameTest {
 		helper.assertTrue(Math.abs(ratio - (1.0 + bonus)) < 1E-7, "expected speed bonus " + bonus + ", got " + (ratio - 1));
 	}
 
+	private static void step(GameTestHelper helper, ServerPlayer player, double height) {
+		double actual = player.getAttributeValue(Attributes.STEP_HEIGHT);
+		helper.assertTrue(Math.abs(actual - height) < 1E-7, "expected step height " + height + ", got " + actual);
+	}
+
 	private static int remaining(ServerPlayer player) {
 		return SignService.signs(player).stream().filter(sign -> sign.id().equals(Waymarks.POWER))
 			.findFirst().map(Sign::remaining).orElse(0);
 	}
 
 	@GameTest
-	public void fullSavedRouteStillNeedsTwentyFourRecentSteps(GameTestHelper helper) {
+	public void freshGroundStartsImmediatelyAndPublishesOnlyAfterWalking(GameTestHelper helper) {
 		scene(helper, s -> {
 			UUID id = Artifacts.data(s.leggings).instance();
 			BeatenPathRules rules = BeatenPathRules.current();
@@ -216,26 +251,36 @@ public class WaymarksGameTest {
 			RouteData saved = RouteData.CODEC.parse(NbtOps.INSTANCE, legacy).getOrThrow();
 			helper.assertTrue(saved.find(id).view().equals(route.view()), "the 0.3.10 packed route decodes unchanged");
 
+			// Start outside the saved route, without a prior pass for this player.
+			s.set(s.cell(0, 4), Blocks.STONE.defaultBlockState());
+			s.owner.snapTo(s.start.x, s.start.y, s.start.z + 4);
+			s.owner.setOnGround(true);
 			int before = ManaService.centi(s.owner);
-			helper.assertTrue(s.press(s.owner) == Outcome.REFUSED, "saved counts alone cannot create a temporary road");
-			helper.assertTrue(ManaService.centi(s.owner) == before && CooldownService.ready(s.owner, Waymarks.POWER), "first refusal is free");
-			s.walk(s.owner, 0, 23, 0);
-			for (int i = 0; i < 10; i++) {
-				s.stand(s.owner, 22, 0);
-				s.stand(s.owner, 23, 0);
-			}
-			before = ManaService.centi(s.owner);
-			helper.assertTrue(s.press(s.owner) == Outcome.REFUSED, "23 distinct cells and revisits still refuse");
-			helper.assertTrue(ManaService.centi(s.owner) == before && CooldownService.ready(s.owner, Waymarks.POWER), "refusals are free");
-			helper.assertTrue(s.noises.isEmpty(), "refusals emit no horn noise");
-
-			s.stand(s.owner, 24, 0);
-			before = ManaService.centi(s.owner);
-			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "the 24th distinct cell fires through Z");
+			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "fresh ground fires from rest");
 			helper.assertTrue(ManaService.centi(s.owner) == before - 1800, "paid exactly once");
 			helper.assertTrue(CooldownService.remainingTicks(s.owner, Waymarks.POWER) == 3600, "three-minute cooldown");
-			helper.assertTrue(route.view().equals(saved.find(id).view()), "recent steps bypassed the ten-second count gate without changing counts");
+			speed(helper, s.owner, 0.4);
+			step(helper, s.owner, 1.0);
+			helper.assertValueEqual(s.owner.getDeltaMovement(), Vec3.ZERO, Component.literal("no automatic impulse"));
+			helper.assertTrue(s.marks(s.owner).isEmpty(), "standing does not publish a road");
+			helper.assertTrue(s.press(s.owner) == Outcome.ON_COOLDOWN && ManaService.centi(s.owner) == before - 1800,
+				"repeated press makes no payment");
 			helper.assertTrue(s.noises.equals(List.of(new Noise(s.owner.position(), 48))), "one 48-block noise centered at the caster");
+
+			s.advance(7);
+			s.walk(s.owner, 1, 6, 4);
+			speed(helper, s.owner, 0.4);
+			helper.assertTrue(s.marks(s.owner).size() == 2 && s.marks(s.owner).getFirst().kind().equals("start"), "one start and one direction");
+			helper.assertTrue(s.marks(s.owner).stream().allMatch(mark -> mark.end() == EARLY + 7 + 24_000),
+				"road lifetime begins at first publication and new marks share the same end");
+			s.advance(93);
+			s.stand(s.owner, 1, 4);
+			step(helper, s.owner, s.owner.getAttributeBaseValue(Attributes.STEP_HEIGHT));
+			speed(helper, s.owner, 0.25);
+			helper.assertFalse(SignService.signs(s.owner).stream().anyMatch(sign -> sign.id().equals(SignIds.WAYMARKS_RUN)),
+				"the run's sign clears at the deadline");
+			helper.assertTrue(route.view().containsAll(saved.find(id).view()), "walking on new ground preserves the old saved cells");
+
 		});
 	}
 
@@ -243,8 +288,7 @@ public class WaymarksGameTest {
 	public void roadIsSharedAndLowestSpeedEffectDoesNotStack(GameTestHelper helper) {
 		scene(helper, s -> {
 			ServerPlayer guest = s.player();
-			s.walk(s.owner, 0, 24, 0);
-			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "owner opens road");
+			s.startRoad(s.owner, 0, 24, 0);
 			s.stand(guest, 8, 0);
 			speed(helper, guest, 0.25);
 			helper.assertTrue(remaining(guest) == 24_000, "guest sees the road's remaining 20 minutes");
@@ -299,8 +343,9 @@ public class WaymarksGameTest {
 			}
 			s.walk(s.owner, 0, 24, 0);
 			speed(helper, s.owner, 0.30);
-			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "ordinary Z opened road");
-			speed(helper, s.owner, 0.25);
+			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "ordinary Z started the run");
+			speed(helper, s.owner, 0.40);
+			s.stand(s.owner, 23, 0);
 			int after = ManaService.fill(s.owner);
 			for (int i = 0; i < 79; i++) {
 				s.advance(5);
@@ -328,9 +373,9 @@ public class WaymarksGameTest {
 			var previousConnection = s.connections.getLast();
 			ItemStack leggings = TestUtil.master(helper, "storm_petrel", original.nameAndId(), 2);
 			s.equip(original, leggings);
-			s.walk(original, 0, 24, 0);
-			helper.assertTrue(s.press(original) == Outcome.FIRED, "the connected owner placed a road");
-			s.advance(100);
+			s.startRoad(original, 0, 24, 0);
+			step(helper, original, 1.0);
+			s.advance(40);
 			s.connections.remove(previousConnection);
 			var reconnected = ManaTestUtil.relog(helper, previousConnection);
 			s.connections.add(reconnected);
@@ -339,10 +384,12 @@ public class WaymarksGameTest {
 			owner.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
 			s.equip(owner, leggings);
 
+			step(helper, original, original.getAttributeBaseValue(Attributes.STEP_HEIGHT));
 			s.stand(owner, 24, 0);
+			step(helper, owner, owner.getAttributeBaseValue(Attributes.STEP_HEIGHT));
 			helper.assertTrue(BeatenPath.givenAway(owner), "reconnecting preserves the owner's remaining suppression");
 			speed(helper, owner, 0.25);
-			s.advance(300);
+			s.advance(360);
 			s.stand(owner, 24, 0);
 			helper.assertFalse(BeatenPath.givenAway(owner), "the suppression ends at the original 400-tick deadline");
 			helper.assertTrue(BeatenPath.applied(owner) > 0, "the personal bonus starts coming back");
@@ -353,21 +400,33 @@ public class WaymarksGameTest {
 	public void busyServerKeepsStarsWhenNewRoadsAreDecorated(GameTestHelper helper) {
 		scene(helper, s -> {
 			ServerPlayer starOwner = s.player();
-			Mark star = TrailMemory.place(s.level, starOwner.getUUID(), CatchFall.POWER, CatchFall.SMALL, s.start, 2400);
+			List<Mark> stars = new ArrayList<>();
 			try {
+				// Five 250-cell roads yield 250 decorations. Fill the global budget first with seven functional marks.
+				for (int i = 0; i < 7; i++) {
+					stars.add(TrailMemory.place(s.level, starOwner.getUUID(), CatchFall.POWER, CatchFall.SMALL, s.start, 2400));
+				}
 				for (int i = 0; i < 5; i++) {
 					ServerPlayer builder = i == 0 ? s.owner : s.player();
 					if (builder != s.owner) {
 						MasterService.allow(s.server, TestUtil.id("storm_petrel"), builder.nameAndId());
 						s.equip(builder, s.leggings.copy());
 					}
-					s.walk(builder, 0, 250, i);
-					helper.assertTrue(s.press(builder) == Outcome.FIRED, "each builder places a full road");
+					s.stand(builder, 0, 0);
+					helper.assertTrue(s.press(builder) == Outcome.FIRED, "each builder starts their run");
+					s.longWalk(builder, 249);
 				}
-				helper.assertTrue(CatchFall.marksOf(starOwner).contains(star), "crossing the global decoration budget preserves the older star");
-				helper.assertTrue(TrailMemory.size() <= 256, "global mark cap still applies");
+				helper.assertTrue(CatchFall.marksOf(starOwner).containsAll(stars), "crossing the global decoration budget preserves the older stars");
+				helper.assertTrue(TrailMemory.size() == 256, "global mark cap was reached");
+				List<Mark> owned = TrailMemory.marksOf(s.server, s.owner.getUUID());
+				for (int i = 0; i < 64; i++) {
+					stars.add(TrailMemory.place(s.level, s.owner.getUUID(), CatchFall.POWER, CatchFall.SMALL, s.start, 2400));
+				}
+				helper.assertTrue(TrailMemory.marksOf(s.server, s.owner.getUUID()).size() == 64 && s.marks(s.owner).isEmpty(),
+					"the owner cap evicts decorations before stars");
+				helper.assertFalse(owned.isEmpty(), "the owner had decorations before saturating the cap");
 			} finally {
-				TrailMemory.fade(star);
+				stars.forEach(TrailMemory::fade);
 			}
 		});
 	}
@@ -379,26 +438,33 @@ public class WaymarksGameTest {
 			ServerPlayer guest = s.player();
 			MasterService.allow(s.server, TestUtil.id("storm_petrel"), second.nameAndId());
 			s.equip(second, s.leggings.copy());
-			s.walk(s.owner, 0, 24, 0);
-			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "first road");
+			s.startRoad(s.owner, 0, 24, 0);
 			s.advance(200);
-			s.walk(second, 12, 36, 0);
-			helper.assertTrue(s.press(second) == Outcome.FIRED, "second road");
+			s.startRoad(second, 12, 36, 0);
 			s.stand(guest, 20, 0);
 			speed(helper, guest, 0.25);
 			helper.assertTrue(remaining(guest) == 24_000, "overlap uses latest expiry and one bonus");
-			BeatenPath.forget(s.owner);
+			s.owner.setOnGround(false);
 			CooldownService.resetAll(s.owner);
 			int before = ManaService.centi(s.owner);
-			helper.assertTrue(s.press(s.owner) == Outcome.REFUSED, "activation without enough recent steps refuses");
+			helper.assertTrue(s.press(s.owner) == Outcome.REFUSED, "activation in the air refuses");
 			helper.assertTrue(ManaService.centi(s.owner) == before && CooldownService.ready(s.owner, Waymarks.POWER), "failed replacement is free");
 			s.stand(guest, 5, 0);
 			speed(helper, guest, 0.25);
 			helper.assertTrue(remaining(guest) == 23_800, "first road still serves its exclusive cells");
 
-			s.walk(s.owner, 0, 24, 8);
+			s.stand(s.owner, 0, 8);
 			ManaService.fill(s.owner);
-			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "author can replace their previous road");
+			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "author can start a new run");
+			s.advance(100);
+			s.stand(s.owner, 0, 8);
+			BeatenPath.pass(guest);
+			speed(helper, guest, 0.25);
+			helper.assertTrue(s.marks(s.owner).stream().anyMatch(mark -> mark.kind().equals("start")
+				&& BlockPos.containing(mark.pos()).getZ() == s.cell(0, 0).getZ()), "standing through the entire run preserves the previous start");
+			CooldownService.resetAll(s.owner);
+			ManaService.fill(s.owner);
+			s.startRoad(s.owner, 0, 24, 8);
 			BeatenPath.pass(guest);
 			speed(helper, guest, 0.0);
 			s.stand(guest, 20, 0);
@@ -413,12 +479,15 @@ public class WaymarksGameTest {
 	@GameTest
 	public void shortTeleportAndDimensionChangeDoNotSupplySteps(GameTestHelper helper) {
 		scene(helper, s -> {
-			s.walk(s.owner, 0, 23, 0);
+			s.startRoad(s.owner, 0, 20, 0);
+			step(helper, s.owner, 1.0);
 			BeatenPath.onTeleport(s.owner);
-			s.stand(s.owner, 24, 0);
-			helper.assertTrue(s.press(s.owner) == Outcome.REFUSED, "a one-block teleport is not the 24th step");
-			s.stand(s.owner, 25, 0);
-			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "one more actual step makes a road");
+			s.stand(s.owner, 21, 0);
+			step(helper, s.owner, s.owner.getAttributeBaseValue(Attributes.STEP_HEIGHT));
+			speed(helper, s.owner, 0);
+			ServerPlayer stranger = s.player();
+			s.stand(stranger, 21, 0);
+			speed(helper, stranger, 0);
 			ServerPlayer below = s.player();
 			s.stand(below, 20, 0);
 			speed(helper, below, 0.25);
@@ -431,14 +500,18 @@ public class WaymarksGameTest {
 			helper.assertTrue(remaining(below) == 0, "a cached block at feet height cannot restore the old sign");
 
 			ServerPlayer guest = s.connected();
+			MasterService.allow(s.server, TestUtil.id("storm_petrel"), guest.nameAndId());
+			s.equip(guest, s.leggings.copy());
 			s.stand(guest, 20, 0);
-			speed(helper, guest, 0.25);
+			speed(helper, guest, 0.275);
 			ServerLevel nether = s.server.getLevel(Level.NETHER);
 			helper.assertTrue(nether != null, "test Nether exists");
 			Vec3 at = guest.position();
+			helper.assertTrue(s.press(guest) == Outcome.FIRED, "guest can start a run before changing worlds");
 			guest.teleportTo(nether, at.x, at.y, at.z, Set.of(), guest.getYRot(), guest.getXRot(), true);
 			try {
 				speed(helper, guest, 0);
+				step(helper, guest, guest.getAttributeBaseValue(Attributes.STEP_HEIGHT));
 				s.stand(guest, 20, 0);
 				speed(helper, guest, 0);
 				helper.assertTrue(remaining(guest) == 0, "same coordinates in another world have no sign");
@@ -456,29 +529,122 @@ public class WaymarksGameTest {
 	}
 
 	@GameTest
+	public void airAndMissingChunksBreakThePathWithoutLoadingThem(GameTestHelper helper) {
+		scene(helper, s -> {
+			int boundary = 16 - Math.floorMod(s.cell(0, 0).getX(), 16);
+			s.startRoad(s.owner, boundary - 1, boundary, 0);
+			ServerPlayer guest = s.player();
+			s.stand(guest, boundary, 0);
+			speed(helper, guest, 0.25);
+
+			// A stale ground flag at an unloaded destination does not cause a chunk read or a bridge.
+			BlockPos unloaded = s.cell(0, 0).offset(40_000, 0, 40_000);
+			helper.assertFalse(s.level.hasChunkAt(unloaded), "far chunk starts unloaded");
+			s.owner.snapTo(Vec3.atBottomCenterOf(unloaded.above()));
+			s.owner.setOnGround(true);
+			Waymarks.moved(s.owner);
+			helper.assertFalse(s.level.hasChunkAt(unloaded), "checking footing did not load the far chunk");
+			step(helper, s.owner, 0.6);
+			speed(helper, s.owner, 0.1875); // Only the ordinary shared-road exit fade remains.
+
+			s.stand(s.owner, boundary + 2, 0);
+			step(helper, s.owner, 1.0);
+			s.stand(s.owner, boundary + 3, 0);
+			s.stand(guest, boundary + 3, 0);
+			speed(helper, guest, 0.25);
+			BeatenPath.onTeleport(guest);
+			s.stand(guest, boundary + 2, 0);
+			speed(helper, guest, 0);
+
+			s.owner.snapTo(s.owner.getX() + 1, s.owner.getY() + 0.42, s.owner.getZ());
+			s.owner.setOnGround(false);
+			Waymarks.moved(s.owner);
+			step(helper, s.owner, 0.6);
+			s.stand(s.owner, boundary + 5, 0);
+			s.stand(s.owner, boundary + 6, 0);
+			s.stand(guest, boundary + 5, 0);
+			speed(helper, guest, 0);
+			s.stand(guest, boundary + 6, 0);
+			speed(helper, guest, 0.25);
+
+			BlockPos hole = s.cell(boundary + 7, 0);
+			s.set(hole, Blocks.AIR.defaultBlockState());
+			s.owner.snapTo(Vec3.atBottomCenterOf(hole.above()));
+			s.owner.setOnGround(true);
+			Waymarks.moved(s.owner);
+			step(helper, s.owner, .6);
+			s.stand(guest, boundary + 7, 0);
+			BeatenPath.onTeleport(guest);
+			BeatenPath.pass(guest);
+			speed(helper, guest, 0);
+		});
+	}
+
+	@GameTest
+	public void combatAndChangingLeggingsClearOnlyTheRunModifiers(GameTestHelper helper) {
+		scene(helper, s -> {
+			var step = s.owner.getAttribute(Attributes.STEP_HEIGHT);
+			var external = new AttributeModifier(TestUtil.id("test_step"), .2, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+			step.addTransientModifier(external);
+			s.startRoad(s.owner, 0, 1, 0);
+			step(helper, s.owner, 1.0);
+			s.owner.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
+			s.stand(s.owner, 2, 0);
+			step(helper, s.owner, .72);
+			helper.assertTrue(step.hasModifier(external.id()), "equipment cleanup preserved the other step modifier");
+			ServerPlayer guest = s.player();
+			s.stand(guest, 2, 0);
+			speed(helper, guest, 0);
+			s.stand(guest, 1, 0);
+			speed(helper, guest, .25);
+
+			s.owner.setItemSlot(EquipmentSlot.LEGS, s.leggings);
+			CooldownService.resetAll(s.owner);
+			ManaService.fill(s.owner);
+			s.startRoad(s.owner, 3, 4, 0);
+			CombatClock.start(s.owner);
+			BeatenPath.onCombatStarted(s.owner);
+			step(helper, s.owner, .72);
+			speed(helper, s.owner, 0);
+			s.stand(s.owner, 5, 0);
+			CooldownService.resetAll(s.owner);
+			int before = ManaService.centi(s.owner);
+			Outcome refusal = s.press(s.owner);
+			helper.assertTrue((refusal == Outcome.REFUSED || refusal == Outcome.SILENCED) && ManaService.centi(s.owner) == before
+				&& CooldownService.ready(s.owner, Waymarks.POWER), "combat press is free");
+			CombatClock.clear(s.owner);
+			s.stand(s.owner, 4, 0);
+			speed(helper, s.owner, .25);
+			step(helper, s.owner, .72);
+		});
+	}
+
+	@GameTest
 	public void nonFootTravelIsNotRememberedAndSleepSuppressesNoise(GameTestHelper helper) {
 		scene(helper, s -> {
 			ServerPlayer walker = s.connected();
 			MasterService.allow(s.server, TestUtil.id("storm_petrel"), walker.nameAndId());
 			s.equip(walker, s.leggings.copy());
-			s.walk(walker, 0, 23, 0);
+			s.stand(walker, 23, 0);
 			Entity horse = EntityTypes.HORSE.create(s.level, EntitySpawnReason.COMMAND);
 			horse.snapTo(walker.position());
 			s.level.addFreshEntity(horse);
 			try {
 				walker.startRiding(horse, true, false);
 				helper.assertTrue(walker.isPassenger(), "horse carries the wearer");
-				s.walk(walker, 24, 28, 0);
+				helper.assertTrue(s.press(walker) == Outcome.REFUSED, "riding refuses");
 				walker.stopRiding();
-				s.stand(walker, 29, 0);
-				helper.assertTrue(s.press(walker) == Outcome.REFUSED, "riding and dismount do not add cells");
 
 				walker.getAbilities().flying = true;
-				s.walk(walker, 30, 34, 0);
+				helper.assertTrue(s.press(walker) == Outcome.REFUSED, "creative flight refuses");
 				walker.getAbilities().flying = false;
+				walker.startFallFlying();
+				helper.assertTrue(s.press(walker) == Outcome.REFUSED, "elytra flight refuses");
+				walker.stopFallFlying();
 				s.stand(walker, 35, 0);
-				helper.assertTrue(s.press(walker) == Outcome.REFUSED, "flight and return to land do not add cells");
-
+				s.set(s.cell(35, 0).above(), Blocks.WATER.defaultBlockState());
+				helper.assertTrue(s.press(walker) == Outcome.REFUSED, "water refuses");
+				s.set(s.cell(35, 0).above(), Blocks.AIR.defaultBlockState());
 				s.stand(walker, 36, 0);
 				walker.setSleepingPos(s.cell(36, 0).above());
 				helper.assertTrue(walker.isSleeping(), "caster is sleeping");
@@ -493,24 +659,26 @@ public class WaymarksGameTest {
 	@GameTest
 	public void hornIsQuietForWicketAndMarksStayWithinBudget(GameTestHelper helper) {
 		scene(helper, s -> {
-			s.walk(s.owner, 0, 260, 0);
+			s.stand(s.owner, 0, 0);
 			ItemStack nightHag = TestUtil.master(helper, "night_hag", s.owner.nameAndId(), 2);
 			s.owner.setItemSlot(EquipmentSlot.CHEST, nightHag);
 			Wicket.start(s.owner);
 			helper.assertTrue(Wicket.wicketActive(s.owner.getUUID()), "Wicket is active on the presser");
 			helper.assertTrue(s.press(s.owner) == Outcome.FIRED && s.noises.isEmpty(), "Wicket suppresses the successful horn's detection event");
+			s.longWalk(s.owner, 260);
 			List<Mark> marks = s.marks(s.owner);
-			helper.assertTrue(marks.size() <= 64 && marks.stream().filter(mark -> mark.kind().equals("post")).count() == 31,
-				"250 cells use 31 posts and fit the owner's decoration cap");
+			helper.assertTrue(marks.size() == 50 && marks.getFirst().kind().equals("start"),
+				"250 cells give one start and 49 spaced marks, within the owner's decoration cap");
 			ServerPlayer guest = s.player();
-			s.stand(guest, 10, 0);
-			speed(helper, guest, 0);
-			s.stand(guest, 11, 0);
+			s.stand(guest, 9, 12); // 250th cell
 			speed(helper, guest, 0.25);
-			s.stand(guest, 260, 0);
+			s.stand(guest, 0, 0);
 			speed(helper, guest, 0.25);
+			BeatenPath.onTeleport(guest);
+			s.stand(guest, 10, 12); // 251st cell
+			speed(helper, guest, 0.0);
 			marks.forEach(TrailMemory::fade);
-			s.stand(guest, 200, 0);
+			s.stand(guest, 9, 12);
 			speed(helper, guest, 0.25);
 		});
 	}
