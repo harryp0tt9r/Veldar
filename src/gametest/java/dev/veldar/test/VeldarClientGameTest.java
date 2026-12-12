@@ -1929,14 +1929,14 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 
 	/**
 	 * 0.2.1: the power table reaches the client with the join: not EMPTY, the very table the server published (revision and
-	 * all), with the 33 powers and the 10 master files.
+	 * all), with the 34 powers and the 10 master files.
 	 */
 	private static void powerTableSync(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		context.waitFor(mc -> ClientPowerTable.get() != PowerTable.EMPTY, 40);
 		PowerTable client = context.computeOnClient(mc -> ClientPowerTable.get());
 		PowerTable server = singleplayer.getServer().computeOnServer(s -> PowerTables.server());
 		check(client.revision() > 0, "the client's table is a published one: revision " + client.revision());
-		check(client.defs().size() == 33 && client.masters().size() == 10, "33 powers and 10 master files: " + client.defs().size() + ", " + client.masters().size());
+		check(client.defs().size() == 34 && client.masters().size() == 10, "34 powers and 10 master files: " + client.defs().size() + ", " + client.masters().size());
 		check(client.equals(server), "the client holds what the server published");
 		check(client != server, "a copy, not the server's own object");
 	}

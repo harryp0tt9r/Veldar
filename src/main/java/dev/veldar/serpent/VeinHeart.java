@@ -22,6 +22,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -102,6 +103,12 @@ public final class VeinHeart {
 	/** Tests only: whether this player's pause is running. */
 	public static boolean paused(ServerPlayer player, Rules rules) {
 		return paused(player.getUUID(), now(player.level().getServer()), rules);
+	}
+
+	/** @deprecated The vein no longer leaves a standing heart or draws a strand to it. */
+	@Deprecated(forRemoval = true)
+	public static int threads() {
+		return 0;
 	}
 
 	private static long now(MinecraftServer server) {
@@ -203,14 +210,27 @@ public final class VeinHeart {
 
 		@Override
 		public @Nullable List<BlockBreaker.Target> next(BlockBreaker.Job job) {
-			if (weak && job.broken() >= rules.weakMaxBlocks()) return null;
+			if ((weak && job.broken() >= rules.weakMaxBlocks()) || !sounding(job)) return null;
 			BlockBreaker.Target target = pending.pollFirst();
 			return target == null ? null : List.of(target);
 		}
 
 		@Override
+		public boolean matches(BlockState queued, BlockState current) {
+			if (queued.equals(current)) return true;
+			return current.is(queued.getBlock()) && queued.hasProperty(BlockStateProperties.LIT)
+				&& queued.setValue(BlockStateProperties.LIT, current.getValue(BlockStateProperties.LIT)).equals(current);
+		}
+
+		private boolean sounding(BlockBreaker.Job job) {
+			LoadoutEntry entry = LoadoutService.sounding(player, POWER);
+			return entry != null && job.instance().equals(entry.instance());
+		}
+
+		@Override
 		public BlockBreaker.Verdict before(BlockBreaker.Job job, BlockBreaker.Target target) {
 			paid = 0;
+			if (!sounding(job)) return BlockBreaker.Verdict.STOP;
 			BlockState state = target.state();
 			if (!state.is(VeldarTags.VEIN_ORES) || PlacedBlocks.contains(level, target.pos())
 				|| BlockGuards.closedToAll(level, player, target.pos(), state) != null) return BlockBreaker.Verdict.SKIP;

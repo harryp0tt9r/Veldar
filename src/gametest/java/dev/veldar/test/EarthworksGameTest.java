@@ -2,6 +2,7 @@ package dev.veldar.test;
 
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
@@ -10,17 +11,22 @@ import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
+import net.fabricmc.fabric.api.event.player.ItemEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.fabric.impl.networking.RegistrationPayload;
 
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.block.BlockGuards;
 import dev.veldar.block.PlacedBlocks;
+import dev.veldar.item.VeldarComponents;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
 import dev.veldar.net.EarthworksPreviewPayload;
@@ -31,6 +37,12 @@ import dev.veldar.sign.SignService;
 
 @SuppressWarnings("UnstableApiUsage")
 public class EarthworksGameTest {
+	private static Predicate<UseOnContext> veto = context -> false;
+
+	static {
+		ItemEvents.USE_ON.register(context -> veto.test(context) ? InteractionResult.FAIL : null);
+	}
+
 	@GameTest
 	public void previewConfirmationAndMaterialBudget(GameTestHelper helper) {
 		withBuilder(helper, (scene, conn) -> {
@@ -128,6 +140,51 @@ public class EarthworksGameTest {
 			helper.assertTrue(scene.is(center, Blocks.CLAY), "confirm the new material");
 			helper.assertValueEqual(ManaService.centi(player), 50, "one unit was spent");
 			helper.assertValueEqual(player.getOffhandItem().getCount(), 5, "one block was spent");
+		});
+		helper.succeed();
+	}
+
+	@GameTest
+	public void placementHonorsTheItemUseEvent(GameTestHelper helper) {
+		withBuilder(helper, (scene, conn) -> {
+			ServerPlayer player = conn.player();
+			BlockPos anchor = scene.set(3, 2, 2, Blocks.STONE);
+			BlockPos target = scene.set(3, 2, 3, Blocks.AIR);
+			aimFromSouth(player, anchor);
+			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.DIRT));
+			press(player);
+			helper.assertValueEqual(lastPreview(conn), List.of(target), "one cell was offered");
+			veto = context -> context.getPlayer() == player && context.getClickedPos().equals(target);
+			try {
+				press(player);
+			} finally {
+				veto = context -> false;
+			}
+			helper.assertTrue(scene.air(target), "the item use veto blocked placement");
+			helper.assertValueEqual(player.getOffhandItem().getCount(), 1, "the refused ground stays in the offhand");
+			helper.assertValueEqual(ManaService.centi(player), 1000, "the refused block costs no Ether");
+		});
+		helper.succeed();
+	}
+
+	@GameTest
+	public void requiresASolidFaceAndOrdinaryGround(GameTestHelper helper) {
+		withBuilder(helper, (scene, conn) -> {
+			ServerPlayer player = conn.player();
+			scene.set(3, 1, 2, Blocks.STONE);
+			BlockPos anchor = scene.set(3, 2, 2, Blocks.TORCH);
+			aimFromSouth(player, anchor);
+			ItemStack dirt = new ItemStack(Items.DIRT);
+			player.setItemInHand(InteractionHand.OFF_HAND, dirt);
+			press(player);
+			helper.assertFalse(SignService.has(player, Earthworks.POWER), "a torch cannot support a strip");
+
+			scene.set(3, 2, 2, Blocks.STONE);
+			dirt.set(VeldarComponents.ARTIFACT, Artifacts.data(player.getMainHandItem()));
+			press(player);
+			helper.assertFalse(SignService.has(player, Earthworks.POWER), "ground with a master component cannot be consumed");
+			helper.assertValueEqual(dirt.getCount(), 1, "the artifact stays in the offhand");
+			helper.assertValueEqual(ManaService.centi(player), 1000, "the two refusals cost nothing");
 		});
 		helper.succeed();
 	}

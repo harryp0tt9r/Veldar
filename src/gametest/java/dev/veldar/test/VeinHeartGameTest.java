@@ -36,6 +36,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.PlacedBlocks;
+import dev.veldar.data.MasterRegistry;
 import dev.veldar.mana.DripService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
@@ -455,6 +456,47 @@ public class VeinHeartGameTest {
 					run(p, 20);
 					helper.assertValueEqual(scene.count(third, Blocks.IRON_ORE), 0, Component.literal("the third pulls"));
 				});
+			} finally {
+				done(scene, p);
+			}
+		}, "great_serpent");
+		helper.succeed();
+	}
+
+	@GameTest(skyAccess = true)
+	public void droppingTheMasterStageStopsTheCurrentVein(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			BlockScene scene = new BlockScene(helper);
+			FakePlayer p = miner(helper, GameType.SURVIVAL);
+			try {
+				List<BlockPos> row = scene.line(0, 2, 3, Direction.EAST, 4, Blocks.IRON_ORE);
+				p.gameMode.destroyBlock(row.getFirst());
+				run(p, 4);
+				helper.assertTrue(scene.air(row.get(1)), "the first neighbor was pulled");
+				MasterRegistry.get(scene.level.getServer()).setStage(TestUtil.id("great_serpent"), 0);
+				run(p, 10);
+				helper.assertValueEqual(scene.count(row, Blocks.IRON_ORE), 2, "queued ore stays after the passive is lost");
+				helper.assertValueEqual(ManaService.centi(p), 1000 - DROP, "the canceled pulls cost nothing");
+				helper.assertTrue(BlockBreaker.jobsOf(p).isEmpty(), "the job ended");
+			} finally {
+				done(scene, p);
+			}
+		}, "great_serpent");
+		helper.succeed();
+	}
+
+	@GameTest(skyAccess = true)
+	public void lightingQueuedRedstoneDoesNotCutOffTheVein(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			BlockScene scene = new BlockScene(helper);
+			FakePlayer p = miner(helper, GameType.SURVIVAL);
+			try {
+				List<BlockPos> row = scene.line(0, 2, 3, Direction.EAST, 3, Blocks.REDSTONE_ORE);
+				p.gameMode.destroyBlock(row.getFirst());
+				scene.setAbs(row.get(1), Blocks.REDSTONE_ORE.defaultBlockState().setValue(BlockStateProperties.LIT, true));
+				run(p, 10);
+				helper.assertValueEqual(scene.count(row, Blocks.REDSTONE_ORE), 0, "the lit ore and its neighbor were pulled");
+				helper.assertValueEqual(ManaService.centi(p), 1000 - 2 * DROP, "the two actual pulls were paid");
 			} finally {
 				done(scene, p);
 			}

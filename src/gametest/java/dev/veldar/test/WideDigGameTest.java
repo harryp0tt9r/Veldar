@@ -32,12 +32,14 @@ import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.BlockGuards;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleItemStrike;
+import dev.veldar.cooldown.CooldownService;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.DripService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
 import dev.veldar.power.GrantSource;
+import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.ManaClass;
 import dev.veldar.power.PowerGrant;
@@ -190,7 +192,20 @@ public class WideDigGameTest {
 					helper.assertTrue(planeGone(scene, cube, middle, Direction.Axis.Y), "the earned upgrade digs the nine-block plane");
 					helper.assertTrue(LoadoutService.sounding(p, TestUtil.id("trench")) != null,
 						"the upgraded shovel still has Trench on X");
+
+					scene.cube(0, 0, 3, 13, 1, 4, Blocks.STONE);
+					List<BlockPos> field = scene.cube(0, 1, 3, 13, 2, 4, Blocks.DIRT);
+					scene.cube(0, 3, 3, 13, 3, 4, Blocks.AIR);
+					Vec3 feet = Vec3.atBottomCenterOf(scene.abs(1, 3, 3));
+					p.snapTo(feet.x, feet.y, feet.z);
+					p.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(scene.abs(3, 3, 3)));
+					var trench = KeyPressHandler.handle(p, PowerKey.X);
+					helper.assertTrue(trench != null && trench.fired().equals(List.of(TestUtil.id("trench"))), "X still starts the trench");
+					BlockBreaker.runPasses(List.of(p), 12);
+					helper.assertValueEqual(scene.count(field, Blocks.DIRT), field.size() - 32, "the trench never triggered extra 3x3 swings");
+					helper.assertTrue(scene.air(scene.abs(3, 2, 3)) && scene.air(scene.abs(10, 1, 4)), "both ends of the trench were dug");
 				} finally {
+					CooldownService.resetAll(p);
 					done(scene, p);
 				}
 			}, "earth_rumble");

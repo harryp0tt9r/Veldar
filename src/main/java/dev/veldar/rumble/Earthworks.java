@@ -44,6 +44,7 @@ import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerEffect;
 import dev.veldar.power.PowerEffects;
+import dev.veldar.protect.Protection;
 import dev.veldar.sign.SignService;
 
 /** Stage-II shovel work: preview a short strip and commit only the cells the player saw. */
@@ -112,18 +113,19 @@ public final class Earthworks implements PowerEffect {
 		ItemStack offhand = player.getOffhandItem();
 		BlockHitResult hit = aim(player);
 		if (artifact == null || !player.mayBuild() || !(offhand.getItem() instanceof BlockItem item)
-			|| hit == null || hit.isInside() || hit.getDirection() == Direction.DOWN
-			|| !allowedAnchor(level, player, hit.getBlockPos())) {
+			|| Protection.isArtifact(offhand) || Protection.needsKeeping(offhand)
+			|| hit == null || hit.isInside() || hit.getDirection() == Direction.DOWN) {
 			cancel(player);
 			return EffectResult.refused();
 		}
 		BlockState ground = item.getBlock().defaultBlockState();
-		if (!ground.is(VeldarTags.EARTHWORKS_GROUND) || !item.getBlock().isEnabled(level.enabledFeatures())) {
+		Aim aim = Aim.of(player, hit);
+		if (!ground.is(VeldarTags.EARTHWORKS_GROUND) || !item.getBlock().isEnabled(level.enabledFeatures())
+			|| !allowedAnchor(level, player, aim)) {
 			cancel(player);
 			return EffectResult.refused();
 		}
 
-		Aim aim = Aim.of(player, hit);
 		int unit = player.isCreative() ? 0 : ManaService.cost(ctx);
 		List<BlockPos> cells = cells(level, player, aim, ground, capacity(ctx, unit));
 		Preview prior = PREVIEWS.get(player);
@@ -149,7 +151,7 @@ public final class Earthworks implements PowerEffect {
 		}
 		boolean placed = false;
 		for (BlockPos pos : cells) {
-			if (!prior.holds(player) || !player.mayBuild() || !allowedAnchor(level, player, aim.anchor())
+			if (!prior.holds(player) || !player.mayBuild() || !allowedAnchor(level, player, aim)
 				|| (unit > 0 && ManaService.shortfall(player, ctx.grant(), unit) != null)) break;
 			placed |= place(ctx, pos, item, ground, prior, unit);
 		}
@@ -162,7 +164,7 @@ public final class Earthworks implements PowerEffect {
 		BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), preview.aim().face(), pos, false);
 		if (!allowedCell(level, player, pos, ground)
 			|| UseBlockCallback.EVENT.invoker().interact(player, level, InteractionHand.OFF_HAND, hit) != InteractionResult.PASS
-			|| !preview.holds(player) || !player.mayBuild() || !allowedAnchor(level, player, preview.aim().anchor())
+			|| !preview.holds(player) || !player.mayBuild() || !allowedAnchor(level, player, preview.aim())
 			|| !allowedCell(level, player, pos, ground) || (unit > 0 && ManaService.shortfall(player, ctx.grant(), unit) != null)) return false;
 		ItemStack material = player.getOffhandItem();
 		BlockPlaceContext placement = new BlockPlaceContext(player, InteractionHand.OFF_HAND, material, hit);
@@ -170,8 +172,8 @@ public final class Earthworks implements PowerEffect {
 		int count = material.getCount();
 		boolean installed = false;
 		try {
-			item.place(placement);
-			installed = level.getBlockState(pos).is(item.getBlock());
+			InteractionResult result = material.useOn(placement);
+			installed = result.consumesAction() && loaded(level, pos) && level.getBlockState(pos).is(item.getBlock());
 			return installed;
 		} finally {
 			if (!installed) {
@@ -212,10 +214,11 @@ public final class Earthworks implements PowerEffect {
 		return level.isInsideBuildHeight(pos.getY()) && level.hasChunkAt(pos);
 	}
 
-	private static boolean allowedAnchor(ServerLevel level, ServerPlayer player, BlockPos pos) {
+	private static boolean allowedAnchor(ServerLevel level, ServerPlayer player, Aim aim) {
+		BlockPos pos = aim.anchor();
 		if (!loaded(level, pos)) return false;
 		BlockState state = level.getBlockState(pos);
-		return !state.isAir() && Columns.protect(level, player, pos, state) == null;
+		return state.isFaceSturdy(level, pos, aim.face()) && Columns.protect(level, player, pos, state) == null;
 	}
 
 	private static boolean allowedCell(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState ground) {

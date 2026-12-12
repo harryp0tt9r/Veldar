@@ -96,7 +96,7 @@ import dev.veldar.power.table.PowerTables;
  */
 public class PowerTableGameTest {
 	/**
-	 * The 33 powers of docs/MASTER_POWERS.md (the 30 and three named parts), typed out on their own so a typo in a JSON
+	 * The 34 power definitions, typed out on their own so a typo in a JSON
 	 * file fails here: master, power, name, kind, key, stage, cooldown in ticks (seconds x 20), Ether price, cost class
 	 * (null = free), conditions and the params of the definition. Priority is 10 x stage.
 	 */
