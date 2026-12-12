@@ -38,6 +38,7 @@ import dev.veldar.combat.CanAffect;
 import dev.veldar.mana.DripService;
 import dev.veldar.memory.MemoryHooks;
 import dev.veldar.mana.ManaService;
+import dev.veldar.petrel.BeatenPath;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
@@ -265,10 +266,17 @@ public final class CatchFall {
 		int token = nextLeapToken;
 		nextLeapToken = token == Integer.MIN_VALUE ? -1 : token - 1;
 		fall.pendingLeap = new PendingLeap(origin, now(player.level().getServer()) + LEAP_TAKEOFF_TIMEOUT, token);
+		BeatenPath.breakSteps(player);
 		player.resetFallDistance();
 		player.setIgnoreFallDamageFromCurrentImpulse(true, origin);
 		// In one client tick the motion is applied and the pong is sent before the client reports its next movement.
 		player.connection.send(new ClientboundBundlePacket(List.of(impulse(player, velocity), new ClientboundPingPacket(token))));
+	}
+
+	/** The launch and powered flight cannot be sampled as a footstep, even before the client acknowledges takeoff. */
+	public static boolean leapPending(ServerPlayer player) {
+		Fall fall = FALLS.get(player.getUUID());
+		return fall != null && fall.pendingLeap != null && fall.level.equals(player.level().dimension());
 	}
 
 	/** A pong for this flight comes after any movement the client sent before it received the launch. */

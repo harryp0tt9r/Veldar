@@ -118,6 +118,7 @@ public final class SignRow {
 		TextureAtlas gui = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.GUI);
 		Identifier id = sign.id();
 		Identifier sprite = sign.sprite();
+		if (id.equals(SignIds.WAYMARKS_RUN)) sprite = Veldar.id("sign/waymarks");
 		if (id.equals(SignIds.BINDWEED_WALL)) sprite = Veldar.id("sign/bindweed");
 		if (id.equals(SignIds.BINDWEED_REFUSED) || id.equals(SignIds.ADDER_REFUSED)
 			|| id.equals(SignIds.WAYMARKS_REFUSED) || id.equals(SignIds.LEAP_REFUSED) || id.equals(SignIds.EARTHWORKS_REFUSED)) sprite = Veldar.id("sign/bindweed_unavailable");

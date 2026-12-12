@@ -2,7 +2,6 @@ package dev.veldar.petrel;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -10,8 +9,10 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -20,8 +21,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
@@ -33,6 +40,8 @@ import dev.veldar.artifact.Artifacts;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.patrol.Wicket;
 import dev.veldar.power.EffectResult;
+import dev.veldar.power.LoadoutEntry;
+import dev.veldar.power.LoadoutService;
 import dev.veldar.power.Notice;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerDef;
@@ -41,23 +50,26 @@ import dev.veldar.power.PowerEffects;
 import dev.veldar.power.Powers;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
+import dev.veldar.starfall.CatchFall;
 import dev.veldar.text.Cues.Cue;
 import dev.veldar.trail.Mark;
 import dev.veldar.trail.TrailMemory;
 
-/**
- * Вешки. Recent on-foot cells and shared roads live in server memory. The persistent RouteData counts still belong to
- * the leggings. The gameplay index is independent of TrailMemory, whose shared particle budget can evict decorations.
- */
+/** A short personal run records a shared road. Both are server memory, independent of the leggings' saved RouteData. */
 public final class Waymarks {
 	public static final Identifier POWER = Veldar.id("waymarks");
-	private static final int MAX_RECENT = 250;
+	private static final Identifier STEP_MODIFIER = Veldar.id("waymarks_step");
+	private static final int MAX_CELLS = 250;
 	private static final int NOISE_RADIUS = 48;
-	private static final String POST = "post";
-	private static final String GROUND = "ground";
-	private static final DustParticleOptions PALE_DUST = new DustParticleOptions(BeatenPath.DUST, 0.9F);
-	private static final Map<UUID, Recent> RECENT = new HashMap<>();
+	private static final String START = "start";
+	private static final double CONTACT_DEPTH = 1.0E-5;
+	private static final double EPS = 1.0E-9;
+	private static final DustParticleOptions ROAD_DUST = new DustParticleOptions(BeatenPath.DUST, 1.30F);
+	private static final DustParticleOptions TIP_DUST = new DustParticleOptions(0xDB8A3D, 1.40F);
+	private static final DustParticleOptions START_DUST = new DustParticleOptions(0xFFD37C, 1.35F);
+	private static final Map<UUID, Run> RUNS = new HashMap<>();
 	private static final Map<UUID, Road> ROADS = new HashMap<>();
 	private static final Map<UUID, Ride> RIDERS = new HashMap<>();
 	private static final Map<ResourceKey<Level>, Long2ObjectOpenHashMap<List<Road>>> CELLS = new HashMap<>();
@@ -67,19 +79,52 @@ public final class Waymarks {
 		void sound(ServerPlayer caster, Vec3 origin, int radius);
 	}
 
-	/** Ищейка uses the caster's location for the noise, even though the audible horn is at the start of the road. */
 	public static final Event<HornNoise> HORN_NOISE = EventFactory.createArrayBacked(HornNoise.class, listeners -> (caster, origin, radius) -> {
 		for (HornNoise listener : listeners) listener.sound(caster, origin, radius);
 	});
 
-	private record Cell(ResourceKey<Level> level, long position) {
+	private record Rules(int runTicks, double runBonus, double stepHeight, int cells, int duration, double bonus,
+			double cap, int exitRamp, int markerSpacing) {
+		static Rules read(PowerDef def) {
+			return new Rules(Math.max(1, Math.round(def.param("run_ticks", 100))), exact(def, "run_bonus", .40F),
+				Math.clamp(exact(def, "step_height", 1F), 0.0, 1.0),
+				Math.clamp(Math.round(def.param("cells", MAX_CELLS)), 2, MAX_CELLS),
+				Math.max(1, Math.round(def.param("duration_ticks", 24_000))), exact(def, "bonus", .25F),
+				exact(def, "stack_cap", .40F), Math.max(0, Math.round(def.param("exit_ramp_ticks", 20))),
+				Math.max(4, Math.round(def.param("marker_spacing", 5))));
+		}
 	}
 
-	private record Recent(UUID instance, LinkedHashSet<Cell> cells) {
+	private record Support(BlockPos cell, Vec3 feet) {
+		Vec3 surface() {
+			return new Vec3(cell.getX() + 0.5, feet.y + 0.12, cell.getZ() + 0.5);
+		}
 	}
 
-	private record Road(UUID owner, ResourceKey<Level> level, List<Long> cells, List<Mark> marks, long end, int duration,
-			double bonus, double cap, int exitRamp) {
+	private static final class Run {
+		final ServerPlayer player;
+		final UUID instance;
+		final ResourceKey<Level> level;
+		final Rules rules;
+		final int stage;
+		final long end;
+		@Nullable Support previous;
+		@Nullable Road road;
+		boolean recordStart;
+
+		Run(ServerPlayer player, UUID instance, Support start, Rules rules, int stage, long now) {
+			this.player = player;
+			this.instance = instance;
+			this.level = player.level().dimension();
+			this.rules = rules;
+			this.stage = stage;
+			this.end = now + rules.runTicks();
+			this.previous = start;
+			this.recordStart = true;
+		}
+	}
+
+	private record Road(UUID owner, ResourceKey<Level> level, LongOpenHashSet cells, List<Mark> marks, long end, Rules rules) {
 	}
 
 	private record Ride(Road road, long leftAt) {
@@ -91,6 +136,11 @@ public final class Waymarks {
 	public static void init() {
 		PowerEffects.register(POWER, new PowerEffect() {
 			@Override
+			public EffectResult precheck(PowerContext ctx) {
+				return canStart(ctx.player()) ? EffectResult.PROCEED : refuse();
+			}
+
+			@Override
 			public EffectResult apply(PowerContext ctx) {
 				return press(ctx);
 			}
@@ -101,68 +151,38 @@ public final class Waymarks {
 			}
 		});
 		TrailMemory.decorator(POWER, Waymarks::viewRadius, Waymarks::paint);
+		VeldarScheduler.every(1, "waymarks_run", Waymarks::tick);
 		VeldarScheduler.every(BeatenPath.PERIOD, "waymarks", Waymarks::expire);
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> clear());
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> clear());
 	}
 
-	/** A cell entered on foot, including visits that hit the persistent count's ten-second gate. */
-	static void entered(ServerPlayer player, UUID instance, ResourceKey<Level> level, long position) {
-		Recent recent = RECENT.get(player.getUUID());
-		if (recent == null || !recent.instance().equals(instance)) {
-			recent = new Recent(instance, new LinkedHashSet<>());
-			RECENT.put(player.getUUID(), recent);
-		}
-		Cell cell = new Cell(level, position);
-		recent.cells().remove(cell);
-		recent.cells().add(cell);
-		if (recent.cells().size() > MAX_RECENT) recent.cells().removeFirst();
-	}
-
-	static void forgetWalk(ServerPlayer player) {
-		RECENT.remove(player.getUUID());
+	private static boolean canStart(ServerPlayer player) {
+		return player.isAlive() && !player.isSpectator() && !CombatClock.inCombat(player)
+			&& !CatchFall.leapPending(player) && footing(player) != null;
 	}
 
 	private static EffectResult press(PowerContext ctx) {
 		ServerPlayer player = ctx.player();
 		ArtifactData artifact = Artifacts.data(ctx.stack());
-		Recent recent = RECENT.get(player.getUUID());
-		if (artifact == null || recent == null || !recent.instance().equals(artifact.instance())) return refuse();
-
-		ServerLevel level = player.level();
-		ResourceKey<Level> dimension = level.dimension();
-		PowerDef def = ctx.power();
-		int maxCells = Math.clamp(Math.round(def.param("cells", MAX_RECENT)), 1, MAX_RECENT);
-		int minCells = Math.clamp(Math.round(def.param("min_cells", 24)), 1, MAX_RECENT);
-		List<Long> path = new ArrayList<>();
-		for (Cell cell : recent.cells()) {
-			if (dimension.equals(cell.level())) path.add(cell.position());
-		}
-		path = List.copyOf(path.subList(Math.max(0, path.size() - maxCells), path.size()));
-		if (path.size() < minCells) return refuse();
-
-		int duration = Math.max(1, Math.round(def.param("duration_ticks", 24_000)));
-		int spacing = Math.max(1, Math.round(def.param("marker_spacing", 8)));
-		double bonus = exact(def, "bonus", 0.25F);
-		double cap = exact(def, "stack_cap", 0.40F);
+		Support start = footing(player);
+		if (artifact == null || start == null) return refuse();
 		UUID owner = player.getUUID();
-		removeRoad(owner);
-		List<Mark> marks = decorate(level, owner, path, duration, spacing);
-		int exitRamp = Math.max(0, Math.round(def.param("exit_ramp_ticks", 20)));
-		Road road = new Road(owner, dimension, path, marks, now(level.getServer()) + duration, duration, bonus, cap, exitRamp);
-		ROADS.put(owner, road);
-		Long2ObjectOpenHashMap<List<Road>> cells = CELLS.computeIfAbsent(dimension, ignored -> new Long2ObjectOpenHashMap<>());
-		for (long cell : path) cells.computeIfAbsent(cell, ignored -> new ArrayList<>()).add(road);
-
+		ServerLevel level = player.level();
+		PowerDef def = ctx.power();
+		Rules rules = Rules.read(def);
+		RUNS.put(owner, new Run(player, artifact.instance(), start, rules, ctx.grant().minStage(), now(level.getServer())));
+		applyStep(player, rules.stepHeight());
 		int giveAway = Math.max(0, Math.round(def.param("give_away_ticks", 400)));
 		if (giveAway > 0) BeatenPath.giveAway(player, BeatenPath.now(level.getServer()) + giveAway);
 		else BeatenPath.refreshSpeed(player);
-		Vec3 start = surface(path.getFirst());
-		level.playSound(null, start.x, start.y, start.z, SoundEvents.GOAT_HORN_SOUND_VARIANTS.getFirst().value(),
+		SignService.set(player, SignIds.WAYMARKS_RUN, rules.runTicks(), rules.runTicks(), Sign.NO_NUMBER);
+		Vec3 origin = player.position();
+		level.playSound(null, origin.x, origin.y, origin.z, SoundEvents.GOAT_HORN_SOUND_VARIANTS.getFirst().value(),
 			SoundSource.PLAYERS, Math.max(0F, def.param("horn_volume", 3F)), 1F);
 		if (!player.isSleeping() && !Wicket.wicketActive(owner)) {
 			try {
-				HORN_NOISE.invoker().sound(player, player.position(), NOISE_RADIUS);
+				HORN_NOISE.invoker().sound(player, origin, NOISE_RADIUS);
 			} catch (RuntimeException e) {
 				Veldar.LOGGER.error("[Veldar] шум рога Вешек", e);
 			}
@@ -176,6 +196,134 @@ public final class Waymarks {
 
 	private static long now(MinecraftServer server) {
 		return TrailMemory.now(server);
+	}
+
+	private static void tick(MinecraftServer server) {
+		if (RUNS.isEmpty()) return;
+		for (Run run : List.copyOf(RUNS.values())) {
+			ServerPlayer player = run.player;
+			if (!stillWearing(player, run) || !update(run, now(server))) {
+				cancel(player);
+				BeatenPath.refreshSpeed(player);
+				continue;
+			}
+			BeatenPath.refreshSpeed(player);
+		}
+	}
+
+	private static boolean stillWearing(ServerPlayer player, Run run) {
+		LoadoutEntry entry = LoadoutService.sounding(player, POWER);
+		return entry != null && entry.slot().equipmentSlot() == EquipmentSlot.LEGS && entry.instance().equals(run.instance);
+	}
+
+	/** Samples accepted movement, including ground changes when several packets arrive in one server tick. */
+	public static void moved(ServerPlayer player) {
+		Run run = RUNS.get(player.getUUID());
+		if (run == null) return;
+		if (!update(run, now(player.level().getServer()))) cancel(player);
+		BeatenPath.refreshSpeed(player);
+	}
+
+	private static boolean update(Run run, long now) {
+		ServerPlayer player = run.player;
+		ArtifactData worn = Artifacts.data(player.getItemBySlot(EquipmentSlot.LEGS));
+		if (now >= run.end || !player.isAlive() || player.isSpectator() || CombatClock.inCombat(player)
+			|| !run.level.equals(player.level().dimension()) || worn == null || !run.instance.equals(worn.instance())
+			|| worn.stage() < run.stage) return false;
+		Support current = CatchFall.leapPending(player) ? null : footing(player);
+		if (current == null) {
+			pause(run);
+			return true;
+		}
+		Support previous = run.previous;
+		run.previous = current;
+		applyStep(player, run.rules.stepHeight());
+		if (previous == null || current.cell().equals(previous.cell())) return true;
+		int dx = current.cell().getX() - previous.cell().getX();
+		int dz = current.cell().getZ() - previous.cell().getZ();
+		boolean moved = current.feet().x != previous.feet().x || current.feet().z != previous.feet().z;
+		if (moved && (dx != 0 || dz != 0) && Math.abs(dx) <= 1 && Math.abs(dz) <= 1
+			&& Math.abs(current.cell().getY() - previous.cell().getY()) <= 1) {
+			record(run, previous, current, dx, dz, now);
+		}
+		run.recordStart = false;
+		return true;
+	}
+
+	static void cancel(ServerPlayer player) {
+		Run run = RUNS.remove(player.getUUID());
+		if (run == null) return;
+		applyStep(player, 0.0);
+		SignService.remove(player, SignIds.WAYMARKS_RUN);
+	}
+
+	static void interrupt(ServerPlayer player) {
+		Run run = RUNS.get(player.getUUID());
+		if (run == null || run.previous == null) return;
+		pause(run);
+		BeatenPath.refreshSpeed(player);
+	}
+
+	private static void pause(Run run) {
+		run.previous = null;
+		run.recordStart = false;
+		applyStep(run.player, 0.0);
+	}
+
+	private static void applyStep(ServerPlayer player, double height) {
+		AttributeInstance step = player.getAttribute(Attributes.STEP_HEIGHT);
+		if (step == null) return;
+		AttributeModifier current = step.getModifier(STEP_MODIFIER);
+		if (height <= 0.0) {
+			if (current != null) step.removeModifier(STEP_MODIFIER);
+			return;
+		}
+
+		double effective = step.getValue();
+		if (current != null && Math.abs(effective - height) < EPS) return;
+		if (current == null && effective >= height) return;
+		// STEP_HEIGHT is synced by vanilla. Account for other operations when targeting the final height with our additive term.
+		double baseMultiplier = 1.0;
+		double totalMultiplier = 1.0;
+		for (AttributeModifier modifier : step.getModifiers()) {
+			if (modifier.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_BASE) baseMultiplier += modifier.amount();
+			if (modifier.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL) totalMultiplier *= 1.0 + modifier.amount();
+		}
+		double scale = baseMultiplier * totalMultiplier;
+		double present = current == null ? 0.0 : current.amount();
+		double amount = scale > EPS ? (height - effective) / scale + present : 0.0;
+		if (amount <= EPS) {
+			if (current != null) step.removeModifier(STEP_MODIFIER);
+		} else if (current == null || Math.abs(current.amount() - amount) >= EPS) {
+			step.addOrUpdateTransientModifier(new AttributeModifier(STEP_MODIFIER, amount, AttributeModifier.Operation.ADD_VALUE));
+		}
+	}
+
+	private static void record(Run run, Support previous, Support current, int dx, int dz, long now) {
+		ServerLevel level = run.player.level();
+		UUID owner = run.player.getUUID();
+		Road road = run.road;
+		String direction = Integer.toString((dz + 1) * 3 + dx + 1);
+		if (road == null) {
+			removeRoad(owner);
+			road = new Road(owner, run.level, new LongOpenHashSet(), new ArrayList<>(), now + run.rules.duration(), run.rules);
+			run.road = road;
+			ROADS.put(owner, road);
+			if (run.recordStart) addCell(level, road, previous, START, now);
+			addCell(level, road, current, run.recordStart ? direction : START, now);
+		} else if (road.end() > now && ROADS.get(owner) == road) {
+			addCell(level, road, current, direction, now);
+		}
+	}
+
+	private static void addCell(ServerLevel level, Road road, Support support, String kind, long now) {
+		long cell = support.cell().asLong();
+		if (road.cells().size() >= road.rules().cells() || !road.cells().add(cell)) return;
+		CELLS.computeIfAbsent(road.level(), ignored -> new Long2ObjectOpenHashMap<>())
+			.computeIfAbsent(cell, ignored -> new ArrayList<>()).add(road);
+		if (!START.equals(kind) && (road.cells().size() - 1) % road.rules().markerSpacing() != 0) return;
+		Mark mark = TrailMemory.decorate(level, road.owner(), POWER, kind, support.surface(), (int) (road.end() - now));
+		if (mark != null) road.marks().add(mark);
 	}
 
 	private static void expire(MinecraftServer server) {
@@ -211,7 +359,7 @@ public final class Waymarks {
 		ROADS.values().forEach(Waymarks::unindex);
 		ROADS.clear();
 		RIDERS.clear();
-		RECENT.clear();
+		RUNS.clear();
 	}
 
 	static void clearRider(ServerPlayer player) {
@@ -219,40 +367,52 @@ public final class Waymarks {
 		SignService.remove(player, POWER);
 	}
 
-	/** Samples the actual block supporting the player, with a single dimension and cell lookup. */
 	static double combine(ServerPlayer player, double personal) {
-		if (ROADS.isEmpty() && RIDERS.isEmpty()) return personal;
 		UUID id = player.getUUID();
+		Run run = RUNS.get(id);
+		if (run == null && ROADS.isEmpty() && RIDERS.isEmpty()) return personal;
 		if (BeatenPath.offFoot(player) || CombatClock.inCombat(player)) {
 			clearRider(player);
 			return personal;
 		}
 		long now = now(player.level().getServer());
+		boolean running = run != null && run.previous != null && run.end > now && run.level.equals(player.level().dimension())
+			&& player.onGround() && !CatchFall.leapPending(player);
+		double shared = sharedBonus(player, now);
+		Ride ride = RIDERS.get(id);
+		if (running) return stack(personal, Math.max(run.rules.runBonus(), shared), run.rules.cap());
+		return ride == null ? personal : stack(personal, shared, ride.road().rules().cap());
+	}
+
+	private static double sharedBonus(ServerPlayer player, long now) {
+		UUID id = player.getUUID();
 		Road road = roadAt(player, now);
 		Ride ride = RIDERS.get(id);
 		if (road != null) {
-			if (ride == null || ride.road() != road || ride.leftAt() >= 0) RIDERS.put(id, new Ride(road, -1));
-			SignService.set(player, POWER, road.duration(), (int) (road.end() - now), Sign.NO_NUMBER);
-			return stack(personal, road.bonus(), road.cap());
+			if (ride == null || ride.road() != road || ride.leftAt() >= 0) {
+				RIDERS.put(id, new Ride(road, -1));
+				SignService.set(player, POWER, road.rules().duration(), (int) (road.end() - now), Sign.NO_NUMBER);
+			}
+			return road.rules().bonus();
 		}
-		if (ride == null) return personal;
+		if (ride == null) return 0.0;
 		road = ride.road();
 		if (!road.level().equals(player.level().dimension()) || road.end() <= now || ROADS.get(road.owner()) != road
-			|| road.exitRamp() == 0) {
+			|| road.rules().exitRamp() == 0) {
 			clearRider(player);
-			return personal;
+			return 0.0;
 		}
 		if (ride.leftAt() < 0) {
 			SignService.remove(player, POWER);
 			ride = new Ride(road, now);
 			RIDERS.put(id, ride);
 		}
-		double fraction = (double) (now - ride.leftAt() + BeatenPath.PERIOD) / road.exitRamp();
+		double fraction = (double) (now - ride.leftAt() + BeatenPath.PERIOD) / road.rules().exitRamp();
 		if (fraction >= 1.0) {
 			clearRider(player);
-			return personal;
+			return 0.0;
 		}
-		return stack(personal, road.bonus() * (1.0 - fraction), road.cap());
+		return road.rules().bonus() * (1.0 - fraction);
 	}
 
 	private static double stack(double personal, double shared, double cap) {
@@ -262,40 +422,52 @@ public final class Waymarks {
 	private static @Nullable Road roadAt(ServerPlayer player, long now) {
 		Long2ObjectOpenHashMap<List<Road>> index = CELLS.get(player.level().dimension());
 		if (index == null || !player.onGround()) return null;
-		List<Road> roads = index.get(footCell(player).asLong());
+		BlockPos center = underCenter(player);
+		if (!index.containsKey(player.getOnPos().asLong()) && !index.containsKey(center.asLong())
+			&& !index.containsKey(center.below().asLong())) return null;
+		Support support = footing(player);
+		if (support == null) return null;
+		List<Road> roads = index.get(support.cell().asLong());
 		if (roads == null) return null;
 		Road best = null;
 		for (Road road : roads) {
 			if (road.end() <= now) continue;
-			if (best == null || road.bonus() > best.bonus() || (road.bonus() == best.bonus() && road.end() > best.end())) best = road;
+			if (best == null || road.rules().bonus() > best.rules().bonus()
+				|| (road.rules().bonus() == best.rules().bonus() && road.end() > best.end())) best = road;
 		}
 		return best;
 	}
 
-	// A server teleport can leave Minecraft's supporting block cached until a fresh ground movement is accepted.
-	static BlockPos footCell(ServerPlayer player) {
-		BlockPos support = player.getOnPos();
+	private static @Nullable Support footing(ServerPlayer player) {
+		if (!player.onGround() || BeatenPath.offFoot(player)) return null;
+		ServerLevel level = player.level();
+		BlockPos feet = player.blockPosition();
+		if (!level.hasChunkAt(feet)) return null;
+		// Fluid flags can lag behind a movement packet. Check the fluid at the new feet before accepting the step.
+		var fluid = level.getFluidState(feet);
+		if ((fluid.is(FluidTags.WATER) || fluid.is(FluidTags.LAVA)) && player.getY() < feet.getY() + fluid.getOwnHeight()) return null;
+		BlockPos cached = player.getOnPos();
+		if (supports(player, cached)) return new Support(cached, player.position());
+		BlockPos center = underCenter(player);
+		// Teleports and scripted moves can leave the cached support stale. Verify the collision at the destination.
+		if (!center.equals(cached) && supports(player, center)) return new Support(center, player.position());
+		BlockPos below = center.below();
+		return !below.equals(cached) && supports(player, below) ? new Support(below, player.position()) : null;
+	}
+
+	private static BlockPos underCenter(ServerPlayer player) {
+		return BlockPos.containing(player.getX(), player.getY() - CONTACT_DEPTH, player.getZ());
+	}
+
+	private static boolean supports(ServerPlayer player, BlockPos pos) {
+		ServerLevel level = player.level();
+		if (!level.hasChunkAt(pos)) return false;
 		var feet = player.getBoundingBox();
-		if (feet.maxX > support.getX() && feet.minX < support.getX() + 1
-			&& feet.maxZ > support.getZ() && feet.minZ < support.getZ() + 1
-			&& feet.minY > support.getY() && feet.minY <= support.getY() + 1.5) return support;
-		return BlockPos.containing(player.getX(), player.getY() - 1.0E-5, player.getZ());
-	}
-
-	private static List<Mark> decorate(ServerLevel level, UUID owner, List<Long> path, int duration, int spacing) {
-		List<Mark> marks = new ArrayList<>();
-		for (int i = 0; i < path.size(); i++) {
-			int offset = (i + 1) % spacing;
-			String kind = offset == 0 ? POST : offset == spacing / 2 ? GROUND : null;
-			if (kind == null) continue;
-			Mark mark = TrailMemory.decorate(level, owner, POWER, kind, surface(path.get(i)), duration);
-			if (mark != null) marks.add(mark);
-		}
-		return List.copyOf(marks);
-	}
-
-	private static Vec3 surface(long cell) {
-		return Vec3.atBottomCenterOf(BlockPos.of(cell)).add(0.0, 1.07, 0.0);
+		if (feet.maxX <= pos.getX() || feet.minX >= pos.getX() + 1 || feet.maxZ <= pos.getZ() || feet.minZ >= pos.getZ() + 1
+			|| feet.minY <= pos.getY() || feet.minY > pos.getY() + 1.5 + CONTACT_DEPTH) return false;
+		var shape = level.getBlockState(pos).getCollisionShape(level, pos, CollisionContext.of(player));
+		return shape.collide(Direction.Axis.Y, feet.move(-pos.getX(), CONTACT_DEPTH - pos.getY(), -pos.getZ()),
+			-2.0 * CONTACT_DEPTH) > -2.0 * CONTACT_DEPTH;
 	}
 
 	private static double viewRadius() {
@@ -306,14 +478,36 @@ public final class Waymarks {
 		Vec3 at = mark.pos();
 		if (!level.hasChunkAt(BlockPos.containing(at))) return;
 		double radius = viewRadius();
+		boolean start = START.equals(mark.kind());
+		Vec3 forward = Vec3.ZERO;
+		if (!start) {
+			if (mark.kind().length() != 1) return;
+			int heading = mark.kind().charAt(0) - '0';
+			if (heading < 0 || heading > 8 || heading == 4) return;
+			forward = new Vec3(heading % 3 - 1, 0, heading / 3 - 1).normalize();
+		}
 		for (ServerPlayer viewer : level.players()) {
 			if (viewer.distanceToSqr(at) > radius * radius) continue;
-			level.sendParticles(viewer, PALE_DUST, true, false, at.x, at.y, at.z, crowded ? 1 : 3, 0.30, 0.03, 0.30, 0.0);
-			if (POST.equals(mark.kind())) {
-				level.sendParticles(viewer, PALE_DUST, true, false, at.x, at.y + 1.0, at.z,
-					crowded ? 3 : 7, 0.035, 0.50, 0.035, 0.0);
+			if (start) {
+				dust(level, viewer, START_DUST, at.add(0, 0.53, 0), crowded ? 3 : 7, .07, .48, .07);
+				if (!crowded) dust(level, viewer, ROAD_DUST, at, 4, .21, .03, .21);
+			} else {
+				dust(level, viewer, TIP_DUST, at.add(forward.scale(.22)), crowded ? 1 : 2, .025, .02, .025);
+				Vec3 tail = at.add(forward.scale(-.20));
+				if (crowded) {
+					dust(level, viewer, ROAD_DUST, tail, 1, .025, .02, .025);
+				} else {
+					Vec3 wing = new Vec3(-forward.z, 0, forward.x).scale(.27);
+					dust(level, viewer, ROAD_DUST, tail.add(wing), 2, .025, .02, .025);
+					dust(level, viewer, ROAD_DUST, tail.subtract(wing), 2, .025, .02, .025);
+				}
 			}
 		}
+	}
+
+	private static void dust(ServerLevel level, ServerPlayer viewer, DustParticleOptions particle, Vec3 at,
+			int count, double dx, double dy, double dz) {
+		level.sendParticles(viewer, particle, true, false, at.x, at.y, at.z, count, dx, dy, dz, 0.0);
 	}
 
 	private static double exact(PowerDef def, String key, float fallback) {
