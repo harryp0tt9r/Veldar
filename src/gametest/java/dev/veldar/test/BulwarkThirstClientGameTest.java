@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.sounds.SoundEventListener;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.resources.Identifier;
@@ -33,6 +34,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 
 import dev.veldar.Veldar;
+import dev.veldar.client.ClientSigns;
+import dev.veldar.client.SignRow;
 import dev.veldar.client.VeldarKeys;
 import dev.veldar.combat.Bulwark;
 import dev.veldar.cooldown.CooldownService;
@@ -41,6 +44,7 @@ import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
+import dev.veldar.sign.SignIds;
 import dev.veldar.windfall.Berserk;
 import dev.veldar.windfall.Smoke;
 
@@ -65,6 +69,7 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 			context.waitFor(mc -> mc.player.blockPosition().equals(origin) && VeldarKeys.gateOpen(mc), 50);
 			context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
 			observing.set(true);
+			soloBulwark(context, singleplayer, origin, heard);
 			bulwark(context, singleplayer, origin, heard);
 			thirst(context, singleplayer, origin, heard);
 			smoke(context, singleplayer, origin, heard);
@@ -95,6 +100,46 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 		});
 	}
 
+	private static int reserve() {
+		return ClientSigns.get().stream().map(ClientSigns.Shown::sign).filter(sign -> sign.id().equals(SignIds.BULWARK))
+			.mapToInt(sign -> {
+				check(SignRow.spriteOf(sign).equals(Veldar.id("sign/bulwark")), "the reserve has its own HUD sprite");
+				return sign.number();
+			}).findFirst().orElse(0);
+	}
+
+	private static void soloBulwark(ClientGameTestContext context, TestSingleplayerContext singleplayer, BlockPos origin, Set<Identifier> heard) {
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			ItemStack chest = master(player, "iron_heart");
+			chest.remove(DataComponents.ENCHANTMENTS);
+			player.setItemSlot(EquipmentSlot.CHEST, chest);
+			player.setHealth(20);
+		});
+		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.CHEST).is(VeldarItems.IRON_HEART), 40);
+		context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+		context.getInput().lookAt(origin.south(4).above());
+		context.getInput().pressKey(VeldarKeys.ARMOR);
+		context.waitFor(mc -> reserve() == 12, 40);
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(server.getPlayerList().getPlayerCount() == 1, "the owner is alone in the world");
+			player.hurtServer(player.level(), player.damageSources().fall(), 10);
+			check(player.getHealth() == 16, "solo fall hit took four of ten");
+		});
+		context.waitFor(mc -> reserve() == 6 && heard.contains(SoundEvents.IRON_HIT.location())
+			&& particles(mc.particleEngine.countParticles()) >= 8, 30);
+		shot(context, "bulwark_solo_fall");
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			player.setHealth(20);
+			player.damageCooldownTime = 0;
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+		});
+		heard.remove(SoundEvents.CHAIN_PLACE.location());
+	}
+
 	private static void bulwark(ClientGameTestContext context, TestSingleplayerContext singleplayer, BlockPos origin, Set<Identifier> heard) {
 		record Scene(TestUtil.Connected connection, Husk attacker) {
 		}
@@ -104,7 +149,9 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 			connection.player().setGameMode(GameType.SURVIVAL);
 			connection.player().connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
 			connection.player().setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.TURTLE_HELMET));
-			player.setItemSlot(EquipmentSlot.CHEST, master(player, "iron_heart"));
+			ItemStack chest = master(player, "iron_heart");
+			chest.remove(DataComponents.ENCHANTMENTS);
+			player.setItemSlot(EquipmentSlot.CHEST, chest);
 			return new Scene(connection, husk(player, origin.south(5).east(2), 80));
 		});
 		ServerPlayer ally = scene.connection().player();
@@ -116,29 +163,44 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 			});
 			context.getInput().lookAt(origin.south(4).east(3).above());
 			context.getInput().pressKey(VeldarKeys.ARMOR);
-			context.waitFor(mc -> heard.contains(SoundEvents.CHAIN_PLACE.location()) && particles(mc.particleEngine.countParticles()) >= 8, 40);
+			context.waitFor(mc -> heard.contains(SoundEvents.CHAIN_PLACE.location()) && reserve() == 12 && particles(mc.particleEngine.countParticles()) >= 8, 40);
 			shot(context, "bulwark_linked");
-			singleplayer.getServer().runOnServer(server -> {
+			float transferred = singleplayer.getServer().computeOnServer(server -> {
 				ServerPlayer wearer = singleplayer.getConnection().getServerPlayer();
 				check(Bulwark.protects(wearer, ally), "Z placed a link to the online survival player");
 				float wearerHealth = wearer.getHealth();
 				float allyHealth = ally.getHealth();
 				ally.hurtServer(ally.level(), ally.damageSources().mobAttack(scene.attacker()), 4);
-				check(ally.getHealth() == allyHealth && wearer.getHealth() < wearerHealth, "one hit was transferred through the wearer's armor");
+				float share = wearerHealth - wearer.getHealth();
+				check(ally.getHealth() == allyHealth && share > 0 && share <= 2, "one share was transferred through the wearer's armor");
+				return share;
 			});
-			context.waitFor(mc -> heard.contains(SoundEvents.CHAIN_HIT.location()), 30);
+			context.waitFor(mc -> heard.contains(SoundEvents.CHAIN_HIT.location()) && reserve() == Math.ceil(12 - transferred), 30);
 			shot(context, "bulwark_intercept");
-			singleplayer.getServer().runOnServer(server -> teleport(ally, origin.south(12)));
-			context.waitFor(mc -> heard.contains(SoundEvents.CHAIN_BREAK.location()), 40);
+			singleplayer.getServer().runOnServer(server -> {
+				ServerPlayer wearer = singleplayer.getConnection().getServerPlayer();
+				float wearerHealth = wearer.getHealth();
+				wearer.damageCooldownTime = 0;
+				wearer.hurtServer(wearer.level(), wearer.damageSources().fall(), 15);
+				check(wearer.getHealth() == wearerHealth - 6, "a personal hit spent nine points from the same reserve");
+			});
+			float last = 12 - transferred - 9;
+			context.waitFor(mc -> reserve() == Math.ceil(last), 25);
 			singleplayer.getServer().runOnServer(server -> {
 				ServerPlayer wearer = singleplayer.getConnection().getServerPlayer();
 				float wearerHealth = wearer.getHealth();
 				float allyHealth = ally.getHealth();
-				check(!Bulwark.protects(wearer, ally), "the link broke past ten blocks");
+				wearer.damageCooldownTime = 0;
+				wearer.hurtServer(wearer.level(), wearer.damageSources().fall(), 8);
+				float wounded = wearerHealth - 8 + last;
+				check(Math.abs(wearer.getHealth() - wounded) < 0.0001F, "the owner used only the last shared reserve");
+				check(!Bulwark.protects(wearer, ally), "exhaustion removed the link");
 				ally.hurtServer(ally.level(), ally.damageSources().mobAttack(scene.attacker()), 4);
-				check(ally.getHealth() < allyHealth && wearer.getHealth() == wearerHealth, "the failed interception left damage on the target");
+				check(ally.getHealth() < allyHealth && Math.abs(wearer.getHealth() - wounded) < 0.0001F, "the next hit stayed on the ally");
 			});
-			shot(context, "bulwark_broken");
+			context.waitFor(mc -> reserve() == 0 && heard.contains(SoundEvents.IRON_BREAK.location())
+				&& heard.contains(SoundEvents.CHAIN_BREAK.location()), 30);
+			shot(context, "bulwark_shared_exhausted");
 		} finally {
 			singleplayer.getServer().runOnServer(server -> {
 				scene.attacker().discard();

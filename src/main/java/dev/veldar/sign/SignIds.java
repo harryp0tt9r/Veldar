@@ -12,6 +12,8 @@ public final class SignIds {
 	public static final Identifier TOCSIN = Veldar.id("tocsin");
 	// «Выручаю» at the one who crouches beside a player on the edge: a palm, the two seconds as its ring
 	public static final Identifier TOCSIN_RESCUE = Veldar.id("tocsin_rescue");
+	// Заслон: the timer and the remaining damage points in the shared reserve
+	public static final Identifier BULWARK = Veldar.id("bulwark");
 	// «Долг Ложа»: a chain, the hearts the maximum is lower by as its number and the time left as its ring
 	public static final Identifier LODGE_DEBT = Veldar.id("lodge_debt");
 	// «Падучих: N» of the Подхват: a star with N on it, no ring
@@ -53,7 +55,7 @@ public final class SignIds {
 	public static final Identifier EARTHWORKS_REFUSED = EARTHWORKS.withSuffix("_refused");
 	public static final Identifier EARTHWORKS_WAIT = EARTHWORKS.withSuffix("_wait");
 
-	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, LODGE_DEBT, CATCH_FALL, BERSERK, BINDWEED,
+	public static final List<Identifier> ALL = List.of(TOCSIN, TOCSIN_RESCUE, BULWARK, LODGE_DEBT, CATCH_FALL, BERSERK, BINDWEED,
 		BINDWEED_ARRIVED, BINDWEED_WALL, BINDWEED_EMPTY, BINDWEED_UNAVAILABLE, BINDWEED_STOPPED, BINDWEED_REFUSED, BINDWEED_WAIT,
 		ADDER, ADDER_WAIT, ADDER_SEARCH, ADDER_REFUSED, ADDER_STOPPED, ADDER_HIT,
 		WAYMARKS, WAYMARKS_RUN, WAYMARKS_WAIT, WAYMARKS_REFUSED, LEAP_WAIT, LEAP_REFUSED, EARTHWORKS, EARTHWORKS_REFUSED, EARTHWORKS_WAIT);

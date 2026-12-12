@@ -3,6 +3,8 @@ package dev.veldar.test;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
 
@@ -10,6 +12,7 @@ import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -22,6 +25,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -38,25 +43,39 @@ import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.artifact.ArtifactMemory;
 import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.CombatClock;
+import dev.veldar.combat.OathDamage;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.mana.ManaService;
 import dev.veldar.memory.MemoryCounter;
+import dev.veldar.patrol.Wicket;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.LoadoutService;
+import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerDispatcher;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.table.PowerTable;
+import dev.veldar.rescue.DebtDamage;
 import dev.veldar.rescue.Tocsin;
+import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.windfall.Berserk;
 
 public class BulwarkGameTest {
 	private static final double Y = 246.0;
+	private static BiPredicate<ServerPlayer, DamageSource> allow = (player, source) -> true;
+
+	static {
+		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
+			!(entity instanceof ServerPlayer player) || allow.test(player, source));
+	}
 
 	private static final class Scene implements AutoCloseable {
 		final GameTestHelper helper;
@@ -136,6 +155,11 @@ public class BulwarkGameTest {
 			victim.hurtServer(level, source, amount);
 		}
 
+		void rearm() {
+			CooldownService.resetAll(owner);
+			ManaService.fill(owner);
+		}
+
 		void advance(int ticks) {
 			tick += ticks;
 			Bulwark.pass(server);
@@ -147,6 +171,7 @@ public class BulwarkGameTest {
 			mob.discard();
 			server.getGameRules().set(GameRules.PVP, previousPvp, server);
 			Bulwark.setClock(previousClock);
+			allow = (player, source) -> true;
 		}
 	}
 
@@ -191,28 +216,260 @@ public class BulwarkGameTest {
 	}
 
 	@GameTest
-	public void aPvpAggressorIsExcludedAndRefusalIsFree(GameTestHelper helper) {
+	public void combatAndRecentAggressionOnlyExcludeAnAlly(GameTestHelper helper) {
 		scene(helper, s -> {
 			ServerPlayer ally = s.join(4).player();
 			ServerPlayer far = s.join(20).player();
-			int mana = ManaService.centi(s.owner);
 			s.hit(far, s.level.damageSources().playerAttack(ally), 1);
 			helper.assertTrue(CombatClock.inCombat(ally), "the attacker's clock runs");
-			helper.assertFalse(s.start(), "the only nearby player is in combat");
+			helper.assertTrue(s.start(), "can open solo while a nearby player is in combat");
+			helper.assertFalse(Bulwark.protects(s.owner, ally), "combat blocks the ally link");
 			CombatClock.clear(ally);
 			s.hit(s.owner, s.level.damageSources().playerAttack(ally), 1);
 			CombatClock.clear(ally);
-			helper.assertFalse(s.start(), "the wearer still remembers a hit for 30 seconds");
+			s.rearm();
+			helper.assertTrue(s.start() && !Bulwark.protects(s.owner, ally), "the wearer still remembers a hit for 30 seconds");
 			s.advance(599);
-			helper.assertFalse(s.start(), "the last tick of the recent-hit exclusion");
-			helper.assertTrue(ManaService.centi(s.owner) == mana && CooldownService.ready(s.owner, Bulwark.POWER),
-				"no eligible ally means no cost and no cooldown");
+			s.rearm();
+			helper.assertTrue(s.start() && !Bulwark.protects(s.owner, ally), "the last tick of the recent-hit exclusion");
 			s.advance(1);
-			helper.assertTrue(s.start(), "the mark expires at 30 seconds");
+			s.rearm();
+			helper.assertTrue(s.start() && Bulwark.protects(s.owner, ally), "the mark expires at 30 seconds");
 			s.hit(far, s.level.damageSources().playerAttack(ally), 1);
 			s.hit(ally, 3);
 			health(helper, ally, 17, "entering combat severs a live link");
 			health(helper, s.owner, 19, "owner did not take that blow");
+		});
+	}
+
+	private static int reserve(ServerPlayer player) {
+		return SignService.signs(player).stream().filter(sign -> sign.id().equals(SignIds.BULWARK))
+			.mapToInt(Sign::number).findFirst().orElse(0);
+	}
+
+	private static boolean sound(List<?> packets, Identifier id) {
+		return packets.stream().anyMatch(packet -> packet instanceof ClientboundSoundPacket sound
+			&& sound.getSound().value().location().equals(id));
+	}
+
+	@GameTest
+	public void soloZProtectsAgainstOrdinarySources(GameTestHelper helper) {
+		scene(helper, s -> {
+			Arrow arrow = new Arrow(s.level, s.mob, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+			try {
+				var damage = s.level.damageSources();
+				int mana = ManaService.centi(s.owner);
+				helper.assertTrue(s.start(), "ordinary Z opened a solo window");
+				helper.assertTrue(ManaService.centi(s.owner) == mana - 1400 && reserve(s.owner) == 12, "one activation with its normal price and reserve");
+				ManaService.set(s.owner, 0);
+				s.connection.sent();
+				for (DamageSource blow : List.of(damage.mobAttack(s.mob), damage.arrow(arrow, s.mob),
+						damage.fall(), damage.inFire(), damage.onFire(), damage.lava(), damage.explosion(null, null))) {
+					s.owner.setHealth(20);
+					s.hit(s.owner, blow, 2);
+					health(helper, s.owner, 19.2F, "took 40 percent from " + blow);
+				}
+				helper.assertTrue(reserve(s.owner) == 4, "every ordinary hit used the same reserve");
+				var feedback = s.connection.sent();
+				helper.assertTrue(sound(feedback, SoundEvents.IRON_HIT.location()), "personal absorption has its own sound");
+				helper.assertTrue(!sound(feedback, SoundEvents.CHAIN_HIT.location()), "personal absorption makes no transfer sound");
+			} finally {
+				arrow.discard();
+			}
+		});
+	}
+
+	@GameTest
+	public void soloRunsAfterVanillaDefenseBeforeAbsorption(GameTestHelper helper) {
+		scene(helper, s -> {
+			s.owner.getAttribute(Attributes.ARMOR).setBaseValue(10);
+			ItemStack helmet = new ItemStack(Items.LEATHER_HELMET);
+			helmet.enchant(s.level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.PROTECTION), 4);
+			s.owner.setItemSlot(EquipmentSlot.HEAD, helmet);
+			s.owner.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 100, 0));
+			s.owner.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 100, 0));
+			s.owner.setAbsorptionAmount(1);
+			helper.assertTrue(s.start(), "solo window opened");
+			ManaService.set(s.owner, 0);
+			DamageSource blow = s.level.damageSources().mobAttack(s.mob);
+			float armored = CombatRules.getDamageAfterAbsorb(s.owner, 20, blow, s.owner.getArmorValue(), 0);
+			float adjusted = CombatRules.getDamageAfterMagicAbsorb(armored * 0.8F, 4);
+			s.hit(s.owner, blow, 20);
+			health(helper, s.owner, 21 - adjusted * 0.4F, "vanilla absorption pays one point of the reduced 40 percent");
+			helper.assertTrue(s.owner.getAbsorptionAmount() == 0 && reserve(s.owner) == Math.ceil(12 - adjusted * 0.6F),
+				"reserve spent 60 percent of the draw before yellow hearts");
+		});
+	}
+
+	@GameTest
+	public void soloRejectsOnlySpecialAndPlayerDamage(GameTestHelper helper) {
+		scene(helper, s -> {
+			ServerPlayer other = s.join(20).player();
+			Arrow arrow = new Arrow(s.level, other, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+			try {
+				helper.assertTrue(s.start(), "solo window opened");
+				var damage = s.level.damageSources();
+				var oath = new DamageSource(s.level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(DebtDamage.OATH));
+				for (DamageSource blow : List.of(damage.playerAttack(other), damage.arrow(arrow, other), damage.arrow(arrow, s.mob),
+						damage.explosion(other, other), damage.fellOutOfWorld(), damage.genericKill(), DebtDamage.debt(s.level), oath)) {
+					s.owner.setHealth(20);
+					s.hit(s.owner, blow, 2);
+					health(helper, s.owner, 18, "exempt source kept full damage: " + blow);
+					helper.assertTrue(reserve(s.owner) == 12, "exempt source spent no reserve: " + blow);
+				}
+				helper.assertTrue(CombatClock.inCombat(other), "the existing PvP clock still runs for the attacker");
+				s.hit(other, damage.playerAttack(s.owner), 1);
+				helper.assertTrue(CombatClock.inCombat(s.owner), "the wearer now also has a PvP clock");
+				s.hit(s.owner, damage.fall(), 5);
+				health(helper, s.owner, 16, "a passing environmental hit still uses solo protection in combat");
+			} finally {
+				arrow.discard();
+			}
+		});
+	}
+
+	@GameTest
+	public void shieldInvulnerabilityAndCancelledPersonalHitsSpendNothing(GameTestHelper helper) {
+		scene(helper, s -> {
+			var damage = s.level.damageSources();
+			var blow = damage.mobAttack(s.mob);
+			helper.assertTrue(s.start(), "solo window opened");
+			ManaService.set(s.owner, 0);
+			shield(s.owner, s.mob.getEyePosition());
+			s.hit(s.owner, blow, 5);
+			s.owner.stopUsingItem();
+			s.owner.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 100, 0));
+			s.hit(s.owner, damage.lava(), 5);
+			allow = (player, source) -> player != s.owner || source != blow;
+			s.hit(s.owner, blow, 5);
+			allow = (player, source) -> true;
+			s.hit(s.owner, blow, 0);
+			health(helper, s.owner, 20, "cancelled, zero and blocked trials do no damage");
+			helper.assertTrue(reserve(s.owner) == 12, "they spend no reserve");
+			s.hit(s.owner, damage.fall(), 5);
+			s.owner.hurtServer(s.level, blow, 4);
+			health(helper, s.owner, 18, "i-frames reject a smaller blow");
+			helper.assertTrue(reserve(s.owner) == 9, "i-frames spend nothing on the rejected blow");
+			s.owner.hurtServer(s.level, blow, 10);
+			health(helper, s.owner, 16, "only the difference clears i-frames");
+			s.owner.hurtServer(s.level, blow, 10);
+			health(helper, s.owner, 16, "the differential is processed once");
+			helper.assertTrue(reserve(s.owner) == 6, "two passing five-point hits spent six of twelve");
+		});
+	}
+
+	@GameTest
+	public void mixedHitsUseOneReserveAndOnlyPersonalCanSpendAPartialShare(GameTestHelper helper) {
+		scene(helper, s -> {
+			ServerPlayer ally = s.join(4).player();
+			helper.assertTrue(s.start(), "window with an ally opened");
+			ManaService.set(s.owner, 0);
+			s.hit(s.owner, s.level.damageSources().fall(), 10);
+			health(helper, s.owner, 16, "personal absorbed six");
+			helper.assertTrue(reserve(s.owner) == 6, "six left for either use");
+			s.hit(ally, 14);
+			health(helper, ally, 6, "an over-budget transfer leaves the entire hit on the ally");
+			health(helper, s.owner, 16, "no clipped transfer damage reached the owner");
+			s.hit(ally, 4);
+			health(helper, ally, 6, "a fitting transfer kept the ally safe");
+			health(helper, s.owner, 14, "owner took the full two-point share without personal reduction");
+			helper.assertTrue(reserve(s.owner) == 4, "transfer used two once");
+			s.connection.sent();
+			s.hit(s.owner, s.level.damageSources().fall(), 10);
+			health(helper, s.owner, 8, "personal used just the last four");
+			helper.assertTrue(reserve(s.owner) == 0 && !Bulwark.couldIntercept(ally), "exhaustion removed sign and link immediately");
+			helper.assertTrue(sound(s.connection.sent(), SoundEvents.IRON_BREAK.location()), "the last spend has its own sound");
+		});
+	}
+
+	@GameTest
+	public void refusedOathAndChangingArmorRespectActualVanillaShare(GameTestHelper helper) {
+		scene(helper, s -> {
+			ServerPlayer ally = s.join(4).player();
+			ally.getAttribute(Attributes.MAX_HEALTH).setBaseValue(60);
+			ally.setHealth(60);
+			s.owner.getAttribute(Attributes.MAX_HEALTH).setBaseValue(40);
+			s.owner.setHealth(40);
+			ItemStack helmet = new ItemStack(Items.LEATHER_HELMET);
+			s.owner.setItemSlot(EquipmentSlot.HEAD, helmet);
+			s.owner.getAttribute(Attributes.ARMOR).setBaseValue(20);
+			helper.assertTrue(s.start(), "window opened");
+			ManaService.set(s.owner, 0);
+			allow = (player, source) -> player != s.owner || !(source instanceof OathDamage);
+			s.hit(ally, 10);
+			health(helper, ally, 50, "cancelled owner event leaves original damage");
+			health(helper, s.owner, 40, "owner event refused");
+			helper.assertTrue(reserve(s.owner) == 12 && helmet.getDamageValue() == 0, "refusal costs no armor wear or reserve");
+			allow = (player, source) -> {
+				if (player == s.owner && source instanceof OathDamage) player.getAttribute(Attributes.ARMOR).setBaseValue(0);
+				return true;
+			};
+			s.hit(ally, 26);
+			health(helper, ally, 24, "actual share now exceeds reserve, so the ally took the blow");
+			health(helper, s.owner, 40, "there is no capped transfer damage");
+			helper.assertTrue(reserve(s.owner) == 12 && helmet.getDamageValue() == 0, "the over-budget trial committed no wear or reserve");
+		});
+	}
+
+	@GameTest
+	public void soloTocsinAndWicketRetainTheirOwnRules(GameTestHelper helper) {
+		scene(helper, s -> {
+			s.equip(s.owner, "night_hag", EquipmentSlot.HEAD, 2);
+			s.owner.setHealth(6);
+			DispatchReport report = s.press(s.owner);
+			helper.assertTrue(report.fired().equals(List.of(Wicket.POWER, Bulwark.POWER)), "ordinary Z can fire both worn powers");
+			helper.assertTrue(Wicket.wicketActive(s.owner.getUUID()) && Wicket.otsvetActive(s.owner.getUUID())
+				&& reserve(s.owner) == 12, "the three signs coexist");
+			s.hit(s.owner, s.level.damageSources().fall(), 19);
+			health(helper, s.owner, 1, "Tocsin saves from the remaining lethal fall");
+			helper.assertTrue(Tocsin.edge(s.owner) != null && Math.abs(Tocsin.edge(s.owner).debt() - 1.6F) < 0.0001F,
+				"Tocsin sees the 7.6 damage left by Bulwark");
+			s.advance(1);
+			helper.assertTrue(reserve(s.owner) == 0 && SignService.has(s.owner, SignIds.TOCSIN)
+				&& Wicket.wicketActive(s.owner.getUUID()), "ending Bulwark clears only its sign");
+			s.hit(s.owner, 2);
+			helper.assertTrue(!Wicket.wicketActive(s.owner.getUUID()) && Wicket.otsvetActive(s.owner.getUUID()),
+				"mob damage still ends Wicket without ending Otsvet");
+		});
+	}
+
+	@GameTest
+	public void oldPowerDefinitionsDefaultToSixtyPercent(GameTestHelper helper) {
+		scene(helper, s -> {
+			TestUtil.withTable(table -> {
+				var defs = new HashMap<>(table.defs());
+				PowerDef shipped = defs.get(Bulwark.POWER);
+				var legacy = new HashMap<>(shipped.params());
+				legacy.remove("self_share");
+				defs.put(shipped.id(), new PowerDef(shipped.id(), shipped.kind(), Map.copyOf(legacy)));
+				return new PowerTable(defs, table.masters(), table.rules(), table.revision());
+			}, () -> {
+				helper.assertTrue(s.start(), "prior definition still activates from Z");
+				s.hit(s.owner, s.level.damageSources().fall(), 10);
+				health(helper, s.owner, 16, "omitted personal share defaults to sixty percent");
+				helper.assertTrue(reserve(s.owner) == 6, "same shared reserve");
+			});
+		});
+	}
+
+	@GameTest
+	public void soloWindowClearsOnUnequipExpiryAndOwnerWorldChange(GameTestHelper helper) {
+		scene(helper, s -> {
+			helper.assertTrue(s.start(), "solo window opened");
+			s.owner.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+			s.advance(1);
+			helper.assertTrue(reserve(s.owner) == 0, "unequipping removed the solo sign");
+			s.equip(s.owner, "iron_heart", EquipmentSlot.CHEST, 2);
+			s.rearm();
+			helper.assertTrue(s.start(), "reopened after re-equipping");
+			s.advance(160);
+			helper.assertTrue(reserve(s.owner) == 0, "expiry removed the solo sign");
+			s.rearm();
+			helper.assertTrue(s.start(), "reopened before dimension change");
+			ServerLevel nether = s.server.getLevel(Level.NETHER);
+			helper.assertTrue(nether != null, "Nether is available");
+			s.owner.teleport(new TeleportTransition(nether, new Vec3(2.5, 100, 2.5), Vec3.ZERO, 0, 0, TeleportTransition.DO_NOTHING));
+			helper.assertTrue(reserve(s.owner) == 0, "dimension change removed the owner's solo sign");
 		});
 	}
 
@@ -324,6 +581,9 @@ public class BulwarkGameTest {
 			health(helper, ally, 15, "the amount surpassing the ordinary i-frames was handed off");
 			health(helper, s.owner, 18, "half that amount passes through the wearer's armor even with a raised shield");
 			helper.assertTrue(ownerShield.getDamageValue() == 0, "the transferred blow cannot be applied to the owner's shield");
+			ally.hurtServer(s.level, blow, 9);
+			health(helper, ally, 15, "the same hit is rejected within the ordinary cooldown");
+			health(helper, s.owner, 18, "that same differential is charged once");
 		});
 	}
 
@@ -480,10 +740,17 @@ public class BulwarkGameTest {
 				health(helper, ally, 20, "overlap still cancels once");
 				health(helper, s.owner, 18, "only the first owner took the blow");
 				health(helper, second, 20, "no recursion to the alternate owner's link to the first");
-				s.owner.getAbilities().invulnerable = true;
+				s.hit(s.owner, s.level.damageSources().fall(), 15);
+				health(helper, s.owner, 12, "first owner spent nine more on a personal hit");
+				helper.assertTrue(reserve(s.owner) == 1, "first owner still has an active window");
 				s.hit(ally, 4);
-				health(helper, ally, 20, "second owner succeeds after first refuses");
+				health(helper, ally, 20, "second owner succeeds when the first lacks reserve");
+				health(helper, s.owner, 12, "no partial handoff from the first");
 				health(helper, second, 18, "one fallback handoff");
+				s.owner.getAbilities().invulnerable = true;
+				s.hit(ally, 2);
+				health(helper, ally, 20, "second owner also succeeds when the first is invulnerable");
+				health(helper, second, 17, "second fallback still charged only the second owner");
 			});
 		});
 	}
@@ -512,6 +779,8 @@ public class BulwarkGameTest {
 			s.move(ally, 4);
 			s.hit(ally, 2);
 			health(helper, ally, 18, "the broken link does not reconnect on return");
+			s.hit(s.owner, s.level.damageSources().fall(), 5);
+			health(helper, s.owner, 17, "detaching the last ally leaves solo protection");
 		});
 	}
 
