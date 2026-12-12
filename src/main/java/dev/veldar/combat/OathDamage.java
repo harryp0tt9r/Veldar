@@ -1,6 +1,10 @@
 package dev.veldar.combat;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.DoublePredicate;
+
+import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
@@ -15,10 +19,9 @@ import dev.veldar.rescue.DebtDamage;
 /** One handoff. Preserve the mob and protection categories, while applying the transferred hit as its own type. */
 public final class OathDamage extends DamageSource {
 	private final DamageSource original;
-	private final DoublePredicate spend;
+	private final List<Runnable> deferred = new ArrayList<>();
+	private @Nullable DoublePredicate spend;
 	private boolean accepted;
-	private float armorWear;
-	private int resistedStat;
 
 	OathDamage(ServerLevel level, DamageSource original, Mob attacker, DoublePredicate spend) {
 		super(level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(DebtDamage.OATH), original.getDirectEntity(), attacker);
@@ -37,26 +40,19 @@ public final class OathDamage extends DamageSource {
 		return original;
 	}
 
-	public void deferArmorWear(float amount) {
-		armorWear = amount;
-	}
-
-	public float armorWear() {
-		return armorWear;
-	}
-
-	public void deferResistedStat(int amount) {
-		resistedStat = amount;
-	}
-
-	public int resistedStat() {
-		return resistedStat;
+	/** Vanilla side effects of trying the hit take place only if the share fits. */
+	public void defer(Runnable action) {
+		deferred.add(action);
 	}
 
 	/** Accept the full vanilla-adjusted amount once, before the chest's own Heavy Hit, absorption and Tocsin. */
 	public boolean accept(float amount) {
-		if (accepted || amount <= 0 || !Float.isFinite(amount)) return false;
-		accepted = spend.test(amount);
+		DoublePredicate payment = spend;
+		if (payment == null) return false;
+		spend = null;
+		accepted = amount > 0 && Float.isFinite(amount) && payment.test(amount);
+		if (accepted) deferred.forEach(Runnable::run);
+		deferred.clear();
 		return accepted;
 	}
 

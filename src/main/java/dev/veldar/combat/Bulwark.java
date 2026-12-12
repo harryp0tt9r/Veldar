@@ -98,6 +98,12 @@ public final class Bulwark {
 	public static void init() {
 		PowerEffects.register(POWER, Bulwark::press);
 		DamageHooks.register(DamageHooks.Stage.AFTER_ARMOR, DamageHooks.ORDER_BULWARK, "bulwark", Bulwark::absorb);
+		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damageTaken, blocked) -> {
+			if (entity instanceof ServerPlayer player) {
+				Window window = OUTGOING.get(player);
+				if (window != null && player.getHealth() < window.rules.minHealth()) end(window);
+			}
+		});
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) clearPlayer(player);
 		});
@@ -134,8 +140,7 @@ public final class Bulwark {
 
 	private static float absorb(LivingEntity victim, DamageSource source, float amount) {
 		if (!(victim instanceof ServerPlayer owner) || amount <= 0 || !Float.isFinite(amount)
-				|| source instanceof OathDamage || source.is(DebtDamage.OATH)
-				|| !DeathSaves.saveable(source) || HitSources.byPlayerOrOwned(source)) return amount;
+				|| !ordinarySource(source) || HitSources.byPlayerOrOwned(source)) return amount;
 		Window window = OUTGOING.get(owner);
 		if (window == null) return amount;
 		if (!valid(window, now(window.level.getServer()))) {
@@ -150,6 +155,10 @@ public final class Bulwark {
 		window.level.sendParticles(LIGHT_LINK, at.x, at.y, at.z, 12, 0.38, 0.25, 0.38, 0);
 		afterSpend(window);
 		return amount - absorbed;
+	}
+
+	private static boolean ordinarySource(DamageSource source) {
+		return !(source instanceof OathDamage) && !source.is(DebtDamage.OATH) && DeathSaves.saveable(source);
 	}
 
 	private static void afterSpend(Window window) {
@@ -216,7 +225,7 @@ public final class Bulwark {
 
 	/** Called on a real passing blow after the ally's shield and i-frames, before armor and enchantments. */
 	public static boolean intercept(ServerPlayer ally, DamageSource source, float raw) {
-		if (raw <= 0 || !Float.isFinite(raw)) return false;
+		if (raw <= 0 || !Float.isFinite(raw) || !ordinarySource(source)) return false;
 		Set<Window> windows = INCOMING.get(ally);
 		if (windows == null) return false;
 		Mob attacker = HitSources.bulwarkAttacker(source);
@@ -242,7 +251,7 @@ public final class Bulwark {
 		if (share <= 0) return false;
 		OathDamage oath = new OathDamage(window.level, original, attacker, amount -> {
 			if (amount > window.remaining || OUTGOING.get(window.owner) != window
-					|| !valid(window, now(window.level.getServer())) || !linked(window, ally)) return false;
+					|| !valid(window, now(window.level.getServer())) || !window.allies.contains(ally) || !linked(window, ally)) return false;
 			window.remaining -= (float) amount;
 			afterSpend(window);
 			return true;

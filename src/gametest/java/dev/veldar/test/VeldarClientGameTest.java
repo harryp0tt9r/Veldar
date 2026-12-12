@@ -1461,7 +1461,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		// by the layout, and no Порука yet (stage 3)
 		check(heart.stream().anyMatch(l -> l.startsWith("Набат: смертельный удар")) && heart.stream().anyMatch(l -> l.startsWith("Удар моба от 3")),
 			"the hints of the stage 1 powers: " + heart);
-		check(heart.stream().anyMatch(l -> l.equals("Заслон (" + zKey + "): 8 с берёшь на себя часть ударов")), "the hint of Заслон names the Z key: " + heart);
+		expectLines(heart, "Заслон (" + zKey + "): 8 с гасишь 60% урона после брони.",
+			"Защита и перехват ударов по друзьям делят запас 12.", "Эфир 14.");
 		check(heart.stream().noneMatch(l -> l.startsWith("Порука (")), "and none of the stage 3 Порука: " + heart);
 		List<String> sword = tooltip(context, MASTER_SLOTS.get("dry_wind"));
 		check("Суховей".equals(sword.getFirst()), "master name first: " + sword);

@@ -1,5 +1,6 @@
 package dev.veldar.test;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -9,6 +10,8 @@ import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
 
 import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -22,14 +25,18 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.animal.parrot.Parrot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
@@ -39,6 +46,10 @@ import net.minecraft.world.item.component.BlocksAttacks;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractBedBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
@@ -412,6 +423,64 @@ public class BulwarkGameTest {
 	}
 
 	@GameTest
+	public void onlyAcceptedHandoffWakesWearerAndReleasesParrot(GameTestHelper helper) {
+		scene(helper, s -> {
+			ServerPlayer ally = s.join(4).player();
+			helper.assertTrue(s.start(), "window opened");
+			s.hit(s.owner, s.level.damageSources().fall(), 18);
+			Parrot parrot = EntityTypes.PARROT.create(s.level, EntitySpawnReason.COMMAND);
+			helper.assertTrue(parrot != null, "parrot created");
+			BlockPos head = s.owner.blockPosition();
+			BlockPos foot = head.south();
+			var bed = Blocks.BED.red().defaultBlockState().setValue(AbstractBedBlock.FACING, Direction.NORTH);
+			try {
+				s.owner.setOnGround(true);
+				helper.assertTrue(parrot.setEntityOnShoulder(s.owner), "parrot is sitting on the wearer");
+				// Use a shoulder rider old enough for vanilla to release it on a hit.
+				Field since = ServerPlayer.class.getDeclaredField("timeEntitySatOnShoulder");
+				since.setAccessible(true);
+				since.setLong(s.owner, s.level.getGameTime() - 21);
+				s.level.setBlock(foot, bed.setValue(AbstractBedBlock.PART, BedPart.FOOT), Block.UPDATE_CLIENTS);
+				s.level.setBlock(head, bed.setValue(AbstractBedBlock.PART, BedPart.HEAD), Block.UPDATE_CLIENTS);
+				helper.assertTrue(s.owner.startSleeping(head), "wearer is asleep");
+				s.owner.setNoActionTime(100);
+				float protectedHealth = s.owner.getHealth();
+				s.hit(ally, 8);
+				health(helper, ally, 12, "the over-budget hit stayed on the ally");
+				health(helper, s.owner, protectedHealth, "refusal did not hurt the wearer");
+				helper.assertTrue(s.owner.isSleeping() && !s.owner.getShoulderEntityLeft().isEmpty()
+						&& s.owner.getNoActionTime() == 100, "refusal committed no wake, shoulder drop or activity reset");
+				s.hit(ally, 2);
+				health(helper, ally, 12, "the smaller hit was intercepted");
+				helper.assertTrue(s.owner.getHealth() < protectedHealth && !s.owner.isSleeping()
+						&& s.owner.getShoulderEntityLeft().isEmpty() && s.owner.getNoActionTime() == 0,
+					"the accepted hit committed the ordinary wearer's side effects");
+			} catch (ReflectiveOperationException e) {
+				throw new AssertionError(e);
+			} finally {
+				if (s.owner.isSleeping()) s.owner.stopSleeping();
+				if (s.level.getEntity(parrot.getUUID()) instanceof Parrot released) released.discard();
+				s.level.removeBlock(head, false);
+				s.level.removeBlock(foot, false);
+			}
+		});
+	}
+
+	@GameTest
+	public void immediateHealingDoesNotResumeAnEndedPersonalWindow(GameTestHelper helper) {
+		scene(helper, s -> {
+			s.owner.setHealth(6);
+			helper.assertTrue(s.start(), "a wearer at the health threshold can activate");
+			s.hit(s.owner, s.level.damageSources().fall(), 5);
+			health(helper, s.owner, 4, "the post-protection hit crossed the health threshold");
+			helper.assertTrue(reserve(s.owner) == 0, "the sign disappeared in the same hit");
+			s.owner.heal(4);
+			s.hit(s.owner, s.level.damageSources().fall(), 2);
+			health(helper, s.owner, 6, "healing did not reopen the window");
+		});
+	}
+
+	@GameTest
 	public void soloTocsinAndWicketRetainTheirOwnRules(GameTestHelper helper) {
 		scene(helper, s -> {
 			s.equip(s.owner, "night_hag", EquipmentSlot.HEAD, 2);
@@ -424,7 +493,6 @@ public class BulwarkGameTest {
 			health(helper, s.owner, 1, "Tocsin saves from the remaining lethal fall");
 			helper.assertTrue(Tocsin.edge(s.owner) != null && Math.abs(Tocsin.edge(s.owner).debt() - 1.6F) < 0.0001F,
 				"Tocsin sees the 7.6 damage left by Bulwark");
-			s.advance(1);
 			helper.assertTrue(reserve(s.owner) == 0 && SignService.has(s.owner, SignIds.TOCSIN)
 				&& Wicket.wicketActive(s.owner.getUUID()), "ending Bulwark clears only its sign");
 			s.hit(s.owner, 2);
@@ -646,12 +714,42 @@ public class BulwarkGameTest {
 				s.hit(ally, damage.explosion(null, null), 2);
 				s.hit(ally, damage.fall(), 2);
 				health(helper, ally, 10, "player, player-owned, ownerless and environmental hits are not intercepted");
+				DamageSource exoticKill = new DamageSource(damage.genericKill().typeHolder(), mobArrow, s.mob) {
+					@Override
+					public boolean is(TagKey<DamageType> tag) {
+						return tag == DamageTypeTags.IS_PROJECTILE || super.is(tag);
+					}
+				};
+				s.hit(ally, exoticKill, 2);
+				health(helper, ally, 8, "a mob projectile tag cannot turn special damage into a transfer");
 				health(helper, s.owner, 18, "wearer was untouched by the rejected sources");
 				helper.assertTrue(CombatClock.inCombat(aggressor), "normal PvP tracking still runs");
 			} finally {
 				mobArrow.discard();
 				humanArrow.discard();
 			}
+		});
+	}
+
+	@GameTest
+	public void dimensionChangeDetachesAnAllyDuringHandoff(GameTestHelper helper) {
+		scene(helper, s -> {
+			ServerPlayer ally = s.join(4).player();
+			helper.assertTrue(s.start() && Bulwark.protects(s.owner, ally), "the ally starts linked");
+			ServerLevel nether = s.server.getLevel(Level.NETHER);
+			helper.assertTrue(nether != null, "Nether is available");
+			Vec3 original = ally.position();
+			allow = (victim, source) -> {
+				if (victim == s.owner && source instanceof OathDamage) {
+					ally.teleport(new TeleportTransition(nether, new Vec3(2.5, 100, 2.5), Vec3.ZERO, 0, 0, TeleportTransition.DO_NOTHING));
+					ally.teleport(new TeleportTransition(s.level, original, Vec3.ZERO, 0, 0, TeleportTransition.DO_NOTHING));
+				}
+				return true;
+			};
+			s.hit(ally, 4);
+			helper.assertTrue(ally.level() == s.level && !Bulwark.couldIntercept(ally), "returning did not restore the former link");
+			health(helper, s.owner, 20, "the former link could not commit the transfer");
+			helper.assertTrue(reserve(s.owner) == 12, "the interrupted attempt spent nothing");
 		});
 	}
 

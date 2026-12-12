@@ -17,6 +17,7 @@
 		"LivingEntityMixin",
 		"MeleeAttackGoalAccessor",
 		"PistonBaseBlockMixin",
+		"PlayerMixin",
 		"PortalForcerMixin",
 		"RangedBowAttackGoalAccessor",
 		"RepairItemRecipeMixin",

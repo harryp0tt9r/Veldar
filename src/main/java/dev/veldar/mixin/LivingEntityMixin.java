@@ -15,7 +15,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.stats.Stats;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -44,9 +43,6 @@ public abstract class LivingEntityMixin {
 	@Shadow
 	protected float lastHurt;
 
-	@Shadow
-	protected abstract void hurtArmor(DamageSource source, float amount);
-
 	@ModifyVariable(method = "getDamageAfterArmorAbsorb", at = @At("HEAD"), argsOnly = true)
 	private float veldar$beforeArmor(float amount, DamageSource source) {
 		return DamageHooks.apply(DamageHooks.Stage.PRE_ARMOR, (LivingEntity) (Object) this, source, amount);
@@ -54,14 +50,7 @@ public abstract class LivingEntityMixin {
 
 	@ModifyReturnValue(method = "getDamageAfterMagicAbsorb", at = @At("RETURN"))
 	private float veldar$afterArmor(float original, DamageSource source, float amount) {
-		if (source instanceof OathDamage oath) {
-			// Check the full vanilla-adjusted share before committing these defensive side effects.
-			if (!oath.accept(original)) return 0;
-			if (oath.armorWear() > 0) hurtArmor(source, oath.armorWear());
-			if (oath.resistedStat() > 0 && (Object) this instanceof ServerPlayer player) {
-				player.awardStat(Stats.DAMAGE_RESISTED, oath.resistedStat());
-			}
-		}
+		if (source instanceof OathDamage oath && !oath.accept(original)) return 0;
 		return DamageHooks.apply(DamageHooks.Stage.AFTER_ARMOR, (LivingEntity) (Object) this, source, original);
 	}
 
@@ -92,10 +81,25 @@ public abstract class LivingEntityMixin {
 		return source instanceof OathDamage ? 0 : original.call(entity, level, source, amount);
 	}
 
+	@WrapOperation(method = "hurtServer", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/LivingEntity;stopSleeping()V"))
+	private void veldar$deferOathWake(LivingEntity entity, Operation<Void> original, ServerLevel level, DamageSource source, float amount) {
+		if (source instanceof OathDamage oath) oath.defer(() -> original.call(entity));
+		else original.call(entity);
+	}
+
+	@WrapOperation(method = "hurtServer", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD,
+		target = "Lnet/minecraft/world/entity/LivingEntity;noActionTime:I"))
+	private void veldar$deferOathActivity(LivingEntity entity, int ticks, Operation<Void> original,
+			ServerLevel level, DamageSource source, float amount) {
+		if (source instanceof OathDamage oath) oath.defer(() -> original.call(entity, ticks));
+		else original.call(entity, ticks);
+	}
+
 	@WrapOperation(method = "getDamageAfterArmorAbsorb", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/entity/LivingEntity;hurtArmor(Lnet/minecraft/world/damagesource/DamageSource;F)V"))
 	private void veldar$deferOathArmorWear(LivingEntity entity, DamageSource source, float amount, Operation<Void> original) {
-		if (source instanceof OathDamage oath) oath.deferArmorWear(amount);
+		if (source instanceof OathDamage oath) oath.defer(() -> original.call(entity, source, amount));
 		else original.call(entity, source, amount);
 	}
 
@@ -103,7 +107,7 @@ public abstract class LivingEntityMixin {
 		target = "Lnet/minecraft/server/level/ServerPlayer;awardStat(Lnet/minecraft/resources/Identifier;I)V", ordinal = 0))
 	private void veldar$deferOathResistanceStat(ServerPlayer player, Identifier stat, int amount, Operation<Void> original,
 			DamageSource source, float damage) {
-		if (source instanceof OathDamage oath) oath.deferResistedStat(amount);
+		if (source instanceof OathDamage oath) oath.defer(() -> original.call(player, stat, amount));
 		else original.call(player, stat, amount);
 	}
 
