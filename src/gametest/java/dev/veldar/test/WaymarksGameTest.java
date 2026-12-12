@@ -581,6 +581,28 @@ public class WaymarksGameTest {
 	}
 
 	@GameTest
+	public void theFootprintAtAnEdgeUsesTheBlockThatActuallySupportsIt(GameTestHelper helper) {
+		scene(helper, s -> {
+			s.stand(s.owner, 0, 0);
+			s.set(s.cell(1, 0), Blocks.AIR.defaultBlockState());
+			s.set(s.cell(1, 1), Blocks.AIR.defaultBlockState());
+			s.owner.snapTo(s.start.x + 0.65, s.start.y, s.start.z);
+			s.owner.setOnGroundWithMovement(true, new Vec3(0.65, 0.0, 0.0));
+			helper.assertValueEqual(s.owner.mainSupportingBlockPos.orElseThrow(), s.cell(0, 0),
+				Component.literal("the feet still overlap the solid edge beyond the center of the next cell"));
+			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "the supporting edge is enough to start the run");
+			s.stand(s.owner, 0, 1);
+			helper.assertValueEqual(BlockPos.containing(s.marks(s.owner).getFirst().pos()).below(), s.cell(0, 0),
+				Component.literal("the road starts on the actual support instead of the air under the center"));
+
+			s.owner.snapTo(s.start.x + 0.85, s.start.y, s.start.z + 1);
+			s.owner.setOnGround(true);
+			Waymarks.moved(s.owner);
+			step(helper, s.owner, 0.6);
+		});
+	}
+
+	@GameTest
 	public void combatAndChangingLeggingsClearOnlyTheRunModifiers(GameTestHelper helper) {
 		scene(helper, s -> {
 			var step = s.owner.getAttribute(Attributes.STEP_HEIGHT);
@@ -625,15 +647,24 @@ public class WaymarksGameTest {
 			ServerPlayer walker = s.connected();
 			MasterService.allow(s.server, TestUtil.id("storm_petrel"), walker.nameAndId());
 			s.equip(walker, s.leggings.copy());
-			s.stand(walker, 23, 0);
+			s.startRoad(walker, 23, 24, 0);
 			Entity horse = EntityTypes.HORSE.create(s.level, EntitySpawnReason.COMMAND);
 			horse.snapTo(walker.position());
 			s.level.addFreshEntity(horse);
 			try {
 				walker.startRiding(horse, true, false);
 				helper.assertTrue(walker.isPassenger(), "horse carries the wearer");
+				step(helper, walker, 0.6);
+				speed(helper, walker, 0);
 				helper.assertTrue(s.press(walker) == Outcome.REFUSED, "riding refuses");
 				walker.stopRiding();
+				s.stand(walker, 25, 0);
+				step(helper, walker, 0.6);
+				ServerPlayer guest = s.player();
+				s.stand(guest, 25, 0);
+				speed(helper, guest, 0);
+				s.stand(guest, 24, 0);
+				speed(helper, guest, 0.25);
 
 				walker.getAbilities().flying = true;
 				helper.assertTrue(s.press(walker) == Outcome.REFUSED, "creative flight refuses");
@@ -646,6 +677,9 @@ public class WaymarksGameTest {
 				helper.assertTrue(s.press(walker) == Outcome.REFUSED, "water refuses");
 				s.set(s.cell(35, 0).above(), Blocks.AIR.defaultBlockState());
 				s.stand(walker, 36, 0);
+				CooldownService.resetAll(walker);
+				ManaService.fill(walker);
+				s.noises.clear();
 				walker.setSleepingPos(s.cell(36, 0).above());
 				helper.assertTrue(walker.isSleeping(), "caster is sleeping");
 				helper.assertTrue(s.press(walker) == Outcome.FIRED && s.noises.isEmpty(), "sleep suppresses successful horn's detection event");

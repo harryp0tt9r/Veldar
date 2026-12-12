@@ -33,7 +33,6 @@ import dev.veldar.Veldar;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
-import dev.veldar.petrel.BeatenPath;
 import dev.veldar.petrel.Waymarks;
 import dev.veldar.power.DispatchReport.Outcome;
 import dev.veldar.power.LoadoutService;
@@ -230,32 +229,30 @@ public class LeapGameTest {
 	}
 
 	@GameTest
-	public void shortLeapCannotSupplyTheLastFootstep(GameTestHelper helper) {
+	public void shortLeapLeavesOneStarAndOnlyLaterGroundStepsMakeARoad(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> withScene(helper, s -> {
 			ServerPlayer player = s.w();
 			player.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", player.nameAndId(), 2));
 			ChillTestUtil.credits(player, 40);
-			for (int step = 0; step <= 23; step++) {
-				player.snapTo(s.baseX, s.ground, s.baseZ - step);
-				player.setOnGround(false);
-				player.setOnGround(true);
-				BeatenPath.pass(player);
-			}
 			startMoves(s);
-			BeatenPath.pass(player);
 			ManaService.set(player, 2400);
 			try {
-				launch(s);
+				var report = PowerDispatcher.dispatch(player, PowerKey.Z, LoadoutService.get(player));
+				eq(s, report.fired(), List.of(Waymarks.POWER, LEAP), "both powers fire on fresh ground");
+				eq(s, ManaService.centi(player), 0, "the press pays separately for the run and the leap");
+				acknowledge(s, s.wearer.sent());
 				move(s, 1, 0.2, false);
 				move(s, 2, 0.0, true);
-				BeatenPath.pass(player);
-				var refused = PowerDispatcher.dispatch(player, PowerKey.Z, LoadoutService.get(player));
-				eq(s, refused.outcome(Waymarks.POWER).orElseThrow(), Outcome.REFUSED, "the airborne move and landing do not complete the walk");
-				eq(s, ManaService.centi(player), 1800, "the short route was refused without a charge");
+				eq(s, CatchFall.marksOf(player).stream().map(Mark::kind).toList(), List.of(CatchFall.SMALL),
+					"the short flight leaves just one small star");
 				move(s, 3, 0.0, true);
-				BeatenPath.pass(player);
-				var ready = PowerDispatcher.dispatch(player, PowerKey.Z, LoadoutService.get(player));
-				eq(s, ready.fired(), List.of(Waymarks.POWER), "a genuine next footstep makes the road available");
+				eq(s, TrailMemory.marksOf(s.server, player.getUUID()).stream().filter(mark -> mark.power().equals(Waymarks.POWER)).count(),
+					0L, "the flight and landing cannot anchor a road");
+				move(s, 4, 0.0, true);
+				eq(s, TrailMemory.marksOf(s.server, player.getUUID()).stream().filter(mark -> mark.power().equals(Waymarks.POWER))
+					.map(mark -> BlockPos.containing(mark.pos())).toList(), List.of(BlockPos.containing(s.baseX, s.ground, s.baseZ + 4)),
+					"a genuine grounded step publishes the reached cell");
+				eq(s, ManaService.centi(player), 0, "the landing and recording carry no extra charge");
 			} finally {
 				Waymarks.removeRoad(player.getUUID());
 			}
