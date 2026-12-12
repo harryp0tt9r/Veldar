@@ -61,12 +61,17 @@ public final class Earthworks implements PowerEffect {
 		}
 	}
 
-	private record Preview(ServerLevel level, UUID instance, Aim aim, ItemStack material, List<BlockPos> cells, long expires) {
+	private record Preview(ServerLevel level, UUID instance, Aim aim, ItemStack material, List<BlockPos> cells, long expires,
+			UUID id, boolean seen) {
 		boolean holds(ServerPlayer player) {
 			if (player.level() != level || !player.isAlive() || player.isRemoved() || player.isSpectator()
 				|| level.getGameTime() >= expires || !ItemStack.isSameItemSameComponents(material, player.getOffhandItem())) return false;
 			var entry = LoadoutService.sounding(player, POWER);
 			return entry != null && instance.equals(entry.instance());
+		}
+
+		Preview acknowledged() {
+			return new Preview(level, instance, aim, material, cells, expires, id, true);
 		}
 	}
 
@@ -88,6 +93,13 @@ public final class Earthworks implements PowerEffect {
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> cancel(oldPlayer));
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> cancel(player));
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> PREVIEWS.clear());
+	}
+
+	public static void previewSeen(ServerPlayer player, UUID id) {
+		Preview preview = PREVIEWS.get(player);
+		if (preview != null && !preview.seen() && preview.id().equals(id) && preview.holds(player)) {
+			PREVIEWS.put(player, preview.acknowledged());
+		}
 	}
 
 	@Override
@@ -136,12 +148,13 @@ public final class Earthworks implements PowerEffect {
 				return EffectResult.refused();
 			}
 			var preview = new Preview(level, artifact.instance(), aim, offhand.copyWithCount(1), cells,
-				level.getGameTime() + PREVIEW_TICKS);
+				level.getGameTime() + PREVIEW_TICKS, UUID.randomUUID(), false);
 			PREVIEWS.put(player, preview);
-			send(player, level, cells, PREVIEW_TICKS);
+			send(player, preview, PREVIEW_TICKS);
 			SignService.set(player, POWER, PREVIEW_TICKS, PREVIEW_TICKS, cells.size());
 			return EffectResult.pending();
 		}
+		if (!prior.seen()) return EffectResult.pending();
 
 		// Remove before invoking extension hooks. Another press can only start a new preview.
 		cancel(player);
@@ -253,12 +266,13 @@ public final class Earthworks implements PowerEffect {
 
 	private static void clear(ServerPlayer player, Preview prior) {
 		SignService.remove(player, POWER);
-		send(player, prior.level(), List.of(), 0);
+		send(player, prior, 0);
 	}
 
-	private static void send(ServerPlayer player, ServerLevel level, List<BlockPos> cells, int ticks) {
+	private static void send(ServerPlayer player, Preview preview, int ticks) {
 		if (!player.hasDisconnected() && ServerPlayNetworking.canSend(player, EarthworksPreviewPayload.TYPE)) {
-			ServerPlayNetworking.send(player, new EarthworksPreviewPayload(level.dimension().identifier(), cells, ticks));
+			List<BlockPos> cells = ticks == 0 ? List.of() : preview.cells();
+			ServerPlayNetworking.send(player, new EarthworksPreviewPayload(preview.level().dimension().identifier(), preview.id(), cells, ticks));
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package dev.veldar.client;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
@@ -19,6 +20,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
 
 import dev.veldar.net.EarthworksPreviewPayload;
+import dev.veldar.net.EarthworksPreviewSeenPayload;
 
 /** Outline of the private, still valid server preview. */
 public final class ClientEarthworks {
@@ -26,6 +28,7 @@ public final class ClientEarthworks {
 	private static final VoxelShape OUTLINE = Shapes.box(.018, .018, .018, .982, .982, .982);
 	private static @Nullable ClientLevel level;
 	private static List<BlockPos> cells = List.of();
+	private static @Nullable UUID awaitingAcknowledgement;
 	private static int remaining;
 
 	private ClientEarthworks() {
@@ -37,12 +40,13 @@ public final class ClientEarthworks {
 			syncLevel(world);
 			if (world == null || !world.dimension().identifier().equals(preview.dimension())) return;
 			cells = preview.cells();
+			awaitingAcknowledgement = cells.isEmpty() ? null : preview.preview();
 			remaining = preview.ticks();
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> syncLevel(null));
 		ClientTickEvents.END_LEVEL_TICK.register(world -> {
 			syncLevel(world);
-			if (remaining > 0 && --remaining == 0) cells = List.of();
+			if (remaining > 0 && --remaining == 0) clear();
 		});
 		LevelRenderEvents.COLLECT_SUBMITS.register(ClientEarthworks::submit);
 	}
@@ -50,7 +54,12 @@ public final class ClientEarthworks {
 	private static void syncLevel(@Nullable ClientLevel current) {
 		if (current == level) return;
 		level = current;
+		clear();
+	}
+
+	private static void clear() {
 		cells = List.of();
+		awaitingAcknowledgement = null;
 		remaining = 0;
 	}
 
@@ -77,5 +86,9 @@ public final class ClientEarthworks {
 				});
 			}
 		});
+		if (awaitingAcknowledgement != null && ClientPlayNetworking.canSend(EarthworksPreviewSeenPayload.TYPE)) {
+			ClientPlayNetworking.send(new EarthworksPreviewSeenPayload(awaitingAcknowledgement));
+			awaitingAcknowledgement = null;
+		}
 	}
 }

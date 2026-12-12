@@ -30,6 +30,7 @@ import dev.veldar.item.VeldarComponents;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
 import dev.veldar.net.EarthworksPreviewPayload;
+import dev.veldar.net.EarthworksPreviewSeenPayload;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
 import dev.veldar.rumble.Earthworks;
@@ -56,11 +57,18 @@ public class EarthworksGameTest {
 			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.DIRT, 2));
 
 			press(player);
-			helper.assertValueEqual(lastPreview(conn), List.of(first, second), "near row, center first, occupied cell skipped");
+			EarthworksPreviewPayload preview = lastPreview(conn);
+			helper.assertValueEqual(preview.cells(), List.of(first, second), "near row, center first, occupied cell skipped");
 			helper.assertTrue(scene.air(first) && scene.air(second), "preview does not change the world");
 			helper.assertTrue(SignService.has(player, Earthworks.POWER), "preview has a timed sign");
 			helper.assertValueEqual(ManaService.centi(player), 1000, "preview is free");
 
+			press(player);
+			helper.assertTrue(scene.air(first) && scene.air(second), "a second H before the contour is seen places nothing");
+			helper.assertValueEqual(player.getOffhandItem().getCount(), 2, "unseen contours consume no ground");
+			helper.assertValueEqual(ManaService.centi(player), 1000, "unseen contours cost no Ether");
+			seen(player, preview);
+			helper.assertTrue(scene.air(first) && scene.air(second), "acknowledging the contour is not a placement");
 			press(player);
 			helper.assertTrue(scene.is(first, Blocks.DIRT) && scene.is(second, Blocks.DIRT), "the two outlined cells were placed");
 			helper.assertTrue(scene.is(occupied, Blocks.STONE_BRICKS) && scene.air(beyond), "the build and unpreviewed cell stay intact");
@@ -88,18 +96,20 @@ public class EarthworksGameTest {
 			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.COARSE_DIRT, 6));
 			aimFromSouth(player, a);
 			press(player);
-			helper.assertTrue(lastPreview(conn).contains(fillA), "first face was previewed");
+			helper.assertTrue(lastPreview(conn).cells().contains(fillA), "first face was previewed");
 			player.setShiftKeyDown(true);
 			press(player);
 			player.setShiftKeyDown(false);
-			helper.assertValueEqual(lastPreview(conn), List.of(), "crouching H cleared the contour");
+			helper.assertValueEqual(lastPreview(conn).cells(), List.of(), "crouching H cleared the contour");
 			helper.assertTrue(scene.air(fillA), "cancellation placed nothing");
 
 			press(player);
 			aimFromSouth(player, b);
 			press(player);
-			helper.assertTrue(lastPreview(conn).contains(fillB) && scene.air(fillA) && scene.air(fillB),
+			EarthworksPreviewPayload preview = lastPreview(conn);
+			helper.assertTrue(preview.cells().contains(fillB) && scene.air(fillA) && scene.air(fillB),
 				"moving to a different face opened a new preview");
+			seen(player, preview);
 			for (int x = 4; x <= 6; x++) {
 				for (int z = 3; z <= 4; z++) scene.set(x, 2, z, Blocks.AIR);
 			}
@@ -132,10 +142,16 @@ public class EarthworksGameTest {
 			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.DIRT, 6));
 			ManaService.set(player, 150);
 			press(player);
-			helper.assertValueEqual(lastPreview(conn), List.of(center), "only one affordable block is shown");
+			EarthworksPreviewPayload old = lastPreview(conn);
+			helper.assertValueEqual(old.cells(), List.of(center), "only one affordable block is shown");
 			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.CLAY, 6));
 			press(player);
+			EarthworksPreviewPayload current = lastPreview(conn);
 			helper.assertTrue(scene.air(center), "a new offhand material never confirms another material's preview");
+			seen(player, old);
+			press(player);
+			helper.assertTrue(scene.air(center), "an acknowledgement for the old material cannot authorize the new contour");
+			seen(player, current);
 			press(player);
 			helper.assertTrue(scene.is(center, Blocks.CLAY), "confirm the new material");
 			helper.assertValueEqual(ManaService.centi(player), 50, "one unit was spent");
@@ -153,7 +169,9 @@ public class EarthworksGameTest {
 			aimFromSouth(player, anchor);
 			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.DIRT));
 			press(player);
-			helper.assertValueEqual(lastPreview(conn), List.of(target), "one cell was offered");
+			EarthworksPreviewPayload preview = lastPreview(conn);
+			helper.assertValueEqual(preview.cells(), List.of(target), "one cell was offered");
+			seen(player, preview);
 			veto = context -> context.getPlayer() == player && context.getClickedPos().equals(target);
 			try {
 				press(player);
@@ -219,11 +237,14 @@ public class EarthworksGameTest {
 		KeyPressHandler.handle(player, PowerKey.H);
 	}
 
-	private static List<BlockPos> lastPreview(TestUtil.Connected conn) {
+	private static void seen(ServerPlayer player, EarthworksPreviewPayload preview) {
+		player.connection.handleCustomPayload(new ServerboundCustomPayloadPacket(new EarthworksPreviewSeenPayload(preview.preview())));
+	}
+
+	private static EarthworksPreviewPayload lastPreview(TestUtil.Connected conn) {
 		return TestUtil.Connected.only(conn.sent(), ClientboundCustomPayloadPacket.class).stream()
 			.map(ClientboundCustomPayloadPacket::payload)
 			.filter(EarthworksPreviewPayload.class::isInstance)
-			.map(EarthworksPreviewPayload.class::cast)
-			.map(EarthworksPreviewPayload::cells).reduce((older, latest) -> latest).orElseThrow();
+			.map(EarthworksPreviewPayload.class::cast).reduce((older, latest) -> latest).orElseThrow();
 	}
 }

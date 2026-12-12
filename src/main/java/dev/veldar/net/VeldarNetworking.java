@@ -16,6 +16,7 @@ import dev.veldar.data.VeldarAttachments;
 import dev.veldar.power.AbilityPreferencesService;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.table.PowerTables;
+import dev.veldar.rumble.Earthworks;
 import dev.veldar.serpent.BindweedTargetService;
 
 /**
@@ -40,6 +41,7 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(BindweedRoadPayload.TYPE, BindweedRoadPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(BindweedVisualPayload.TYPE, BindweedVisualPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(EarthworksPreviewPayload.TYPE, EarthworksPreviewPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(EarthworksPreviewSeenPayload.TYPE, EarthworksPreviewSeenPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AdderVisualPayload.TYPE, AdderVisualPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AbilityViewPayload.TYPE, AbilityViewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(AbilityRequestPayload.TYPE, AbilityRequestPayload.STREAM_CODEC);
@@ -65,6 +67,8 @@ public final class VeldarNetworking {
 		ServerPlayNetworking.registerGlobalReceiver(KeyPressPayload.TYPE, (payload, context) -> KeyPressHandler.handle(context.player(), payload.key()));
 		ServerPlayNetworking.registerGlobalReceiver(CrucibleStrikePayload.TYPE,
 			(payload, context) -> CrucibleItemStrike.strike(context.player(), payload.pos(), payload.revision()));
+		ServerPlayNetworking.registerGlobalReceiver(EarthworksPreviewSeenPayload.TYPE,
+			(payload, context) -> Earthworks.previewSeen(context.player(), payload.preview()));
 	}
 
 	// Players without the channel (test mock players) get nothing
