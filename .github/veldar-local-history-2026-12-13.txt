@@ -1,0 +1,502 @@
+Veldar local Git history backup, 2026-12-13
+
+The commits listed here are preserved by the parents and ancestors of the backup commit.
+This file records local refs and worktree heads at the time of backup.
+
+Local branches
+eea3bebc6f78c08a12d03577394d41a4b879a2ec  refs/heads/agent/dev-0.3.1
+a8c8b0191d4400eb0c4fd449373d52a80f9120b7  refs/heads/agent/migration-0.3.1
+ebaa48039abb6d4ef5089175d40dbaa010553349  refs/heads/backup/main-before-squash-2026-12-03
+141477bb8e82deb9100accaf5a88eb530411301b  refs/heads/codex/0.3.10-bulwark-dev
+0ca9d000eb4d85bb5ceebcaa22aac239243cb87d  refs/heads/codex/0.3.10-bulwark-thirst
+de4c979ba71c650a9281752aa17ee16bcdfafc84  refs/heads/codex/0.3.10-thirst-dev
+e1fe8aa1eb8f9de39593cfb68215aa7d5ffd30e5  refs/heads/codex/0.3.11-leap
+cd42561deb6e05ad045b4d71e6ece846c870712e  refs/heads/codex/0.3.11-veshki-skok
+384713a1a2cd23e07398dfcd5a83defbe5c192d8  refs/heads/codex/0.3.11-waymarks
+fce540c0016eb068613b218856b5cb7f2ef08f85  refs/heads/codex/0.4-ability-screen
+650a7f625741879d99a9504a2579ba6eccae29f2  refs/heads/codex/0.4-assembly
+780d895d4432b65409905829361c00ff7b7574d7  refs/heads/codex/0.4-bulwark-rework
+31492e193ca2c7a61a2830e093a8836f01ad7c0a  refs/heads/codex/0.4-bulwark-rework-sol
+2458be4920591f674ddc51ce6cd67a0d785380e3  refs/heads/codex/0.4-close-combat
+8f2b2a715a63f0178bba696c9b208e18c9fbed06  refs/heads/codex/0.4-close-combat-sol
+6cc040432078dcd19c7d27c704873cf357f8877d  refs/heads/codex/0.4-crafting
+50c8f0f1eb8979087764701b3e4fbf049d19bf39  refs/heads/codex/0.4-crafting-art
+7172b85859d0122725ec442742d46ea81c5ae9d4  refs/heads/codex/0.4-crafting-shared-art
+d6396593b9f76bd7f76dbe264b9eec9c3d6291ef  refs/heads/codex/0.4-crafting-shared-ui
+13ddb39e6126bf3c8b6de1d5c3f9a30c40a05b31  refs/heads/codex/0.4-crafting-ui
+8f60687e201da577f60a0e29644ab9f8bb28871b  refs/heads/codex/0.4-crucible-economy
+1fe2f13b88dfb519426d53184d5911efb23198a5  refs/heads/codex/0.4-crystal-charging
+642a77574d660196fbcca502e3ba9e99ce8c4675  refs/heads/codex/0.4-ether-consumables
+f3ad3aaaa57e1eb28fd8accea0b33eb14fc662dd  refs/heads/codex/0.4-ether-rites
+650a7f625741879d99a9504a2579ba6eccae29f2  refs/heads/codex/0.4-foundry-vanilla-preview
+7967dd77197fd913772c82364bc0373dc16d80f9  refs/heads/codex/0.4-integration
+7967dd77197fd913772c82364bc0373dc16d80f9  refs/heads/codex/0.4-integration-sol
+4fb10f860442015a4717d9c0c5f8edc6dca56b3c  refs/heads/codex/0.4-memory-notches
+99d3e5dddeb7763054bc69f297916f615ffb67b9  refs/heads/codex/0.4-playtest
+2e6def33f2f740cf6c46c41496f364347202a210  refs/heads/codex/0.4-rite-materials
+13c182684976a37093ef3a6ef50671bfeb69aebc  refs/heads/codex/0.4-snake-tongue
+a8aa5cc55bd6418ccb5d9b2d47030ebeb2e4832a  refs/heads/codex/0.4-snake-tongue-sol
+986ab00ef98bf5b9d215c16c811b80d7637c3f0d  refs/heads/codex/0.4-vein-earthworks
+622df0031741905ca746e4cc0ddbc743c0937007  refs/heads/codex/0.4-vein-earthworks-sol
+192057215d9a1a0d62a61d1d73547622eb9949a7  refs/heads/codex/0.4-veladium-armor
+4390ec14281a005cabec50c37f4a0067b2fd0ee5  refs/heads/codex/0.4-vyun-ore-wheel
+d82c08cb94e986b30ebdf7fba5f5bd470dbbcdf9  refs/heads/codex/0.4-vyun-ore-wheel-sol
+9ffa359afb4f66b8ed608c01037eaba0eda1c0ec  refs/heads/codex/0.4-waymarks-rework
+1ac7eea283d6557e90293b5b38b2a1eefec69b3a  refs/heads/codex/0.4-waymarks-rework-sol
+39cce2183d7093b620ceceb9741d9bc93f2958cb  refs/heads/codex/0.4-world
+c2d1ae4c7a9ba2d3d13e9f063978d092aa4cadeb  refs/heads/codex/0.4-world-items
+d99347aeacc6623ed43a34d40e39489162fe650b  refs/heads/codex/0.4-world-loot
+0f6bde2992372f5425127d8d4c0562eced16ce7c  refs/heads/codex/0.4.1-base
+f17a031e4741d0e24bb34da032f62ed2b77547ba  refs/heads/codex/small-crucible
+e66e0ebd23af205bcc9195f6d6ffc3c1314d63d9  refs/heads/codex/small-crucible-mechanics
+5b195abfd30798748699103e7a5584c818ae0f95  refs/heads/codex/small-crucible-polish-mechanics
+482fff15b6a8bdfac67367583bf02daeea40f2c9  refs/heads/codex/small-crucible-polish-visual
+0c0a1847e39a4df1e6453182d29ec1765293c860  refs/heads/codex/small-crucible-visual
+20a7df4ace8574ba46fbe927b814c5f70c6c99da  refs/heads/experiment/0.3.9-adder-effects
+bce15aff1e81abf8dea85ad5f4624565845b93f6  refs/heads/experiment/0.3.9-adder-obstacles
+429bc829887115b3aec7119a0e5d21d0ce702cb8  refs/heads/experiment/0.3.9-adder-server
+05b106051f386d7319a0a3ead72318259b74b05a  refs/heads/experiment/adder-plains-snake
+05b106051f386d7319a0a3ead72318259b74b05a  refs/heads/experiment/vyun-ore-search
+96baa87a9c3f4413da3ab55ed6d6071961e4c0b9  refs/heads/feature/0.3.1-playtest-baseline
+7110b2e095321d4ed619ae4e163232693538bf66  refs/heads/feature/0.3.2-upgrade-framework
+5cd6cf061dd99e83081e01c981696e4b7754a132  refs/heads/feature/0.3.3-small-crucible
+b6ae8c09a53733c4def1c2d97255cf20b3c55369  refs/heads/feature/0.3.4-crucible-stage-2
+f8959a08bb504dd2580965263ced46a59ccb5b96  refs/heads/feature/0.3.5-cold-second-wind
+91de40389e2fe1e0e784e96e576a95254d4e4f0e  refs/heads/feature/0.3.7-wicket
+759cf69af858b912c1174dbbe1dbb060e8a1b82c  refs/heads/feature/0.3.7-wicket-client
+b52e1df6eaa97f4697f5324bafe35cd52eb7ea99  refs/heads/feature/0.3.7-wicket-server
+2852f0fd3a624edac548892e550b93e2586bd45e  refs/heads/feature/0.3.7-wicket-visibility
+8128cc18f401132d79936799f8e40a3da07f3e7a  refs/heads/feature/0.3.8-vyun
+05b106051f386d7319a0a3ead72318259b74b05a  refs/heads/feature/0.3.9-adder
+a91c3c66be03337d368af9e0408a8311a9bf020e  refs/heads/feature/0.3.x-integration
+9156432354f5b9b7a15eb116fd0ded5598ec4bbc  refs/heads/feature/vyun-ore-and-adder-model
+be8cb7436585740092e20eaa4b49efcc501c8219  refs/heads/main
+f8e93a823b88a6b4acf9a6966c751441750791af  refs/heads/prototype/ether-audio-flask
+1170a32f752291fea1f39d154c49af48ac2c3731  refs/heads/prototype/hearth-night-hag-visuals
+f17a031e4741d0e24bb34da032f62ed2b77547ba  refs/heads/release/0.3.9.1-audio-visuals
+3d08f2368c56e6b69299805e0c6a5a50d9b038fe  refs/heads/task/0.3.2-command
+7ebfb8009860430c5ea7ad3dd499b41e22ec9267  refs/heads/task/0.3.2-docs
+deb3e592b587f516702eac9e8f0d591a6680b224  refs/heads/task/0.3.2-migration
+006019434273fb19feb312cb74a3008eb34910c9  refs/heads/task/0.3.2-power
+df0865c2920d0f52a59ae8ed6f61d1c399ced5af  refs/heads/task/0.3.2-state
+213b0614c1dfad1ffc3a1505cbfc7788debea87f  refs/heads/task/0.3.3-client
+3311b90a88e9331bf478636e6a0faf469172598b  refs/heads/task/0.3.3-client-fixes
+297b54a977899593ae4a0511388a043a20d85d14  refs/heads/task/0.3.3-client-fixes-2
+da7d2fa61feba87d49d6ca021b05940def23ffb3  refs/heads/task/0.3.3-client-fixes-3
+0ff339ab9e512dde564cc7cb20be6ce04d9e8d74  refs/heads/task/0.3.3-core
+e960bc040ac6f823693f1d8c9528e40196a49d69  refs/heads/task/0.3.3-core-fixes
+a12d8e178ca508d78af543232969e5e7eba0fdbf  refs/heads/task/0.3.3-core-fixes-2
+81f55a7c7580ec644dcfd63930047a9889402845  refs/heads/task/0.3.3-core-fixes-3
+b14c29909226a2bb339cc04a2122624e57ff5171  refs/heads/task/0.3.3-core-fixes-4
+5c993271cfd1386c96c94aa4722f56afec7214d8  refs/heads/task/0.3.3-core-fixes-5
+98a87c752cabeb9a89559e3f54c581952a2aafd2  refs/heads/task/0.3.3-docs
+17396476d209af24787c170c9bae2bef11d577a0  refs/heads/task/0.3.3-migration
+3d3c0e23c9382f2236f45d3765752a469479595e  refs/heads/task/0.3.3-review-1-core
+1a86b2b9a9645d922d741d61fc0035b2f5770372  refs/heads/task/0.3.3-review-2-core
+ae99372b3949e9a0a9eae85cbdabf36af897b12b  refs/heads/task/0.3.3-review-2-tests
+846241c4c64b178ff451bdb774b1c0072cc5b628  refs/heads/task/0.3.3-review-2-tests-fix
+ca04561a08e679d54725c0c516203594ec718709  refs/heads/task/0.3.3-review-2-tests-fix-2
+b0f1b7bba42a8b3eb13524e1e6c26b47b48cf58b  refs/heads/task/0.3.3-review-2-tests-fix-3
+ce7420b45be638b01d1e9482bcbd894ca1b9964b  refs/heads/task/0.3.3-spike
+543c5bf6ce7ea72e9f3fe60e3fcecb407d236d22  refs/heads/task/0.3.3-tests
+db25c4f82a77f19befd4aa45c1037f61adecc796  refs/heads/task/0.3.3-world-smoke
+721a1d15b24b3dd8879afdc512c3f29f7a8cd670  refs/heads/task/0.3.4-commands-fix
+6f503bad9708a58bb629412fd75c44a483ad3a76  refs/heads/task/0.3.4-commands-integration
+9521a615ba2a9b9f3f157a860051713e57cec886  refs/heads/task/0.3.4-docs-commands
+d99e8cd0c3e95267d7bfe8c08dbb6c1e646d668e  refs/heads/task/0.3.4-final-docs
+ca08f964ee8e12111d3c12e7864cf49fafb672f9  refs/heads/task/0.3.4-migration
+4d7cb021eb3d18b5788d9460c99f766a2438af13  refs/heads/task/0.3.4-reserve
+8bafef5aa3d91eb44925a0eb2e90129b61801242  refs/heads/task/0.3.4-review-1-fixes
+1cc606a960c2abe3e16de62b7256d3de5ba451e5  refs/heads/task/0.3.4-review-2-pedestal
+c258de1601fc5089aef9d3fc6308d824b4c246f4  refs/heads/task/0.3.4-review-2-ritual
+2f47c260c279b3c0cc2c198222e8c6d549b4d522  refs/heads/task/0.3.4-review-4-payment
+2461b573125879e3e2c077a6ea001cc15a20d19c  refs/heads/task/0.3.4-rite-engine
+321b5e633559b91d9a475b1e0aea679b329e9264  refs/heads/task/0.3.4-rite-final-tests
+342d9148729820805695f5eaad4a2cb5eeed8705  refs/heads/task/0.3.4-rite-integration
+1aa2d689b37911010ff0e13af1ab64ffa3192e51  refs/heads/task/0.3.4-ritual-data
+75de5a79ce9af2904761b697decda174f6b60c1e  refs/heads/task/0.3.4-visuals
+57c06c90d13379aa3e414cdcaa11d5c042a54e2f  refs/heads/task/0.3.5-client
+0413e0bdf69cbe76c0776b97785ccfcec602026b  refs/heads/task/0.3.5-core
+7a255c058a55ce8eb3cdeb32c16ffc2bd7cecbea  refs/heads/task/0.3.5-final-docs
+5dbda19b2f31715785cc67f30fd714bb49651229  refs/heads/task/0.3.5-migration
+f8130007b05a06f7955c36005374ec7783afc73b  refs/heads/task/0.3.5-spike
+57a9c55251dce6422636f53829049bbba1ba3e59  refs/heads/task/0.3.5-texts
+545d4cd7d4a5dad728ee1d7a0f19d3d3dc63ca50  refs/heads/task/public-polish
+
+Worktree HEADs
+f8959a08bb504dd2580965263ced46a59ccb5b96  refs/heads/feature/0.3.5-cold-second-wind  Veldar
+141477bb8e82deb9100accaf5a88eb530411301b  refs/heads/codex/0.3.10-bulwark-dev  0.3.10-bulwark-dev
+f17a031e4741d0e24bb34da032f62ed2b77547ba  detached  0.3.10-bulwark-thirst-base
+a4ea778cef1b269c6e8568868b2cc0714c2ee40f  detached  0.3.10-bulwark-thirst-profile
+0ca9d000eb4d85bb5ceebcaa22aac239243cb87d  refs/heads/codex/0.3.10-bulwark-thirst  0.3.10-bulwark-thirst
+de4c979ba71c650a9281752aa17ee16bcdfafc84  refs/heads/codex/0.3.10-thirst-dev  0.3.10-thirst-dev
+0ca9d000eb4d85bb5ceebcaa22aac239243cb87d  detached  0.3.11-baseline-tests
+0ca9d000eb4d85bb5ceebcaa22aac239243cb87d  detached  0.3.11-leap-base
+e1fe8aa1eb8f9de39593cfb68215aa7d5ffd30e5  refs/heads/codex/0.3.11-leap  0.3.11-leap
+0ca9d000eb4d85bb5ceebcaa22aac239243cb87d  detached  0.3.11-profile-base
+cd42561deb6e05ad045b4d71e6ece846c870712e  refs/heads/codex/0.3.11-veshki-skok  0.3.11-veshki-skok
+384713a1a2cd23e07398dfcd5a83defbe5c192d8  refs/heads/codex/0.3.11-waymarks  0.3.11-waymarks
+2852f0fd3a624edac548892e550b93e2586bd45e  refs/heads/feature/0.3.7-wicket-visibility  0.3.7-wicket-visibility
+8128cc18f401132d79936799f8e40a3da07f3e7a  refs/heads/feature/0.3.8-vyun  0.3.8-vyun
+20a7df4ace8574ba46fbe927b814c5f70c6c99da  refs/heads/experiment/0.3.9-adder-effects  0.3.9-adder-effects
+bce15aff1e81abf8dea85ad5f4624565845b93f6  refs/heads/experiment/0.3.9-adder-obstacles  0.3.9-adder-obstacles
+f6245bee5f26d422a0cb70625dad63006f5f951d  detached  0.3.9-adder-profile-base
+935369066a89f3d190ca18be3635c5de1abea153  detached  0.3.9-adder-profile
+d56cb7fe54daf9a7e4fc36b5db869c5a7e141f90  detached  0.3.9-adder-review-1
+935369066a89f3d190ca18be3635c5de1abea153  detached  0.3.9-adder-review-2
+9f8dbd754e897382c896f69e86928c465b618aa0  detached  0.3.9-adder-review-3
+429bc829887115b3aec7119a0e5d21d0ce702cb8  refs/heads/experiment/0.3.9-adder-server  0.3.9-adder-server
+05b106051f386d7319a0a3ead72318259b74b05a  refs/heads/feature/0.3.9-adder  0.3.9-adder
+f17a031e4741d0e24bb34da032f62ed2b77547ba  refs/heads/release/0.3.9.1-audio-visuals  0.3.9.1-audio-visuals
+fce540c0016eb068613b218856b5cb7f2ef08f85  refs/heads/codex/0.4-ability-screen  0.4-ability-screen
+650a7f625741879d99a9504a2579ba6eccae29f2  refs/heads/codex/0.4-assembly  0.4-assembly
+31492e193ca2c7a61a2830e093a8836f01ad7c0a  refs/heads/codex/0.4-bulwark-rework-sol  0.4-bulwark-rework-sol
+780d895d4432b65409905829361c00ff7b7574d7  refs/heads/codex/0.4-bulwark-rework  0.4-bulwark-rework
+8f2b2a715a63f0178bba696c9b208e18c9fbed06  refs/heads/codex/0.4-close-combat-sol  0.4-close-combat-sol
+2458be4920591f674ddc51ce6cd67a0d785380e3  refs/heads/codex/0.4-close-combat  0.4-close-combat
+7172b85859d0122725ec442742d46ea81c5ae9d4  refs/heads/codex/0.4-crafting-shared-art  0.4-crafting-art
+d6396593b9f76bd7f76dbe264b9eec9c3d6291ef  refs/heads/codex/0.4-crafting-shared-ui  0.4-crafting-ui
+6cc040432078dcd19c7d27c704873cf357f8877d  refs/heads/codex/0.4-crafting  0.4-crafting
+ca12211e06b2010bf17dbb3034c32e3cc79aa6c3  detached  0.4-crucible-economy-sol
+8f60687e201da577f60a0e29644ab9f8bb28871b  refs/heads/codex/0.4-crucible-economy  0.4-crucible-economy
+785b548b23ae97bc076da1ba77788876f8eaa9c6  detached  0.4-crystal-charging-sol
+1fe2f13b88dfb519426d53184d5911efb23198a5  refs/heads/codex/0.4-crystal-charging  0.4-crystal-charging
+642a77574d660196fbcca502e3ba9e99ce8c4675  refs/heads/codex/0.4-ether-consumables  0.4-ether-consumables
+f3ad3aaaa57e1eb28fd8accea0b33eb14fc662dd  detached  0.4-ether-rites-sol
+f3ad3aaaa57e1eb28fd8accea0b33eb14fc662dd  refs/heads/codex/0.4-ether-rites  0.4-ether-rites
+650a7f625741879d99a9504a2579ba6eccae29f2  refs/heads/codex/0.4-foundry-vanilla-preview  0.4-foundry-vanilla-preview
+7967dd77197fd913772c82364bc0373dc16d80f9  refs/heads/codex/0.4-integration-sol  0.4-integration-sol
+7967dd77197fd913772c82364bc0373dc16d80f9  refs/heads/codex/0.4-integration  0.4-integration
+4fb10f860442015a4717d9c0c5f8edc6dca56b3c  refs/heads/codex/0.4-memory-notches  0.4-memory-notches
+99d3e5dddeb7763054bc69f297916f615ffb67b9  refs/heads/codex/0.4-playtest  0.4-playtest
+2e6def33f2f740cf6c46c41496f364347202a210  refs/heads/codex/0.4-rite-materials  0.4-rite-materials
+a8aa5cc55bd6418ccb5d9b2d47030ebeb2e4832a  refs/heads/codex/0.4-snake-tongue-sol  0.4-snake-tongue-sol
+13c182684976a37093ef3a6ef50671bfeb69aebc  refs/heads/codex/0.4-snake-tongue  0.4-snake-tongue
+622df0031741905ca746e4cc0ddbc743c0937007  refs/heads/codex/0.4-vein-earthworks-sol  0.4-vein-earthworks-sol
+986ab00ef98bf5b9d215c16c811b80d7637c3f0d  refs/heads/codex/0.4-vein-earthworks  0.4-vein-earthworks
+192057215d9a1a0d62a61d1d73547622eb9949a7  refs/heads/codex/0.4-veladium-armor  0.4-veladium-armor
+d82c08cb94e986b30ebdf7fba5f5bd470dbbcdf9  refs/heads/codex/0.4-vyun-ore-wheel-sol  0.4-vyun-ore-wheel-sol
+4390ec14281a005cabec50c37f4a0067b2fd0ee5  refs/heads/codex/0.4-vyun-ore-wheel  0.4-vyun-ore-wheel
+1ac7eea283d6557e90293b5b38b2a1eefec69b3a  refs/heads/codex/0.4-waymarks-rework-sol  0.4-waymarks-rework-sol
+9ffa359afb4f66b8ed608c01037eaba0eda1c0ec  refs/heads/codex/0.4-waymarks-rework  0.4-waymarks-rework
+39cce2183d7093b620ceceb9741d9bc93f2958cb  detached  0.4-world-items
+39cce2183d7093b620ceceb9741d9bc93f2958cb  detached  0.4-world-loot
+39cce2183d7093b620ceceb9741d9bc93f2958cb  refs/heads/codex/0.4-world  0.4-world
+0f6bde2992372f5425127d8d4c0562eced16ce7c  refs/heads/codex/0.4.1-base  0.4.1-base
+05b106051f386d7319a0a3ead72318259b74b05a  refs/heads/experiment/adder-plains-snake  adder-plains-snake
+f8e93a823b88a6b4acf9a6966c751441750791af  refs/heads/prototype/ether-audio-flask  ether-audio-flask
+1170a32f752291fea1f39d154c49af48ac2c3731  refs/heads/prototype/hearth-night-hag-visuals  hearth-night-hag-visuals
+6f476475abac3e8f094e2ca8584419d83dcb036b  detached  retire-undercut-older
+fee8aaf499bcdb4a93e7f53bb29e21b6dc60e8ed  detached  retire-undercut
+5cc2e6cbec3006254d5a26cd49b95b1390bc4ec6  detached  small-crucible-live-qa
+e66e0ebd23af205bcc9195f6d6ffc3c1314d63d9  refs/heads/codex/small-crucible-mechanics  small-crucible-mechanics
+5b195abfd30798748699103e7a5584c818ae0f95  refs/heads/codex/small-crucible-polish-mechanics  small-crucible-polish-mechanics
+482fff15b6a8bdfac67367583bf02daeea40f2c9  refs/heads/codex/small-crucible-polish-visual  small-crucible-polish-visual
+f17a031e4741d0e24bb34da032f62ed2b77547ba  detached  small-crucible-release-integration
+0c0a1847e39a4df1e6453182d29ec1765293c860  refs/heads/codex/small-crucible-visual  small-crucible-visual
+f17a031e4741d0e24bb34da032f62ed2b77547ba  refs/heads/codex/small-crucible  small-crucible
+fee8aaf499bcdb4a93e7f53bb29e21b6dc60e8ed  detached  vyun-adder-acceptance-observer
+fee8aaf499bcdb4a93e7f53bb29e21b6dc60e8ed  detached  vyun-adder-acceptance-review
+fee8aaf499bcdb4a93e7f53bb29e21b6dc60e8ed  detached  vyun-adder-integrated
+fee8aaf499bcdb4a93e7f53bb29e21b6dc60e8ed  detached  vyun-adder-retire-twins
+fee8aaf499bcdb4a93e7f53bb29e21b6dc60e8ed  detached  vyun-adder-spark-baseline
+87828729d840cf7f55221af92d84ec4de573f63d  detached  vyun-ore-and-adder-model-observer
+87828729d840cf7f55221af92d84ec4de573f63d  detached  vyun-ore-and-adder-model-review-1
+87828729d840cf7f55221af92d84ec4de573f63d  detached  vyun-ore-and-adder-model-review-2
+9156432354f5b9b7a15eb116fd0ded5598ec4bbc  refs/heads/feature/vyun-ore-and-adder-model  vyun-ore-and-adder-model
+87828729d840cf7f55221af92d84ec4de573f63d  detached  vyun-ore-and-adder-profile-base
+05b106051f386d7319a0a3ead72318259b74b05a  refs/heads/experiment/vyun-ore-search  vyun-ore-search
+3d08f2368c56e6b69299805e0c6a5a50d9b038fe  refs/heads/task/0.3.2-command  0.3.2-command
+7ebfb8009860430c5ea7ad3dd499b41e22ec9267  refs/heads/task/0.3.2-docs  0.3.2-docs
+deb3e592b587f516702eac9e8f0d591a6680b224  refs/heads/task/0.3.2-migration  0.3.2-migration
+006019434273fb19feb312cb74a3008eb34910c9  refs/heads/task/0.3.2-power  0.3.2-power
+df0865c2920d0f52a59ae8ed6f61d1c399ced5af  refs/heads/task/0.3.2-state  0.3.2-state
+3f9ccbc5c9cb4b5fab53da81771c25e10bb0a93e  detached  0.3.2-world-smoke
+213b0614c1dfad1ffc3a1505cbfc7788debea87f  refs/heads/task/0.3.3-client  0.3.3-client
+3311b90a88e9331bf478636e6a0faf469172598b  refs/heads/task/0.3.3-client-fixes  0.3.3-client-fixes
+297b54a977899593ae4a0511388a043a20d85d14  refs/heads/task/0.3.3-client-fixes-2  0.3.3-client-fixes-2
+da7d2fa61feba87d49d6ca021b05940def23ffb3  refs/heads/task/0.3.3-client-fixes-3  0.3.3-client-fixes-3
+0ff339ab9e512dde564cc7cb20be6ce04d9e8d74  refs/heads/task/0.3.3-core  0.3.3-core
+e960bc040ac6f823693f1d8c9528e40196a49d69  refs/heads/task/0.3.3-core-fixes  0.3.3-core-fixes
+a12d8e178ca508d78af543232969e5e7eba0fdbf  refs/heads/task/0.3.3-core-fixes-2  0.3.3-core-fixes-2
+81f55a7c7580ec644dcfd63930047a9889402845  refs/heads/task/0.3.3-core-fixes-3  0.3.3-core-fixes-3
+b14c29909226a2bb339cc04a2122624e57ff5171  refs/heads/task/0.3.3-core-fixes-4  0.3.3-core-fixes-4
+5c993271cfd1386c96c94aa4722f56afec7214d8  refs/heads/task/0.3.3-core-fixes-5  0.3.3-core-fixes-5
+98a87c752cabeb9a89559e3f54c581952a2aafd2  refs/heads/task/0.3.3-docs  0.3.3-docs
+17396476d209af24787c170c9bae2bef11d577a0  refs/heads/task/0.3.3-migration  0.3.3-migration
+3d3c0e23c9382f2236f45d3765752a469479595e  refs/heads/task/0.3.3-review-1-core  0.3.3-review-1-core
+1a86b2b9a9645d922d741d61fc0035b2f5770372  refs/heads/task/0.3.3-review-2-core  0.3.3-review-2-core
+ae99372b3949e9a0a9eae85cbdabf36af897b12b  refs/heads/task/0.3.3-review-2-tests  0.3.3-review-2-tests
+846241c4c64b178ff451bdb774b1c0072cc5b628  refs/heads/task/0.3.3-review-2-tests-fix  0.3.3-review-2-tests-fix
+ca04561a08e679d54725c0c516203594ec718709  refs/heads/task/0.3.3-review-2-tests-fix-2  0.3.3-review-2-tests-fix-2
+b0f1b7bba42a8b3eb13524e1e6c26b47b48cf58b  refs/heads/task/0.3.3-review-2-tests-fix-3  0.3.3-review-2-tests-fix-3
+ce7420b45be638b01d1e9482bcbd894ca1b9964b  refs/heads/task/0.3.3-spike  0.3.3-spike
+543c5bf6ce7ea72e9f3fe60e3fcecb407d236d22  refs/heads/task/0.3.3-tests  0.3.3-tests
+db25c4f82a77f19befd4aa45c1037f61adecc796  refs/heads/task/0.3.3-world-smoke  0.3.3-world-smoke
+721a1d15b24b3dd8879afdc512c3f29f7a8cd670  refs/heads/task/0.3.4-commands-fix  0.3.4-commands-fix
+6f503bad9708a58bb629412fd75c44a483ad3a76  refs/heads/task/0.3.4-commands-integration  0.3.4-commands-integration
+9521a615ba2a9b9f3f157a860051713e57cec886  refs/heads/task/0.3.4-docs-commands  0.3.4-docs-commands
+d99e8cd0c3e95267d7bfe8c08dbb6c1e646d668e  refs/heads/task/0.3.4-final-docs  0.3.4-final-docs
+ca08f964ee8e12111d3c12e7864cf49fafb672f9  refs/heads/task/0.3.4-migration  0.3.4-migration
+4d7cb021eb3d18b5788d9460c99f766a2438af13  refs/heads/task/0.3.4-reserve  0.3.4-reserve
+2781539bac0df77ad594568c2ee3ccc32dbc799d  detached  0.3.4-review-1
+8bafef5aa3d91eb44925a0eb2e90129b61801242  refs/heads/task/0.3.4-review-1-fixes  0.3.4-review-1-fixes
+a2e2dad1a1028fca322c3f67a7f480d2a11d12cf  detached  0.3.4-review-2
+1cc606a960c2abe3e16de62b7256d3de5ba451e5  refs/heads/task/0.3.4-review-2-pedestal  0.3.4-review-2-pedestal
+c258de1601fc5089aef9d3fc6308d824b4c246f4  refs/heads/task/0.3.4-review-2-ritual  0.3.4-review-2-ritual
+921a0193aee42e24af438a8f93202070f6058d87  detached  0.3.4-review-3
+2f47c260c279b3c0cc2c198222e8c6d549b4d522  refs/heads/task/0.3.4-review-4-payment  0.3.4-review-4-payment
+2461b573125879e3e2c077a6ea001cc15a20d19c  refs/heads/task/0.3.4-rite-engine  0.3.4-rite-engine
+321b5e633559b91d9a475b1e0aea679b329e9264  refs/heads/task/0.3.4-rite-final-tests  0.3.4-rite-final-tests
+342d9148729820805695f5eaad4a2cb5eeed8705  refs/heads/task/0.3.4-rite-integration  0.3.4-rite-integration
+1aa2d689b37911010ff0e13af1ab64ffa3192e51  refs/heads/task/0.3.4-ritual-data  0.3.4-ritual-data
+75de5a79ce9af2904761b697decda174f6b60c1e  refs/heads/task/0.3.4-visuals  0.3.4-visuals
+57c06c90d13379aa3e414cdcaa11d5c042a54e2f  refs/heads/task/0.3.5-client  0.3.5-client
+0413e0bdf69cbe76c0776b97785ccfcec602026b  refs/heads/task/0.3.5-core  0.3.5-core
+7a255c058a55ce8eb3cdeb32c16ffc2bd7cecbea  refs/heads/task/0.3.5-final-docs  0.3.5-final-docs
+5dbda19b2f31715785cc67f30fd714bb49651229  refs/heads/task/0.3.5-migration  0.3.5-migration
+be80bfcfb73dcb8bf55b07398f7b426ce0933502  detached  0.3.5-review-1
+f8130007b05a06f7955c36005374ec7783afc73b  refs/heads/task/0.3.5-spike  0.3.5-spike
+57a9c55251dce6422636f53829049bbba1ba3e59  refs/heads/task/0.3.5-texts  0.3.5-texts
+a91c3c66be03337d368af9e0408a8311a9bf020e  refs/heads/feature/0.3.x-integration  0.3.x-integration
+bef91ecdd3e230a15356c46936881afe87630c16  detached  balance-bef91ec
+545d4cd7d4a5dad728ee1d7a0f19d3d3dc63ca50  refs/heads/task/public-polish  public-polish
+
+Local history absent from the published branches before backup
+004202b41940612833bc52d037125a3555df1604
+023888c8de4b3eb4dab2e7e1440a7086be51a41f
+03906dc8f89cc8dc0722ec5a31bbdc72770b5098
+03f4ecf919ed4a904e2ee501928871d18e6f873f
+0413e0bdf69cbe76c0776b97785ccfcec602026b
+0445469052a2f0879cc1b5d5c875d30edaac7aa7
+053ced4e33d134428b4e43fb7ce86225addf6a62
+05f1f8117306922bfb1c3ef8ebcd1a27016a86fe
+08ffe5f4a90aeba82fd093db4655ba529c10e9bb
+094c3bbf1d1c01bf0f2ffc2477e2d8346f9f72be
+0c0a1847e39a4df1e6453182d29ec1765293c860
+0ca9d000eb4d85bb5ceebcaa22aac239243cb87d
+0edd3103c24d70132ddafd7895af4167b7dc12e3
+0f519b216a8b984afbdf0f8206ff27c9860d5b5f
+0f6bde2992372f5425127d8d4c0562eced16ce7c
+0ff339ab9e512dde564cc7cb20be6ce04d9e8d74
+10ca9fd0b982e3ca53e9ac82a71fe4379461bfad
+12e6a707c731d977c486fc4535724e34c58b2a87
+13c182684976a37093ef3a6ef50671bfeb69aebc
+13ddb39e6126bf3c8b6de1d5c3f9a30c40a05b31
+13e4781101a5bd8a80338ee44cf4300db44249cd
+141477bb8e82deb9100accaf5a88eb530411301b
+15dd44d66c9c3d61a2d0fccce7024c2f56e98c16
+17396476d209af24787c170c9bae2bef11d577a0
+17b3e7d7de58525839a5f1bfa9feecd4e53938de
+192057215d9a1a0d62a61d1d73547622eb9949a7
+195efbbc0fd5777d7276bb3153b00e0b3bc17ac6
+199a894f30916724d6b09a8309240ac73096ed98
+1a86b2b9a9645d922d741d61fc0035b2f5770372
+1aa2d689b37911010ff0e13af1ab64ffa3192e51
+1ac7eea283d6557e90293b5b38b2a1eefec69b3a
+1af14781d2125485ce606637b2a815367475b861
+1bb60cfb269235882f901484c1fbb455511e3692
+1cc606a960c2abe3e16de62b7256d3de5ba451e5
+1cccf65878d57f9ae1336aff1597a313c9f3de63
+1d7ea273ad8a5bfb86f9673ee411c0008fc44bd0
+1fe2f13b88dfb519426d53184d5911efb23198a5
+20a7df4ace8574ba46fbe927b814c5f70c6c99da
+21225a5a2dbeb8b53731ec838fdfed57af73a13b
+213b0614c1dfad1ffc3a1505cbfc7788debea87f
+214be155e316c53a0dd02faf7976431ae038c4d4
+226e2f86cf13d3b71c64f100518727279f4b24ba
+239765319e12efba8801d52448f813e04b481c5a
+2458be4920591f674ddc51ce6cd67a0d785380e3
+2461b573125879e3e2c077a6ea001cc15a20d19c
+2600fdb50da1e3789e7c70a2cb495297b671afb8
+297b54a977899593ae4a0511388a043a20d85d14
+29e23f3bae5fa8408346fdf5ef9172ac68157598
+2b742d9c1ecc7d7d90ac37d3a0b486d7cb2d77e1
+2e6def33f2f740cf6c46c41496f364347202a210
+2f47c260c279b3c0cc2c198222e8c6d549b4d522
+31492e193ca2c7a61a2830e093a8836f01ad7c0a
+321b5e633559b91d9a475b1e0aea679b329e9264
+32d6c3108dffafc26a0c9a3d958ceab61414f649
+3311b90a88e9331bf478636e6a0faf469172598b
+342d9148729820805695f5eaad4a2cb5eeed8705
+37649af6a805720b276d11f39c672fbd7b6305b1
+384713a1a2cd23e07398dfcd5a83defbe5c192d8
+39cce2183d7093b620ceceb9741d9bc93f2958cb
+3d21689d805ec158f12549ec81d245fd04b100c4
+3d3c0e23c9382f2236f45d3765752a469479595e
+3d734c8c030319cd36a66af4adbd1083616e9498
+3e237f2716715b4f2e42a0530081391801b6ad20
+3ea120540d808e0023fa0409b2d992e5c9b3e65f
+3eea23df9296c75d46d1e90f663352f51598234b
+4236451b091ab064e7c947bb5fb240ae8ff2f29f
+429bc829887115b3aec7119a0e5d21d0ce702cb8
+42dc946c19b49798d51d43d211e921dc5da7c93c
+4390ec14281a005cabec50c37f4a0067b2fd0ee5
+482fff15b6a8bdfac67367583bf02daeea40f2c9
+49a33877bc6796ee66ce60fac0de0d16242e8492
+4ac693d2b9b53cd5f315f0989416b4598b68f008
+4d7cb021eb3d18b5788d9460c99f766a2438af13
+4ee26b8c2cd445ddb61e73460674a7bf7d0c835e
+4fb10f860442015a4717d9c0c5f8edc6dca56b3c
+50c8f0f1eb8979087764701b3e4fbf049d19bf39
+50fc31cdc263ff0dd564c159bc2a43087eed49b4
+513d6901a76ec941554d48a814683b06569eba7e
+543c5bf6ce7ea72e9f3fe60e3fcecb407d236d22
+552a17c8147d6ef5f25d23b62d07c1ec598e7a64
+55caa956b15eef3129bb68ff9461b5fa9bb8abb7
+56f3d681e5621ad5e201dc8626b49657cbf5649d
+5762ac928214e2eaf25aac962cb1a22956fa120f
+57a9c55251dce6422636f53829049bbba1ba3e59
+57c06c90d13379aa3e414cdcaa11d5c042a54e2f
+584c7595daeb0f55cf101d1d346e51aadaa5c36a
+58fcf51a143d787be2653e21cd052a0bf80ac8df
+5b195abfd30798748699103e7a5584c818ae0f95
+5c19a04b3ab6df9f480bfe27369eb4916d97e7c6
+5c94c3aca517903bb914daa6566c31711ebacfeb
+5c993271cfd1386c96c94aa4722f56afec7214d8
+5cc2e6cbec3006254d5a26cd49b95b1390bc4ec6
+5cd6cf061dd99e83081e01c981696e4b7754a132
+5db4aa2fc7e108aaa65342915f96258287fe254e
+5dbda19b2f31715785cc67f30fd714bb49651229
+5e1cc5567c984db768aed833cb70eef891cfcaa0
+5e2ac6b7380927ce7b596ddbad7a40fd1e1cb55d
+617fee3d24013f7586b7f61b8d7ebc9a01e8a002
+622df0031741905ca746e4cc0ddbc743c0937007
+62e448b8e001c54671f0c19e84f2a6114efda3ff
+636a79777d28a2103d9890f003be3027d02bfc2e
+642a77574d660196fbcca502e3ba9e99ce8c4675
+650a7f625741879d99a9504a2579ba6eccae29f2
+658437a65d56e7b8efa4d8c160c09ffc44741a2b
+6a36697541706c157c9399b664ee06e74ec75d11
+6acd2f1df828f0d2d3fbd47d0191fdb0649161b6
+6acea076e1f3aa1cc2d7b5de7c35b3cb32972ec8
+6c6a28649d17922a0f6ea6f68a1746ba60a4921f
+6cc040432078dcd19c7d27c704873cf357f8877d
+6f476475abac3e8f094e2ca8584419d83dcb036b
+6f503bad9708a58bb629412fd75c44a483ad3a76
+6fbcf005dd8d6b63bd116855b71cef4ce218d112
+704499fd372a067141fe042319d4f8ab7ff22631
+7110b2e095321d4ed619ae4e163232693538bf66
+7172b85859d0122725ec442742d46ea81c5ae9d4
+721a1d15b24b3dd8879afdc512c3f29f7a8cd670
+75478fa40af10c39a87b6697faba1fae4270823a
+759cf69af858b912c1174dbbe1dbb060e8a1b82c
+75de5a79ce9af2904761b697decda174f6b60c1e
+780d895d4432b65409905829361c00ff7b7574d7
+785b548b23ae97bc076da1ba77788876f8eaa9c6
+789256ac26d2efe1f3784fabac2828299b11e53d
+7926e98558b7f99360f6a9c016a92286495c2ea6
+7967dd77197fd913772c82364bc0373dc16d80f9
+79a7a274211927d234863ef5eb45a6f1c513eeb2
+79e8935c3845281103e80c3b3d74df7830d339c8
+7a255c058a55ce8eb3cdeb32c16ffc2bd7cecbea
+7bc6a9d9e9ef75664c5c7126b48f128be6d4059d
+81f55a7c7580ec644dcfd63930047a9889402845
+829ce3a8aa45b468e4bbee8a436e2d714df7bd23
+846241c4c64b178ff451bdb774b1c0072cc5b628
+87cd1f7ddf64ecfea814d820d2a3a68f7f8155b6
+887414bd7884a2847d4dfd2c0c196204b039bf51
+8bafef5aa3d91eb44925a0eb2e90129b61801242
+8cb1bebabb02cfa97ab41f5b667e5712954b2a77
+8f2b2a715a63f0178bba696c9b208e18c9fbed06
+8f60687e201da577f60a0e29644ab9f8bb28871b
+9156432354f5b9b7a15eb116fd0ded5598ec4bbc
+91de40389e2fe1e0e784e96e576a95254d4e4f0e
+935369066a89f3d190ca18be3635c5de1abea153
+9360cb5e84357a27f0c6e9a389bca5896dc010dc
+9521a615ba2a9b9f3f157a860051713e57cec886
+96baa87a9c3f4413da3ab55ed6d6071961e4c0b9
+986ab00ef98bf5b9d215c16c811b80d7637c3f0d
+98a87c752cabeb9a89559e3f54c581952a2aafd2
+991b989fe7a80cd4df2fb867b44f6e21d486bdf0
+99d3e5dddeb7763054bc69f297916f615ffb67b9
+9a9e9129d694ca8107fa5c4e9a6e2e697fa78e08
+9aeaa1d1e3023ba16a69d4c3604c2acf1bdf7553
+9f66c15e4ea13d812dc5555dd97745adc5f24e34
+9f8dbd754e897382c896f69e86928c465b618aa0
+9f97053044ccfc5d60311195c5cc5df806df6d92
+9ffa359afb4f66b8ed608c01037eaba0eda1c0ec
+a12d8e178ca508d78af543232969e5e7eba0fdbf
+a4ea778cef1b269c6e8568868b2cc0714c2ee40f
+a5193e2eb1c1e07f0e4c644ceaa9c515eb7c1311
+a5844d4d065a6ca7bfe74ae870ee82a6cd3de6a1
+a64755c31e8dfdfc59013006ecb45f3847ff7463
+a711c9c50d6d28dc4d1926f108165bc3dda3d58f
+a8aa5cc55bd6418ccb5d9b2d47030ebeb2e4832a
+a8c8b0191d4400eb0c4fd449373d52a80f9120b7
+a95eb3c1bce73ad2554c596ebd02f584560089a6
+aaa5c5740e48e6c7f640514be0e55bf910ecc88e
+ae99372b3949e9a0a9eae85cbdabf36af897b12b
+b02002d8c107bbb6900746ca87ac9dff3e2ec2fc
+b0f1b7bba42a8b3eb13524e1e6c26b47b48cf58b
+b14c29909226a2bb339cc04a2122624e57ff5171
+b34b7b80e916dea95f133adddb3cc39125225ac0
+b52e1df6eaa97f4697f5324bafe35cd52eb7ea99
+b6ae8c09a53733c4def1c2d97255cf20b3c55369
+bbc743c670a549d45e46f3de1c9a1907fe5acf27
+bca47b593cf9535ae1966b94adeb0e219da21480
+bce15aff1e81abf8dea85ad5f4624565845b93f6
+c258de1601fc5089aef9d3fc6308d824b4c246f4
+c2d1ae4c7a9ba2d3d13e9f063978d092aa4cadeb
+c33cd1eef7cefb7a397cc5f66a313ecde35b1948
+c47b2550a64b976d83f689ff7d824449c8f0a26f
+c5d9f33afb803c53b789fc0aa5f832d0ffc7a848
+ca04561a08e679d54725c0c516203594ec718709
+ca08f964ee8e12111d3c12e7864cf49fafb672f9
+ca12211e06b2010bf17dbb3034c32e3cc79aa6c3
+ccd11b7e3ce9b9fce825c92d9958b1bc0f94172f
+cd42561deb6e05ad045b4d71e6ece846c870712e
+cd49787de9a15267462323f23629755d8665ff06
+ce660bca5a2b31245ec914eb8b415d61edb91558
+ce7420b45be638b01d1e9482bcbd894ca1b9964b
+d0ba0558ca592474c3c5ee7d315c3d4dd927d398
+d1829d59435bac69f649997942fca28571a8454b
+d56cb7fe54daf9a7e4fc36b5db869c5a7e141f90
+d6396593b9f76bd7f76dbe264b9eec9c3d6291ef
+d664dfa3f84951b47525015fc46643c5ecf882e2
+d6bf28eedf02c94d6a4e9aef95813c24c313174f
+d82c08cb94e986b30ebdf7fba5f5bd470dbbcdf9
+d885819a0854288a6d8c364f9545e017d542f871
+d924ee28475cb736103cfd86c2643b93d9ecb875
+d97d4e3a7fa8eee7169b9e17c6cab87e29fb7c06
+d99347aeacc6623ed43a34d40e39489162fe650b
+d99e8cd0c3e95267d7bfe8c08dbb6c1e646d668e
+da7d2fa61feba87d49d6ca021b05940def23ffb3
+dc4976b784846b3cbe6d89cbaffb39e5ccd96667
+ddcf1d72850602bf22e7a8bba76321b516649e94
+dddf14211bc2fff971fc139ad6f57dabcee5ce94
+de4c979ba71c650a9281752aa17ee16bcdfafc84
+de518fda13e7e34ab7fcca8e6eaeb3723994997a
+de6210f0f8735f274f35262937c3829a2449332a
+e1fe8aa1eb8f9de39593cfb68215aa7d5ffd30e5
+e24e96e418cbae03785672059ffd66b702fe1570
+e2aa7f5acab3d6b60c909697f55044cbeafbeeca
+e35a8874fb0c6e341c24f0bac2bbebfbb9cb91b3
+e5e510c97ea7d94132c7fdb6d9b6e6d742eae518
+e66e0ebd23af205bcc9195f6d6ffc3c1314d63d9
+e73abf001d79e8f8f607b35d1660220feeba6089
+e7a4070ecfdda3f1e719cdda13578e2f9ef29be9
+e8bb49ca264c20e7371923dd2267422d95e18728
+e960bc040ac6f823693f1d8c9528e40196a49d69
+ebaa48039abb6d4ef5089175d40dbaa010553349
+ed1fa6f5247abeffabb7bddbed77bac585b86dbc
+eea3bebc6f78c08a12d03577394d41a4b879a2ec
+f0379e6bf930d200361c0d474b7951d2ab097c64
+f07920bfd5840a375f29e866f8a19e47345aec56
+f0e17f500e27442a755b374b8b95ae432f1a198f
+f17a031e4741d0e24bb34da032f62ed2b77547ba
+f2ed9983bd04c72975ece40d5ae6c55791c26efe
+f3ad3aaaa57e1eb28fd8accea0b33eb14fc662dd
+f481c338036eddf854f6f3387c7e1627bbbe6876
+f500d788901bbc300db8f3338923c87bf7863dce
+f63cc98c7dd4d8700dbacf42f20c133cedecedc0
+f785c9570c9fbb32d74a733e1f0058a2f166f493
+f8130007b05a06f7955c36005374ec7783afc73b
+f918d7638146341a8dc9d1215fb7bd2e11b3885e
+fa3a9b32d7354a4fa0b38c6fb634499825d89b2c
+fba988d7a3a4c6aaf444162248e50efd28cf2514
+fce13dc07eb87cc567103bd20b3037981ad92066
+fce540c0016eb068613b218856b5cb7f2ef08f85
+fe0c89842233c34d4ebb98585b18172c85128a3c
+ff17fa990974f7dbcba40b02996784cbb5a474c5
+ff35ccaa61aef700ead0c7399d5116925b05009c
