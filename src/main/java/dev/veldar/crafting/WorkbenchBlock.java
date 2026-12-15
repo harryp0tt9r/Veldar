@@ -14,18 +14,19 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class WorkbenchBlock extends CraftingStationBlock {
 	private static final Map<Direction, VoxelShape> SHAPES = Shapes.rotateHorizontal(Shapes.or(
-		Block.box(1.18, 0, 1.18, 4.32, 1.15, 4.32),
-		Block.box(11.68, 0, 1.18, 14.82, 1.15, 4.32),
-		Block.box(1.18, 0, 11.68, 4.32, 1.15, 14.82),
-		Block.box(11.68, 0, 11.68, 14.82, 1.15, 14.82),
-		Block.box(1.5, 1.15, 1.5, 4, 9.3, 4),
-		Block.box(12, 1.15, 1.5, 14.5, 9.3, 4),
-		Block.box(1.5, 1.15, 12, 4, 9.3, 14.5),
-		Block.box(12, 1.15, 12, 14.5, 9.3, 14.5),
-		Block.box(2.13, 2.35, 2.13, 13.87, 3.15, 13.87),
-		Block.box(3.5, 4, 12.5, 12.5, 5.75, 14),
-		Block.box(0.75, 8.6, 0.75, 15.25, 10.65, 15.25),
-		Block.box(0.23, 10.65, 0.23, 15.77, 12.75, 15.77)
+		Block.box(0, 0, 0, 16, 1.5, 16),
+		Block.box(0, 1.5, 5, 16, 14, 16),
+		Block.box(0, 1.5, 0, 2.25, 10.5, 5),
+		Block.box(13.75, 1.5, 0, 16, 14, 5),
+		Block.box(2.25, 1.5, 0.125, 13.75, 2.5, 5),
+		Block.box(2.25, 6.25, 0.125, 13.75, 7.25, 5),
+		Block.box(2.25, 7.25, 0.375, 13.75, 10.5, 5),
+		Block.box(5.5, 10.5, 0.375, 13.75, 12, 5),
+		Block.box(5.5, 12, 0, 13.75, 14, 5),
+		Block.box(0, 10.5, 0.25, 5.5, 13.5, 5),
+		Block.box(0.25, 13.5, 0.375, 1.875, 15.75, 4.875),
+		Block.box(3.25, 13.5, 0.375, 4.875, 15.75, 4.875),
+		Block.box(8.5, 14, 6.75, 10.5, 14.875, 9.25)
 	));
 
 	public WorkbenchBlock(Properties properties) {

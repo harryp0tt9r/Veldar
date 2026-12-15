@@ -36,6 +36,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -687,6 +689,58 @@ public final class CraftingStationsGameTest {
 			first.leave();
 		}
 		helper.succeed();
+	}
+
+	@GameTest
+	public void cleansingFlowerUsesOneRockCrystalAndOneBoneMeal(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var recipes = level.getServer().getRecipeManager();
+		var crystal = new ItemStack(CrystalKind.ROCK_CRYSTAL.shard());
+		var meal = new ItemStack(Items.BONE_MEAL);
+		var poppy = new ItemStack(Items.POPPY);
+		for (var grid : List.of(List.of(poppy, meal, crystal, ItemStack.EMPTY),
+				List.of(crystal, ItemStack.EMPTY, meal, new ItemStack(Items.DANDELION)))) {
+			var input = CraftingInput.of(2, 2, grid);
+			var recipe = recipes.getRecipeFor(RecipeType.CRAFTING, input, level).orElseThrow().value();
+			helper.assertTrue(ItemStack.matches(recipe.assemble(input), new ItemStack(VeldarBlocks.CLEANSING_FLOWER)),
+				"ordinary crafting gives one placeable cleansing flower");
+		}
+		for (var grid : List.of(List.of(poppy, meal, crystal, meal.copy()),
+				List.of(poppy, meal, new ItemStack(Items.GOLD_INGOT), meal.copy()),
+				List.of(poppy, meal, new ItemStack(Items.GOLD_INGOT), ItemStack.EMPTY),
+				List.of(poppy, meal, new ItemStack(CrystalKind.JACINTH.shard()), ItemStack.EMPTY),
+				List.of(poppy, crystal, ItemStack.EMPTY, ItemStack.EMPTY),
+				List.of(new ItemStack(Items.SUNFLOWER), crystal, meal, ItemStack.EMPTY))) {
+			helper.assertTrue(recipes.getRecipeFor(RecipeType.CRAFTING, CraftingInput.of(2, 2, grid), level).isEmpty(),
+				"reject legacy or substituted flower ingredients " + grid);
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void stationSurfacesRotateWithTheirFronts(GameTestHelper helper) {
+		for (Direction facing : Direction.Plane.HORIZONTAL) {
+			var forge = VeldarBlocks.SMALL_FOUNDRY.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, facing);
+			var bench = VeldarBlocks.MAGICAL_WORKBENCH.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, facing);
+			checkSurface(helper, forge, 0, 0, 13.375);
+			checkSurface(helper, forge, 6, 0, 13);
+			checkSurface(helper, forge, -6, 0, 16);
+			checkSurface(helper, bench, 0, 0, 14);
+			checkSurface(helper, bench, 6, 4, 15.75);
+		}
+		helper.succeed();
+	}
+
+	private static void checkSurface(GameTestHelper helper, BlockState state, double forward, double right, double height) {
+		var pos = helper.absolutePos(STATION);
+		var facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+		var point = Vec3.atBottomCenterOf(pos).relative(facing, forward / 16).relative(facing.getCounterClockWise(), right / 16);
+		var level = helper.getLevel();
+		for (var shape : List.of(state.getShape(level, pos), state.getCollisionShape(level, pos))) {
+			var hit = shape.clip(point.add(0, 2, 0), point, pos);
+			helper.assertTrue(hit != null && hit.getLocation().y == pos.getY() + height / 16,
+				state + " expected surface height " + height + " at " + point);
+		}
 	}
 
 	@GameTest

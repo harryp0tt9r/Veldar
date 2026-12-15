@@ -1,6 +1,7 @@
 package dev.veldar.test;
 
 import java.nio.file.Files;
+import java.util.HashSet;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -45,6 +46,7 @@ import dev.veldar.crafting.FoundryScreen;
 import dev.veldar.crafting.WorkbenchBlockEntity;
 import dev.veldar.crafting.WorkbenchMenu;
 import dev.veldar.crafting.WorkbenchScreen;
+import dev.veldar.crystal.CrystalKind;
 import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarBlocks;
@@ -135,6 +137,8 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 			waitForSocketColors(context, workbench, 0, 0);
 			closeMenu(context);
 			foundryCraft(context, world, workbench);
+			closeMenu(context);
+			showWorldShards(context, world, workbench);
 		}
 	}
 
@@ -369,6 +373,30 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 		screenshot(context, "crafting_044_foundry_small");
 		shiftClick(context, 4);
 		context.waitFor(mc -> mc.player.getInventory().countItem(VeldarItems.VELADIUM_INGOT) == 1, 60);
+	}
+
+	private static void showWorldShards(ClientGameTestContext context, TestSingleplayerContext world, BlockPos bench) {
+		var kinds = CrystalKind.values();
+		world.getServer().runOnServer(server -> {
+			var inventory = world.getConnection().getServerPlayer().getInventory();
+			for (var kind : kinds) inventory.add(new ItemStack(kind.shard()));
+		});
+		openWorkbench(context, bench);
+		closeRecipeBook(context);
+		for (int i = 0; i < kinds.length; i++) {
+			placeInSlot(context, kinds[i].shard(), WorkbenchMenu.CRYSTAL_START + i);
+		}
+		closeMenu(context);
+		context.waitFor(mc -> {
+			if (!(mc.level.getBlockEntity(bench) instanceof WorkbenchBlockEntity table)) return false;
+			var colors = new HashSet<Integer>();
+			for (int i = 0; i < kinds.length; i++) colors.add(table.socketColor(i));
+			return !colors.contains(0) && colors.size() == kinds.length;
+		}, 60);
+		setHudHidden(context, true);
+		frameBlocks(context, world, bench, 0.98, 2.15, 0F, 26F);
+		screenshot(context, "crafting_044_five_shards_and_foundry");
+		setHudHidden(context, false);
 	}
 
 	private static BlockPos foundry(BlockPos workbench) {

@@ -59,9 +59,9 @@ public final class WorkbenchRenderer implements BlockEntityRenderer<WorkbenchBlo
 			for (int index = 0; index < state.colors.length; index++) {
 				int color = state.colors[index];
 				if (color == 0) continue;
-				float top = index == 2 ? 15.9F : 15.55F;
-				StationCrystalMesh.prism(pose, out, SOCKET_X[index], SOCKET_Z[index], 0.72F,
-					12.85F, top - 0.64F, top, 0.32F, color, state.crystalLight);
+				float top = index == 2 ? 16F : 15.8F;
+				StationCrystalMesh.prism(pose, out, SOCKET_X[index], SOCKET_Z[index], 0.65F,
+					14F, top - 0.54F, top, 0.32F, color, state.crystalLight);
 			}
 		});
 		stack.popPose();

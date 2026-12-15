@@ -1,8 +1,11 @@
 package dev.veldar.crafting;
 
+import java.util.Map;
+
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -22,13 +25,19 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class FoundryBlock extends CraftingStationBlock {
 	public static final BooleanProperty LIT = BlockStateProperties.LIT;
-	private static final VoxelShape SHAPE = Shapes.or(
+	private static final Map<Direction, VoxelShape> SHAPES = Shapes.rotateHorizontal(Shapes.or(
 		Block.box(0, 0, 0, 16, 13, 16),
-		Block.box(4, 13, 4, 12, 16, 6),
-		Block.box(4, 13, 10, 12, 16, 12),
-		Block.box(4, 13, 6, 6, 16, 10),
-		Block.box(10, 13, 6, 12, 16, 10)
-	);
+		Block.box(0, 13, 1.5, 3, 14.375, 3.5),
+		Block.box(13, 13, 1.5, 16, 14.375, 3.5),
+		Block.box(0, 13, 3.5, 3, 16, 13),
+		Block.box(13, 13, 3.5, 16, 16, 13),
+		Block.box(0, 13, 13, 16, 16, 16),
+		Block.box(4, 13, 4, 12, 13.375, 12),
+		Block.box(4, 13.375, 4, 12, 14.25, 5),
+		Block.box(4, 13.375, 11, 12, 14.25, 12),
+		Block.box(4, 13.375, 5, 5, 14.25, 11),
+		Block.box(11, 13.375, 5, 12, 14.25, 11)
+	));
 
 	public FoundryBlock(Properties properties) {
 		super(properties);
@@ -49,7 +58,7 @@ public final class FoundryBlock extends CraftingStationBlock {
 
 	@Override
 	protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-		return SHAPE;
+		return SHAPES.get(state.getValue(FACING));
 	}
 
 	@Override

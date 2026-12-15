@@ -1,567 +1,150 @@
 {
   "parent": "minecraft:block/block",
-  "textures": {"atlas": "veldar:block/magical_workbench", "particle": "#atlas"},
-  "display": {"gui": {"rotation": [30, 225, 0], "translation": [0, 0, 0], "scale": [0.75, 0.75, 0.75]}},
+  "textures": {"particle": "#0", "0": "veldar:block/magical_workbench"},
+  "display": {"gui": {"rotation": [25, 155, 0], "scale": [0.645, 0.645, 0.645], "translation": [0, 0, 0]}},
   "elements": [
     {
-      "name": "Flared oak foot", "from": [1.18, 0, 1.18], "to": [4.32, 1.15, 4.32],
+      "name": "Цоколь", "from": [0, 0, 0], "to": [16, 1.5, 16],
       "faces": {
-        "north": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "east": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "south": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "west": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "up": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
-        "down": {"uv": [8, 0, 12, 4], "texture": "#atlas"}
+        "up": {"texture": "#0", "uv": [0.0, 0.0, 4.0, 4.0]},
+        "down": {"texture": "#0", "cullface": "down", "uv": [4.0, 0.0, 8.0, 4.0]},
+        "north": {"texture": "#0", "cullface": "north", "uv": [1.25, 7.75, 5.25, 8.25]},
+        "east": {"texture": "#0", "cullface": "east", "uv": [5.25, 7.75, 9.25, 8.25]},
+        "south": {"texture": "#0", "cullface": "south", "uv": [9.25, 7.75, 13.25, 8.25]},
+        "west": {"texture": "#0", "cullface": "west", "uv": [0.0, 8.5, 4.0, 9.0]}
       }
     },
     {
-      "name": "Oak trestle leg", "from": [1.5, 1.15, 1.5], "to": [4.0, 9.3, 4.0],
+      "name": "Левая стойка", "from": [13.75, 1.5, 0], "to": [16, 12, 5],
       "faces": {
-        "north": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "east": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "south": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "west": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "down": {"uv": [4, 0, 8, 4], "texture": "#atlas"}
+        "east": {"texture": "#0", "cullface": "east", "uv": [9.5, 4.0, 10.75, 6.5]},
+        "west": {"texture": "#0", "uv": [10.75, 4.0, 12.0, 6.5]},
+        "north": {"texture": "#0", "cullface": "north", "uv": [12.0, 4.0, 12.5, 6.5]}
       }
     },
     {
-      "name": "Bronze ferrule", "from": [1.4, 7.3, 1.4], "to": [4.1, 8.35, 4.1],
+      "name": "Правая стойка", "from": [0, 1.5, 0], "to": [2.25, 10.5, 5],
       "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
+        "east": {"texture": "#0", "uv": [12.5, 4.0, 13.75, 6.25]},
+        "west": {"texture": "#0", "cullface": "west", "uv": [13.75, 4.0, 15.0, 6.25]},
+        "north": {"texture": "#0", "cullface": "north", "uv": [15.0, 4.0, 15.5, 6.25]},
+        "up": {"texture": "#0", "uv": [11.0, 6.5, 11.5, 7.75]}
       }
     },
     {
-      "name": "Flared oak foot", "from": [11.68, 0, 1.18], "to": [14.82, 1.15, 4.32],
+      "name": "Задняя часть", "from": [0, 1.5, 5], "to": [16, 12, 16],
       "faces": {
-        "north": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "east": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "south": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "west": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "up": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
-        "down": {"uv": [8, 0, 12, 4], "texture": "#atlas"}
+        "north": {"texture": "#0", "uv": [12.0, 0.0, 16.0, 2.5]},
+        "south": {"texture": "#0", "cullface": "south", "uv": [0.0, 4.0, 4.0, 6.5]},
+        "east": {"texture": "#0", "cullface": "east", "uv": [4.0, 4.0, 6.75, 6.5]},
+        "west": {"texture": "#0", "cullface": "west", "uv": [6.75, 4.0, 9.5, 6.5]}
       }
     },
     {
-      "name": "Oak trestle leg", "from": [12, 1.15, 1.5], "to": [14.5, 9.3, 4.0],
+      "name": "Подстолье", "from": [5.5, 7.25, 0.375], "to": [13.75, 12, 5],
       "faces": {
-        "north": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "east": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "south": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "west": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "down": {"uv": [4, 0, 8, 4], "texture": "#atlas"}
+        "north": {"texture": "#0", "uv": [14.0, 2.75, 16.0, 4.0]}
       }
     },
     {
-      "name": "Bronze ferrule", "from": [11.9, 7.3, 1.4], "to": [14.6, 8.35, 4.1],
+      "name": "Под тисками", "from": [2.25, 7.25, 0.375], "to": [5.5, 10.5, 5],
       "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
+        "north": {"texture": "#0", "uv": [15.25, 6.5, 16.0, 7.25]}
       }
     },
     {
-      "name": "Flared oak foot", "from": [1.18, 0, 11.68], "to": [4.32, 1.15, 14.82],
+      "name": "Полка", "from": [2.25, 1.5, 0.125], "to": [13.75, 2.5, 5],
       "faces": {
-        "north": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "east": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "south": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "west": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "up": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
-        "down": {"uv": [8, 0, 12, 4], "texture": "#atlas"}
+        "up": {"texture": "#0", "uv": [8.0, 2.75, 11.0, 4.0]},
+        "north": {"texture": "#0", "uv": [12.5, 6.25, 15.5, 6.5]}
       }
     },
     {
-      "name": "Oak trestle leg", "from": [1.5, 1.15, 12], "to": [4.0, 9.3, 14.5],
+      "name": "Поперечина", "from": [2.25, 6.25, 0.125], "to": [13.75, 7.25, 5],
       "faces": {
-        "north": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "east": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "south": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "west": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "down": {"uv": [4, 0, 8, 4], "texture": "#atlas"}
+        "up": {"texture": "#0", "uv": [11.0, 2.75, 14.0, 4.0]},
+        "down": {"texture": "#0", "uv": [0.0, 6.5, 3.0, 7.75]},
+        "north": {"texture": "#0", "uv": [12.5, 7.25, 15.5, 7.5]}
       }
     },
     {
-      "name": "Bronze ferrule", "from": [1.4, 7.3, 11.9], "to": [4.1, 8.35, 14.6],
+      "name": "Плита • перед", "from": [5.5, 12, 0], "to": [16, 14, 5],
       "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
+        "up": {"texture": "#0", "uv": [3.0, 6.5, 5.5, 7.75]},
+        "down": {"texture": "#0", "uv": [5.5, 6.5, 8.0, 7.75]},
+        "north": {"texture": "#0", "cullface": "north", "uv": [0.0, 9.0, 2.5, 9.5]},
+        "east": {"texture": "#0", "cullface": "east", "uv": [14.75, 8.5, 16.0, 9.0]},
+        "west": {"texture": "#0", "uv": [2.5, 9.0, 3.75, 9.5]}
       }
     },
     {
-      "name": "Flared oak foot", "from": [11.68, 0, 11.68], "to": [14.82, 1.15, 14.82],
+      "name": "Плита • задник", "from": [0, 12, 5], "to": [16, 14, 16],
       "faces": {
-        "north": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "east": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "south": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "west": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "up": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
-        "down": {"uv": [8, 0, 12, 4], "texture": "#atlas"}
+        "up": {"texture": "#0", "uv": [8.0, 0.0, 12.0, 2.75]},
+        "north": {"texture": "#0", "uv": [4.0, 8.5, 8.0, 9.0]},
+        "south": {"texture": "#0", "cullface": "south", "uv": [8.0, 8.5, 12.0, 9.0]},
+        "east": {"texture": "#0", "cullface": "east", "uv": [13.25, 7.75, 16.0, 8.25]},
+        "west": {"texture": "#0", "cullface": "west", "uv": [12.0, 8.5, 14.75, 9.0]}
       }
     },
     {
-      "name": "Oak trestle leg", "from": [12, 1.15, 12], "to": [14.5, 9.3, 14.5],
+      "name": "Чугунный башмак", "from": [0, 10.5, 0.25], "to": [5.5, 13.5, 5],
       "faces": {
-        "north": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "east": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "south": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "west": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "down": {"uv": [4, 0, 8, 4], "texture": "#atlas"}
+        "up": {"texture": "#0", "uv": [8.0, 6.5, 9.5, 7.75]},
+        "down": {"texture": "#0", "uv": [9.5, 6.5, 11.0, 7.75]},
+        "north": {"texture": "#0", "uv": [12.5, 6.5, 14.0, 7.25]},
+        "east": {"texture": "#0", "uv": [14.0, 6.5, 15.25, 7.25]},
+        "west": {"texture": "#0", "cullface": "west", "uv": [0.0, 7.75, 1.25, 8.5]}
       }
     },
     {
-      "name": "Bronze ferrule", "from": [11.9, 7.3, 11.9], "to": [14.6, 8.35, 14.6],
+      "name": "Левая губка", "from": [3.25, 13.5, 0.375], "to": [4.875, 15.75, 4.875],
       "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
+        "up": {"texture": "#0", "uv": [11.5, 6.5, 12.0, 7.5]},
+        "east": {"texture": "#0", "uv": [3.75, 9.0, 4.75, 9.5]},
+        "west": {"texture": "#0", "uv": [4.75, 9.0, 5.75, 9.5]},
+        "north": {"texture": "#0", "uv": [7.75, 9.0, 8.25, 9.5]},
+        "south": {"texture": "#0", "uv": [8.25, 9.0, 8.75, 9.5]}
       }
     },
     {
-      "name": "Plank shelf", "from": [2.13, 2.35, 2.13], "to": [13.87, 3.15, 13.87],
+      "name": "Левая заклёпка", "from": [3.625, 11.5, 0], "to": [4.5, 12.5, 0.25],
       "faces": {
-        "north": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "east": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "south": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "west": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "up": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
-        "down": {"uv": [4, 0, 8, 4], "texture": "#atlas"}
+        "north": {"texture": "#0", "cullface": "north", "uv": [13.0, 2.5, 13.25, 2.75]},
+        "east": {"texture": "#0", "uv": [13.25, 2.5, 13.5, 2.75]},
+        "west": {"texture": "#0", "uv": [13.5, 2.5, 13.75, 2.75]},
+        "up": {"texture": "#0", "uv": [13.75, 2.5, 14.0, 2.75]},
+        "down": {"texture": "#0", "uv": [14.0, 2.5, 14.25, 2.75]}
       }
     },
     {
-      "name": "Rear stretcher", "from": [3.5, 4, 12.5], "to": [12.5, 5.75, 14],
+      "name": "Правая губка", "from": [0.25, 13.5, 0.375], "to": [1.875, 15.75, 4.875],
       "faces": {
-        "north": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "east": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "south": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "west": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "up": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
-        "down": {"uv": [8, 0, 12, 4], "texture": "#atlas"}
+        "up": {"texture": "#0", "uv": [12.0, 6.5, 12.5, 7.5]},
+        "east": {"texture": "#0", "uv": [5.75, 9.0, 6.75, 9.5]},
+        "west": {"texture": "#0", "uv": [6.75, 9.0, 7.75, 9.5]},
+        "north": {"texture": "#0", "uv": [8.75, 9.0, 9.25, 9.5]},
+        "south": {"texture": "#0", "uv": [9.25, 9.0, 9.75, 9.5]}
       }
     },
     {
-      "name": "Aged oak apron", "from": [0.75, 8.6, 0.75], "to": [15.25, 10.65, 15.25],
+      "name": "Правая заклёпка", "from": [0.625, 11.5, 0], "to": [1.5, 12.5, 0.25],
       "faces": {
-        "north": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "east": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "south": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "west": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
-        "up": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
-        "down": {"uv": [8, 0, 12, 4], "texture": "#atlas"}
+        "north": {"texture": "#0", "cullface": "north", "uv": [14.25, 2.5, 14.5, 2.75]},
+        "east": {"texture": "#0", "uv": [14.5, 2.5, 14.75, 2.75]},
+        "west": {"texture": "#0", "uv": [14.75, 2.5, 15.0, 2.75]},
+        "up": {"texture": "#0", "uv": [15.0, 2.5, 15.25, 2.75]},
+        "down": {"texture": "#0", "uv": [15.25, 2.5, 15.5, 2.75]}
       }
     },
     {
-      "name": "Inset apron drawer", "from": [4.25, 8.95, 0.49], "to": [11.75, 10.55, 0.755],
+      "name": "Огранённый аметист", "from": [8.5, 14, 6.75], "to": [10.5, 14.875, 9.25],
       "faces": {
-        "north": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "east": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "south": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "west": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "up": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
-        "down": {"uv": [4, 0, 8, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Bronze drawer pull", "from": [7.16, 9.38, 0.22], "to": [8.84, 9.88, 0.5],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Planed tabletop edge", "from": [0.5, 10.65, 0.5], "to": [15.5, 11.4, 15.5],
-      "faces": {
-        "north": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "east": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "south": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "west": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "up": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
-        "down": {"uv": [4, 0, 8, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Four plank tabletop", "from": [0.23, 11.4, 0.23], "to": [15.77, 12.75, 15.77],
-      "faces": {
-        "north": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "east": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "south": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "west": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
-        "up": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
-        "down": {"uv": [4, 0, 8, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Woven cloth", "from": [2.45, 12.771, 0.22], "to": [13.55, 13, 7.55],
-      "faces": {
-        "north": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
-        "east": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
-        "south": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
-        "west": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
-        "up": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
-        "down": {"uv": [0, 4, 4, 8], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Hanging selvedge", "from": [2.45, 10.65, 0.12], "to": [13.55, 12.771, 0.24],
-      "faces": {
-        "north": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
-        "east": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
-        "south": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
-        "west": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
-        "up": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
-        "down": {"uv": [0, 4, 4, 8], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Parchment with inked runes", "from": [4.22, 13.02, 1.35], "to": [11.78, 13.095, 5.82],
-      "faces": {
-        "north": {"uv": [12, 4, 16, 8], "texture": "#atlas"},
-        "east": {"uv": [12, 4, 16, 8], "texture": "#atlas"},
-        "south": {"uv": [12, 4, 16, 8], "texture": "#atlas"},
-        "west": {"uv": [12, 4, 16, 8], "texture": "#atlas"},
-        "up": {"uv": [12, 4, 16, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 4, 16, 8], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Folded parchment edge", "from": [4.22, 13.095, 5.57], "to": [11.78, 13.26, 5.82],
-      "faces": {
-        "north": {"uv": [4, 8, 8, 12], "texture": "#atlas"},
-        "east": {"uv": [4, 8, 8, 12], "texture": "#atlas"},
-        "south": {"uv": [4, 8, 8, 12], "texture": "#atlas"},
-        "west": {"uv": [4, 8, 8, 12], "texture": "#atlas"},
-        "up": {"uv": [4, 8, 8, 12], "texture": "#atlas"},
-        "down": {"uv": [4, 8, 8, 12], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Book binding", "from": [12.03, 13.02, 2.35], "to": [14.42, 13.76, 6.34],
-      "faces": {
-        "north": {"uv": [0, 8, 4, 12], "texture": "#atlas"},
-        "east": {"uv": [0, 8, 4, 12], "texture": "#atlas"},
-        "south": {"uv": [0, 8, 4, 12], "texture": "#atlas"},
-        "west": {"uv": [0, 8, 4, 12], "texture": "#atlas"},
-        "up": {"uv": [0, 8, 4, 12], "texture": "#atlas"},
-        "down": {"uv": [0, 8, 4, 12], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Book pages", "from": [12.16, 13.14, 2.43], "to": [14.49, 13.62, 6.27],
-      "faces": {
-        "north": {"uv": [4, 8, 8, 12], "texture": "#atlas"},
-        "east": {"uv": [4, 8, 8, 12], "texture": "#atlas"},
-        "south": {"uv": [4, 8, 8, 12], "texture": "#atlas"},
-        "west": {"uv": [4, 8, 8, 12], "texture": "#atlas"},
-        "up": {"uv": [4, 8, 8, 12], "texture": "#atlas"},
-        "down": {"uv": [4, 8, 8, 12], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Bronze book clasp", "from": [13.96, 13.64, 4], "to": [14.54, 13.82, 4.57],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 1: ash cup", "from": [1.415, 12.751, 7.79], "to": [3.335, 12.791, 9.71],
-      "faces": {
-        "north": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "east": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "south": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "west": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "up": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "down": {"uv": [4, 4, 8, 8], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 1: front lip", "from": [1.415, 12.791, 7.79], "to": [3.335, 13.36, 8.05],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 1: back lip", "from": [1.415, 12.791, 9.45], "to": [3.335, 13.36, 9.71],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 1: left lip", "from": [1.415, 12.791, 8.05], "to": [1.675, 13.36, 9.45],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 1: right lip", "from": [3.075, 12.791, 8.05], "to": [3.335, 13.36, 9.45],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 2: ash cup", "from": [3.665, 12.751, 11.29], "to": [5.585, 12.791, 13.21],
-      "faces": {
-        "north": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "east": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "south": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "west": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "up": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "down": {"uv": [4, 4, 8, 8], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 2: front lip", "from": [3.665, 12.791, 11.29], "to": [5.585, 13.36, 11.55],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 2: back lip", "from": [3.665, 12.791, 12.95], "to": [5.585, 13.36, 13.21],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 2: left lip", "from": [3.665, 12.791, 11.55], "to": [3.925, 13.36, 12.95],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 2: right lip", "from": [5.325, 12.791, 11.55], "to": [5.585, 13.36, 12.95],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 3: ash cup", "from": [6.93, 12.751, 12.555], "to": [9.07, 12.791, 14.695],
-      "faces": {
-        "north": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "east": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "south": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "west": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "up": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "down": {"uv": [4, 4, 8, 8], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 3: front lip", "from": [6.93, 12.791, 12.555], "to": [9.07, 13.36, 12.815],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 3: back lip", "from": [6.93, 12.791, 14.435], "to": [9.07, 13.36, 14.695],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 3: left lip", "from": [6.93, 12.791, 12.815], "to": [7.19, 13.36, 14.435],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 3: right lip", "from": [8.81, 12.791, 12.815], "to": [9.07, 13.36, 14.435],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 4: ash cup", "from": [10.415, 12.751, 11.29], "to": [12.335, 12.791, 13.21],
-      "faces": {
-        "north": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "east": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "south": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "west": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "up": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "down": {"uv": [4, 4, 8, 8], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 4: front lip", "from": [10.415, 12.791, 11.29], "to": [12.335, 13.36, 11.55],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 4: back lip", "from": [10.415, 12.791, 12.95], "to": [12.335, 13.36, 13.21],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 4: left lip", "from": [10.415, 12.791, 11.55], "to": [10.675, 13.36, 12.95],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 4: right lip", "from": [12.075, 12.791, 11.55], "to": [12.335, 13.36, 12.95],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 5: ash cup", "from": [12.665, 12.751, 7.79], "to": [14.585, 12.791, 9.71],
-      "faces": {
-        "north": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "east": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "south": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "west": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "up": {"uv": [4, 4, 8, 8], "texture": "#atlas"},
-        "down": {"uv": [4, 4, 8, 8], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 5: front lip", "from": [12.665, 12.791, 7.79], "to": [14.585, 13.36, 8.05],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 5: back lip", "from": [12.665, 12.791, 9.45], "to": [14.585, 13.36, 9.71],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 5: left lip", "from": [12.665, 12.791, 8.05], "to": [12.925, 13.36, 9.45],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
-      }
-    },
-    {
-      "name": "Socket 5: right lip", "from": [14.325, 12.791, 8.05], "to": [14.585, 13.36, 9.45],
-      "faces": {
-        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
-        "up": {"uv": [8, 4, 12, 8], "texture": "#atlas"},
-        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
+        "up": {"texture": "#0", "uv": [9.75, 9.0, 10.25, 9.5]},
+        "north": {"texture": "#0", "uv": [15.5, 6.25, 16.0, 6.5]},
+        "east": {"texture": "#0", "uv": [15.5, 7.25, 16.0, 7.5]},
+        "south": {"texture": "#0", "uv": [12.0, 2.5, 12.5, 2.75]},
+        "west": {"texture": "#0", "uv": [12.5, 2.5, 13.0, 2.75]}
       }
     }
   ]
