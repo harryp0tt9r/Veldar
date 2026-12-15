@@ -15,12 +15,15 @@ import org.jspecify.annotations.Nullable;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -78,12 +81,17 @@ import dev.veldar.scheduler.VeldarScheduler;
  * server tick for all deaths together. A receiver that dies later with 3 stacks throws ash again. {@link #lay} is the seam that
  * lays stacks with no drop and is what the spread uses (the Перекличка of 0.6.8 will).</li>
  * </ul>
+ * Crossing the full stack cap on a hostile, non-boss mob arms one withering impulse unless its last direct hit was weak.
+ * The due pass rechecks health and credits the fifth hit or the player behind incoming ash. Withering uses regular server
+ * damage and leaves the carrier in place for the single death callback. Жажда consumes the same carrier.
+ * <p>
  * Seen and heard: ash dust 0xB4B0A4 falls from a mob with stacks every 10 ticks, thicker with each stack; a quiet wither
  * skeleton wheeze when a mob reaches its third stack (by a hit or by ash); a puff on a spread. No sign. Only mobs: players never carry stacks, a sword hit
  * on a player is ordinary. The clock is the server tick counter (a seam for tests). Server thread only.
  */
 public final class Drought {
 	public static final Identifier POWER = Veldar.id("drought");
+	private static final ResourceKey<DamageType> WITHERING = ResourceKey.create(Registries.DAMAGE_TYPE, Veldar.id("drought_withering"));
 	public static final String TRIGGER = "first_dry";
 	// The dust colour of the Суховей (docs/MASTER_POWERS.md): light ash
 	public static final int ASH = 0xB4B0A4;
@@ -91,6 +99,7 @@ public final class Drought {
 	public static final Identifier DRIED = Veldar.id("drought_dried");
 	// The stack at which the wheeze sounds
 	private static final int WHEEZE_AT = 3;
+	private static final int WITHERING_ASH = 0xDDD8C6;
 	// The order of the cut in the PRE_ARMOR stage: nothing else sits there yet
 	private static final int ORDER_CUT = 100;
 	static final int EXPIRY_PERIOD = 2;
@@ -103,6 +112,8 @@ public final class Drought {
 		long expires;
 		boolean weak;
 		boolean dried;
+		@Nullable UUID lastStrongOwner;
+		@Nullable Withering withering;
 		final Set<UUID> paid = new HashSet<>();
 
 		Dry(Mob mob) {
@@ -126,6 +137,11 @@ public final class Drought {
 		void clear() {
 			stacks = 0;
 			dried = false;
+			withering = null;
+			removeModifiers();
+		}
+
+		void removeModifiers() {
 			remove(Attributes.MOVEMENT_SPEED, SLOW);
 			remove(Attributes.FLYING_SPEED, SLOW);
 			remove(Attributes.SCALE, DRIED);
@@ -144,6 +160,9 @@ public final class Drought {
 			AttributeInstance instance = mob.getAttribute(attribute);
 			if (instance != null) instance.removeModifier(id);
 		}
+	}
+
+	private record Withering(long due, @Nullable UUID owner) {
 	}
 
 	// The swing the callback saw: whose target, how charged, in which tick; used by the first AFTER_DAMAGE on that target
@@ -167,7 +186,9 @@ public final class Drought {
 		});
 		ServerLivingEntityEvents.AFTER_DAMAGE.register(Drought::afterDamage);
 		ServerLivingEntityEvents.AFTER_DEATH.register(Drought::afterDeath);
-		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> DRY.remove(entity.getUUID()));
+		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
+			if (entity instanceof Mob mob) clear(mob);
+		});
 		ServerPlayerEvents.LEAVE.register(Drought::forgetOwner);
 		DamageHooks.register(DamageHooks.Stage.PRE_ARMOR, ORDER_CUT, "drought_cut", Drought::cut);
 		DamageHooks.register(DamageHooks.Stage.AFTER_ARMOR, DamageHooks.ORDER_BONUS, "drought_dried", Drought::driedTakesMore);
@@ -199,6 +220,13 @@ public final class Drought {
 	public static int stacks(LivingEntity entity) {
 		Dry dry = DRY.get(entity.getUUID());
 		return dry == null ? 0 : dry.stacks;
+	}
+
+	/** Stacks that can still be spent, including between the expiry tick and the next cleanup pass. */
+	public static int activeStacks(Mob mob) {
+		Dry dry = DRY.get(mob.getUUID());
+		if (dry == null || dry.mob != mob || !(mob.level() instanceof ServerLevel level)) return 0;
+		return now(level.getServer()) < dry.expires ? dry.stacks : 0;
 	}
 
 	/** Whether the entity is dried out (at the top stack, not a boss). */
@@ -247,8 +275,26 @@ public final class Drought {
 
 	/** Takes the mob's stacks and modifiers off now. */
 	public static void clear(Mob mob) {
-		Dry dry = DRY.remove(mob.getUUID());
-		if (dry != null) dry.clear();
+		UUID id = mob.getUUID();
+		Dry dry = DRY.get(id);
+		if (dry != null && dry.mob == mob && DRY.remove(id, dry)) dry.clear();
+	}
+
+	/** Remove the stacks for the hit and put the same state back if the game refuses the damage. */
+	static boolean consumeForDamage(ServerLevel level, Mob mob, DamageSource source, float damage) {
+		UUID id = mob.getUUID();
+		Dry dry = DRY.get(id);
+		if (dry == null || dry.mob != mob || now(level.getServer()) >= dry.expires) return false;
+
+		DRY.remove(id);
+		dry.removeModifiers();
+		boolean accepted = false;
+		try {
+			accepted = mob.hurtServer(level, source, damage);
+			return accepted;
+		} finally {
+			if (!accepted && mob.isAlive() && !mob.isRemoved() && DRY.putIfAbsent(id, dry) == null) dry.apply(rules());
+		}
 	}
 
 	/**
@@ -257,14 +303,26 @@ public final class Drought {
 	 * and puts the modifiers right. A mob already dead or on a client is left alone. Returns the stacks it carries after.
 	 */
 	public static int lay(Mob mob, int amount) {
+		return lay(mob, amount, null);
+	}
+
+	static boolean layAtLeast(Mob mob, int minimum) {
+		int before = activeStacks(mob);
+		return before < minimum && lay(mob, minimum - before) > before;
+	}
+
+	private static int lay(Mob mob, int amount, @Nullable UUID owner) {
 		if (amount <= 0 || !mob.isAlive() || !(mob.level() instanceof ServerLevel level)) return stacks(mob);
 		DroughtRules rules = rules();
-		Dry dry = DRY.computeIfAbsent(mob.getUUID(), id -> new Dry(mob));
+		long now = now(level.getServer());
+		Dry dry = getOrRenew(mob, now);
 		int cap = CanAffect.boss(mob) ? rules.bossMax() : rules.maxStacks();
 		int before = dry.stacks;
 		dry.stacks = Math.max(dry.stacks, Math.min(cap, dry.stacks + amount));
-		dry.expires = now(level.getServer()) + rules.stackTicks();
+		if (dry.stacks > before && owner != null) dry.lastStrongOwner = owner;
+		dry.expires = now + rules.stackTicks();
 		dry.apply(rules);
+		beginWithering(level, rules, dry, before, now, dry.lastStrongOwner);
 		wheeze(level, mob, before, dry.stacks);
 		return dry.stacks;
 	}
@@ -296,22 +354,66 @@ public final class Drought {
 	private static void count(ServerPlayer owner, Mob mob, float strength) {
 		DroughtRules rules = rules();
 		if (strength < rules.fullCharge() || !(mob.level() instanceof ServerLevel level)) return;
-		Dry dry = DRY.get(mob.getUUID());
-		boolean fresh = dry == null || !dry.paid.contains(owner.getUUID());
+		long now = now(level.getServer());
+		Dry dry = getOrRenew(mob, now);
+		boolean fresh = !dry.paid.contains(owner.getUUID());
 		boolean weak = fresh ? ManaService.drip(owner, POWER, TRIGGER) == DripService.Result.WEAK : DripService.isWeak(owner, POWER);
-		if (dry == null) {
-			dry = new Dry(mob);
-			DRY.put(mob.getUUID(), dry);
-		}
 		if (fresh && !weak) dry.paid.add(owner.getUUID());
 		int cap = CanAffect.boss(mob) ? rules.bossMax() : rules.maxStacks();
 		if (weak) cap = Math.min(cap, rules.weakMax());
 		int before = dry.stacks;
 		if (dry.stacks < cap) dry.stacks++;
 		dry.weak = weak;
-		dry.expires = now(level.getServer()) + rules.stackTicks();
+		dry.expires = now + rules.stackTicks();
 		dry.apply(rules);
+		if (weak) {
+			dry.withering = null;
+		} else {
+			dry.lastStrongOwner = owner.getUUID();
+			beginWithering(level, rules, dry, before, now, owner.getUUID());
+		}
 		wheeze(level, mob, before, dry.stacks);
+	}
+
+	private static Dry getOrRenew(Mob mob, long now) {
+		Dry dry = DRY.get(mob.getUUID());
+		if (dry != null && dry.mob == mob && now < dry.expires) return dry;
+		if (dry != null) dry.clear();
+		Dry fresh = new Dry(mob);
+		DRY.put(mob.getUUID(), fresh);
+		return fresh;
+	}
+
+	private static void beginWithering(ServerLevel level, DroughtRules rules, Dry dry, int before, long now, @Nullable UUID owner) {
+		if (before >= rules.maxStacks() || !dry.dried || dry.weak || !CanAffect.enemy(dry.mob)) return;
+		dry.withering = new Withering(now + rules.witherTicks(), owner);
+		witherDust(level, dry.mob, 20, 1.3F);
+	}
+
+	private static void finishWithering(MinecraftServer server, Dry dry, Withering withering) {
+		dry.withering = null;
+		Mob mob = dry.mob;
+		if (dry.weak || !CanAffect.enemy(mob) || !(mob.level() instanceof ServerLevel level)) return;
+		DroughtRules rules = rules();
+		if (dry.stacks < rules.maxStacks()) return;
+
+		ServerPlayer owner = withering.owner() == null ? null : server.getPlayerList().getPlayer(withering.owner());
+		if (withering.owner() != null && (owner == null || owner.level() != level)) return;
+		float maximum = mob.getMaxHealth();
+		float damage = mob.getHealth() <= maximum * rules.witherThreshold()
+			? mob.getHealth() + mob.getAbsorptionAmount()
+			: (float) Math.min(rules.witherDamageCap(), maximum * rules.witherDamageShare());
+		if (damage <= 0) return;
+		DamageSource source = new DamageSource(level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(WITHERING), null, owner);
+		witherDust(level, mob, 28, 1.55F);
+		mob.hurtServer(level, source, damage);
+	}
+
+	private static void witherDust(ServerLevel level, Mob mob, int count, float size) {
+		double width = mob.getBbWidth() * 0.6;
+		double height = mob.getBbHeight();
+		level.sendParticles(new DustParticleOptions(WITHERING_ASH, size),
+			mob.getX(), mob.getY() + height * 0.65, mob.getZ(), count, width, height * 0.35, width, 0.0);
 	}
 
 	private static void forgetOwner(ServerPlayer owner) {
@@ -331,7 +433,7 @@ public final class Drought {
 
 	// AFTER_ARMOR, the bonus place: a dried mob takes 10% more from everything, before the caps
 	private static float driedTakesMore(LivingEntity victim, DamageSource source, float amount) {
-		if (DRY.isEmpty() || !(victim instanceof Mob)) return amount;
+		if (DRY.isEmpty() || !(victim instanceof Mob) || source.is(WITHERING) || source.is(Thirst.DAMAGE)) return amount;
 		Dry dry = DRY.get(victim.getUUID());
 		if (dry == null || !dry.dried) return amount;
 		return amount * (float) (1.0 + rules().driedTaken());
@@ -352,12 +454,14 @@ public final class Drought {
 		long now = now(server);
 		PENDING.values().removeIf(swing -> swing.tick() < now - 1);
 		for (Dry dry : List.copyOf(DRY.values())) {
-			if (!which.test(dry.mob)) continue;
+			if (!which.test(dry.mob) || DRY.get(dry.mob.getUUID()) != dry) continue;
 			if (dry.mob.isRemoved() || !dry.mob.isAlive()) {
 				DRY.remove(dry.mob.getUUID());
 			} else if (now >= dry.expires) {
 				DRY.remove(dry.mob.getUUID());
 				dry.clear();
+			} else if (dry.withering != null && now >= dry.withering.due()) {
+				finishWithering(server, dry, dry.withering);
 			}
 		}
 	}
@@ -367,6 +471,7 @@ public final class Drought {
 		for (Dry dry : DRY.values()) {
 			Mob mob = dry.mob;
 			if (mob.isRemoved() || !(mob.level() instanceof ServerLevel level)) continue;
+			if (dry.withering != null) witherDust(level, mob, 14, 1.3F);
 			double width = mob.getBbWidth() * 0.45;
 			double height = mob.getBbHeight();
 			level.sendParticles(new DustParticleOptions(ASH, 0.9F), mob.getX(), mob.getY() + height * 0.85, mob.getZ(), 2 + dry.stacks * 2, width, height * 0.15, width, 0.0);
@@ -383,11 +488,21 @@ public final class Drought {
 		long now = now(level.getServer());
 		boolean throwsAsh = dry.stacks >= rules.spreadMin() && !dry.weak && !CanAffect.boss(mob) && now < dry.expires;
 		dry.clear();
-		if (throwsAsh) spread(level, mob, rules, now);
+		UUID owner = source.getEntity() instanceof ServerPlayer player ? player.getUUID() : dry.lastStrongOwner;
+		if (throwsAsh) spread(level, mob, rules, now, owner);
+	}
+
+	/** Shared ash geometry. Callers supply their target and visibility rules as well as their own budget. */
+	static List<Mob> ashTargets(ServerLevel level, Mob center, double radius, Predicate<Mob> eligible) {
+		Vec3 at = center.position();
+		List<Mob> near = level.getEntitiesOfClass(Mob.class, new AABB(at, at).inflate(radius),
+			mob -> mob != center && mob.isAlive() && mob.position().distanceToSqr(at) <= radius * radius && eligible.test(mob));
+		near.sort(Comparator.comparingDouble(mob -> mob.position().distanceToSqr(at)));
+		return near;
 	}
 
 	/** The nearest enemies within the radius of the dying mob get stacks, as many as the tick's budget leaves. */
-	private static void spread(ServerLevel level, Mob dying, DroughtRules rules, long now) {
+	private static void spread(ServerLevel level, Mob dying, DroughtRules rules, long now, @Nullable UUID owner) {
 		if (spreadTick != now) {
 			spreadTick = now;
 			spreadUsed = 0;
@@ -397,12 +512,9 @@ public final class Drought {
 		double radius = rules.spreadRadius();
 		level.sendParticles(new DustParticleOptions(ASH, 1.5F), at.x, at.y + dying.getBbHeight() * 0.5, at.z, 24, 0.4, dying.getBbHeight() * 0.3, 0.4, 0.0);
 		if (room <= 0) return;
-		List<Mob> near = level.getEntitiesOfClass(Mob.class, new AABB(at, at).inflate(radius), entity -> entity != dying && entity.isAlive() && CanAffect.enemy(entity)
-			&& entity.position().distanceToSqr(at) <= radius * radius);
-		near.sort(Comparator.comparingDouble((Mob entity) -> entity.position().distanceToSqr(at)));
-		for (Mob receiver : near) {
+		for (Mob receiver : ashTargets(level, dying, radius, CanAffect::enemy)) {
 			if (room <= 0) break;
-			lay(receiver, rules.spreadStacks());
+			lay(receiver, rules.spreadStacks(), owner);
 			level.sendParticles(new DustParticleOptions(ASH, 1.1F), receiver.getX(), receiver.getY() + receiver.getBbHeight() * 0.6, receiver.getZ(), 8, 0.3, 0.3, 0.3, 0.0);
 			spreadUsed++;
 			room--;

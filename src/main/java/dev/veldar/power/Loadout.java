@@ -9,6 +9,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+
+import dev.veldar.artifact.ArtifactData;
 
 /**
  * The powers a player has from what is held and worn, resolved once and cached (LoadoutService). Entries are sorted by
@@ -17,7 +20,11 @@ import net.minecraft.resources.Identifier;
  * artifact in its own slot, also of one without grants, and no key for a slot without one, so a slot that gained or lost
  * an artifact since can be told (LoadoutService.verified).
  */
-public record Loadout(List<LoadoutEntry> entries, Map<PowerSlot, UUID> instances, long builtTick) {
+public record Loadout(List<LoadoutEntry> entries, Map<PowerSlot, UUID> instances, long builtTick,
+		Map<PowerSlot, HeldArtifact> artifacts) {
+	public record HeldArtifact(Item item, ArtifactData data) {
+	}
+
 	public static final Comparator<LoadoutEntry> ORDER = Comparator.comparing(LoadoutEntry::key)
 		.thenComparingInt(LoadoutEntry::priority)
 		.thenComparing(LoadoutEntry::slot);
@@ -29,6 +36,11 @@ public record Loadout(List<LoadoutEntry> entries, Map<PowerSlot, UUID> instances
 		sorted.sort(ORDER);
 		entries = List.copyOf(sorted);
 		instances = Map.copyOf(instances);
+		artifacts = Map.copyOf(artifacts);
+	}
+
+	public Loadout(List<LoadoutEntry> entries, Map<PowerSlot, UUID> instances, long builtTick) {
+		this(entries, instances, builtTick, Map.of());
 	}
 
 	// A loadout that saw only the instances of its own entries

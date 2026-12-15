@@ -18,6 +18,7 @@ final class ManaRuntime {
 	int sentCenti = -1;
 	int sentMax = -1;
 	int sentRate = -1;
+	int sentZone = -1;
 	int sentFlags = -1;
 	long sentTick = NEVER;
 	// A drop was paid since the last payload and waits for its coalesced message
@@ -28,6 +29,10 @@ final class ManaRuntime {
 
 	// The server tick «Ложе греет» runs out at; 0 when it does not warm
 	long warmUntil;
+	boolean secondWindKnown;
+	boolean secondWind;
+	boolean lowNotice;
+	int coldZone = -1;
 
 	// Class П passives that went weak and have not woken yet: no entry means full strength
 	final Set<Identifier> weak = new HashSet<>();

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "VVV",
+    "V V",
+    "V V"
+  ],
+  "key": {
+    "V": "veldar:veladium_ingot"
+  },
+  "result": {
+    "id": "veldar:veladium_leggings"
+  }
+}

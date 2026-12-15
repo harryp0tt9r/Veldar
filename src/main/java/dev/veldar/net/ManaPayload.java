@@ -10,14 +10,14 @@ import dev.veldar.Veldar;
 
 /**
  * Clientbound play veldar:mana, to the player's own client only (docs/dev/MANA_CORE.md, «Storage, calculation,
- * packets»): the Ether now and the reserve in hundredths, the rate in hundredths per second, the cold zone (0 until
- * 0.3.5) and flags. The server decides everything; the client only draws and shows what it was told.
+ * packets»): the Ether now and the reserve in hundredths, the rate in hundredths per second, the cold zone and flags.
+ * The server decides everything; the client only draws and shows what it was told.
  */
 public record ManaPayload(int centi, int maxCenti, int rateCentiPerSec, byte zone, byte flags) implements CustomPacketPayload {
 	public static final Type<ManaPayload> TYPE = new Type<>(Veldar.id("mana"));
 
 	// Flags: this payload follows a spend, a drop or a drain (not a regeneration tick); the bed still warms
-	// (60 s after a respawn, «Ложе греет»); the second wind is open (0.3.5, nothing sets it yet); this payload is the coalesced
+	// (60 s after a respawn or a stage rite, «Ложе греет»); the second wind is open; this payload is the coalesced
 	// message of the drops, the flask's «тик платы» (0.2.5); the Hearth's x3 applies now (the flask's surface pulses)
 	public static final byte FLAG_SPENT = 1;
 	public static final byte FLAG_BED_WARM = 2;

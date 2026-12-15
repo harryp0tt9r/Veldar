@@ -1,0 +1,375 @@
+package dev.veldar.test;
+
+import java.nio.file.Files;
+import java.util.UUID;
+import java.util.stream.StreamSupport;
+
+import com.mojang.blaze3d.platform.InputConstants;
+
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
+
+import dev.veldar.Veldar;
+import dev.veldar.artifact.Artifacts;
+import dev.veldar.artifact.Grant;
+import dev.veldar.channel.ChannelService;
+import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.HearthData;
+import dev.veldar.grave.ObeliskRenderer;
+import dev.veldar.hearth.HearthService;
+import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.VeldarItems;
+import dev.veldar.mana.ManaService;
+import dev.veldar.mana.reserve.ReserveSources;
+import dev.veldar.master.MasterService;
+import dev.veldar.master.Masters;
+import dev.veldar.recall.Recall;
+import eu.pb4.graves.GravesApi;
+import eu.pb4.graves.grave.Grave;
+import eu.pb4.graves.grave.GraveState;
+import eu.pb4.graves.registry.GraveAppearance;
+import eu.pb4.graves.registry.GraveBlock;
+import eu.pb4.graves.registry.GraveBlockEntity;
+import eu.pb4.graves.registry.GravesRegistry;
+
+/** Player inputs and world rendering for «Обелиск и возвращение». */
+@SuppressWarnings("UnstableApiUsage")
+public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
+	@Override
+	public void runTest(ClientGameTestContext context) {
+		TestWorldSave save;
+		BlockPos centre;
+		BlockPos darkened;
+		try (TestSingleplayerContext world = context.worldBuilder().create()) {
+			world.getConnection().waitForChunksRender();
+			centre = prepareMeadow(world);
+			recallFromObelisk(context, world, centre);
+			save = world.getWorldSave();
+		}
+		try (TestSingleplayerContext world = save.open()) {
+			world.getConnection().waitForChunksRender();
+			world.getServer().runOnServer(server -> {
+				ServerPlayer player = world.getConnection().getServerPlayer();
+				check(Recall.remaining(player) > 0 && player.getInventory().getItem(4).is(VeldarItems.EARTH_RUMBLE),
+					"the successful recall and its cooldown survived relogging");
+			});
+			darkened = watchBlackening(context, world, centre);
+		}
+		BlockPos departure = centre.east(15).north(6);
+		BlockPos hearth = departure.south(14);
+		BlockPos anchor = departure.east(8).south(3);
+		try (TestSingleplayerContext world = save.open()) {
+			world.getConnection().waitForChunksRender();
+			context.waitFor(mc -> mc.level.getBlockState(darkened).is(VeldarBlocks.BLACKENED_EARTH), 80);
+			plantCleansingFlower(context, world, centre, darkened);
+			bindLodestar(context, world, hearth, anchor);
+		}
+		try (TestSingleplayerContext world = save.open()) {
+			world.getConnection().waitForChunksRender();
+			returnWithLodestar(context, world, departure, hearth, anchor);
+		}
+	}
+
+	private static BlockPos prepareMeadow(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			ServerPlayer player = world.getConnection().getServerPlayer();
+			BlockPos centre = player.blockPosition().above(22);
+			for (BlockPos floor : BlockPos.betweenClosed(centre.offset(-15, -1, -13), centre.offset(34, -1, 21))) {
+				player.level().setBlockAndUpdate(floor, Blocks.GRASS_BLOCK.defaultBlockState());
+			}
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 6000");
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "weather clear");
+			player.setGameMode(GameType.SURVIVAL);
+			ReserveSources.awardAnchor(player);
+			placePlayer(player, centre);
+			return centre;
+		});
+	}
+
+	private static UUID dieWithShovel(ClientGameTestContext context, TestSingleplayerContext world, BlockPos lower) {
+		UUID instance = world.getServer().computeOnServer(server -> {
+			ServerPlayer player = world.getConnection().getServerPlayer();
+			var master = MasterService.reissue(server, Masters.byId(Veldar.id("earth_rumble")).orElseThrow(), player.nameAndId(), 2);
+			master.stack().setDamageValue(37);
+			player.setItemInHand(InteractionHand.MAIN_HAND, master.stack());
+			// The obelisk stays for the flower scenario once the shovel has left it.
+			player.getInventory().setItem(12, new ItemStack(Items.APPLE));
+			return master.entry().instance();
+		});
+		context.waitFor(mc -> mc.player.onGround() && mc.player.blockPosition().equals(lower)
+			&& mc.player.getMainHandItem().is(VeldarItems.EARTH_RUMBLE), 100);
+		world.getServer().runOnServer(server -> ObeliskTestUtil.die(world.getConnection().getServerPlayer()));
+		context.waitFor(mc -> mc.gui.screen() instanceof DeathScreen, 60);
+		context.runOnClient(mc -> mc.player.respawn());
+		context.waitFor(mc -> mc.gui.screen() == null && mc.player.isAlive(), 100);
+		BlockPos view = lower.south(3);
+		world.getServer().runOnServer(server -> {
+			ServerPlayer player = world.getConnection().getServerPlayer();
+			placePlayer(player, view);
+			ManaService.fill(player);
+			check(graveOf(player).getLocation().blockPos().equals(lower), "the death placed the obelisk in the meadow");
+		});
+		world.getConnection().waitForChunksRender();
+		context.getInput().pressKey(options -> options.keyHotbarSlots[4]);
+		context.waitFor(mc -> mc.player.blockPosition().equals(view) && mc.player.getInventory().getSelectedSlot() == 4
+			&& mc.player.getMainHandItem().isEmpty() && mc.level.getBlockState(lower).is(GravesRegistry.GRAVE_BLOCK), 80);
+		check(context.computeOnClient(mc -> mc.level.getBlockState(lower).getValue(GraveBlock.APPEARANCE))
+			== GraveAppearance.BASE, "an ordinary death renders the base appearance");
+		return instance;
+	}
+
+	private static void recallFromObelisk(ClientGameTestContext context, TestSingleplayerContext world, BlockPos lower) {
+		UUID instance = dieWithShovel(context, world, lower);
+		clearScreenMessages(context);
+		context.getInput().lookAt(lower.above());
+		context.getInput().pressKey(InputConstants.KEY_V);
+		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.EARTH_RUMBLE), 80);
+		context.waitTicks(3);
+		shot(context, "stage7_recall_from_obelisk");
+		world.getServer().runOnServer(server -> {
+			ServerPlayer player = world.getConnection().getServerPlayer();
+			ItemStack returned = player.getMainHandItem();
+			var data = Artifacts.data(returned);
+			check(data != null && instance.equals(data.instance()) && returned.getDamageValue() == 37,
+				"V returned the damaged shovel with its original instance");
+			Grave grave = graveOf(player);
+			check(grave.stackCount() == 1 && ObeliskTestUtil.counts(grave).containsKey(Items.APPLE), "only the apple stayed in the obelisk");
+		});
+	}
+
+	private static BlockPos watchBlackening(ClientGameTestContext context, TestSingleplayerContext world, BlockPos lower) {
+		Iterable<BlockPos> soil = BlockPos.betweenClosed(lower.offset(-2, -1, -2), lower.offset(2, -1, 2));
+		world.getServer().runOnServer(server -> {
+			// Advance just the world's clock. Its regular block tick still roots and spreads from the death obelisk.
+			server.getWorldData().overworldData().setGameTime(server.overworld().getGameTime() + 36_001);
+		});
+		context.waitFor(mc -> StreamSupport.stream(soil.spliterator(), false)
+			.anyMatch(pos -> mc.level.getBlockState(pos).is(VeldarBlocks.BLACKENED_EARTH)), 475);
+		BlockPos darkened = context.computeOnClient(mc -> StreamSupport.stream(soil.spliterator(), false)
+			.filter(pos -> mc.level.getBlockState(pos).is(VeldarBlocks.BLACKENED_EARTH)).findFirst().orElseThrow().immutable());
+		viewCorruption(context, world, lower, darkened);
+		clearScreenMessages(context);
+		shot(context, "stage7_blackened_earth");
+		crownFollowsCeiling(context, world, lower);
+		return darkened;
+	}
+
+	private static void crownFollowsCeiling(ClientGameTestContext context, TestSingleplayerContext world, BlockPos lower) {
+		BlockPos ceiling = lower.above(2);
+		context.waitFor(mc -> mc.level.getBlockEntity(lower) instanceof GraveBlockEntity grave
+			&& grave.getGraveState() == GraveState.ROOTED, 80);
+		world.getServer().runOnServer(server -> {
+			ServerPlayer player = world.getConnection().getServerPlayer();
+			Vec3 view = Vec3.atBottomCenterOf(lower).add(1.6, 0, 2.95);
+			player.teleportTo(view.x, view.y, view.z);
+			player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(lower).add(0, 1.18, 0));
+		});
+		context.waitTicks(6);
+		check(raisedCrown(context, lower), "the two-block column has room for decorative peaks");
+		context.getInput().pressKey(InputConstants.KEY_F1);
+		try {
+			shot(context, "obelisk_040_rooted_open_air");
+			world.getServer().runOnServer(server -> {
+				for (BlockPos block : BlockPos.betweenClosed(ceiling.offset(-1, 0, -1), ceiling.offset(1, 0, 1))) {
+					server.overworld().setBlockAndUpdate(block, Blocks.DEEPSLATE_TILES.defaultBlockState());
+				}
+			});
+			context.waitFor(mc -> mc.level.getBlockState(ceiling).is(Blocks.DEEPSLATE_TILES), 60);
+			world.getConnection().waitForChunksRender();
+			check(!raisedCrown(context, lower), "a low ceiling recesses the crown and the crystal");
+			context.waitTicks(8);
+			shot(context, "obelisk_040_recessed_crown");
+			world.getServer().runOnServer(server -> {
+				for (BlockPos block : BlockPos.betweenClosed(ceiling.offset(-1, 0, -1), ceiling.offset(1, 0, 1))) {
+					server.overworld().setBlockAndUpdate(block, Blocks.AIR.defaultBlockState());
+				}
+			});
+		} finally {
+			context.getInput().pressKey(InputConstants.KEY_F1);
+		}
+		context.waitFor(mc -> mc.level.getBlockState(ceiling).isAir(), 60);
+		check(raisedCrown(context, lower), "removing the ceiling restores the tall crown");
+	}
+
+	private static boolean raisedCrown(ClientGameTestContext context, BlockPos lower) {
+		return context.computeOnClient(mc -> {
+			var entity = (GraveBlockEntity) mc.level.getBlockEntity(lower);
+			var state = (ObeliskRenderer.State) mc.getBlockEntityRenderDispatcher().tryExtractRenderState(entity, 0.0F, null, false);
+			return state.raisedCrown();
+		});
+	}
+
+	private static void plantCleansingFlower(ClientGameTestContext context, TestSingleplayerContext world, BlockPos lower, BlockPos darkened) {
+		BlockPos view = viewCorruption(context, world, lower, darkened);
+		BlockPos planting = lower.offset(Integer.signum(view.getX() - lower.getX()), 0, Integer.signum(view.getZ() - lower.getZ()));
+		world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().getInventory()
+			.setItem(4, new ItemStack(VeldarItems.CLEANSING_FLOWER)));
+		context.getInput().pressKey(options -> options.keyHotbarSlots[4]);
+		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(planting).subtract(0, 0.02, 0)));
+		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.CLEANSING_FLOWER)
+			&& mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(planting.below()) && hit.getDirection() == Direction.UP, 60);
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitFor(mc -> mc.level.getBlockState(planting).is(VeldarBlocks.CLEANSING_FLOWER), 60);
+		context.waitFor(mc -> mc.level.getBlockState(darkened).is(Blocks.GRASS_BLOCK), 260);
+		context.getInput().lookAt(lower);
+		world.getConnection().waitForChunksRender();
+		context.waitTicks(4);
+		shot(context, "stage7_cleansing_flower");
+		world.getServer().runOnServer(server -> {
+			Grave grave = graveOf(world.getConnection().getServerPlayer());
+			check(grave.getState() == GraveState.ROOTED && grave.getPower() == 99,
+				"a flower pulse returned the ground and lowered the obelisk's power");
+		});
+	}
+
+	private static BlockPos viewCorruption(ClientGameTestContext context, TestSingleplayerContext world, BlockPos lower, BlockPos darkened) {
+		int dx = darkened.getX() - lower.getX();
+		int dz = darkened.getZ() - lower.getZ();
+		Direction side = dx != 0 ? (dx > 0 ? Direction.EAST : Direction.WEST) : (dz > 0 ? Direction.SOUTH : Direction.NORTH);
+		BlockPos view = lower.relative(side, 3).relative(side.getClockWise());
+		world.getServer().runOnServer(server -> placePlayer(world.getConnection().getServerPlayer(), view));
+		context.waitFor(mc -> mc.player.blockPosition().equals(view), 60);
+		context.getInput().lookAt(lower);
+		return view;
+	}
+
+	private static void bindLodestar(ClientGameTestContext context, TestSingleplayerContext world, BlockPos hearth, BlockPos anchor) {
+		BlockPos bindingView = anchor.south(3);
+		world.getServer().runOnServer(server -> {
+			ServerPlayer player = world.getConnection().getServerPlayer();
+			player.level().setBlockAndUpdate(hearth, VeldarBlocks.LAST_HEARTH.defaultBlockState());
+			HearthData.get(server).set(GlobalPos.of(player.level().dimension(), hearth), Grant.of(player));
+			HearthService.refreshPointers(server);
+			player.level().setBlockAndUpdate(anchor, Blocks.RESPAWN_ANCHOR.defaultBlockState());
+			var lodestar = Masters.byId(Veldar.id("lodestar")).orElseThrow();
+			ItemStack pendant = MasterService.reissue(server, lodestar, player.nameAndId(), 2).stack();
+			check(MasterService.promote(server, lodestar.id(), Veldar.id("lodestar_anchor"), MasterService.PromoteSource.ADMIN, false)
+				.changed(), "the stage-II Lodestar can receive its anchor refinement");
+			player.setItemInHand(InteractionHand.MAIN_HAND, pendant);
+			ManaService.fill(player);
+			placePlayer(player, bindingView);
+		});
+		context.waitFor(mc -> mc.player.blockPosition().equals(bindingView) && mc.player.getMainHandItem().is(VeldarItems.LODESTAR)
+			&& mc.level.getBlockState(anchor).is(Blocks.RESPAWN_ANCHOR), 80);
+		context.getInput().lookAt(anchor);
+		context.getInput().holdKey(options -> options.keyShift);
+		try {
+			context.waitTicks(3);
+			context.getInput().pressKey(options -> options.keyUse);
+			context.waitFor(mc -> mc.player.getMainHandItem().has(VeldarComponents.PERSONAL_ANCHOR), 30);
+			shot(context, "stage7_personal_anchor_bound");
+		} finally {
+			context.getInput().releaseKey(options -> options.keyShift);
+		}
+	}
+
+	private static void returnWithLodestar(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos hearth, BlockPos anchor) {
+		context.waitFor(mc -> mc.player.getMainHandItem().has(VeldarComponents.PERSONAL_ANCHOR), 60);
+		world.getServer().runOnServer(server -> placePlayer(world.getConnection().getServerPlayer(), start));
+		context.waitFor(mc -> mc.player.blockPosition().equals(start), 80);
+		context.getInput().lookAt(anchor);
+		context.getInput().holdKey(options -> options.keyShift);
+		try {
+			context.waitTicks(3);
+			context.getInput().pressKey(InputConstants.KEY_X);
+			context.waitTicks(3);
+		} finally {
+			context.getInput().releaseKey(options -> options.keyShift);
+		}
+		context.waitFor(mc -> mc.player.blockPosition().equals(anchor.above()), 100);
+		context.getInput().lookAt(anchor);
+		shot(context, "stage7_personal_anchor_arrival");
+		guideCompanion(context, world, start, hearth);
+	}
+
+	private static void guideCompanion(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos hearth) {
+		BlockPos guestStart = start.east().south(2);
+		TestUtil.Connected companion = world.getServer().computeOnServer(server -> {
+			ServerPlayer guide = world.getConnection().getServerPlayer();
+			CooldownService.resetAll(guide);
+			ManaService.fill(guide);
+			guide.giveExperiencePoints(100);
+			placePlayer(guide, start);
+			var connected = TestUtil.connect(guide.level(), Vec3.atBottomCenterOf(guestStart), "TravelCompanion");
+			ServerPlayer guest = connected.player();
+			guest.setGameMode(GameType.SURVIVAL);
+			guest.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+			return connected;
+		});
+		try {
+			UUID guestId = companion.player().getUUID();
+			context.waitFor(mc -> mc.player.blockPosition().equals(start) && mc.level.getPlayerByUUID(guestId) != null, 80);
+			context.getInput().lookAt(guestStart.above());
+			context.getInput().pressKey(InputConstants.KEY_X);
+			context.waitTicks(4);
+			world.getServer().runOnServer(server -> {
+				check(ChannelService.running(world.getConnection().getServerPlayer()), "ordinary X started a Hearth channel");
+				companion.player().connection.handlePlayerInput(new ServerboundPlayerInputPacket(new Input(false, false, false, false, false, true, false)));
+			});
+			context.waitFor(mc -> {
+				var guest = mc.level.getPlayerByUUID(guestId);
+				return guest != null && guest.isShiftKeyDown();
+			}, 25);
+			context.waitTicks(30);
+			shot(context, "stage7_guide_volunteer");
+			context.waitFor(mc -> mc.player.blockPosition().equals(hearth.above()), 90);
+			context.waitFor(mc -> {
+				var guest = mc.level.getPlayerByUUID(guestId);
+				return guest != null && guest.blockPosition().distSqr(hearth) <= 16;
+			}, 50);
+			world.getServer().runOnServer(server -> check(world.getConnection().getServerPlayer().totalExperience == 70,
+				"the voluntary passenger cost the guide exactly 30 XP"));
+			BlockPos guestFeet = context.computeOnClient(mc -> mc.level.getPlayerByUUID(guestId).blockPosition());
+			context.getInput().lookAt(guestFeet.above());
+			shot(context, "stage7_guide_hearth_arrival");
+		} finally {
+			world.getServer().runOnServer(server -> companion.leave());
+		}
+	}
+
+	private static Grave graveOf(ServerPlayer owner) {
+		var graves = GravesApi.getGravesOf(owner.getUUID());
+		check(graves.size() == 1, "the player has one death obelisk");
+		return graves.iterator().next();
+	}
+
+	private static void placePlayer(ServerPlayer player, BlockPos feet) {
+		Vec3 at = Vec3.atBottomCenterOf(feet);
+		player.teleportTo(at.x, at.y, at.z);
+	}
+
+	private static void check(boolean condition, String detail) {
+		if (!condition) throw new AssertionError(detail);
+	}
+
+	private static void clearScreenMessages(ClientGameTestContext context) {
+		context.runOnClient(mc -> {
+			mc.gui.hud.getChat().clearMessages(false);
+			mc.gui.toastManager().clear();
+		});
+	}
+
+	private static void shot(ClientGameTestContext context, String name) {
+		check(Files.isRegularFile(context.takeScreenshot(name)), "missing screenshot " + name);
+	}
+}

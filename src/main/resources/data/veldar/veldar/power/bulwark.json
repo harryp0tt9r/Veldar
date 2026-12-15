@@ -1,3 +1,13 @@
 {
-	"kind": "active"
+	"kind": "active",
+	"params": {
+		"window_ticks": 160,
+		"max_allies": 4,
+		"radius": 8,
+		"break_radius": 10,
+		"raw_share": 0.5,
+		"self_share": 0.6,
+		"health_budget": 12,
+		"min_health": 6
+	}
 }

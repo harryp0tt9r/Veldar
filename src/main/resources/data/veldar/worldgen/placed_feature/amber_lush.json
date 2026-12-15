@@ -1,0 +1,27 @@
+{
+	"feature": "veldar:amber_lush",
+	"placement": [
+		{
+			"type": "minecraft:in_square"
+		},
+		{
+			"type": "minecraft:height_range",
+			"height": {
+				"type": "minecraft:uniform",
+				"min_inclusive": {
+					"absolute": -50
+				},
+				"max_inclusive": {
+					"absolute": 42
+				}
+			}
+		},
+		{
+			"type": "veldar:crystal_location",
+			"dimension": "minecraft:overworld"
+		},
+		{
+			"type": "minecraft:biome"
+		}
+	]
+}

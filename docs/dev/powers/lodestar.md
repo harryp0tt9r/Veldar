@@ -19,6 +19,12 @@ Implementation notes for Claude and developers, split from [powers/lodestar.md](
 - Cut first if 0.3 grows: Поводырь moves to 0.4 (0.6 steps).
 - Check: not sneaking for 1.5 s or standing farther than 4 blocks - stays; not enough of the 30 points or of the 2 эфир - that companion stays; a hit on any participant breaks the channel without a cooldown; cancelling by releasing refunds the эфир.
 
+**Personal anchor** (Lodestar refinement, `veldar:lodestar_anchor`).
+
+- Sneak-use a vanilla respawn anchor with the owner's refined Lodestar in the main hand. Binding intercepts the anchor interaction before vanilla use and stores one world and block position independently of anchor charge and player respawn.
+- Shift+X selects the bound position for the existing «К огню» channel. The start and completion checks include the dimension, physical anchor, safe landing and combat clock. A normal X press or held use targets the Hearth and can invite companions.
+- Check a legacy pendant without a point, binding and replacing a point, relogging, a removed anchor, another dimension, an obstructed landing and a solo return sharing the Hearth cooldown.
+
 **Сполох** (step 0.6.9 «Перекладные и Сполох»; size S-M; 1 icon).
 - H via the dispatcher; `level.playSound` with volume 12 and a horn variant from `GOAT_HORN_SOUND_VARIANTS`; `GameEvent` for the sculk; a column of particles. Arrow: a packet to those who heard «Сбор» with the direction and the duration, the client draws the icon at the crosshair.
 - The horn (256 blocks, once per 7 s) is verified against `data/minecraft/instrument/*_goat_horn.json`.
@@ -34,7 +40,7 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 | What | Now |
 |---|---|
 | К огню | hold 2.5 s; column of 12 blocks 2 s before arrival; эфир 8; cooldown 180 s (tier 2: 135 s) |
-| Поводырь | invitation within 6 blocks; sneak 1.5 s; companion not farther than 4 blocks; up to 3 companions (up to 5 with the refinement); +0.5 s per companion, channel not longer than 4 s; `mana_per_companion` 2 and 30 experience points per companion (a companion that cannot be paid stays) |
+| Поводырь | Invitation within 6 blocks, 1.5 s sneaking within 4 blocks, up to 3 companions. Each adds 0.5 s up to 4 s total and costs `mana_per_companion` (2) plus 30 experience points. |
 | Сполох | volume 12 (about 192 blocks); «Тревога»: a mob targets a player within 24 blocks, or damage within 5 s; column of 16 blocks for 4 s; sculk within 16 blocks; arrow 60 s; эфир 11; cooldown 60 s |
 | Малый сполох | volume 3 (about 48 blocks); cooldown 120 s; эфир 11; for a trio, a column of 8 blocks for 2 s; no arrow for the copy |
 | Listeners to Сполох | 3 nearest, up to 64 blocks, 6 s of running, +30% speed, once per 10 s per mob |

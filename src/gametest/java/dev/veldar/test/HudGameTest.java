@@ -5,8 +5,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 /**
- * The rules of the flask that need no picture (0.2.5; HudPureChecks, which the client test runs again beside the real ones): the
- * table of the glass by area, the percent, the settings, the places of the flask, the armor icons and the signs, and the numbers of
+ * The rules of the flask that need no picture (0.2.5). These cover the table of the glass by area, the percent, the settings, the places of the flask, the armor icons and the signs, and the numbers of
  * the design for them. One test for each rule, so a failure names it.
  */
 public class HudGameTest {

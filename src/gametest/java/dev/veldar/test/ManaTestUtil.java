@@ -27,6 +27,7 @@ import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaSleep;
 import dev.veldar.mana.ManaSync;
+import dev.veldar.master.MasterService;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
 import dev.veldar.memory.MemoryService;
@@ -38,7 +39,7 @@ import dev.veldar.net.ManaPayload;
  * master with a memory tier; a relog. The rig is taken and given back inside one synchronous step, since the clock and
  * the sender are global.
  */
-final class ManaTestUtil {
+public final class ManaTestUtil {
 	record Sent(long tick, ManaPayload payload) {
 	}
 
@@ -91,6 +92,13 @@ final class ManaTestUtil {
 		player.getInventory().clearContent();
 	}
 
+	// Grants the powers of a worn master without adding that armor's reserve to the fixture.
+	static ItemStack guestMaster(GameTestHelper helper, ServerPlayer guest, String path, int stage) {
+		ItemStack stack = TestUtil.master(helper, path, TestUtil.player(), stage);
+		MasterService.allow(helper.getLevel().getServer(), TestUtil.id(path), guest.nameAndId());
+		return stack;
+	}
+
 	// A master of the registry at a stage whose primary memory counter sits exactly on a tier's threshold (tier 0: nothing)
 	static ItemStack tiered(GameTestHelper helper, String path, NameAndId owner, int stage, int tier) {
 		ItemStack stack = TestUtil.master(helper, path, owner, stage);
@@ -103,7 +111,7 @@ final class ManaTestUtil {
 	 * The player leaves (saved) and a new entity with the same UUID joins through the player list, as a connection would;
 	 * nothing the player's old runtime held is carried over but what the world saved.
 	 */
-	static TestUtil.Connected relog(GameTestHelper helper, TestUtil.Connected old) {
+	public static TestUtil.Connected relog(GameTestHelper helper, TestUtil.Connected old) {
 		MinecraftServer server = helper.getLevel().getServer();
 		GameProfile profile = old.player().getGameProfile();
 		old.leave();

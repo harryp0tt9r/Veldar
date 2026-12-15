@@ -1,0 +1,23 @@
+{
+	"order": 2,
+	"gain": 6,
+	"hold_ticks": 200,
+	"break_distance": 3,
+	"pattern": {
+		"centre": "#veldar:ether_rite_water",
+		"ring": {
+			"radius": 1,
+			"blocks": "#veldar:ether_rite_well_rim",
+			"corner_top": "#veldar:svetets"
+		},
+		"water_source": true,
+		"open_sky": true
+	},
+	"offering": {
+		"in_water": true,
+		"ingots": "#veldar:ether_rite_veladium",
+		"ingot_count": 1,
+		"shards": "#veldar:crystal_shards",
+		"shard_count": 4
+	}
+}

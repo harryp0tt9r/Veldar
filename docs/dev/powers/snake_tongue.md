@@ -6,19 +6,19 @@ Implementation notes for Claude and developers, split from [powers/snake_tongue.
 
 **Гон** (step 0.2.12 together with Обход, 1.25 steps for the pair: Гон +0.05 for the steer drop and the 20% ally bonus, the shared Обход +0.2 (see `night_hag.md`); size M, 1 sign «След»).
 - The tag on the arrow is placed in `MasterBowItem.createProjectile`, the course correction is done elsewhere. Verified from the bytecode: `ProjectileWeaponItem.shoot` creates the arrow in `createProjectile`, then `Projectile.spawnProjectile` calls a lambda with the abstract `shootProjectile`, and `BowItem.shootProjectile` does `projectile.shootFromRotation(...)` and overwrites any direction correction.
-- Therefore `MasterBowItem` overrides `protected shootProjectile(LivingEntity, Projectile, int, float, float, float, LivingEntity)`: it looks for a target with a След, computes the vector, calls `projectile.shoot(dx, dy, dz, power, uncertainty)`.
+- Therefore `MasterBowItem` overrides `protected shootProjectile(LivingEntity, Projectile, int, float, float, float, LivingEntity)`: it calls ChaseSteer after vanilla sets the motion. ChaseSteer compares the initial ballistic path with eligible marked mobs and checks the corrected path before charging the drop.
 - Built in 0.2.12 (`chase/Chase`, `chase/ChaseSteer`, params in `power/chase.json`); the 0.2 cut rule no longer applies.
 - След is applied via `AFTER_DAMAGE`, the 20% bonus (own arrows and allies' arrows alike, param `bonus 0.2`) goes into the `DamageHooks` chain of the damage mixin M3 (`AFTER_ARMOR`, `ORDER_BONUS`, hook `chase_bonus`), the particle trail via `sendParticles` to each viewer.
 - Drop: the steer pays at the steer moment, inside the `shootProjectile` override, only when the correction really turns the arrow: `ManaService.drip(player, power, "arrow")` (the data trigger is `arrow`, `Chase.TRIGGER`; class П, share 0.02, see [../MANA_CORE.md](../MANA_CORE.md)). If it returns «вполсилы» (below the line), skip the correction and shoot straight; marks and the bonus stay. No drop in creative or spectator, and none for a shot at a player.
 - Storage: short marks live only in server memory and are drawn with particles once every 10 ticks; limit of 64 marks per player and 256 per server, particle density drops when more than 6 players are nearby. The След has its own store keyed by the mob (not `TrailMemory`, whose marks are fixed points) with the same limits from `power_rules.json`.
 
 **Подколодная** (step 0.3.9, 1.05 steps, +0.05 for the 3 s hold; size M, on the edge of L; 1 sign).
-- Charge in `RuntimeState`; tag on the arrow `veldar:arrow_tag` via `createProjectile`; polling of arrows that have stopped.
-- Step-by-step simulation of the snake on the path service `PathCrawler` shared with Вьюн: block passability, a step up and down by 1, chunk-loaded check, loaded chunks only. The target is taken from the shared node `CanAffect`.
-- Custom poison: a timer in a map; `hurtServer` damage on behalf of the player.
-- Numbers: `mana 8`, `bite 10` (poison stays 1 per second for 6 s), `search 18` blocks.
-- Hold: on the bite the mob gets a transient attribute modifier `veldar:snake_hold` on `MOVEMENT_SPEED`, -0.5, `ADD_MULTIPLIED_TOTAL`, removed after 60 ticks. It is an attribute, not a vanilla effect: no icon, no particles of the effect.
-- Fallback (minus 0.7 steps): the snake without pathfinding, a homing projectile with an 18-block range, `PathCrawler` stays only for Вьюн. Cut first if 0.3 grows or 0.3.8 gives trouble.
+- The X dispatcher pays for the charge and starts the lock. The charge lives in `RuntimeState`. `MasterBowItem.createProjectile` transfers it to one arrow as a transient `veldar:arrow_tag` attachment. The first block or entity collision consumes the attachment. An entity collision carries its mob to the crawler, which checks eligibility on the server tick after arrow damage.
+- Step-by-step simulation of the snake on the path service `PathCrawler` shared with Вьюн. Crawlers navigate passable blocks in loaded chunks and can step up or down by one block. Selection uses `CanAffect` and the bounded path search. A reachable, eligible direct target takes priority. Otherwise the crawler looks for a target near the impact for up to 200 ticks. The chase clock starts on acquisition, with a default of 60 ticks at 0.3 blocks per tick. A crawler can acquire one replacement in the original chase time. Target selection and replanning share the `PathCrawler` admission limit with Вьюн. The five-tick stuck limit counts stationary, admitted work.
+- The bite lays a След through `Chase` and starts a poison timer. The `veldar:adder` damage type credits the shooter and bypasses the damage cooldown so an arrow hit or repeated bite cannot suppress the configured damage.
+- The bite applies the transient `veldar:snake_hold` modifier on `MOVEMENT_SPEED` using `ADD_MULTIPLIED_TOTAL`. A second bite refreshes the timers and the modifier. The hold and poison end independently.
+- `veldar:adder_second_snake` is a stage II tuning. The owner can apply it in the crucible for six deposited Jacinth shards and one held Veladium ingot. The arrow captures the tuning when fired. Two crawlers from one arrow reserve distinct target IDs for that shot and share the charge, price and cooldown.
+- `AdderVisualPayload` carries the authoritative traveled arc and retains exact turns. `ClientAdder` buffers two ticks of motion and samples all Plains Snake joints on the same arc. `AdderRenderer` submits that model locally. Waiting, results and refusals appear as bottom-left signs.
 
 **Искупление** (step 0.6.2, risky; size M, 1 sign «Отвод»).
 - «Сквозь своих»: mixin on `AbstractArrow.canHitEntity` (the method is protected, verified).
@@ -35,10 +35,15 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 | Key or flag | What it configures |
 |---|---|
 | `steer` (param of `power/chase.json`) | the Гон course-correction flag, `1` = on (params hold numbers) |
+| `near_miss`, `cone_degrees`, `max_turn_degrees`, `steer_range` | 1-block miss window from the natural trajectory to the target, 12° aim half-angle, 12° maximum launch correction, 32-block acquisition range |
 | `bonus` (param) | bonus of any player's arrow on a marked mob, `0.2` |
 | `drip` of `power/chase.json` | `{trigger arrow, share 0.02}`: the price of one steer |
 | `grant.cooldown` | lock of Подколодная, currently 10 s |
-| `mana`, `bite`, `search` of Подколодная | 8, 10, 18 blocks; hold 60 ticks, -0.5 speed |
+| `grant.mana` for Подколодная | 8 Ether |
+| `bite`, `search`, `crawl_speed`, `crawl_ticks`, `stuck_ticks` of `power/adder.json` | 18 damage, 18 blocks, 0.3 blocks per tick, 60 ticks to move and 5 ticks without movement |
+| `charge_ticks` of `power/adder.json` | 200 ticks to take the shot |
+| `hold_ticks`, `hold_slow` of `power/adder.json` | 60 ticks at half speed |
+| `poison_damage`, `poison_period`, `poison_hits` of `power/adder.json` | 1 damage every 20 ticks for 6 hits |
 | Отвод prices | 3 / 4 / 8 and `self_mult` 1.5 |
 
-The grant and the numbers of the powers are changed by a line in the JSON (the key names will be set by the implementation).
+The grant and power parameters are read from JSON. Existing Chase keys still load. The solver bounds `cone_degrees` to 90°, `steer_range` to 64 blocks and `steer_spread` to the vanilla value of 1.

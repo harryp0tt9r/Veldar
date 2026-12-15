@@ -15,7 +15,7 @@ import dev.veldar.power.Ambience;
 
 /**
  * The sounds that took the place of the one-line notices (27.10: refusals, interrupts and confirmations are told by a sound,
- * not by text). A cue is a vanilla sound sent to the one player (never a broadcast), at most once per WINDOW ticks per
+ * not by text). A cue is a sound sent to the one player (never a broadcast), at most once per WINDOW ticks per
  * player per cue, so a held or spammed key does not machine-gun. Server thread only.
  */
 public final class Cues {
@@ -29,6 +29,7 @@ public final class Cues {
 		NOT_ENOUGH(Ambience.sound("block.dispenser.fail", 0.7F, 1.0F)),
 		// A channel, a rite or a cut that ended before its end (a puff, as of a candle put out)
 		INTERRUPT(Ambience.sound("block.candle.extinguish", 0.8F, 1.0F)),
+		HEARTH_CANCEL(Ambience.HEARTH_CANCEL.sounds().getFirst()),
 		// Something was finished or told to the player, soft chime
 		DONE(Ambience.sound("block.amethyst_block.chime", 0.6F, 1.2F)),
 		// Something was noted, quiet tick

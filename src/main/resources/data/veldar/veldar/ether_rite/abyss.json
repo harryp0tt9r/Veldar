@@ -1,0 +1,22 @@
+{
+	"order": 3,
+	"gain": 6,
+	"hold_ticks": 300,
+	"break_distance": 3,
+	"pattern": {
+		"centre": "#veldar:ether_rite_catalyst",
+		"ring": {
+			"radius": 2,
+			"blocks": "#veldar:ether_rite_pit_rim"
+		},
+		"below_y": -16,
+		"max_light": 3
+	},
+	"offering": {
+		"in_water": false,
+		"ingots": "#veldar:ether_rite_veladium",
+		"ingot_count": 1,
+		"shards": "#veldar:ether_rite_morion",
+		"shard_count": 6
+	}
+}

@@ -132,6 +132,7 @@ public final class ObeliskDeath {
 	// ----- Events
 
 	private static void created(Grave grave) {
+		grave.enableEngine();
 		MinecraftServer started = server;
 		LOST_COMPASS.remove(grave.getOwnerId());
 		long led = -1;

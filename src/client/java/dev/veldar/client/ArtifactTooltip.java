@@ -1,6 +1,7 @@
 package dev.veldar.client;
 
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -54,24 +55,23 @@ public final class ArtifactTooltip {
 	}
 
 	static void artifact(ArtifactData data, DataComponentGetter components, Consumer<Component> lines) {
-		// Masters: the live registry view for the genuine instance, «Двойник: молчит» for a twin, the stack's snapshot
-		// before the view arrives. Player artifacts: the component itself
+		// Masters use the live registry view when available. Player artifacts use their component.
 		ClientMasterView.Status status = ClientMasterView.status(data);
 		Optional<Grant> owner = data.owner();
 		List<Grant> allowed = data.allowed();
 		int stage = data.stage();
-		if (status instanceof ClientMasterView.Genuine genuine) {
-			owner = genuine.entry().owner();
-			allowed = genuine.entry().allowed();
-			stage = genuine.entry().stage();
+		if (status instanceof ClientMasterView.Issued issued) {
+			owner = issued.entry().owner();
+			allowed = issued.entry().allowed();
+			stage = issued.entry().stage();
 		}
 		if (data.isMaster()) {
 			lines.accept(Component.translatable("veldar.tooltip.master", stageName(stage)).withStyle(ChatFormatting.DARK_GRAY));
 		} else {
 			lines.accept(Component.translatable("veldar.tooltip.artifact").withStyle(ChatFormatting.DARK_GRAY));
 		}
-		if (status instanceof ClientMasterView.Twin) {
-			lines.accept(Component.translatable("veldar.tooltip.twin").withStyle(ChatFormatting.GRAY));
+		if (status instanceof ClientMasterView.Invalid) {
+			lines.accept(Component.translatable("veldar.tooltip.invalid").withStyle(ChatFormatting.GRAY));
 		} else {
 			lines.accept(labelled("veldar.tooltip.owner", owner.map(ArtifactTooltip::name).orElseGet(ArtifactTooltip::nobody)));
 			lines.accept(labelled("veldar.tooltip.allowed", names(allowed)));
@@ -81,8 +81,8 @@ public final class ArtifactTooltip {
 		if (master.isPresent() && master.get().descLines() > 0) {
 			lines.accept(Component.empty());
 			for (Component line : master.get().description(keyName())) lines.accept(line.copy().withStyle(ChatFormatting.GRAY));
-			// What each power the item's stage has reached does (0.2.14): a twin is silent and tells nothing
-			if (!(status instanceof ClientMasterView.Twin)) {
+			// Describe the powers an issued item has reached
+			if (!(status instanceof ClientMasterView.Invalid)) {
 				for (Component line : MasterHints.lines(master.get(), stage, keyName())) lines.accept(line.copy().withStyle(ChatFormatting.DARK_AQUA));
 			}
 		}
@@ -100,8 +100,22 @@ public final class ArtifactTooltip {
 			body.forEach(lines);
 		}
 
+		var anchor = components.get(VeldarComponents.PERSONAL_ANCHOR);
+		var viewer = Minecraft.getInstance().player;
+		if (anchor != null && viewer != null && anchor.owner().equals(viewer.getUUID())) {
+			lines.accept(Component.translatable("veldar.anchor.tooltip", anchor.label()).withStyle(ChatFormatting.DARK_AQUA));
+		}
 		Notches notches = components.get(VeldarComponents.NOTCHES);
 		if (notches != null && !notches.isEmpty()) notches(notches, lines);
+		if (stage >= 3 && !(status instanceof ClientMasterView.Invalid)) {
+			var census = components.getOrDefault(VeldarComponents.CENSUS, Map.<Identifier, Integer>of());
+			census.entrySet().stream().sorted(Map.Entry.<Identifier, Integer>comparingByValue().reversed()
+				.thenComparing(Map.Entry.comparingByKey())).limit(3).forEach(entry -> {
+					BuiltInRegistries.ENTITY_TYPE.get(entry.getKey()).ifPresent(type -> lines.accept(
+						Component.translatable("veldar.tooltip.census", type.value().getDescription(), entry.getValue()).withStyle(ChatFormatting.GRAY)));
+				});
+		}
+
 	}
 
 	static void notches(Notches notches, Consumer<Component> lines) {

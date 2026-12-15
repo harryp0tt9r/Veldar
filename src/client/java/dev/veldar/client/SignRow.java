@@ -22,6 +22,7 @@ import dev.veldar.Veldar;
 import dev.veldar.hud.HudRect;
 import dev.veldar.hud.HudRows;
 import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignIds;
 
 /**
  * The signs row (docs/MASTER_POWERS.md, «Свои знаки»; docs/dev/MANA_CORE.md, «Sign row»): what hangs on the player, as 16x16 pixel
@@ -64,13 +65,28 @@ public final class SignRow {
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
 		if (player == null || player.isSpectator()) return;
-		List<ClientSigns.Shown> signs = ClientSigns.get();
+		ClientMana.View mana = ClientMana.get();
+		List<ClientSigns.Shown> signs = withCold(ClientSigns.get(), mana == null ? 0 : mana.zone(), player.isCreative());
 		if (signs.isEmpty()) return;
 		float partial = deltaTracker.getGameTimeDeltaPartialTick(true);
 		Font font = client.font;
 		for (Placed placed : layout(signs, graphics.guiWidth(), graphics.guiHeight(), ManaHud.footprint(graphics.guiWidth(), graphics.guiHeight()))) {
 			draw(graphics, font, placed, partial);
 		}
+	}
+
+	/** Cold takes the first of the six places, displacing the last master sign rather than adding a seventh. */
+	public static List<ClientSigns.Shown> withCold(List<ClientSigns.Shown> masters, int zone, boolean creative) {
+		List<ClientSigns.Shown> signs = new ArrayList<>(masters);
+		if (zone > 0 && !creative) {
+			String cold = switch (zone) {
+				case 1 -> "chill";
+				case 2 -> "frost";
+				default -> "void";
+			};
+			signs.addFirst(new ClientSigns.Shown(new Sign(Veldar.id(cold), 0, 0, Sign.NO_NUMBER), 0));
+		}
+		return signs.size() <= MAX ? signs : new ArrayList<>(signs.subList(0, MAX));
 	}
 
 	/** Where each of the first six signs goes (HudRows.signs); a sign that would meet what the flask covers starts the next row up. */
@@ -100,7 +116,35 @@ public final class SignRow {
 	/** The sprite the sign is drawn with: its own from the GUI atlas, or the question mark when the atlas has none. */
 	public static Identifier spriteOf(Sign sign) {
 		TextureAtlas gui = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.GUI);
+		Identifier id = sign.id();
 		Identifier sprite = sign.sprite();
+		if (id.equals(SignIds.WAYMARKS_RUN)) sprite = Veldar.id("sign/waymarks");
+		if (id.equals(SignIds.BINDWEED_WALL)) sprite = Veldar.id("sign/bindweed");
+		if (id.equals(SignIds.BINDWEED_REFUSED) || id.equals(SignIds.ADDER_REFUSED)
+			|| id.equals(SignIds.WAYMARKS_REFUSED) || id.equals(SignIds.LEAP_REFUSED) || id.equals(SignIds.EARTHWORKS_REFUSED)) sprite = Veldar.id("sign/bindweed_unavailable");
+		if (id.equals(SignIds.ADDER_WAIT) || id.equals(SignIds.ADDER_SEARCH)
+			|| id.equals(SignIds.WAYMARKS_WAIT) || id.equals(SignIds.LEAP_WAIT) || id.equals(SignIds.EARTHWORKS_WAIT)) sprite = Veldar.id("sign/bindweed_wait");
+		if (id.equals(SignIds.ADDER_STOPPED)) sprite = Veldar.id("sign/bindweed_stopped");
+		if (id.equals(SignIds.ADDER_HIT)) sprite = Veldar.id("sign/bindweed_arrived");
+		if (id.getNamespace().equals(Veldar.MOD_ID)) {
+			sprite = switch (id.getPath()) {
+				case "star_road_stars" -> Veldar.id("sign/catch_fall");
+				case "relay" -> Veldar.id("sign/waymarks");
+				case "flare_gather", "flare_anchor" -> Veldar.id("sign/guide_following");
+				case "surety", "surety_ward", "surety_saved" -> Veldar.id("sign/bulwark");
+				case "candle", "candle_thread" -> Veldar.id("sign/guide_following");
+				case "census_applied" -> Veldar.id("sign/bindweed_arrived");
+				case "atonement_field" -> Veldar.id("sign/adder");
+				case "once_human", "once_human_mercy", "once_human_return" -> Veldar.id("sign/berserk");
+				case "wary_ready", "wary_opened" -> Veldar.id("sign/bindweed_arrived");
+				case "radunitsa", "radunitsa_done" -> Veldar.id("sign/earthworks");
+				case "flare_alarm" -> Veldar.id("sign/tocsin");
+				case "star_road_wait", "relay_wait", "flare_wait", "surety_wait", "candle_wait", "census_wait", "wary_wait", "radunitsa_wait" -> Veldar.id("sign/bindweed_wait");
+				case "star_road_refused", "relay_refused", "flare_refused", "surety_refused", "candle_refused", "census_refused", "atonement_refused", "wary_refused", "radunitsa_refused" -> Veldar.id("sign/bindweed_unavailable");
+				default -> sprite;
+			};
+		}
+
 		return gui.getSprite(sprite) == gui.missingSprite() ? UNKNOWN : sprite;
 	}
 

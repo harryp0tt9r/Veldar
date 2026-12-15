@@ -32,7 +32,7 @@ public final class MasterHints {
 		entry("snake_tongue", List.of(1, 2, 3)),
 		entry("great_serpent", List.of(1, 2, 3)),
 		entry("windfall", List.of(1, 2, 3)),
-		entry("earth_rumble", List.of(1, 1, 2, 3)),
+		entry("earth_rumble", List.of(1, 1, 1, 2, 3)),
 		entry("lodestar", List.of(1, 2, 3)));
 
 	private MasterHints() {

@@ -1,0 +1,38 @@
+{
+	"feature": "veldar:jacinth_geode",
+	"placement": [
+		{
+			"type": "minecraft:rarity_filter",
+			"chance": 60
+		},
+		{
+			"type": "minecraft:in_square"
+		},
+		{
+			"type": "minecraft:height_range",
+			"height": {
+				"type": "minecraft:uniform",
+				"min_inclusive": {
+					"absolute": 28
+				},
+				"max_inclusive": {
+					"absolute": 92
+				}
+			}
+		},
+		{
+			"type": "veldar:crystal_location",
+			"dimension": "minecraft:the_nether"
+		},
+		{
+			"type": "minecraft:block_predicate_filter",
+			"predicate": {
+				"type": "minecraft:matching_block_tag",
+				"tag": "minecraft:base_stone_nether"
+			}
+		},
+		{
+			"type": "minecraft:biome"
+		}
+	]
+}

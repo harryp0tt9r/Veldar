@@ -46,7 +46,6 @@ import eu.pb4.graves.menu.GraveMenu;
 import dev.veldar.Veldar;
 import dev.veldar.access.AccessResult;
 import dev.veldar.access.AccessService;
-import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
@@ -64,7 +63,7 @@ import dev.veldar.rescue.DebtDamage;
 /**
  * The death record of the obelisk and what goes with it (0.2.7 run 2): the death compass and the owner's coordinates, the PvP
  * flag set when the record is made (a debt death takes it from the Набат edge), the lines of the log, and the masters inside (their
- * data survives, nothing flags them, a stranger who takes one is refused, a reissue makes any stack of the old instance a twin, and
+ * data survives, nothing flags them, a stranger who takes one is refused, and
  * the reserve after the respawn leaves out the masters in the obelisk and rises when one is taken back).
  */
 public class ObeliskRecordGameTest {
@@ -379,8 +378,7 @@ public class ObeliskRecordGameTest {
 	}
 
 	/**
-	 * A master item in an obelisk keeps its data (veldar:artifact, whole), whatever happens to it: no sweep flags it or changes the
-	 * registry, a stranger who takes it out has it unchanged and is refused every use of it (the guard of 0.1.8), the owner is not.
+	 * A master item in an obelisk keeps its data (veldar:artifact, whole), while it is in storage. A stranger who takes it out has it unchanged and is refused every use of it (the guard of 0.1.8), the owner is not.
 	 */
 	@GameTest
 	public void aMasterInsideKeepsItsDataAndANeighbourTakingItIsRefused(GameTestHelper helper) {
@@ -395,20 +393,12 @@ public class ObeliskRecordGameTest {
 				ArtifactData before = Artifacts.data(master);
 				owner.getInventory().setItem(2, master.copy());
 				MasterRegistry registry = MasterRegistry.get(server);
-				MasterEntry entryBefore = registry.entry(WINDFALL);
 				ObeliskTestUtil.die(owner);
 				Grave grave = ObeliskTestUtil.only(helper, owner);
 				ItemStack inside = masterIn(grave);
 				helper.assertTrue(ItemStack.isSameItemSameComponents(inside, master), "the stack inside is the stack that died");
 				helper.assertValueEqual(Artifacts.data(inside), before, Component.literal("veldar:artifact is whole"));
 
-				// The sweep of the two players of this test, read through the log: AdminChannel.recent() is capped at 64 lines, so a full
-				// buffer would hide a report, and sweepAll would meet the players of other tests
-				try (LogCapture log = new LogCapture()) {
-					Reconciler.sweep(server, List.of(owner, s.player()));
-					helper.assertValueEqual(registry.entry(WINDFALL), entryBefore, Component.literal("the sweep left the registry as it was"));
-					helper.assertTrue(log.with("Бурелом").isEmpty(), "and flagged nothing: " + log.with("Бурелом"));
-				}
 				helper.assertValueEqual(AccessService.check(owner.getUUID(), inside, registry), AccessResult.GRANTED, Component.literal("the owner may use it"));
 
 				// A stranger takes it
@@ -423,22 +413,6 @@ public class ObeliskRecordGameTest {
 				helper.assertValueEqual(AccessService.canUse(who, taken), AccessResult.DENIED, Component.literal("it does not answer to him"));
 				helper.assertValueEqual(StrangerGuard.refuseHeld(who, taken), InteractionResult.FAIL, Component.literal("every use of it is refused"));
 				helper.assertValueEqual(AccessService.canUse(owner, taken), AccessResult.GRANTED, Component.literal("it still answers to its owner"));
-				Reconciler.sweepAll(server);
-				helper.assertValueEqual(registry.entry(WINDFALL).owner().map(g -> g.id()), Optional.of(owner.getUUID()),
-					Component.literal("the sweep left the owner as he was"));
-
-				// The same read can fail: a genuine instance carried twice is reported by the very same sweep
-				for (int i = 0; i < who.getInventory().getContainerSize(); i++) {
-					if (Artifacts.isMaster(who.getInventory().getItem(i))) who.getInventory().setItem(i, ItemStack.EMPTY);
-				}
-				who.getInventory().setItem(0, master.copy());
-				who.getInventory().setItem(1, master.copy());
-				try (LogCapture log = new LogCapture()) {
-					Reconciler.sweep(server, List.of(owner, who));
-					helper.assertTrue(log.with("Бурелом").stream().anyMatch(line -> line.contains("раздвоилась")), "a clone is reported: " + log.with("Бурелом"));
-				}
-				who.getInventory().setItem(0, ItemStack.EMPTY);
-				who.getInventory().setItem(1, ItemStack.EMPTY);
 			} finally {
 				o.leave();
 				s.leave();
@@ -448,11 +422,10 @@ public class ObeliskRecordGameTest {
 	}
 
 	/**
-	 * An admin's reissue (/veldar give ... reissue) makes the old instance a twin wherever it lies: the stack a player carries and
-	 * the one in an obelisk; the new stack is the genuine one.
+	 * Older stacks in an obelisk and an inventory both follow registry authorization after reissue.
 	 */
 	@GameTest
-	public void aReissueTurnsAStackInAnObeliskIntoATwin(GameTestHelper helper) {
+	public void anOlderStackInAnObeliskFollowsRegistryAccess(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		TestUtil.withMasters(helper, () -> {
 			TestUtil.Connected o = ObeliskTestUtil.survivor(helper, 3.5, 1, 3.5);
@@ -467,11 +440,11 @@ public class ObeliskRecordGameTest {
 				MasterRegistry registry = MasterRegistry.get(server);
 				ItemStack inside = masterIn(grave);
 				helper.assertValueEqual(AccessService.check(owner.getUUID(), inside, registry), AccessResult.GRANTED, Component.literal("before: genuine"));
-				ItemStack fresh = MasterService.reissue(server, Masters.byId(WINDFALL).orElseThrow(), owner.nameAndId()).stack();
-				helper.assertValueEqual(AccessService.check(owner.getUUID(), masterIn(grave), registry), AccessResult.TWIN, Component.literal("the stack in the obelisk is a twin"));
-				helper.assertValueEqual(AccessService.check(owner.getUUID(), carrier.player().getInventory().getItem(0), registry), AccessResult.TWIN,
-					Component.literal("so is the carried one"));
-				helper.assertValueEqual(AccessService.check(owner.getUUID(), fresh, registry), AccessResult.GRANTED, Component.literal("the new stack is genuine"));
+				ItemStack fresh = MasterService.reissue(server, Masters.byId(WINDFALL).orElseThrow(), carrier.player().nameAndId()).stack();
+				helper.assertValueEqual(AccessService.check(owner.getUUID(), masterIn(grave), registry), AccessResult.DENIED, Component.literal("the old owner lost access"));
+				helper.assertValueEqual(AccessService.check(carrier.player().getUUID(), carrier.player().getInventory().getItem(0), registry), AccessResult.GRANTED,
+					Component.literal("the new owner can use the older stack"));
+				helper.assertValueEqual(AccessService.check(carrier.player().getUUID(), fresh, registry), AccessResult.GRANTED, Component.literal("the new stack is genuine"));
 			} finally {
 				o.leave();
 				carrier.leave();

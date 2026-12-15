@@ -44,14 +44,14 @@ import dev.veldar.text.Cues.Cue;
 // The shipped table itself is pinned in PowerTableGameTest
 public class PowersGameTest {
 
-	// A master with a known id lists its row, a twin too; an unknown id, a player artifact and a plain stack list nothing
+	// A master with a known id lists its row, including an older issued stack; an unknown id, a player artifact and a plain stack list nothing
 	@GameTest
 	public void grantsOfStacks(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			ItemStack old = TestUtil.master(helper, "great_serpent", TestUtil.player());
 			ItemStack genuine = TestUtil.master(helper, "great_serpent", TestUtil.player());
 			helper.assertValueEqual(Powers.grants(genuine), Powers.masterGrants(TestUtil.id("great_serpent")), Component.literal("genuine grants"));
-			helper.assertValueEqual(Powers.grants(old), Powers.masterGrants(TestUtil.id("great_serpent")), Component.literal("a twin lists its grants"));
+			helper.assertValueEqual(Powers.grants(old), Powers.masterGrants(TestUtil.id("great_serpent")), Component.literal("an older stack lists its grants"));
 			ItemStack unknown = genuine.copy();
 			ArtifactData data = unknown.get(VeldarComponents.ARTIFACT);
 			unknown.set(VeldarComponents.ARTIFACT, new ArtifactData(data.schema(), data.instance(), Optional.of(TestUtil.id("s2_test")),
@@ -145,35 +145,40 @@ public class PowersGameTest {
 				helper.assertTrue(PowerEffects.get(def.id()).isEmpty(), "no effect for " + def.kind() + " " + def.id());
 			}
 		}
-		helper.assertValueEqual(stubs.size(), 20, Component.literal("active powers"));
-		ItemStack stack = new ItemStack(TestUtil.def("great_serpent").item());
-		PowerContext ctx = PowerContext.of(p, stack, Powers.masterGrants(TestUtil.id("great_serpent")).get(1));
-		PowerEffect stub = PowerEffects.get(TestUtil.id("bindweed")).orElseThrow();
-		helper.assertValueEqual(stub.precheck(ctx), EffectResult.PROCEED, Component.literal("stub precheck"));
-		EffectResult result = stub.apply(ctx);
-		helper.assertValueEqual(result.status(), EffectResult.Status.SUCCESS, Component.literal("stub succeeds"));
-		Notice notice = result.notice().orElseThrow();
-		helper.assertValueEqual(notice.channel(), Notice.Channel.ACTION_BAR, Component.literal("stub notice channel"));
-		// A sound, no line: the REFUSE cue (the stub does not work yet)
-		helper.assertValueEqual(notice.cue(), Cue.REFUSE, Component.literal("stub notice"));
-		helper.assertTrue(notice.text() == null, "and no text");
-		helper.assertValueEqual(ctx.slot(), PowerSlot.MAINHAND, Component.literal("context slot"));
-		helper.assertValueEqual(ctx.key(), PowerKey.X, Component.literal("context key"));
+		helper.assertValueEqual(stubs.size(), 24, Component.literal("active powers"));
+		helper.assertTrue(PowerEffects.hasCodeEffect(TestUtil.id("obkop")), "Обкоп has a real effect");
+		helper.assertTrue(PowerEffects.hasCodeEffect(TestUtil.id("tunnel")), "Проходка has a real effect");
+		TestUtil.withStub(TestUtil.id("star_road"), () -> {
+			ItemStack stack = new ItemStack(TestUtil.def("starfall").item());
+			PowerContext ctx = PowerContext.of(p, stack, Powers.masterGrants(TestUtil.id("starfall")).stream().filter(grant -> grant.power().equals(TestUtil.id("star_road"))).findFirst().orElseThrow());
+			PowerEffect stub = PowerEffects.get(TestUtil.id("star_road")).orElseThrow();
+			helper.assertValueEqual(stub.precheck(ctx), EffectResult.PROCEED, Component.literal("stub precheck"));
+			EffectResult result = stub.apply(ctx);
+			helper.assertValueEqual(result.status(), EffectResult.Status.SUCCESS, Component.literal("stub succeeds"));
+			Notice notice = result.notice().orElseThrow();
+			helper.assertValueEqual(notice.channel(), Notice.Channel.ACTION_BAR, Component.literal("stub notice channel"));
+			// A sound, no line: the REFUSE cue (the stub does not work yet)
+			helper.assertValueEqual(notice.cue(), Cue.REFUSE, Component.literal("stub notice"));
+			helper.assertTrue(notice.text() == null, "and no text");
+			helper.assertValueEqual(ctx.slot(), PowerSlot.FEET, Component.literal("context slot"));
+			helper.assertValueEqual(ctx.key(), PowerKey.H, Component.literal("context key"));
 
-		// A registered effect replaces the stub; put back in the same step
-		Identifier bindweed = TestUtil.id("bindweed");
-		PowerEffect real = c -> EffectResult.success();
-		PowerEffect previous = PowerEffects.register(bindweed, real);
-		try {
-			helper.assertTrue(previous == PowerEffects.STUB, "the stub was there");
-			helper.assertFalse(PowerEffects.isStub(bindweed), "replaced");
-			helper.assertTrue(PowerEffects.hasCodeEffect(bindweed), "a real effect is code");
-			helper.assertTrue(PowerEffects.get(bindweed).orElseThrow() == real, "the new effect");
-		} finally {
-			PowerEffects.register(bindweed, previous);
-		}
-		helper.assertTrue(PowerEffects.isStub(bindweed), "stub back");
-		helper.assertFalse(PowerEffects.hasCodeEffect(bindweed), "the stub is no code effect");
+			// A registered effect replaces the stub; put back in the same step
+			Identifier starRoad = TestUtil.id("star_road");
+			PowerEffect real = c -> EffectResult.success();
+			PowerEffect previous = PowerEffects.register(starRoad, real);
+			try {
+				helper.assertTrue(previous == PowerEffects.STUB, "the stub was there");
+				helper.assertFalse(PowerEffects.isStub(starRoad), "replaced");
+				helper.assertTrue(PowerEffects.hasCodeEffect(starRoad), "a real effect is code");
+				helper.assertTrue(PowerEffects.get(starRoad).orElseThrow() == real, "the new effect");
+			} finally {
+				PowerEffects.register(starRoad, previous);
+			}
+			helper.assertTrue(PowerEffects.isStub(starRoad), "stub back");
+			helper.assertFalse(PowerEffects.hasCodeEffect(starRoad), "the stub is no code effect");
+		});
+		helper.assertTrue(PowerEffects.hasCodeEffect(TestUtil.id("star_road")), "the shipped Star Road effect is restored");
 		helper.succeed();
 	}
 

@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.particles.ColorParticleOption;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
@@ -15,9 +16,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Relative;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.Artifacts;
+import dev.veldar.data.MasterRegistry;
+import dev.veldar.power.LoadoutService;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.hearth.HearthStatus;
 import dev.veldar.memory.MemoryHooks;
@@ -65,7 +71,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	private static final double RING_STEP = 0.35;
 
 	// What stands in the way of «К огню», at the start and again at the completion (the player hears a cue; the log has the word)
-	private enum Block {
+	enum Block {
 		NO_HEARTH,
 		MISSING,
 		OTHER_WORLD,
@@ -85,11 +91,19 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		}
 	}
 
-	private HearthPath() {
+	private final PersonalAnchor.@Nullable Binding anchor;
+	private final @Nullable GuideParty party;
+	private @Nullable Vec3 departure;
+	private @Nullable BlockPos groupHearth;
+
+	private HearthPath(PersonalAnchor.@Nullable Binding anchor, @Nullable GuideParty party) {
+		this.anchor = anchor;
+		this.party = party;
 	}
 
 	public static void init() {
-		PowerEffects.register(POWER, new HearthPath());
+		PowerEffects.register(POWER, new HearthPath(null, null));
+		PersonalAnchor.init();
 	}
 
 	// ----- The two ways in
@@ -111,15 +125,38 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		ServerPlayer player = ctx.player();
 		// A second start while one runs is the cancel: the price comes back, no cooldown starts, the dispatcher says the line
 		if (ChannelService.end(player, ChannelService.Reason.CANCEL, false)) {
-			return EffectResult.refused(Notice.cue(Objects.requireNonNull(ChannelService.Reason.CANCEL.cue())));
+			return EffectResult.refused(Notice.cue(interruptCue()));
 		}
-		Target target = check(player);
-		return target.ok() ? EffectResult.PROCEED : EffectResult.refused(Notice.cue(Cue.REFUSE));
+		if (personal(ctx)) {
+			PersonalAnchor.Binding point = PersonalAnchor.selected(player, ctx.stack());
+			if (point == null) return EffectResult.refused(Notice.actionBar(Component.translatable("veldar.anchor.unbound")));
+			if (!checkAnchor(player, point).ok()) return EffectResult.refused(anchorUnavailable());
+			return EffectResult.PROCEED;
+		}
+		return checkHearth(player).ok() ? EffectResult.PROCEED : EffectResult.refused(Notice.cue(Cue.REFUSE));
 	}
 
 	@Override
 	public EffectResult apply(PowerContext ctx) {
-		return ChannelService.start(ctx, this);
+		if (personal(ctx)) {
+			PersonalAnchor.Binding point = PersonalAnchor.selected(ctx.player(), ctx.stack());
+			return point == null ? EffectResult.refused(anchorUnavailable()) : ChannelService.start(ctx, new HearthPath(point, null));
+		}
+		GuideParty companions = guides(ctx.player(), ctx.stack()) ? new GuideParty(duration(ctx)) : null;
+		return ChannelService.start(ctx, new HearthPath(null, companions));
+	}
+
+	private static boolean personal(PowerContext ctx) {
+		return !ctx.held() && ctx.player().isShiftKeyDown();
+	}
+
+	private static boolean guides(ServerPlayer player, ItemStack stack) {
+		var data = Artifacts.data(stack);
+		return data != null && LoadoutService.stage(data, MasterRegistry.get(player.level().getServer())) >= 2;
+	}
+
+	private static Notice anchorUnavailable() {
+		return Notice.actionBar(Component.translatable("veldar.anchor.unavailable"));
 	}
 
 	// ----- The channel
@@ -132,6 +169,8 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	@Override
 	public void started(Channel channel) {
 		Ambience.HEARTH_PATH_CHANNEL.play(channel.player(), 1.0F, risen(0));
+		if (anchor != null) Notice.actionBar(Component.translatable("veldar.anchor.heading", anchor.label())).send(channel.player());
+		if (party != null) party.started(channel);
 	}
 
 	/**
@@ -142,6 +181,13 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	public void tick(Channel channel) {
 		ServerPlayer player = channel.player();
 		ServerLevel level = channel.level();
+		if (party != null) {
+			if (guides(player, player.getMainHandItem())) party.tick(channel);
+			else {
+				party.ended(channel);
+				channel.setDuration(duration(channel.context()));
+			}
+		}
 		HearthPathRules rules = HearthPathRules.of(Powers.def(POWER).orElseThrow());
 		int age = channel.age();
 		int second = age / 20;
@@ -158,7 +204,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		}
 		if (age % 20 == 0) Ambience.HEARTH_PATH_CHANNEL.play(player, 1.0F, risen(second));
 		// Not at the tick of the arrival: the traveller is gone then and the column with him
-		if (age < channel.duration() && age >= rules.columnAt() && (age - rules.columnAt()) % COLUMN_PERIOD == 0) column(channel, rules);
+		if (anchor == null && age < channel.duration() && age >= rules.columnAt() && (age - rules.columnAt()) % COLUMN_PERIOD == 0) column(channel, rules);
 	}
 
 	// The pitch of the second-th second: a little higher each time
@@ -179,12 +225,18 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 			level.sendParticles(COLUMN, x, y, z, 3, 0.12, 0.3, 0.12, 0.0);
 			if (h % 3 == 0) level.sendParticles(ParticleTypes.END_ROD, x, y, z, 1, 0.05, 0.2, 0.05, 0.0);
 		}
-		channel.noteColumn();
+		channel.noteColumn(point);
+	}
+
+	@Override
+	public Cue interruptCue() {
+		return Cue.HEARTH_CANCEL;
 	}
 
 	@Override
 	public @Nullable String recheck(Channel channel) {
 		Target target = check(channel.player());
+		if (!target.ok() && anchor != null) anchorUnavailable().send(channel.player());
 		return target.ok() ? null : Objects.requireNonNull(target.refusal()).name();
 	}
 
@@ -202,7 +254,16 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		// Where he left: the flash and the bell for everyone near, he is already gone
 		flash(level, from);
 		Ambience.HEARTH_PATH_DEPART.playAt(level, from);
+		if (party != null) {
+			departure = from;
+			groupHearth = hearth;
+		}
 		return true;
+	}
+
+	@Override
+	public void ended(Channel channel) {
+		if (party != null) party.ended(channel);
 	}
 
 	@Override
@@ -210,6 +271,9 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		ServerPlayer player = channel.player();
 		ServerLevel level = player.level();
 		Vec3 at = player.position();
+		if (party != null && groupHearth != null && departure != null && guides(player, player.getMainHandItem())) {
+			party.carry(channel, groupHearth, departure);
+		}
 		flash(level, at);
 		Ambience.HEARTH_PATH.playAt(level, at);
 		// A journey made: the Путеводная Звезда remembers it
@@ -217,7 +281,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	}
 
 	// An amethyst flash and a burst of dust and sparks, seen by everyone near the point
-	private static void flash(ServerLevel level, Vec3 at) {
+	static void flash(ServerLevel level, Vec3 at) {
 		level.sendParticles(ColorParticleOption.create(ParticleTypes.FLASH, AMETHYST), at.x, at.y + 0.5, at.z, 1, 0.0, 0.0, 0.0, 0.0);
 		level.sendParticles(BURST, at.x, at.y + 0.6, at.z, 24, 0.5, 0.6, 0.5, 0.0);
 		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y + 0.5, at.z, 10, 0.3, 0.6, 0.3, 0.1);
@@ -230,21 +294,44 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	 * it (a collision shape in either of the two blocks), lava in either, outside the world border. The Hearth's chunk is
 	 * loaded when it must be (HearthService.status); the two blocks over the Hearth are in the same chunk column.
 	 */
-	private static Target check(ServerPlayer player) {
+	private Target check(ServerPlayer player) {
+		return anchor == null ? checkHearth(player) : checkAnchor(player, anchor);
+	}
+
+	private static Target checkAnchor(ServerPlayer player, PersonalAnchor.Binding anchor) {
+		if (!anchor.equals(PersonalAnchor.selected(player, player.getMainHandItem()))) return Target.refused(Block.MISSING);
+		ServerLevel level = player.level();
+		GlobalPos point = anchor.point();
+		if (!point.dimension().equals(level.dimension())) return Target.refused(Block.OTHER_WORLD);
+		if (!level.isInWorldBounds(point.pos())
+			|| !(level.getChunkAt(point.pos()).getBlockState(point.pos()).getBlock() instanceof RespawnAnchorBlock)) {
+			return Target.refused(Block.MISSING);
+		}
+		BlockPos feet = point.pos().above();
+		Block obstacle = arrivalObstruction(level, feet);
+		if (obstacle == null && (player.getType().isBlockDangerous(level.getBlockState(feet))
+			|| player.getType().isBlockDangerous(level.getBlockState(feet.above())))) obstacle = Block.BLOCKED;
+		return obstacle == null ? new Target(null, level, point.pos()) : Target.refused(obstacle);
+	}
+
+	private static Target checkHearth(ServerPlayer player) {
 		MinecraftServer server = player.level().getServer();
 		HearthStatus status = HearthService.status(server);
 		if (status instanceof HearthStatus.None) return Target.refused(Block.NO_HEARTH);
 		if (!(status instanceof HearthStatus.Valid(GlobalPos point))) return Target.refused(Block.MISSING);
 		ServerLevel level = player.level();
 		if (!point.dimension().equals(level.dimension())) return Target.refused(Block.OTHER_WORLD);
-		BlockPos hearth = point.pos();
-		BlockPos feet = hearth.above();
-		BlockPos head = hearth.above(2);
-		if (!level.getBlockState(feet).getCollisionShape(level, feet).isEmpty() || !level.getBlockState(head).getCollisionShape(level, head).isEmpty()) {
-			return Target.refused(Block.BLOCKED);
-		}
-		if (level.getFluidState(feet).is(FluidTags.LAVA) || level.getFluidState(head).is(FluidTags.LAVA)) return Target.refused(Block.LAVA);
-		if (!level.getWorldBorder().isWithinBounds(hearth.getX() + 0.5, hearth.getZ() + 0.5)) return Target.refused(Block.BORDER);
-		return new Target(null, level, hearth);
+		Block obstacle = arrivalObstruction(level, point.pos().above());
+		return obstacle == null ? new Target(null, level, point.pos()) : Target.refused(obstacle);
+	}
+
+	static @Nullable Block arrivalObstruction(ServerLevel level, BlockPos feet) {
+		BlockPos head = feet.above();
+		if (!level.isInsideBuildHeight(head.getY()) || !level.isInsideBuildHeight(feet.getY())
+			|| !level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
+			|| !level.getBlockState(head).getCollisionShape(level, head).isEmpty()) return Block.BLOCKED;
+		if (level.getFluidState(feet).is(FluidTags.LAVA) || level.getFluidState(head).is(FluidTags.LAVA)) return Block.LAVA;
+		if (!level.getWorldBorder().isWithinBounds(feet.getX() + 0.5, feet.getZ() + 0.5)) return Block.BORDER;
+		return null;
 	}
 }

@@ -1,0 +1,224 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"mineral": "veldar:block/serpentine_druse", "particle": "#mineral"},
+  "elements": [
+    {
+      "name": "Stone fragment",
+      "from": [3.5, 0, 4.5],
+      "to": [11, 0.9, 11.75],
+      "faces": {
+        "up": {"uv": [12, 0, 16, 6], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Stone fragment",
+      "from": [6.1, 0, 4.1],
+      "to": [12.25, 1.15, 10.6],
+      "faces": {
+        "up": {"uv": [12, 8, 16, 14], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Stone fragment",
+      "from": [3.75, 0, 9.9],
+      "to": [6.25, 0.7, 12.25],
+      "faces": {
+        "up": {"uv": [12, 0, 16, 6], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Long inclined branch",
+      "from": [6.625, 0.58, 7.9],
+      "to": [8.475, 5.15, 9.9],
+      "rotation": {"origin": [7.55, 0.58, 8.9], "axis": "z", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Long inclined branch \u2022 shoulder",
+      "from": [6.902, 5.15, 8.178],
+      "to": [8.197, 5.863, 9.623],
+      "rotation": {"origin": [7.55, 0.58, 8.9], "axis": "z", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Long inclined branch \u2022 tip",
+      "from": [7.199, 5.863, 8.473],
+      "to": [7.901, 6.4, 9.327],
+      "rotation": {"origin": [7.55, 0.58, 8.9], "axis": "z", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Thin northern branch",
+      "from": [6.175, 0.58, 5.8],
+      "to": [7.625, 3.7, 7.4],
+      "rotation": {"origin": [6.9, 0.58, 6.6], "axis": "x", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Thin northern branch \u2022 shoulder",
+      "from": [6.393, 3.7, 6.018],
+      "to": [7.407, 4.413, 7.182],
+      "rotation": {"origin": [6.9, 0.58, 6.6], "axis": "x", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Thin northern branch \u2022 tip",
+      "from": [6.625, 4.413, 6.249],
+      "to": [7.175, 4.95, 6.95],
+      "rotation": {"origin": [6.9, 0.58, 6.6], "axis": "x", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Small western branch",
+      "from": [4.575, 0.58, 7.85],
+      "to": [6.025, 2.85, 9.65],
+      "rotation": {"origin": [5.3, 0.58, 8.75], "axis": "z", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Small western branch \u2022 shoulder",
+      "from": [4.793, 2.85, 8.067],
+      "to": [5.807, 3.562, 9.433],
+      "rotation": {"origin": [5.3, 0.58, 8.75], "axis": "z", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Small western branch \u2022 tip",
+      "from": [5.024, 3.562, 8.3],
+      "to": [5.575, 4.1, 9.2],
+      "rotation": {"origin": [5.3, 0.58, 8.75], "axis": "z", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Short split tip",
+      "from": [9.575, 0.58, 5.8],
+      "to": [10.825, 2.353, 7.2],
+      "rotation": {"origin": [10.2, 0.58, 6.5], "axis": "z", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Short split tip \u2022 shoulder",
+      "from": [9.762, 2.353, 5.987],
+      "to": [10.637, 2.921, 7.013],
+      "rotation": {"origin": [10.2, 0.58, 6.5], "axis": "z", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Short split tip \u2022 tip",
+      "from": [9.962, 2.921, 6.188],
+      "to": [10.438, 3.35, 6.812],
+      "rotation": {"origin": [10.2, 0.58, 6.5], "axis": "z", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Green mineral chip",
+      "from": [6.25, 0.58, 4.35],
+      "to": [8.15, 1.927, 5.85],
+      "rotation": {"origin": [7.2, 0.58, 5.1], "axis": "y", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Green mineral chip \u2022 bevel",
+      "from": [6.445, 1.927, 4.545],
+      "to": [7.955, 2.4, 5.655],
+      "rotation": {"origin": [7.2, 0.58, 5.1], "axis": "y", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    }
+  ]
+}

@@ -93,7 +93,7 @@ public class ManaGameTest {
 					helper.assertValueEqual(ManaRules.items(p), 3 * tier, Component.literal("items at tier " + tier));
 					helper.assertValueEqual(ManaRules.reserve(p), 10 + 3 * tier, Component.literal("reserve at tier " + tier));
 				}
-				// Worn counts as well as carried, and one slot is as good as another
+				// Worn counts for the memory bonus, independently of the veladium armor contribution
 				p.getInventory().setItem(5, ItemStack.EMPTY);
 				p.setItemSlot(EquipmentSlot.CHEST, ManaTestUtil.tiered(helper, "iron_heart", p.nameAndId(), 1, 2));
 				helper.assertValueEqual(ManaRules.items(p), 6, Component.literal("a worn piece of tier 2"));
@@ -126,9 +126,9 @@ public class ManaGameTest {
 		helper.succeed();
 	}
 
-	// What does not raise the reserve: a guest's item (access), the old copy after a reissue (a twin), a blank master
+	// What does not raise the reserve: a guest’s item (access), a previous owner’s item and a blank master
 	@GameTest
-	public void reserveIgnoresGuestTwinAndBlank(GameTestHelper helper) {
+	public void reserveFollowsOwnershipAndIgnoresBlank(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
@@ -140,12 +140,14 @@ public class ManaGameTest {
 				helper.assertTrue(TestUtil.registry(helper).entry(TestUtil.id("great_serpent")).isAllowed(p.getUUID()), "the guest has access");
 				helper.assertValueEqual(ManaRules.items(p), 0, Component.literal("a guest's item at tier 3"));
 
-				// The owner's own copy, then a reissue to the owner again: the first one is a twin and counts for nothing
+				// Reissuing leaves the owner’s older stack usable. Changing owners removes its reserve contribution.
 				ItemStack old = ManaTestUtil.tiered(helper, "windfall", p.nameAndId(), 1, 3);
 				p.getInventory().setItem(3, old);
 				helper.assertValueEqual(ManaRules.items(p), 9, Component.literal("the genuine item counts"));
 				TestUtil.master(helper, "windfall", p.nameAndId());
-				helper.assertValueEqual(ManaRules.items(p), 0, Component.literal("the old copy is a twin"));
+				helper.assertValueEqual(ManaRules.items(p), 9, Component.literal("the older stack still counts"));
+				MasterService.setOwner(server, TestUtil.id("windfall"), owner);
+				helper.assertValueEqual(ManaRules.items(p), 0, Component.literal("the former owner gets no reserve"));
 
 				// A master's own item without the artifact component, as a vanilla /give makes it
 				p.getInventory().setItem(3, new ItemStack(TestUtil.def("dry_wind").item()));
@@ -190,7 +192,7 @@ public class ManaGameTest {
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				ItemStack worn = ManaTestUtil.tiered(helper, "iron_heart", p.nameAndId(), 1, 3);
 				p.setItemSlot(EquipmentSlot.CHEST, worn);
-				helper.assertValueEqual(ManaService.fill(p), 1900, Component.literal("full at reserve 19"));
+				helper.assertValueEqual(ManaService.fill(p), 2200, Component.literal("full at reserve 22"));
 				rig.clear();
 
 				p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
@@ -202,8 +204,8 @@ public class ManaGameTest {
 				p.setItemSlot(EquipmentSlot.CHEST, worn);
 				ServerEntityEvents.EQUIPMENT_CHANGE.invoker().onChange(p, EquipmentSlot.CHEST, ItemStack.EMPTY, worn);
 				helper.assertValueEqual(ManaService.centi(p), 1000, Component.literal("put on again: not lifted"));
-				helper.assertValueEqual(ManaService.maxCenti(p), 1900, Component.literal("the room is back"));
-				helper.assertValueEqual(rig.payloads().getLast().maxCenti(), 1900, Component.literal("the client hears the bigger reserve"));
+				helper.assertValueEqual(ManaService.maxCenti(p), 2200, Component.literal("the room is back"));
+				helper.assertValueEqual(rig.payloads().getLast().maxCenti(), 2200, Component.literal("the client hears the bigger reserve"));
 				helper.assertValueEqual(rig.payloads().getLast().centi(), 1000, Component.literal("with the same Ether"));
 			} finally {
 				ManaTestUtil.done(p);

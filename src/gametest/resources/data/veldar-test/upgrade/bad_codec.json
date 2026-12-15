@@ -1,0 +1,8 @@
+{
+  "master": "veldar:dry_wind",
+  "tuning": "veldar-test:bad_codec",
+  "required_stage": "two",
+  "adds": [
+    { "power": "veldar:census", "source": "master" }
+  ]
+}

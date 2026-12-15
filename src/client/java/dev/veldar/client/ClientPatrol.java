@@ -17,6 +17,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import dev.veldar.net.PatrolMarksPayload;
+import dev.veldar.net.PatrolHelmetPayload;
 
 /**
  * What the client was told by the Обход (PatrolMarksPayload): the entities it outlines for its own player, through walls. Each
@@ -39,6 +40,7 @@ public final class ClientPatrol {
 	}
 
 	private static final Map<Integer, Group> GROUPS = new HashMap<>();
+	private static final Map<Integer, Long> HELMETS = new HashMap<>();
 	// The client world the ids were told in
 	private static @Nullable ClientLevel level;
 	private static long tick;
@@ -48,16 +50,18 @@ public final class ClientPatrol {
 
 	static void register() {
 		ClientPlayNetworking.registerGlobalReceiver(PatrolMarksPayload.TYPE, (payload, context) -> receive(payload, context.client().level));
+		ClientPlayNetworking.registerGlobalReceiver(PatrolHelmetPayload.TYPE, (payload, context) -> {
+			useWorld(context.client().level);
+			if (payload.ticks() > 0) HELMETS.put(payload.entityId(), tick + payload.ticks());
+			else HELMETS.remove(payload.entityId());
+		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
 		ClientTickEvents.END_CLIENT_TICK.register(ClientPatrol::tick);
 	}
 
 	/** The payload arrived (render thread) in this world. */
 	static void receive(PatrolMarksPayload payload, @Nullable ClientLevel world) {
-		if (world != level) {
-			GROUPS.clear();
-			level = world;
-		}
+		useWorld(world);
 		if (payload.marks().isEmpty() || payload.ticksLeft() <= 0) {
 			GROUPS.remove(payload.session());
 			return;
@@ -87,8 +91,19 @@ public final class ClientPatrol {
 		};
 	}
 
+	public static boolean helmetLit(int entityId) {
+		return level == Minecraft.getInstance().level && tick < HELMETS.getOrDefault(entityId, 0L);
+	}
+
+	private static void useWorld(@Nullable ClientLevel world) {
+		if (world == level) return;
+		clear();
+		level = world;
+	}
+
 	static void clear() {
 		GROUPS.clear();
+		HELMETS.clear();
 		level = null;
 	}
 
@@ -97,11 +112,8 @@ public final class ClientPatrol {
 	private static void tick(Minecraft client) {
 		if (client.isPaused()) return;
 		tick++;
-		if (GROUPS.isEmpty()) return;
-		if (client.level != level) {
-			clear();
-			return;
-		}
+		useWorld(client.level);
+		HELMETS.values().removeIf(until -> tick >= until);
 		for (Iterator<Group> it = GROUPS.values().iterator(); it.hasNext();) {
 			if (tick >= it.next().until()) it.remove();
 		}

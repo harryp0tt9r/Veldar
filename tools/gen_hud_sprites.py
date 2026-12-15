@@ -19,13 +19,14 @@ import zlib
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "resources", "assets", "veldar", "textures", "gui", "sprites")
 
-OUTLINE = (0x1A, 0x12, 0x0B)
+OUTLINE = (0x18, 0x20, 0x2C)
+GLASS_RIM = (0x74, 0x99, 0xA0)
+EMPTY = (0x24, 0x32, 0x47)
 RIM = (0xA8, 0x8C, 0x6A)
-EMPTY = (0x3A, 0x2A, 0x20)
 CREAM = (0xFF, 0xF1, 0xD6)
 
 # Half... full widths of the interior rows, top to bottom (22 rows, all even so the shape is symmetric on 14 columns)
-WIDTHS = [2, 2, 4, 4, 6, 6, 8, 8, 10, 10, 12, 12, 12, 14, 14, 14, 14, 14, 14, 12, 10, 6]
+WIDTHS = [4, 4, 4, 4, 4, 4, 6, 8, 10, 10, 12, 14, 14, 14, 14, 14, 14, 14, 12, 12, 10, 6]
 INTERIOR_W = 14
 INTERIOR_H = 22
 FRAME_W = 18
@@ -75,12 +76,22 @@ def frame():
     rim = grow(inner) - inner
     outline = grow(inner | rim) - inner - rim
     px = blank(FRAME_W, FRAME_H)
-    for (x, y) in inner:
-        px[y][x] = EMPTY + (255,)
-    for (x, y) in rim:
-        px[y][x] = RIM + (255,)
-    for (x, y) in outline:
+    for x, y in inner:
+        px[y][x] = EMPTY + (239,)
+    for x, y in rim:
+        color = GLASS_RIM
+        if x < FRAME_W // 2 and y < 16:
+            color = (0xBA, 0xDF, 0xDB)
+        elif y > 22 or x >= FRAME_W // 2:
+            color = (0x59, 0x73, 0x85)
+        px[y][x] = color + (255,)
+    for x, y in outline:
         px[y][x] = OUTLINE + (255,)
+    for x in range(5, 13):
+        px[0][x] = OUTLINE + (255,)
+        px[1][x] = ((0xC0, 0x98, 0x68) if x < 9 else (0x95, 0x6C, 0x4F)) + (255,)
+        if (x, 2) not in inner:
+            px[2][x] = (0x78, 0x54, 0x45, 255)
     return px
 
 
@@ -94,10 +105,11 @@ def mask():
 def shine():
     px = blank(FRAME_W, FRAME_H)
     glass = {(x + 2, y + 2) for (x, y) in interior()}
-    # a short sheen down the left of the bulb and a dot above it, only where there is glass
-    for (x, y) in [(4, 15), (4, 16), (4, 17), (4, 18), (5, 20), (5, 12)]:
+    # Reflected light on the shoulder and lower bevel, within the glass.
+    for x, y, alpha in [(7, 5, 72), (6, 10, 123), (5, 11, 150), (4, 12, 150), (4, 13, 118),
+                         (4, 14, 94), (4, 15, 72), (4, 16, 54), (12, 20, 64), (12, 21, 94), (11, 22, 118)]:
         if (x, y) in glass:
-            px[y][x] = CREAM + (110,)
+            px[y][x] = (0xD7, 0xF5, 0xF0, alpha)
     return px
 
 
@@ -228,6 +240,54 @@ AXE = [
 ]
 AXE_COLORS = {"B": (0xC8, 0x48, 0x30), "e": (0xF0, 0x9A, 0x7A), "h": (0x7A, 0x5C, 0x34)}
 
+BINDWEED = [
+    "................",
+    "................",
+    ".........hh.g...",
+    ".........h.hgg..",
+    "........gtgt....",
+    "......gtth......",
+    "...gggtg........",
+    "..gth...........",
+    "..th............",
+    "..ght...........",
+    "...gttg.........",
+    ".....gtg........",
+    "....ttg.........",
+    "..hgg...........",
+    "................",
+    "................",
+]
+BINDWEED_COLORS = {"t": (0x2F, 0xA8, 0x9A), "g": (0x1C, 0x68, 0x60), "h": (0xBD, 0xFF, 0xDC)}
+
+
+def bindweed_status(mark, color):
+    rows = BINDWEED.copy()
+    for y, line in enumerate(mark, 8):
+        rows[y] = rows[y][:8] + line + rows[y][15:]
+    return rows, BINDWEED_COLORS | {"b": color}
+
+
+ADDER = [
+    "................",
+    "................",
+    "..........ghg...",
+    ".........ghchg..",
+    "........ghhhgg..",
+    ".......ghggcc...",
+    ".....ghhg.......",
+    "....ghg.........",
+    "....ghg.........",
+    ".....ghhg.......",
+    ".......ghhg.....",
+    "........ghg.....",
+    "......ghhg......",
+    "...ggggg........",
+    "................",
+    "................",
+]
+ADDER_COLORS = {"g": (0x4C, 0x7C, 0x31), "h": (0xB7, 0xEC, 0x59), "c": CREAM}
+
 UNKNOWN = [
     "................",
     "................",
@@ -248,12 +308,46 @@ UNKNOWN = [
 ]
 UNKNOWN_COLORS = {"g": (0x9A, 0x9A, 0xA2)}
 
+WAYMARKS = [
+    "................",
+    "................",
+    "..........p.....",
+    ".........cpp....",
+    "..........p.....",
+    "..........p.....",
+    "..........p.....",
+    "....p....ss.....",
+    "...cpp..ss......",
+    "....p..ss.......",
+    "....p.ss........",
+    "....pss.........",
+    "...ss...........",
+    "..ss............",
+    "................",
+    "................",
+]
+WAYMARKS_COLORS = {"p": (0xCF, 0xC0, 0xA4), "c": CREAM, "s": (0xAB, 0x95, 0x72)}
+
+
 SIGNS = {
     "tocsin": (BELL, BELL_COLORS),
     "tocsin_rescue": (PALM, PALM_COLORS),
     "lodge_debt": (CHAIN, CHAIN_COLORS),
     "catch_fall": (STAR, STAR_COLORS),
+    "waymarks": (WAYMARKS, WAYMARKS_COLORS),
     "berserk": (AXE, AXE_COLORS),
+    "bindweed": (BINDWEED, BINDWEED_COLORS),
+    "bindweed_arrived": bindweed_status(
+        [".......", "......b", ".....bb", "b...bb.", "bb.bb..", ".bbb...", "..b...."], CREAM),
+    "bindweed_empty": bindweed_status(
+        ["...b...", "..b.b..", ".b...b.", "b.....b", ".b...b.", "..b.b..", "...b..."], (0xAD, 0xB7, 0xBB)),
+    "bindweed_unavailable": bindweed_status(
+        ["..bbb..", "..b.b..", "..b.b..", ".bbbbb.", ".bb.bb.", ".bbbbb.", "......."], RIM),
+    "bindweed_stopped": bindweed_status(
+        [".......", ".b...b.", "..b.b..", "...b...", "..b.b..", ".b...b.", "......."], (0xAD, 0xB7, 0xBB)),
+    "bindweed_wait": bindweed_status(
+        [".......", ".bbbbb.", "..b.b..", "...b...", "..b.b..", ".bbbbb.", "......."], CREAM),
+    "adder": (ADDER, ADDER_COLORS),
     "unknown": (UNKNOWN, UNKNOWN_COLORS),
 }
 

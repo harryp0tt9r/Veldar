@@ -1,5 +1,6 @@
 package dev.veldar.master;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,10 @@ import dev.veldar.net.MasterViewPayload;
 import dev.veldar.net.VeldarNetworking;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.text.Cues;
+import dev.veldar.upgrade.UpgradeStep;
+import dev.veldar.upgrade.Upgrades;
+
+import org.jspecify.annotations.Nullable;
 import dev.veldar.text.Cues.Cue;
 
 /**
@@ -43,6 +48,47 @@ public final class MasterService {
 		ALREADY_ISSUED,
 		NOT_A_MASTER,
 		UNKNOWN_MASTER
+	}
+
+	public enum PromoteSource {
+		ADMIN,
+		RITE
+	}
+
+	public sealed interface Promotion permits Promotion.Stage, Promotion.Tuning, Promotion.All {
+		record Stage(int stage) implements Promotion {
+		}
+
+		record Tuning(Identifier tuning) implements Promotion {
+		}
+
+		record All() implements Promotion {
+		}
+	}
+
+	public enum PromoteStatus {
+		CHANGED,
+		UNCHANGED,
+		PARTIAL,
+		NO_ENTRY,
+		UNKNOWN_MASTER,
+		UNKNOWN_TUNING,
+		UNAVAILABLE,
+		OUT_OF_RANGE
+	}
+
+	public record PromoteResult(PromoteStatus status, @Nullable MasterEntry entry, List<PromoteResult> steps) {
+		public PromoteResult {
+			steps = List.copyOf(steps);
+		}
+
+		private PromoteResult(PromoteStatus status, @Nullable MasterEntry entry) {
+			this(status, entry, List.of());
+		}
+
+		public boolean changed() {
+			return status == PromoteStatus.CHANGED || steps.stream().anyMatch(PromoteResult::changed);
+		}
 	}
 
 	private MasterService() {
@@ -66,7 +112,7 @@ public final class MasterService {
 		LoadoutService.invalidateAll();
 	}
 
-	// A new genuine instance for target at the issued stage (1); empty when the id is already issued (reissue replaces it)
+	// A new master stack for target at the issued stage (1); empty when the id is already issued (reissue replaces it)
 	public static Optional<Issued> issue(MinecraftServer server, MasterDef def, NameAndId target) {
 		return issue(server, def, target, MasterRegistry.ISSUED_STAGE);
 	}
@@ -77,7 +123,7 @@ public final class MasterService {
 		return Optional.of(mint(server, def, target, stage));
 	}
 
-	// Replaces the entry: the previous instance becomes a silent twin wherever it is
+	// Issues another stack and replaces the registry entry for this master
 	public static Issued reissue(MinecraftServer server, MasterDef def, NameAndId target) {
 		return reissue(server, def, target, MasterRegistry.ISSUED_STAGE);
 	}
@@ -114,16 +160,92 @@ public final class MasterService {
 		return change;
 	}
 
+	public static boolean ritePreflight(MinecraftServer server, Identifier master, UUID instance, UUID owner, int revision) {
+		MasterEntry entry = MasterRegistry.get(server).entry(master);
+		return entry != null && entry.instance().equals(instance) && entry.isOwner(owner) && entry.revision() == revision
+			&& entry.stage() == 1 && Masters.byId(master).map(def -> def.maxStage() >= 2).orElse(false);
+	}
+
+	public static PromoteResult promoteRite(MinecraftServer server, Identifier master, UUID instance, UUID owner, int revision) {
+		if (!ritePreflight(server, master, instance, owner, revision)) {
+			return new PromoteResult(PromoteStatus.UNAVAILABLE, MasterRegistry.get(server).entry(master));
+		}
+		PromoteResult result = promote(server, master, new Promotion.Stage(2), PromoteSource.RITE, false);
+		if (result.changed()) {
+			ServerPlayer player = server.getPlayerList().getPlayer(owner);
+			if (player != null) dev.veldar.mana.ManaService.warm(player);
+		}
+		return result;
+	}
+
+	public static PromoteResult promote(MinecraftServer server, Identifier master, Promotion promotion, PromoteSource source,
+			boolean force) {
+		MasterRegistry registry = MasterRegistry.get(server);
+		MasterEntry entry = registry.entry(master);
+		if (entry == null) return new PromoteResult(PromoteStatus.NO_ENTRY, null);
+		if (Masters.byId(master).isEmpty()) return new PromoteResult(PromoteStatus.UNKNOWN_MASTER, entry);
+		if (promotion instanceof Promotion.All) {
+			List<PromoteResult> results = new ArrayList<>();
+			for (Identifier tuning : Upgrades.availableTuning(master)) {
+				results.add(promote(server, master, new Promotion.Tuning(tuning), source, force));
+			}
+			PromoteStatus status = results.stream().anyMatch(r -> r.status() != PromoteStatus.CHANGED
+				&& r.status() != PromoteStatus.UNCHANGED) ? PromoteStatus.PARTIAL
+				: results.stream().anyMatch(PromoteResult::changed) ? PromoteStatus.CHANGED : PromoteStatus.UNCHANGED;
+			return new PromoteResult(status, registry.entry(master), results);
+		}
+		if (promotion instanceof Promotion.Stage(int stage)) {
+			int max = Masters.byId(master).orElseThrow().maxStage();
+			if (stage < 0 || stage > max) return new PromoteResult(PromoteStatus.OUT_OF_RANGE, entry);
+			MasterRegistry.Change change = registry.setStage(master, stage);
+			PromoteResult result = new PromoteResult(change == MasterRegistry.Change.CHANGED ? PromoteStatus.CHANGED
+				: PromoteStatus.UNCHANGED, registry.entry(master));
+			if (result.changed()) {
+				Veldar.LOGGER.info("[Veldar] ступень {}: {} ({}, force={})", master, stage, source, force);
+				result.entry().owner().ifPresent(o -> tell(server, o.id(), Cue.ACK));
+			}
+			return result;
+		}
+		Identifier tuning = ((Promotion.Tuning) promotion).tuning();
+		Optional<UpgradeStep> definition = Upgrades.table().tuning(master, tuning);
+		if (definition.isEmpty()) return new PromoteResult(PromoteStatus.UNKNOWN_TUNING, entry);
+		if (entry.stage() < definition.get().requiredStage()) return new PromoteResult(PromoteStatus.UNAVAILABLE, entry);
+		MasterRegistry.Change change = registry.addTuning(master, tuning);
+		PromoteResult result = new PromoteResult(change == MasterRegistry.Change.CHANGED ? PromoteStatus.CHANGED
+			: PromoteStatus.UNCHANGED, registry.entry(master));
+		if (result.changed()) {
+			Veldar.LOGGER.info("[Veldar] доводка {}: {} ({}, force={})", master, tuning, source, force);
+			if (source == PromoteSource.ADMIN) {
+				for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+					Reconciler.refreshOriginal(player, registry, master, entry.instance());
+				}
+			}
+		}
+		return result;
+	}
+
+	public static PromoteResult promote(MinecraftServer server, Identifier master, int stage, PromoteSource source, boolean force) {
+		return promote(server, master, new Promotion.Stage(stage), source, force);
+	}
+
+	public static PromoteResult promote(MinecraftServer server, Identifier master, Identifier tuning, PromoteSource source,
+			boolean force) {
+		return promote(server, master, new Promotion.Tuning(tuning), source, force);
+	}
+
+	public static PromoteResult promoteAll(MinecraftServer server, Identifier master, PromoteSource source, boolean force) {
+		return promote(server, master, new Promotion.All(), source, force);
+	}
+
 	// 0 .. the master's maximum (3); OUT_OF_RANGE otherwise
 	public static MasterRegistry.Change setStage(MinecraftServer server, Identifier id, int stage) {
-		int max = Masters.byId(id).map(MasterDef::maxStage).orElse(Masters.MAX_STAGE);
-		if (stage < 0 || stage > max) return MasterRegistry.Change.OUT_OF_RANGE;
-		MasterRegistry registry = MasterRegistry.get(server);
-		MasterRegistry.Change change = registry.setStage(id, stage);
-		if (change != MasterRegistry.Change.CHANGED) return change;
-		Veldar.LOGGER.info("[Veldar] ступень {}: {}", id, stage);
-		registry.entry(id).owner().ifPresent(o -> tell(server, o.id(), Cue.ACK));
-		return change;
+		PromoteResult result = promote(server, id, new Promotion.Stage(stage), PromoteSource.ADMIN, false);
+		return switch (result.status()) {
+			case CHANGED -> MasterRegistry.Change.CHANGED;
+			case UNCHANGED -> MasterRegistry.Change.UNCHANGED;
+			case NO_ENTRY, UNKNOWN_MASTER -> MasterRegistry.Change.NO_ENTRY;
+			default -> MasterRegistry.Change.OUT_OF_RANGE;
+		};
 	}
 
 	public static MasterRegistry.Change allow(MinecraftServer server, Identifier id, NameAndId who) {

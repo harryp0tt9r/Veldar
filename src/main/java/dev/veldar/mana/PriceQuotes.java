@@ -10,9 +10,8 @@ import dev.veldar.net.PriceQuotePayload;
 import dev.veldar.net.VeldarNetworking;
 
 /**
- * What the dispatcher tells the player's own client about the price of a power he pressed and did not get (docs/dev/MANA_CORE.md,
- * «HUD: drop gauge», cost preview): on a press that found the power cooling down, or that the Ether refused. A press that worked
- * says nothing (the spend payload shows it), a power that costs nothing has no price to show.
+ * The flask price sent to the player's own client for an ordinary cooldown or a failed Ether payment
+ * (docs/dev/MANA_CORE.md, «HUD: drop gauge»). Successful payments use the mana update.
  */
 public final class PriceQuotes {
 	// Where payloads go: the network by default; a test puts a recorder in
@@ -30,16 +29,20 @@ public final class PriceQuotes {
 
 	// The power is on cooldown: its price in whole units (what ManaService.cost says), nothing for a free power
 	public static void cooldown(ServerPlayer player, int units) {
-		send(player, units, PriceQuotePayload.COOLDOWN);
+		send(player, units * 100, PriceQuotePayload.COOLDOWN);
 	}
 
 	// The Ether refused the press
 	public static void refused(ServerPlayer player, int units) {
-		send(player, units, PriceQuotePayload.REFUSED);
+		refusedCenti(player, units * 100);
 	}
 
-	private static void send(ServerPlayer player, int units, byte kind) {
-		if (units <= 0) return;
-		sender.accept(player, new PriceQuotePayload(units * 100, kind));
+	/** A periodic debit can fail for a fraction of a unit. */
+	public static void refusedCenti(ServerPlayer player, int centi) {
+		send(player, centi, PriceQuotePayload.REFUSED);
+	}
+
+	private static void send(ServerPlayer player, int centi, byte kind) {
+		if (centi > 0) sender.accept(player, new PriceQuotePayload(centi, kind));
 	}
 }

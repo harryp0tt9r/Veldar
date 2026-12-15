@@ -53,23 +53,18 @@ import dev.veldar.text.Cues.Cue;
 public final class ChannelService {
 	/** Why a channel ended without completing, and what the player hears (nothing for the last three). */
 	public enum Reason {
-		DAMAGE(Cue.INTERRUPT),
-		WORLD(Cue.INTERRUPT),
-		CANCEL(Cue.INTERRUPT),
+		DAMAGE(true),
+		WORLD(true),
+		CANCEL(true),
 		// Dead, gone or no longer the same player: nobody to tell
-		DEATH(null),
-		LEAVE(null),
-		GONE(null);
+		DEATH(false),
+		LEAVE(false),
+		GONE(false);
 
-		private final @Nullable Cue cue;
+		private final boolean audible;
 
-		Reason(@Nullable Cue cue) {
-			this.cue = cue;
-		}
-
-		// The sound the player hears; null when this end is silent
-		public @Nullable Cue cue() {
-			return cue;
+		Reason(boolean audible) {
+			this.audible = audible;
 		}
 	}
 
@@ -80,17 +75,29 @@ public final class ChannelService {
 	}
 
 	public static void init() {
+		HearthApproachVisuals.init();
 		VeldarScheduler.every(1, "channel", ChannelService::tickAll);
 		// A hit that landed interrupts from CombatEvents.afterDamage (the router, after the combat clock). A killing blow is no
 		// AFTER_DAMAGE, so the death has its own
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
-			if (entity instanceof ServerPlayer player) end(player, Reason.DEATH);
+			if (entity instanceof ServerPlayer player) {
+				GuideParty.interrupted(player);
+				end(player, Reason.DEATH);
+			}
 		});
 		// Before the state of the player is dropped (the Ether first, then the save): the refund is saved with him
-		ServerPlayerEvents.LEAVE.register(player -> end(player, Reason.LEAVE));
+		ServerPlayerEvents.LEAVE.register(player -> {
+			GuideParty.leaving(player);
+			end(player, Reason.LEAVE);
+		});
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> end(player, Reason.WORLD));
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> CHANNELS.clear());
-		ServerLifecycleEvents.SERVER_STARTING.register(server -> CHANNELS.clear());
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> reset());
+		ServerLifecycleEvents.SERVER_STARTING.register(server -> reset());
+	}
+
+	private static void reset() {
+		CHANNELS.clear();
+		HearthApproachVisuals.reset();
 	}
 
 	// ----- Start
@@ -116,6 +123,7 @@ public final class ChannelService {
 			ManaService.refund(player, charged, ctx.power().id());
 			return EffectResult.refused(Notice.cue(Cue.REFUSE));
 		}
+		GuideParty.leaving(player);
 		Channel channel = new Channel(player, ctx, behaviour, instance, charged, Math.max(1, behaviour.duration(ctx)));
 		CHANNELS.put(player.getUUID(), channel);
 		Veldar.LOGGER.info("[Veldar] {}: канал {} начат ({} тиков, эфир {})", player.getPlainTextName(), ctx.power().id(), channel.duration(),
@@ -136,6 +144,11 @@ public final class ChannelService {
 			return null;
 		}
 		return channel;
+	}
+
+	public static void damaged(ServerPlayer player) {
+		GuideParty.interrupted(player);
+		end(player, Reason.DAMAGE);
 	}
 
 	public static boolean running(ServerPlayer player) {
@@ -159,7 +172,7 @@ public final class ChannelService {
 		giveBack(player, channel);
 		Veldar.LOGGER.info("[Veldar] {}: канал {} прерван ({}, прошло {} из {} тиков)", player.getPlainTextName(), channel.context().power().id(),
 			reason, channel.age(), channel.duration());
-		if (notify && reason.cue() != null) Cues.play(player, reason.cue());
+		if (notify && reason.audible) Cues.play(player, channel.behaviour().interruptCue());
 		return true;
 	}
 
@@ -171,6 +184,7 @@ public final class ChannelService {
 
 	// What the start took goes back, whole, to the player entity at hand
 	private static void giveBack(ServerPlayer player, Channel channel) {
+		channel.behaviour().ended(channel);
 		ManaService.refund(player, channel.charged(), channel.context().power().id());
 	}
 
@@ -186,12 +200,15 @@ public final class ChannelService {
 				if (CHANNELS.remove(channel.player().getUUID(), channel)) giveBack(channel.player(), channel);
 			}
 		}
+		HearthApproachVisuals.update(server, CHANNELS.values());
 	}
 
 	/** One tick of one player's channel, what the scheduler does for every channelling player (a test drives it by hand). */
 	public static void tick(ServerPlayer player) {
 		Channel channel = of(player);
-		if (channel != null) step(player.level().getServer(), channel);
+		MinecraftServer server = player.level().getServer();
+		if (channel != null) step(server, channel);
+		HearthApproachVisuals.update(server, CHANNELS.values());
 	}
 
 	private static void step(MinecraftServer server, Channel channel) {
@@ -201,6 +218,7 @@ public final class ChannelService {
 			CHANNELS.remove(player.getUUID(), channel);
 			ServerPlayer current = server.getPlayerList().getPlayer(player.getUUID());
 			if (current != null && current != player) giveBack(current, channel);
+			else channel.behaviour().ended(channel);
 			return;
 		}
 		if (!player.isAlive() || player.isSpectator()) {
@@ -262,7 +280,7 @@ public final class ChannelService {
 		if (refusal != null) {
 			Veldar.LOGGER.info("[Veldar] {}: канал {} отказан при завершении: {}", player.getPlainTextName(), started.power().id(), refusal);
 			giveBack(player, channel);
-			Cues.play(player, Cue.INTERRUPT);
+			Cues.play(player, channel.behaviour().interruptCue());
 			return;
 		}
 		if (!carried) {
@@ -271,7 +289,11 @@ public final class ChannelService {
 		}
 		// The live stack: its memory tier now cuts the cooldown, not the tier of the press
 		CooldownService.start(new PowerContext(player, stack, entry.slot(), entry.power(), entry.grant(), entry.grant().key(), started.held()));
-		channel.behaviour().arrived(channel);
+		try {
+			channel.behaviour().arrived(channel);
+		} finally {
+			channel.behaviour().ended(channel);
+		}
 	}
 
 	/**
@@ -300,5 +322,6 @@ public final class ChannelService {
 	// Tests only: every channel forgotten, nothing given back
 	public static void clear() {
 		CHANNELS.clear();
+		GuideParty.clear();
 	}
 }

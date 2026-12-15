@@ -1,6 +1,4 @@
 {
-	"kind": "passive",
-	"params": {
-		"return_ticks": 400
-	}
+	"kind": "active",
+	"silent_in_combat": true
 }

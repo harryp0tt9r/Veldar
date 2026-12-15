@@ -1,0 +1,15 @@
+{
+  "textures": {"shaft": "veldar_graves:block/obelisk/overgrown/shaft", "masonry": "veldar_graves:block/obelisk/overgrown/masonry", "particle": "veldar_graves:block/obelisk/overgrown/masonry"},
+  "elements": [
+    {"from": [1.5, 0, 1.5], "to": [14.5, 7, 14.5], "faces": {"north": {"texture": "#shaft", "uv": [0.375, 4.5, 3.625, 8.0]}, "east": {"texture": "#shaft", "uv": [4.375, 4.5, 7.625, 8.0]}, "south": {"texture": "#shaft", "uv": [8.375, 4.5, 11.625, 8.0]}, "west": {"texture": "#shaft", "uv": [12.375, 4.5, 15.625, 8.0]}, "up": {"texture": "#masonry"}}},
+    {"from": [1.5, 7, 1.5], "to": [13.0, 13, 14.5], "faces": {"north": {"texture": "#shaft", "uv": [0.75, 1.5, 3.625, 4.5]}, "east": {"texture": "#shaft", "uv": [4.375, 1.5, 7.625, 4.5]}, "south": {"texture": "#shaft", "uv": [8.375, 1.5, 11.25, 4.5]}, "west": {"texture": "#shaft", "uv": [12.375, 1.5, 15.625, 4.5]}, "up": {"texture": "#masonry"}, "down": {"texture": "#masonry"}}},
+    {"from": [13.0, 7, 1.5], "to": [14.5, 13, 13.0], "faces": {"north": {"texture": "#shaft", "uv": [0.375, 1.5, 0.75, 4.5]}, "east": {"texture": "#shaft", "uv": [4.75, 1.5, 7.625, 4.5]}, "south": {"texture": "#shaft", "uv": [11.25, 1.5, 11.625, 4.5]}, "west": {"texture": "#shaft", "uv": [12.375, 1.5, 15.25, 4.5]}, "up": {"texture": "#masonry"}, "down": {"texture": "#masonry"}}},
+    {"from": [2, 13, 2], "to": [14, 14, 14], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry"}, "down": {"texture": "#masonry"}}},
+    {"from": [2, 14, 2], "to": [5, 16, 5], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry"}, "down": {"texture": "#masonry"}}},
+    {"from": [11, 14, 2], "to": [14, 16, 5], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry"}, "down": {"texture": "#masonry"}}},
+    {"from": [2, 14, 11], "to": [5, 16, 14], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry"}, "down": {"texture": "#masonry"}}},
+    {"from": [11, 14, 11], "to": [14, 16, 14], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry"}, "down": {"texture": "#masonry"}}},
+    {"from": [1, 8, 9], "to": [3, 12, 13], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry"}, "down": {"texture": "#masonry"}}},
+    {"from": [4, 11, 1], "to": [7, 13, 3], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry"}, "down": {"texture": "#masonry"}}}
+  ]
+}

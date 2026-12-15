@@ -10,8 +10,8 @@ import dev.veldar.Veldar;
 
 /**
  * Clientbound play veldar:price_quote, to the player's own client only: the price in hundredths of a power whose key press
- * the server refused for the Ether, or found on cooldown. The flask shows it as a slice from the level down; a refusal for the
- * Ether also flashes it red. Never sent for a press that worked.
+ * the server found on cooldown, or the price of an Ether payment that failed. The flask shows it as a slice from the level
+ * down and colors a failed payment red.
  */
 public record PriceQuotePayload(int centi, byte kind) implements CustomPacketPayload {
 	public static final Type<PriceQuotePayload> TYPE = new Type<>(Veldar.id("price_quote"));

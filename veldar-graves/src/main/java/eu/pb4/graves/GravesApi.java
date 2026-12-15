@@ -52,7 +52,8 @@ public final class GravesApi {
     public static Event<GraveStackCapturedEvent> STACK_CAPTURED = GraveStackCapturedEvent.EVENT;
     public static Event<GraveStackTakenEvent> TAKEN = GraveStackTakenEvent.EVENT;
 
-    private static Function<Grave, GraveState> rootCheck = grave -> GraveState.OPEN;
+    private static Function<Grave, GraveState> defaultRootCheck = grave -> GraveState.OPEN;
+    private static @Nullable Function<Grave, GraveState> rootCheck;
     private static BiFunction<ServerPlayer, ServerLevel, BlockPos> lastGround = (player, level) -> null;
     private static BiPredicate<ServerPlayer, DamageSource> killerIsPlayer = (victim, source) ->
             source.getEntity() instanceof ServerPlayer killer && killer != victim;
@@ -138,12 +139,16 @@ public final class GravesApi {
 
     /** Decides how a FRESH obelisk ends (OPEN or ROOTED). Default: always OPEN (0.3.14 plugs the root check in). */
     public static void setRootCheck(Function<Grave, GraveState> check) {
-        rootCheck = check == null ? grave -> GraveState.OPEN : check;
+        rootCheck = check;
+    }
+
+    public static void setDefaultRootCheck(Function<Grave, GraveState> check) {
+        defaultRootCheck = check;
     }
 
     public static GraveState rootCheck(Grave grave) {
         try {
-            GraveState state = rootCheck.apply(grave);
+            GraveState state = (rootCheck == null ? defaultRootCheck : rootCheck).apply(grave);
             return state == GraveState.ROOTED ? GraveState.ROOTED : GraveState.OPEN;
         } catch (Throwable e) {
             GravesMod.LOGGER.error("Root check failed for obelisk {}, ending it as OPEN", grave.getId(), e);

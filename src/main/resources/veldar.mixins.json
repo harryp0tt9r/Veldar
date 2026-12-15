@@ -3,6 +3,7 @@
 	"package": "dev.veldar.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
+		"AbstractArrowMixin",
 		"AbstractContainerMenuMixin",
 		"AbstractFurnaceBlockEntityMixin",
 		"AnvilMenuMixin",
@@ -14,12 +15,20 @@
 		"HopperBlockEntityMixin",
 		"IngredientMixin",
 		"LivingEntityMixin",
+		"MeleeAttackGoalAccessor",
 		"PistonBaseBlockMixin",
+		"PlayerMixin",
 		"PortalForcerMixin",
+		"RangedBowAttackGoalAccessor",
 		"RepairItemRecipeMixin",
+		"ResultSlotAccessor",
+		"ResultSlotMixin",
+		"ServerCommonPacketListenerImplMixin",
+		"ServerExplosionMixin",
 		"ServerGamePacketListenerImplMixin",
 		"ShulkerBoxSlotMixin",
-		"StackedItemContentsMixin"
+		"StackedItemContentsMixin",
+		"TargetingConditionsMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

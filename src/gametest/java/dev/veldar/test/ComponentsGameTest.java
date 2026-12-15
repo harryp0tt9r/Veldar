@@ -35,6 +35,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactMemory;
+import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
@@ -64,6 +65,9 @@ public class ComponentsGameTest {
 	public void artifactCodecRoundTrip(GameTestHelper helper) {
 		ArtifactData empty = new ArtifactData(1, UUID.randomUUID(), Optional.empty(), 0, List.of(), Optional.empty(), List.of(), 0, 1);
 		ArtifactData full = fullData();
+		helper.assertValueEqual(full.upgrades(), List.of(Veldar.id("upgrade_a"), Veldar.id("upgrade_z")),
+			Component.literal("upgrade IDs are sorted and unique"));
+		helper.assertTrue(full.withSchema(1).upgrades().isEmpty(), "schema 1 has no installed upgrades");
 		for (ArtifactData d : List.of(empty, full)) {
 			helper.assertValueEqual(d, TestUtil.nbtRoundTrip(helper, ArtifactData.CODEC, d), Component.literal("nbt"));
 			helper.assertValueEqual(d, TestUtil.streamRoundTrip(ArtifactData.STREAM_CODEC, d), Component.literal("stream"));
@@ -208,6 +212,7 @@ public class ComponentsGameTest {
 		ByteBufCodecs.VAR_INT.encode(buf, 0);
 		ByteBufCodecs.VAR_INT.encode(buf, -1);
 		ByteBufCodecs.VAR_INT.encode(buf, 0);
+		ByteBufCodecs.VAR_INT.encode(buf, 0);
 		ArtifactData fromStream = ArtifactData.STREAM_CODEC.decode(buf);
 		helper.assertTrue(ArtifactData.CODEC.encodeStart(JsonOps.INSTANCE, fromStream).isSuccess(), "clamped stream data encodes");
 
@@ -318,9 +323,9 @@ public class ComponentsGameTest {
 		UUID owner = UUID.randomUUID();
 		List<Grant> allowed = new ArrayList<>();
 		for (int i = 0; i < ArtifactData.MAX_ALLOWED; i++) allowed.add(new Grant(UUID.randomUUID(), "vt" + i));
-		return new ArtifactData(1, UUID.randomUUID(), Optional.of(Veldar.id("iron_heart")), 3,
+		return new ArtifactData(ArtifactSchema.CURRENT, UUID.randomUUID(), Optional.of(Veldar.id("iron_heart")), 3,
 			List.of(Socket.EMPTY, Socket.DORMANT, Socket.crystal(Veldar.id("amber")), Socket.EMPTY),
-			Optional.of(new Grant(owner, "Хозяин")), allowed, 7, 2);
+			Optional.of(new Grant(owner, "Хозяин")), allowed, 7, 2, List.of(Veldar.id("upgrade_z"), Veldar.id("upgrade_a"), Veldar.id("upgrade_z")));
 	}
 
 	// A whole veldar:artifact record on the wire, field by field, with the given socket and allowed counts
@@ -337,6 +342,7 @@ public class ComponentsGameTest {
 			for (int i = 0; i < allowed; i++) Grant.STREAM_CODEC.encode(buf, new Grant(UUID.randomUUID(), "vt" + i));
 			ByteBufCodecs.VAR_INT.encode(buf, 1);
 			ByteBufCodecs.VAR_INT.encode(buf, 1);
+			ByteBufCodecs.VAR_INT.encode(buf, 0);
 		};
 	}
 

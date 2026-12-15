@@ -13,6 +13,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -44,6 +46,7 @@ import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.artifact.ArtifactMemory;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.Notches;
 import dev.veldar.item.VeldarComponents;
@@ -65,6 +68,46 @@ public class PersistenceGameTest {
 			TestUtil.assertSame(helper, stack, TestUtil.roundTripNet(helper, stack), "net " + stack.getItem());
 		}
 		helper.assertFalse(TestUtil.roundTripNbt(helper, plain).has(VeldarComponents.ARTIFACT), "notches alone do not make an artifact");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void smithNotchSurvivesLegacyLoadAndRepeat(GameTestHelper helper) {
+		// A saved piece with history but no smith, UUID, or explicit defaults on the old notch.
+		CompoundTag oldNotch = new CompoundTag();
+		oldNotch.putString("kind", "s2_kind");
+		ListTag history = new ListTag();
+		history.add(oldNotch);
+		CompoundTag counters = new CompoundTag();
+		counters.putInt("s2_counter", 7);
+		CompoundTag components = new CompoundTag();
+		components.put("veldar:notches", history);
+		components.put("veldar:memory", counters);
+		CompoundTag saved = new CompoundTag();
+		saved.putString("id", "minecraft:iron_chestplate");
+		saved.put("components", components);
+		ItemStack piece = ItemStack.CODEC.parse(TestUtil.regs(helper).createSerializationContext(NbtOps.INSTANCE), saved).getOrThrow();
+		Notch legacy = new Notch("s2_kind", List.of(), 0, Optional.empty(), false);
+		helper.assertValueEqual(Artifacts.notches(piece).entries(), List.of(legacy), Component.literal("old history loads unchanged"));
+		helper.assertValueEqual(Artifacts.memory(piece).get("s2_counter"), 7, Component.literal("old counter survives decoding"));
+
+		FakePlayer smith = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		FakePlayer other = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		helper.assertTrue(Artifacts.recordSmith(smith, piece), "the completed result records the smith");
+		Notch mark = new Notch(Notch.SMITH, List.of(smith.getPlainTextName()), Notch.day(helper.getLevel().getServer()),
+			Optional.of(smith.getUUID()), true);
+		List<Notch> expected = List.of(legacy, mark);
+		helper.assertValueEqual(Artifacts.notches(piece).entries(), expected, Component.literal("smith is appended after old history"));
+		helper.assertValueEqual(Artifacts.memory(piece).get("s2_counter"), 7, Component.literal("craft history preserves memory"));
+		helper.assertFalse(Artifacts.isArtifact(piece), "smith history does not create an artifact identity");
+		ItemStack reloaded = TestUtil.roundTripNbt(helper, piece);
+		TestUtil.assertSame(helper, piece, reloaded, "saved smith history");
+		TestUtil.assertSame(helper, piece, TestUtil.roundTripNet(helper, piece), "networked smith history");
+		Notches before = Artifacts.notches(reloaded);
+		helper.assertFalse(Artifacts.recordSmith(smith, reloaded), "replaying the event does not add a second smith");
+		helper.assertFalse(Artifacts.recordSmith(other, reloaded), "a different player cannot replace the smith");
+		helper.assertTrue(Artifacts.notches(reloaded) == before, "repeated events do not rewrite the component");
+		helper.assertFalse(Artifacts.recordSmith(smith, ItemStack.EMPTY), "an empty output has no smith");
 		helper.succeed();
 	}
 

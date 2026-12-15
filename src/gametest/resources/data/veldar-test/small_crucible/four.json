@@ -1,0 +1,6 @@
+{
+  "primary": "minecraft:granite",
+  "offerings": ["minecraft:stick", "minecraft:feather", "minecraft:flint", "minecraft:stick"],
+  "result": {"id": "minecraft:polished_granite"},
+  "duration": 30
+}

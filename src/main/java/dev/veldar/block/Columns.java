@@ -22,6 +22,7 @@ import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags;
 
 import dev.veldar.hearth.HearthService;
 import dev.veldar.hearth.HearthStatus;
+import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarTags;
 import dev.veldar.mana.ManaRules;
 
@@ -108,8 +109,17 @@ public final class Columns {
 	 * a path, a fluid.
 	 */
 	public static @Nullable Stop protect(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state) {
+		return protect(level, player, pos, state, false);
+	}
+
+	/** Queue-safe protection. Treat the saved Hearth as lit until its unloaded chunk can be verified. */
+	public static @Nullable Stop protectLoaded(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state) {
+		return protect(level, player, pos, state, true);
+	}
+
+	private static @Nullable Stop protect(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, boolean loadedOnly) {
 		if (!level.mayInteract(player, pos) || player.blockActionRestricted(level, pos, player.gameMode.getGameModeForPlayer())) return Stop.CLAIM;
-		if (inHearthZone(level, pos)) return Stop.HEARTH;
+		if (inHearthZone(level, pos, loadedOnly)) return Stop.HEARTH;
 		String closed = BlockGuards.closedToColumns(level, player, pos, state);
 		if (closed != null) return new Stop(closed);
 		if (state.hasBlockEntity()) return Stop.CHEST;
@@ -132,12 +142,20 @@ public final class Columns {
 	 * circle is looked at only near the kept point (a point far away costs nothing), and only a burning Hearth counts.
 	 */
 	public static boolean inHearthZone(ServerLevel level, BlockPos pos) {
+		return inHearthZone(level, pos, false);
+	}
+
+	private static boolean inHearthZone(ServerLevel level, BlockPos pos, boolean loadedOnly) {
 		MinecraftServer server = level.getServer();
 		Optional<GlobalPos> point = HearthService.point(server);
 		if (point.isEmpty() || !point.get().dimension().equals(level.dimension())) return false;
 		double radius = ManaRules.HEARTH_RADIUS;
 		if (Vec3.atCenterOf(pos).distanceToSqr(Vec3.atCenterOf(point.get().pos())) > radius * radius) return false;
-		return HearthService.status(server) instanceof HearthStatus.Valid;
+		if (!loadedOnly) return HearthService.status(server) instanceof HearthStatus.Valid;
+		BlockPos hearth = point.get().pos();
+		if (!level.isInWorldBounds(hearth)) return false;
+		var chunk = level.getChunkSource().getChunkNow(hearth.getX() >> 4, hearth.getZ() >> 4);
+		return chunk == null || chunk.getBlockState(hearth).is(VeldarBlocks.LAST_HEARTH);
 	}
 
 	/** Whether the entity is someone the cut leaves room for: another player, a villager or a trader, a tamed pet. */

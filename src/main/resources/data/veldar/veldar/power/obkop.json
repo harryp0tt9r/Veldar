@@ -1,0 +1,10 @@
+{
+  "kind": "active",
+  "silent_in_combat": true,
+  "params": {
+    "reach": 16,
+    "r_min": 4,
+    "r_max": 12,
+    "dig_ticks": 60
+  }
+}

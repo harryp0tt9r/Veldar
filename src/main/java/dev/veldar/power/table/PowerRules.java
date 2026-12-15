@@ -3,9 +3,12 @@ package dev.veldar.power.table;
 import java.util.List;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import net.minecraft.util.ExtraCodecs;
+
+import dev.veldar.mana.ManaRules;
 
 /**
  * The numbers every power shares (data/veldar/veldar/power_rules.json): the memory tier that shortens the cooldowns of
@@ -17,20 +20,22 @@ import net.minecraft.util.ExtraCodecs;
  * docs/MASTER_POWERS.md «Следы в мире»): marks.per_player (64), marks.per_server (256) and marks.crowd (6: more players than
  * that near a mark thin its particles). The death obelisk's drain (0.2.7, docs/MASTER_POWERS.md «Обелиск тянет эфир»):
  * obelisk.drain_radius (6 blocks), obelisk.drain_share_by_power (the share of the reserve per second by the obelisk's power
- * band 100-67, 66-34, 33-1: 0.02, 0.01, 0.005) and obelisk.drain_period (20 ticks between passes). Every field is optional
- * and defaults to the shipped value, so a data pack may override one number.
+ * band 100-67, 66-34, 33-1: 0.02, 0.01, 0.005) and obelisk.drain_period (20 ticks between passes). Second wind has its
+ * reserve threshold, multiplier and fill ceiling here too. Every field is optional and defaults to the shipped value.
  */
 public record PowerRules(int memoryTier, double memoryFactor, double cooldownFloor, int combatTicks, double dripLineShare, double dripWakeShare,
 		boolean dripEnabled, boolean eventReserve, float macePlayerCap, int marksPerPlayer, int marksPerServer, int marksCrowd,
-		int obeliskDrainRadius, List<Double> obeliskDrainShares, int obeliskDrainPeriod) {
+		int obeliskDrainRadius, List<Double> obeliskDrainShares, int obeliskDrainPeriod,
+		int secondWindThreshold, double secondWindMultiplier, double secondWindFillBelow, boolean corruptionEnabled) {
 	public static final List<Double> DRAIN_SHARES = List.of(0.02, 0.01, 0.005);
-	public static final PowerRules DEFAULT = new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, true, 10.0F, 64, 256, 6, 6, DRAIN_SHARES, 20);
+	public static final PowerRules DEFAULT = new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, true, 10.0F, 64, 256, 6, 6,
+		DRAIN_SHARES, 20, 60, 1.2, 0.90, true);
 
 	public PowerRules {
 		obeliskDrainShares = List.copyOf(obeliskDrainShares);
 	}
 
-	public static final Codec<PowerRules> CODEC = RecordCodecBuilder.create(i -> i.group(
+	private static final Codec<PowerRules> BASE_CODEC = RecordCodecBuilder.create(i -> i.group(
 		ExtraCodecs.POSITIVE_INT.optionalFieldOf("memory_tier", DEFAULT.memoryTier).forGetter(PowerRules::memoryTier),
 		Codec.doubleRange(0.0, 1.0).optionalFieldOf("memory_factor", DEFAULT.memoryFactor).forGetter(PowerRules::memoryFactor),
 		Codec.doubleRange(0.0, 1.0).optionalFieldOf("cooldown_floor", DEFAULT.cooldownFloor).forGetter(PowerRules::cooldownFloor),
@@ -49,7 +54,53 @@ public record PowerRules(int memoryTier, double memoryFactor, double cooldownFlo
 		ExtraCodecs.POSITIVE_INT.optionalFieldOf("obelisk.drain_period", DEFAULT.obeliskDrainPeriod).forGetter(PowerRules::obeliskDrainPeriod)
 	).apply(i, PowerRules::new));
 
-	// The 0.2.8 shape: the obelisk's drain at its shipped values
+	private static final Codec<Double> POSITIVE_FINITE = Codec.DOUBLE.validate(value -> Double.isFinite(value) && value > 0.0
+		? DataResult.success(value) : DataResult.error(() -> "expected a finite positive number"));
+	private static final Codec<Integer> RESERVE_THRESHOLD = Codec.DOUBLE.validate(value -> Double.isFinite(value)
+		&& value >= 0 && value <= ManaRules.CODE_CAP && value == Math.rint(value)
+		? DataResult.success(value) : DataResult.error(() -> "expected an integer reserve from 0 to " + ManaRules.CODE_CAP))
+		.xmap(Double::intValue, Integer::doubleValue);
+
+	private record AdditionalRules(int threshold, double multiplier, double fillBelow, boolean corruptionEnabled) {
+		private static final Codec<AdditionalRules> CODEC = RecordCodecBuilder.create(i -> i.group(
+			RESERVE_THRESHOLD.optionalFieldOf("second_wind.threshold", DEFAULT.secondWindThreshold).forGetter(AdditionalRules::threshold),
+			POSITIVE_FINITE.optionalFieldOf("second_wind.mult", DEFAULT.secondWindMultiplier).forGetter(AdditionalRules::multiplier),
+			Codec.doubleRange(0.0, 1.0).optionalFieldOf("second_wind.fill_below", DEFAULT.secondWindFillBelow)
+				.forGetter(AdditionalRules::fillBelow),
+			Codec.BOOL.optionalFieldOf("corruption.enabled", DEFAULT.corruptionEnabled).forGetter(AdditionalRules::corruptionEnabled)
+		).apply(i, AdditionalRules::new));
+	}
+
+	public static final Codec<PowerRules> CODEC = Codec.pair(BASE_CODEC, AdditionalRules.CODEC).xmap(pair -> {
+		PowerRules base = pair.getFirst();
+		AdditionalRules additional = pair.getSecond();
+		return new PowerRules(base.memoryTier, base.memoryFactor, base.cooldownFloor, base.combatTicks, base.dripLineShare, base.dripWakeShare,
+			base.dripEnabled, base.eventReserve, base.macePlayerCap, base.marksPerPlayer, base.marksPerServer, base.marksCrowd,
+			base.obeliskDrainRadius, base.obeliskDrainShares, base.obeliskDrainPeriod,
+			additional.threshold, additional.multiplier, additional.fillBelow, additional.corruptionEnabled);
+	}, rules -> com.mojang.datafixers.util.Pair.of(new PowerRules(rules.memoryTier, rules.memoryFactor, rules.cooldownFloor,
+		rules.combatTicks, rules.dripLineShare, rules.dripWakeShare, rules.dripEnabled, rules.eventReserve, rules.macePlayerCap,
+		rules.marksPerPlayer, rules.marksPerServer, rules.marksCrowd, rules.obeliskDrainRadius, rules.obeliskDrainShares,
+		rules.obeliskDrainPeriod), new AdditionalRules(rules.secondWindThreshold, rules.secondWindMultiplier, rules.secondWindFillBelow, rules.corruptionEnabled)));
+
+	// The previous shape keeps corruption enabled by default.
+	public PowerRules(int memoryTier, double memoryFactor, double cooldownFloor, int combatTicks, double dripLineShare, double dripWakeShare,
+			boolean dripEnabled, boolean eventReserve, float macePlayerCap, int marksPerPlayer, int marksPerServer, int marksCrowd,
+			int obeliskDrainRadius, List<Double> obeliskDrainShares, int obeliskDrainPeriod,
+			int secondWindThreshold, double secondWindMultiplier, double secondWindFillBelow) {
+		this(memoryTier, memoryFactor, cooldownFloor, combatTicks, dripLineShare, dripWakeShare, dripEnabled, eventReserve, macePlayerCap,
+			marksPerPlayer, marksPerServer, marksCrowd, obeliskDrainRadius, obeliskDrainShares, obeliskDrainPeriod,
+			secondWindThreshold, secondWindMultiplier, secondWindFillBelow, true);
+	}
+
+	// The 0.2.8 shape: second wind at its shipped values
+	public PowerRules(int memoryTier, double memoryFactor, double cooldownFloor, int combatTicks, double dripLineShare, double dripWakeShare,
+			boolean dripEnabled, boolean eventReserve, float macePlayerCap, int marksPerPlayer, int marksPerServer, int marksCrowd,
+			int obeliskDrainRadius, List<Double> obeliskDrainShares, int obeliskDrainPeriod) {
+		this(memoryTier, memoryFactor, cooldownFloor, combatTicks, dripLineShare, dripWakeShare, dripEnabled, eventReserve, macePlayerCap, marksPerPlayer,
+			marksPerServer, marksCrowd, obeliskDrainRadius, obeliskDrainShares, obeliskDrainPeriod, 60, 1.2, 0.90);
+	}
+
 	public PowerRules(int memoryTier, double memoryFactor, double cooldownFloor, int combatTicks, double dripLineShare, double dripWakeShare,
 			boolean dripEnabled, boolean eventReserve, float macePlayerCap, int marksPerPlayer, int marksPerServer, int marksCrowd) {
 		this(memoryTier, memoryFactor, cooldownFloor, combatTicks, dripLineShare, dripWakeShare, dripEnabled, eventReserve, macePlayerCap, marksPerPlayer,

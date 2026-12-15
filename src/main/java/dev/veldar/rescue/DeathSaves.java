@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.TamableAnimal;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 
@@ -120,7 +121,9 @@ public final class DeathSaves {
 	 * tried; if all of them decline, the death goes ahead and the totem check follows.
 	 */
 	static boolean allowDeath(LivingEntity entity, DamageSource source, float amount) {
-		if (!(entity instanceof ServerPlayer player) || player.isCreative() || player.isSpectator() || !saveable(source)) return true;
+		if (!saveable(source)) return true;
+		if (entity instanceof TamableAnimal pet) return !Surety.save(pet, source, amount);
+		if (!(entity instanceof ServerPlayer player) || player.isCreative() || player.isSpectator()) return true;
 		for (Entry entry : savers) {
 			boolean saved;
 			try {

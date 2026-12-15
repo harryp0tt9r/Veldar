@@ -1,3 +1,10 @@
 {
-	"kind": "active"
+	"kind": "active",
+	"params": {
+		"radius": 4,
+		"cone_degrees": 110,
+		"max_targets": 3,
+		"interrupt_ticks": 12,
+		"melee_ready_ticks": 4
+	}
 }

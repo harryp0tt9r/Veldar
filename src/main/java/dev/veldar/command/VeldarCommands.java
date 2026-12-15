@@ -59,6 +59,7 @@ public final class VeldarCommands {
 	public static final String ARG_TARGET = "вещь";
 	public static final String ARG_PLAYER = "ник";
 	public static final String ARG_STAGE = "ступень";
+	public static final String ARG_TUNING = "доводка";
 	public static final String ARG_VALUE = "число";
 	public static final String ARG_COUNTER = "счётчик";
 
@@ -106,15 +107,20 @@ public final class VeldarCommands {
 			.then(admin(AccessCommands.allow()))
 			.then(admin(AccessCommands.deny()))
 			.then(admin(StateCommands.stage()))
+			.then(admin(TuneCommand.node()))
 			.then(admin(AccessCommands.access()))
 			.then(admin(InfoCommands.info()))
 			.then(admin(InfoCommands.list()))
 			.then(admin(StateCommands.memory()))
 			.then(admin(StateCommands.cooldownReset()))
 			.then(admin(ManaCommands.node()))
-			.then(admin(HearthCommand.node()));
+			.then(admin(HearthCommand.node()))
+			.then(admin(ObeliskCommand.node()));
 		// Looking at the mod in runClient; never in a release jar, and open only to admins and the singleplayer host
-		if (FabricLoader.getInstance().isDevelopmentEnvironment()) root.then(DevCommands.node());
+		if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
+			root.then(DevCommands.node());
+			dispatcher.register(CrucibleDevCommand.node());
+		}
 		dispatcher.register(root);
 	}
 

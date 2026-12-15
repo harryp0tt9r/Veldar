@@ -26,6 +26,7 @@ public final class ObeliskService {
 		LastGround.init();
 		VoidMove.init();
 		ObeliskDrain.init();
+		ObeliskCorruption.init();
 		ServerLifecycleEvents.SERVER_STARTED.register(ObeliskDeath::server);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> ObeliskDeath.server(null));
 	}

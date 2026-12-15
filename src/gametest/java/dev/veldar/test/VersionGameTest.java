@@ -31,7 +31,7 @@ import dev.veldar.net.VersionReplyPayload;
 import dev.veldar.text.Texts;
 
 /**
- * The version handshake (FT-C17): the same version joins, another one or none is turned away with a Russian reason that
+ * The version handshake (FT-C17): the same protocol build joins, another one or none is turned away with a Russian reason that
  * names the versions, also on a client without the mod's lang file (the server's text is the fallback). The server's
  * two handlers are driven directly, and a client without the mod meets BEFORE_CONFIGURE as Fabric runs it; the full
  * handshake runs in the client test, whose join proves it.
@@ -48,6 +48,11 @@ public class VersionGameTest {
 			"Версия мода «Наследие Велдаров» не совпадает: на сервере 0.1.10, у вас 0.1.9. Поставьте версию сервера.",
 			Component.literal("mismatch reason"));
 		helper.assertTrue(VersionCheck.compare("0.1.10", "0.1.10-dev").isPresent(), "a suffix is another version");
+		helper.assertTrue(VersionCheck.compare("0.3.9.1", "0.3.9").isPresent(), "a local subversion has its own handshake");
+		helper.assertTrue(VersionCheck.compare(VersionCheck.protocolVersion(), "0.3.11+protocol.4").isPresent(),
+			"the 0.3.11 protocol cannot join the integrated build");
+		helper.assertTrue(VersionCheck.compare(VersionCheck.protocolVersion(), Veldar.version() + "+protocol.4").isPresent(),
+			"a build of the same mod version with the previous registries cannot join");
 
 		Optional<Component> missing = VersionCheck.compare("0.1.10", null);
 		helper.assertTrue(missing.isPresent(), "no mod is refused");
@@ -81,17 +86,18 @@ public class VersionGameTest {
 			Component.literal("missing"));
 		reasons.clear();
 		VersionCheck.configure(true, tasks::add, reason -> reasons.add(reason.getString()));
-		helper.assertValueEqual(tasks, List.of(new VersionCheck.VersionTask(Veldar.version())), Component.literal("the task"));
+		helper.assertValueEqual(tasks, List.of(new VersionCheck.VersionTask(VersionCheck.protocolVersion())), Component.literal("the task"));
 		helper.assertValueEqual(reasons, List.of(), Component.literal("no refusal with the channel"));
 
 		int[] completed = {0};
 		int accepted = VersionCheck.accepted();
-		VersionCheck.reply("0.0.1", reason -> reasons.add(reason.getString()), () -> completed[0]++);
-		helper.assertValueEqual(reasons, List.of("Версия мода «Наследие Велдаров» не совпадает: на сервере " + Veldar.version()
-			+ ", у вас 0.0.1. Поставьте версию сервера."), Component.literal("mismatch"));
+		String previousProtocol = Veldar.version() + "+protocol.7";
+		VersionCheck.reply(previousProtocol, reason -> reasons.add(reason.getString()), () -> completed[0]++);
+		helper.assertValueEqual(reasons, List.of("Версия мода «Наследие Велдаров» не совпадает: на сервере " + VersionCheck.protocolVersion()
+			+ ", у вас " + previousProtocol + ". Поставьте версию сервера."), Component.literal("an older protocol of the same release version is refused"));
 		helper.assertValueEqual(completed[0], 0, Component.literal("a mismatch never ends the task"));
 		reasons.clear();
-		VersionCheck.reply(Veldar.version(), reason -> reasons.add(reason.getString()), () -> completed[0]++);
+		VersionCheck.reply(VersionCheck.protocolVersion(), reason -> reasons.add(reason.getString()), () -> completed[0]++);
 		helper.assertValueEqual(reasons, List.of(), Component.literal("the same version is let in"));
 		helper.assertValueEqual(completed[0], 1, Component.literal("the task ends"));
 		helper.assertValueEqual(VersionCheck.accepted(), accepted + 1, Component.literal("counted"));
@@ -134,7 +140,7 @@ public class VersionGameTest {
 			new VersionHelloPayload("0.1.10"), Component.literal("hello"));
 		helper.assertValueEqual(TestUtil.streamRoundTrip(VersionReplyPayload.STREAM_CODEC, new VersionReplyPayload("0.1.9")),
 			new VersionReplyPayload("0.1.9"), Component.literal("reply"));
-		helper.assertTrue(Veldar.version().matches("\\d+\\.\\d+\\.\\d+"), "a version from gradle.properties: " + Veldar.version());
+		helper.assertTrue(Veldar.version().matches("\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?(?:-dev)?"), "a version from gradle.properties: " + Veldar.version());
 		helper.assertValueEqual(VersionCheck.KEY.id(), "veldar:version_check", Component.literal("task key"));
 		helper.succeed();
 	}

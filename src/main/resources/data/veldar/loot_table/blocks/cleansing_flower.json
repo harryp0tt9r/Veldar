@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "veldar:cleansing_flower",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "veldar:cleansing_flower",
+            "state": {
+              "pulses": "0"
+            }
+          }
+        }
+      ],
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
+    }
+  ]
+}

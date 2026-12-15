@@ -63,8 +63,31 @@ public class LangGameTest {
 	// Keys of the client tooltip (ArtifactTooltip), which server tests cannot load
 	private static final List<String> TOOLTIP_KEYS = List.of(
 		"veldar.tooltip.master", "veldar.tooltip.artifact", "veldar.tooltip.owner", "veldar.tooltip.allowed",
-		"veldar.tooltip.nobody", "veldar.tooltip.twin", "veldar.tooltip.sockets", "veldar.tooltip.memory",
+		"veldar.tooltip.nobody", "veldar.tooltip.invalid", "veldar.tooltip.sockets", "veldar.tooltip.memory",
 		"veldar.tooltip.notches", "veldar.tooltip.notch_line", "veldar.tooltip.notches_more");
+
+	private static final List<String> CRUCIBLE_KEYS = List.of(
+		"veldar.crucible.owner_only", "veldar.crucible.not_genuine", "veldar.crucible.wrong_stage",
+		"veldar.crucible.reserve_low", "veldar.crucible.shards_low", "veldar.crucible.ether_low",
+		"veldar.crucible.table_unavailable", "veldar.crucible.pedestal_missing", "veldar.crucible.offering_wrong",
+		"veldar.crucible.pedestal_busy", "veldar.crucible.pedestal_busy_other", "veldar.crucible.crucible_busy",
+		"veldar.crucible.started", "veldar.crucible.stopped", "veldar.crucible.aborted", "veldar.crucible.penalty",
+		"veldar.crucible.penalty_unpaid", "veldar.crucible.title", "veldar.crucible.notch",
+		"veldar.crucible.second_power", "veldar.crucible.recall", "veldar.crucible.calm_contract",
+		"veldar.crucible.owner", "veldar.crucible.data", "veldar.crucible.reserve", "veldar.crucible.shards",
+		"veldar.crucible.ether", "veldar.crucible.pedestals", "veldar.crucible.reward", "veldar.crucible.busy",
+		"veldar.crucible.claim", "veldar.crucible.failed", "veldar.crucible.recall", "veldar.crucible.contract",
+		"veldar.notch.learned_hand", "veldar.crucible.north", "veldar.crucible.east", "veldar.crucible.south",
+		"veldar.crucible.west", "key.veldar.recall");
+
+	private static final List<String> CRUCIBLE_REFUSAL_KEYS = List.of(
+		"veldar.crucible.owner_only", "veldar.crucible.not_genuine", "veldar.crucible.wrong_stage",
+		"veldar.crucible.reserve_low", "veldar.crucible.shards_low", "veldar.crucible.ether_low",
+		"veldar.crucible.table_unavailable", "veldar.crucible.pedestal_missing", "veldar.crucible.offering_wrong",
+		"veldar.crucible.pedestal_busy", "veldar.crucible.pedestal_busy_other", "veldar.crucible.crucible_busy",
+		"veldar.crucible.owner", "veldar.crucible.data", "veldar.crucible.reserve", "veldar.crucible.shards",
+		"veldar.crucible.ether", "veldar.crucible.pedestals", "veldar.crucible.reward", "veldar.crucible.busy",
+		"veldar.crucible.claim");
 
 	// In-game names of the masters, in table order
 	private static final List<String> MASTER_NAMES = List.of("Железное Сердце", "Ночница", "Буревестник", "Звездопад", "Суховей",
@@ -78,9 +101,9 @@ public class LangGameTest {
 		Map.entry("starfall", List.of("catch_fall", "leap", "star_road")),
 		Map.entry("dry_wind", List.of("drought", "thirst", "census")),
 		Map.entry("snake_tongue", List.of("chase", "adder", "atonement")),
-		Map.entry("great_serpent", List.of("vein_heart", "bindweed", "wary")),
+		Map.entry("great_serpent", List.of("vein_heart", "bindweed", "wary", "tunnel")),
 		Map.entry("windfall", List.of("berserk", "smoke", "once_human")),
-		Map.entry("earth_rumble", List.of("trench", "pitfall", "radunitsa")),
+		Map.entry("earth_rumble", List.of("trench", "earthworks", "radunitsa")),
 		Map.entry("lodestar", List.of("hearth_path", "guide", "flare")));
 
 	@GameTest
@@ -142,6 +165,11 @@ public class LangGameTest {
 		helper.assertValueEqual(ru.get(VeldarBlocks.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth block name"));
 		helper.assertValueEqual(ru.get(VeldarItems.LAST_HEARTH.getDescriptionId()), "Последний Очаг", Component.literal("hearth item name"));
 		helper.assertValueEqual(ru.get(VeldarCreativeTab.TITLE_KEY), "Наследие Велдаров", Component.literal("tab title"));
+		Map.of("jacinth", "яхонта", "serpentine", "змеевика", "rock_crystal", "хрусталя",
+			"morion", "мориона", "amber", "янтаря").forEach((id, name) -> {
+				helper.assertValueEqual(ru.get("block.veldar." + id + "_druse"), "Друза " + name, Component.literal(id));
+				helper.assertValueEqual(ru.get("item.veldar." + id + "_shard"), "Осколок " + name, Component.literal(id));
+			});
 		// Power names and the time of a cooldown (0.1.9), rendered on the server
 		helper.assertValueEqual(PowerDef.name(Veldar.id("hearth_path")).getString(), "К огню", Component.literal("power name"));
 		helper.assertValueEqual(Texts.duration(1800).getString(), "1 мин 30 с", Component.literal("duration"));
@@ -157,6 +185,14 @@ public class LangGameTest {
 			Component.literal("power table notice"));
 		helper.assertValueEqual(Component.translatable(CommandTexts.GIVE_STAGE_RANGE, 1, 3).getString(), "Выдать можно со ступенью от 1 до 3.",
 			Component.literal("give stage range"));
+		helper.assertValueEqual(Component.translatable(CommandTexts.TUNE_DONE, "Суховей", "veldar-test:alpha").getString(),
+			"Суховей: доводка veldar-test:alpha получена.", Component.literal("tuning success"));
+		helper.assertValueEqual(Component.translatable(CommandTexts.TUNE_UNAVAILABLE, "Суховей", "veldar-test:zeta").getString(),
+			"Суховей: доводка veldar-test:zeta недоступна на текущей ступени.", Component.literal("tuning unavailable"));
+		for (String key : CRUCIBLE_REFUSAL_KEYS) {
+			String text = Component.translatable(key, "30", "100").getString();
+			helper.assertTrue(text.length() <= 55, key + " is longer than 55 characters: " + text);
+		}
 		helper.succeed();
 	}
 
@@ -212,12 +248,14 @@ public class LangGameTest {
 
 	static List<String> usedKeys() {
 		List<String> keys = new ArrayList<>(TOOLTIP_KEYS);
+		keys.addAll(CRUCIBLE_KEYS);
 		keys.add(MasterDef.KEY_X);
 		keys.add(MasterDef.KEY_Z);
 		for (SocketState state : SocketState.values()) keys.add(state.translationKey());
 		for (int stage = 0; stage <= 3; stage++) keys.add(ArtifactData.stageKey(stage));
 		keys.add(Notch.translationKey(Notch.ISSUED));
 		keys.add(Notch.translationKey(Notch.FRAMED));
+		keys.add(Notch.translationKey(Notch.SMITH));
 		keys.add(VeldarTags.FRAME_TWO.getTranslationKey());
 		keys.add(VeldarTags.FRAME_THREE.getTranslationKey());
 		for (ArtifactGroup group : ArtifactGroup.values()) {
@@ -237,6 +275,8 @@ public class LangGameTest {
 		keys.add(GravesRegistry.GRAVE_BLOCK.getDescriptionId());
 		keys.add(GraveMenu.TITLE_KEY);
 		keys.add(VeldarItems.LAST_HEARTH.getDescriptionId());
+		keys.add(VeldarItems.VELADIUM_INGOT.getDescriptionId());
+		keys.add(VeldarItems.WIDE_DIG_UPGRADE.getDescriptionId());
 		for (int line = 1; line <= HearthBlockItem.DESC_LINES; line++) keys.add(HearthBlockItem.descKey(line));
 		keys.add(VeldarCreativeTab.TITLE_KEY);
 		keys.add(VeldarTags.ARTIFACT_IMMUNE.getTranslationKey());

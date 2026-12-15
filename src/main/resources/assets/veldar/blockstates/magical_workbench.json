@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "veldar:block/magical_workbench" },
+    "facing=east": { "model": "veldar:block/magical_workbench", "y": 90 },
+    "facing=south": { "model": "veldar:block/magical_workbench", "y": 180 },
+    "facing=west": { "model": "veldar:block/magical_workbench", "y": 270 }
+  }
+}

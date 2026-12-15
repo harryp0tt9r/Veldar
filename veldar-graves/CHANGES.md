@@ -10,6 +10,12 @@ died and holds everything he carried. Anyone opens it (a chest-like, take-only v
 back into its slots; an emptied obelisk is removed. The record of the stacks lives in one SavedData
 (`GraveManager`), the block entity holds only the record id and the fields the client shows.
 
+## Obelisk and Return
+
+- The main mod opts new death records into the corruption check. Records from older worlds without the engine flag load with the original expiry behavior.
+- The Recall adapter checks the recorded slot and moves one existing stack. Its withdrawal witness is saved in `GraveManager` alongside the remaining inventory and the removed obelisk's tombstone.
+- New stone models and matching collision shapes fit the existing two-cell column. The main mod adds a decorative crown when the cell above is clear and uses existing display data for the rune and corruption effects.
+
 ## Removed (stripped)
 
 - All of Polymer (core, resource pack, virtual entities): model holders, text and item display models, `GraveTextures`,

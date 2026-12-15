@@ -1,0 +1,10 @@
+{
+  "type": "veldar:foundry",
+  "ingredients": [
+    { "ingredient": "minecraft:iron_ingot" },
+    { "ingredient": "minecraft:gold_ingot" },
+    { "ingredient": "veldar:crystal_powder", "count": 1 }
+  ],
+  "result": { "id": "veldar:veladium_ingot", "count": 1 },
+  "cook_ticks": 200
+}

@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -94,6 +95,7 @@ import dev.veldar.item.MasterBowItem;
 import dev.veldar.item.MasterItem;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.item.VeldarTags;
@@ -673,21 +675,46 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(tab.getDisplayName().getString(), "Наследие Велдаров", Component.literal("tab title"));
 		tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
 		List<ItemStack> items = List.copyOf(tab.getDisplayItems());
-		helper.assertValueEqual(items.size(), 1 + Masters.all().size(), Component.literal("Hearth + 10 masters"));
+		var craftingItems = List.of(VeldarItems.VELADIUM_INGOT, VeldarItems.VELADIUM_HELMET, VeldarItems.VELADIUM_CHESTPLATE,
+			VeldarItems.VELADIUM_LEGGINGS, VeldarItems.VELADIUM_BOOTS, VeldarItems.CRYSTAL_POWDER,
+			VeldarItems.CUT_JACINTH, VeldarItems.CUT_SERPENTINE, VeldarItems.CUT_ROCK_CRYSTAL,
+			VeldarItems.CUT_MORION, VeldarItems.CUT_AMBER, VeldarItems.CRYSTAL_CHARGER,
+			VeldarItems.SMALL_FOUNDRY, VeldarItems.MAGICAL_WORKBENCH, VeldarItems.ETHER_INFUSION);
+		int crafting = Masters.all().size() + 3;
+		int worldCrystals = crafting + craftingItems.size();
+		int lamps = worldCrystals + 10;
+		int flowers = lamps + Svetets.values().length;
+		helper.assertValueEqual(items.size(), flowers + 1, Component.literal("ritual blocks, masters, crafting items, crystals, lamps and flower"));
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
-		Set<UUID> instances = new HashSet<>();
+		helper.assertTrue(items.get(1).is(VeldarItems.CRUCIBLE), "the crucible comes second");
+		helper.assertTrue(items.get(2).is(VeldarItems.PEDESTAL), "the pedestal comes third");
 		for (int i = 0; i < Masters.all().size(); i++) {
 			MasterDef def = Masters.all().get(i);
-			ItemStack s = items.get(i + 1);
-			ArtifactData d = s.get(VeldarComponents.ARTIFACT);
-			helper.assertTrue(d != null && d.master().equals(Optional.of(def.id())), "tab entry " + i + " is " + def.id() + ": " + d);
-			helper.assertTrue(s.is(def.item()), def.path() + " is its own item");
-			helper.assertTrue(s.isEnchanted() == !def.enchantments().isEmpty(), def.path() + " enchanted as the table says");
-			helper.assertFalse(MasterItems.applyLook(s, def, d.stage()), def.path() + " has its look");
-			helper.assertTrue(d.owner().isEmpty() && d.allowed().isEmpty(), def.path() + " display stack has no owner");
-			instances.add(d.instance());
+			ItemStack stack = items.get(i + 3);
+			helper.assertTrue(stack.is(def.item()), def.path() + " is its own item");
+			helper.assertFalse(stack.has(VeldarComponents.ARTIFACT), def.path() + " is blank");
+			helper.assertFalse(stack.isEnchanted(), def.path() + " has no issue enchantments");
 		}
-		helper.assertValueEqual(instances.size(), Masters.all().size(), Component.literal("distinct random instance UUIDs"));
+		helper.assertValueEqual(items.subList(crafting, worldCrystals).stream().map(ItemStack::getItem).toList(),
+			craftingItems, Component.literal("ordered crafting items after the masters"));
+		ItemStack ingot = items.get(crafting);
+		helper.assertTrue(ingot.is(VeldarItems.VELADIUM_INGOT), "the veladium ingot follows the masters");
+		helper.assertTrue(Artifacts.data(ingot) == null, "veladium is an ordinary item");
+		ItemStack infusion = items.get(worldCrystals - 1);
+		helper.assertTrue(infusion.is(VeldarItems.ETHER_INFUSION), "the infusion follows the crafting stations");
+		helper.assertTrue(Artifacts.data(infusion) == null, "the infusion is an ordinary item");
+		helper.assertTrue(asset("items/ether_infusion.json") && asset("models/item/ether_infusion.json")
+			&& asset("textures/item/ether_infusion.png"), "the infusion has its complete visual resources");
+		helper.assertValueEqual(items.subList(worldCrystals, lamps).stream()
+			.map(stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()).toList(),
+			List.of("veldar:jacinth_druse", "veldar:jacinth_shard", "veldar:serpentine_druse", "veldar:serpentine_shard",
+				"veldar:rock_crystal_druse", "veldar:rock_crystal_shard", "veldar:morion_druse", "veldar:morion_shard",
+				"veldar:amber_druse", "veldar:amber_shard"), Component.literal("crystals follow the infusion in pairs"));
+		helper.assertValueEqual(items.subList(lamps, flowers).stream().map(ItemStack::getItem).toList(),
+			Arrays.stream(Svetets.values()).map(Svetets::item).toList(), Component.literal("Svettsy follow the world crystals"));
+		helper.assertTrue(items.get(flowers).is(VeldarItems.CLEANSING_FLOWER), "the cleansing flower follows the lamps");
+		helper.assertTrue(asset("items/veladium_ingot.json") && asset("models/item/veladium_ingot.json")
+			&& asset("textures/item/veladium_ingot.png"), "the ingot has its complete visual resources");
 		helper.succeed();
 	}
 

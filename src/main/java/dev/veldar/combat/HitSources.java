@@ -1,5 +1,7 @@
 package dev.veldar.combat;
 
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
@@ -7,6 +9,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -51,4 +54,34 @@ public final class HitSources {
 		if (source.is(DamageTypeTags.IS_PROJECTILE)) return cause instanceof Mob;
 		return source.is(DamageTypes.EXPLOSION) || source.is(DamageTypes.PLAYER_EXPLOSION);
 	}
+
+	public static boolean directMelee(DamageSource source, ServerPlayer player) {
+		return source.getEntity() == player && source.getDirectEntity() == player && source.is(DamageTypeTags.IS_PLAYER_ATTACK);
+	}
+
+	public static boolean byPlayerOrOwned(DamageSource source) {
+		return byPlayer(source) || owner(source.getDirectEntity()) instanceof Player || owner(source.getEntity()) instanceof Player;
+	}
+
+	private static @Nullable Entity owner(@Nullable Entity entity) {
+		return entity instanceof TraceableEntity traceable ? traceable.getOwner() : null;
+	}
+
+	/** Bulwark needs a mob behind the hit, even for an explosion. */
+	static @Nullable Mob bulwarkAttacker(DamageSource source) {
+		if (byPlayerOrOwned(source)) return null;
+		Entity cause = source.getEntity();
+		Entity direct = source.getDirectEntity();
+		Entity owner = owner(direct);
+		if (source.is(DamageTypeTags.IS_PROJECTILE) || source.is(DamageTypeTags.IS_EXPLOSION)) {
+			if (cause instanceof Mob mob) return mob;
+			if (owner instanceof Mob mob) return mob;
+			return direct instanceof Mob mob ? mob : null;
+		}
+		if (source.is(DamageTypes.MOB_ATTACK) || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO) || source.is(DamageTypeTags.IS_PLAYER_ATTACK)) {
+			return cause instanceof Mob mob ? mob : null;
+		}
+		return null;
+	}
+
 }

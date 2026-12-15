@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 
 import dev.veldar.channel.ChannelService;
 import dev.veldar.memory.MemoryHooks;
+import dev.veldar.petrel.BeatenPath;
 
 /**
  * The router of the damage and kill events (KB 93 §4.7): one listener per Fabric event, a fixed order inside, so the
@@ -46,7 +47,7 @@ public final class CombatEvents {
 		// 2. The channel interrupt: damage is what Fabric reports as taken after the shield, before armor and absorbers (a hit the
 		// shield stopped, or of 0, interrupts nothing; one taken on the Набат edge does). The attacker's and the victim's hooks
 		// come after it
-		if (damage > 0.0F && victim instanceof ServerPlayer player) ChannelService.end(player, ChannelService.Reason.DAMAGE);
+		if (damage > 0.0F && victim instanceof ServerPlayer player) ChannelService.damaged(player);
 		// 3. Memory (0.2.14): the hit the chest took, the arrow that landed
 		if (victim instanceof ServerPlayer player) MemoryHooks.damageTaken(player, source, damage);
 		MemoryHooks.damageDealt(victim, source, damage);
@@ -59,6 +60,10 @@ public final class CombatEvents {
 
 	// The clock of the attacker when it is another player and the damage is not a thorns reflection
 	private static void startClock(@Nullable Entity attacker, ServerPlayer target, DamageSource source) {
-		if (attacker instanceof ServerPlayer player && player != target && !source.is(DamageTypes.THORNS)) CombatClock.start(player);
+		if (attacker instanceof ServerPlayer player && player != target && !source.is(DamageTypes.THORNS)) {
+			CombatClock.start(player);
+			BeatenPath.onCombatStarted(player);
+			Bulwark.notePlayerHit(player, target);
+		}
 	}
 }

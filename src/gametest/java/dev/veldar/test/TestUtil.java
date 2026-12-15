@@ -38,6 +38,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
@@ -73,6 +74,8 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerKind;
 import dev.veldar.power.table.PowerTable;
 import dev.veldar.power.table.PowerTables;
+import dev.veldar.upgrade.UpgradeTable;
+import dev.veldar.upgrade.Upgrades;
 
 /**
  * Test harness rules: every mock player is named test-mock-player, so distinct players are FakePlayers with random
@@ -343,15 +346,18 @@ public final class TestUtil {
 
 	// As connect, under a given name (online targets are still addressed by UUID in commands)
 	public static Connected connect(GameTestHelper helper, String name) {
-		MinecraftServer server = helper.getLevel().getServer();
+		return connect(helper.getLevel(), helper.absoluteVec(new Vec3(2.5, 1, 2.5)), name);
+	}
+
+	public static Connected connect(ServerLevel level, Vec3 at, String name) {
+		MinecraftServer server = level.getServer();
 		NameAndId who = new NameAndId(UUID.randomUUID(), name);
 		GameProfile profile = new GameProfile(who.id(), who.name());
 		CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
-		ServerPlayer player = new ServerPlayer(server, helper.getLevel(), profile, cookie.clientInformation());
+		ServerPlayer player = new ServerPlayer(server, level, profile, cookie.clientInformation());
 		Connection connection = new Connection(PacketFlow.SERVERBOUND);
 		EmbeddedChannel channel = new EmbeddedChannel(connection);
 		server.getPlayerList().placeNewPlayer(connection, player, cookie);
-		Vec3 at = helper.absoluteVec(new Vec3(2.5, 1, 2.5));
 		player.snapTo(at.x, at.y, at.z);
 		// A death of this player is vanilla (no obelisk) unless a test opts in: ObeliskTestUtil.optIn
 		ObeliskTestUtil.optOut(player);
@@ -377,6 +383,28 @@ public final class TestUtil {
 		}
 	}
 
+	public static void withUpgrades(UpgradeTable table, Runnable body) {
+		UpgradeTable saved = Upgrades.table();
+		try {
+			Upgrades.restore(table);
+			LoadoutService.invalidateAll();
+			body.run();
+		} finally {
+			Upgrades.restore(saved);
+			LoadoutService.invalidateAll();
+		}
+	}
+
+	/** Runs a generic dispatcher test with the standard stub and restores the shipped effect afterwards. */
+	public static void withStub(Identifier power, Runnable body) {
+		var previous = PowerEffects.register(power, PowerEffects.STUB);
+		try {
+			body.run();
+		} finally {
+			PowerEffects.register(power, previous);
+		}
+	}
+
 	/**
 	 * Runs body on the server's table with every price taken off (no Ether, no class): the tests of the dispatcher's walk
 	 * are about who fires and what is said, not about what it costs, and the Ether tests (ManaGameTest) use the shipped
@@ -386,7 +414,7 @@ public final class TestUtil {
 		withTable(table -> {
 			Map<Identifier, List<PowerGrant>> masters = new LinkedHashMap<>();
 			table.masters().forEach((master, grants) -> masters.put(master, grants.stream().map(g -> new PowerGrant(g.power(), g.source(), g.key(),
-				g.priority(), g.conditions(), g.minStage(), g.cooldownTicks(), g.params(), 0, Optional.empty())).toList()));
+				g.priority(), g.conditions(), g.minStage(), g.cooldownTicks(), g.params(), 0, Optional.empty(), g.requiresTuning())).toList()));
 			return new PowerTable(table.defs(), masters, table.rules(), table.revision());
 		}, body);
 	}
@@ -404,7 +432,7 @@ public final class TestUtil {
 		PowerDef def = defs.get(Veldar.id(power));
 		Map<String, Float> merged = new LinkedHashMap<>(def.params());
 		merged.putAll(params);
-		defs.put(def.id(), new PowerDef(def.id(), def.kind(), merged, def.property(), def.strength(), def.silentInCombat(), def.drip(), def.defaultOn()));
+		defs.put(def.id(), new PowerDef(def.id(), def.kind(), merged, def.property(), def.strength(), def.silentInCombat(), def.drip(), def.defaultOn(), def.skill()));
 		return new PowerTable(defs, base.masters(), base.rules(), base.revision());
 	}
 
@@ -433,7 +461,7 @@ public final class TestUtil {
 	 * The sword has no X grant either (as in the 0.1 table), so a held Суховей leaves X to the armor.
 	 */
 	public static void withLegacyX(Runnable body) {
-		withTable(table -> {
+		withStub(Veldar.id("leap"), () -> withTable(table -> {
 			Map<Identifier, PowerDef> defs = new LinkedHashMap<>(table.defs());
 			defs.put(Veldar.id("test_toggle"), new PowerDef(Veldar.id("test_toggle"), PowerKind.TOGGLE, Map.of()));
 			table = new PowerTable(defs, table.masters(), table.rules(), table.revision());
@@ -447,7 +475,7 @@ public final class TestUtil {
 			table = withMasterGrants(table, "dry_wind", grants -> grants.stream().filter(g -> g.key() != PowerKey.X).toList());
 			return withMasterGrants(table, "starfall", grants -> replace(grants, "leap", grant("leap", PowerKey.X, 10, 2, 800,
 				PowerCondition.EMPTY_MAIN_HAND, PowerCondition.LOOKING_AT_BLOCK)));
-		}, body);
+		}, body));
 	}
 
 	// The grants with the one of this power swapped for another

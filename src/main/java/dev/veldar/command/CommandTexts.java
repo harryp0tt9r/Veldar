@@ -31,13 +31,11 @@ public final class CommandTexts {
 	// What the main hand holds, when the command needs something else there
 	public static final String HAND_EMPTY = "veldar.cmd.hand.empty";
 	public static final String HAND_PLAIN = "veldar.cmd.hand.plain";
-	public static final String HAND_TWIN = "veldar.cmd.hand.twin";
 	public static final String HAND_UNKNOWN = "veldar.cmd.hand.unknown";
 	public static final String HAND_UNISSUED = "veldar.cmd.hand.unissued";
 	public static final String HAND_BLANK_ISSUED = "veldar.cmd.hand.blank_issued";
 
 	public static final String GIVE_DONE = "veldar.cmd.give.done";
-	public static final String GIVE_REISSUED = "veldar.cmd.give.reissued";
 	public static final String GIVE_ISSUED = "veldar.cmd.give.issued";
 	public static final String GIVE_ISSUED_UNOWNED = "veldar.cmd.give.issued_unowned";
 	public static final String GIVE_HAND = "veldar.cmd.give.hand";
@@ -70,6 +68,14 @@ public final class CommandTexts {
 	public static final String STAGE_DONE = "veldar.cmd.stage.done";
 	public static final String STAGE_RANGE = "veldar.cmd.stage.range";
 	public static final String STAGE_SAME = "veldar.cmd.stage.same";
+	public static final String TUNE_DONE = "veldar.cmd.tune.done";
+	public static final String TUNE_SAME = "veldar.cmd.tune.same";
+	public static final String TUNE_ALL_DONE = "veldar.cmd.tune.all_done";
+	public static final String TUNE_ALL_SAME = "veldar.cmd.tune.all_same";
+	public static final String TUNE_ALL_PARTIAL = "veldar.cmd.tune.all_partial";
+	public static final String TUNE_UNKNOWN = "veldar.cmd.tune.unknown";
+	public static final String TUNE_UNAVAILABLE = "veldar.cmd.tune.unavailable";
+	public static final String TUNE_MASTER_ONLY = "veldar.cmd.tune.master_only";
 	public static final String MEMORY_DONE = "veldar.cmd.memory.done";
 	public static final String MEMORY_COUNTER = "veldar.cmd.memory.counter";
 	public static final String MEMORY_NO_ARTIFACT = "veldar.cmd.memory.no_artifact";
@@ -83,9 +89,11 @@ public final class CommandTexts {
 	public static final String MANA_RESERVE = "veldar.cmd.mana.reserve";
 	public static final String MANA_OFFLINE = "veldar.cmd.mana.offline";
 	public static final String MANA_STATS_INCOME = "veldar.cmd.mana.stats.income";
+	public static final String MANA_STATS_CONSUMABLES = "veldar.cmd.mana.stats.consumables";
 	public static final String MANA_STATS_SPENT = "veldar.cmd.mana.stats.spent";
 	public static final String MANA_STATS_COMBAT = "veldar.cmd.mana.stats.combat";
 	public static final String MANA_STATS_WEAK = "veldar.cmd.mana.stats.weak";
+	public static final String MANA_STATS_COLD = "veldar.cmd.mana.stats.cold";
 	public static final String MANA_STATS_NONE = "veldar.cmd.mana.stats.none";
 	public static final String MANA_GROWTH_SET = "veldar.cmd.mana.growth.set";
 	public static final String MANA_GROWTH_CLEARED = "veldar.cmd.mana.growth.cleared";
@@ -119,7 +127,6 @@ public final class CommandTexts {
 	// The kinds /veldar info tells apart (HeldItem.Kind and an id of the table)
 	public static final String KIND_MASTER = "veldar.cmd.info.kind.master";
 	public static final String KIND_ARTIFACT = "veldar.cmd.info.kind.artifact";
-	public static final String KIND_TWIN = "veldar.cmd.info.kind.twin";
 	public static final String KIND_BLANK = "veldar.cmd.info.kind.blank";
 	public static final String KIND_UNISSUED = "veldar.cmd.info.kind.unissued";
 	public static final String KIND_UNKNOWN = "veldar.cmd.info.kind.unknown";
@@ -138,6 +145,7 @@ public final class CommandTexts {
 	public static final String HELP_ALLOW = "veldar.help.allow";
 	public static final String HELP_DENY = "veldar.help.deny";
 	public static final String HELP_STAGE = "veldar.help.stage";
+	public static final String HELP_TUNE = "veldar.help.tune";
 	public static final String HELP_ACCESS = "veldar.help.access";
 	public static final String HELP_INFO = "veldar.help.info";
 	public static final String HELP_MEMORY = "veldar.help.memory";
@@ -153,6 +161,7 @@ public final class CommandTexts {
 	public static final String ARG_PLAYER_OPT = "veldar.help.arg.player_opt";
 	public static final String ARG_STAGE = "veldar.help.arg.stage";
 	public static final String ARG_STAGE_OPT = "veldar.help.arg.stage_opt";
+	public static final String ARG_TUNING = "veldar.help.arg.tuning";
 	public static final String ARG_NUMBER = "veldar.help.arg.number";
 	public static final String ARG_COUNTER_OPT = "veldar.help.arg.counter_opt";
 	public static final String ARG_OPTIONAL = "veldar.help.arg.optional";
@@ -161,18 +170,19 @@ public final class CommandTexts {
 
 	// Every key above, for the lang test
 	public static final List<String> KEYS = List.of(CONSOLE_NICK, PLAYER_ONLY, ONE_PLAYER, UNKNOWN_MASTER, ONE_TARGET, HEARTH, NOT_ISSUED,
-		NOBODY, NONE, STAGE_NAMED, SUGGEST_HAND, SUGGEST_ALL, HAND_EMPTY, HAND_PLAIN, HAND_TWIN, HAND_UNKNOWN, HAND_UNISSUED,
-		HAND_BLANK_ISSUED, GIVE_DONE, GIVE_REISSUED, GIVE_ISSUED, GIVE_ISSUED_UNOWNED, GIVE_HAND, GIVE_DEAD, GIVE_STAGE_RANGE,
+		NOBODY, NONE, STAGE_NAMED, SUGGEST_HAND, SUGGEST_ALL, HAND_EMPTY, HAND_PLAIN, HAND_UNKNOWN, HAND_UNISSUED,
+		HAND_BLANK_ISSUED, GIVE_DONE, GIVE_ISSUED, GIVE_ISSUED_UNOWNED, GIVE_HAND, GIVE_DEAD, GIVE_STAGE_RANGE,
 		FRAME_DONE, FRAME_NOT_FRAMEABLE, FRAME_ALREADY, FRAME_EMPTY_OTHER, OWNER_DONE, OWNER_ADOPTED, OWNER_ADOPTED_UNISSUED, OWNER_SAME,
 		ALLOW_DONE, ALLOW_SAME, ALLOW_OWNER, ALLOW_ALL_SAME, ALLOW_FULL, NONE_ISSUED, DENY_DONE, DENY_OWNER_GONE, DENY_SAME, DENY_ALL_SAME,
-		ACCESS_LIST, ACCESS_NONE, ACCESS_OWNER, STAGE_DONE, STAGE_RANGE, STAGE_SAME, MEMORY_DONE, MEMORY_COUNTER, MEMORY_NO_ARTIFACT,
-		MEMORY_BAD_COUNTER, MEMORY_FULL, COOLDOWN_RESET_DONE, MANA_STATUS, MANA_DONE, MANA_RESERVE, MANA_OFFLINE, MANA_STATS_INCOME, MANA_STATS_SPENT, MANA_STATS_COMBAT, MANA_STATS_WEAK, MANA_STATS_NONE,
+		ACCESS_LIST, ACCESS_NONE, ACCESS_OWNER, STAGE_DONE, STAGE_RANGE, STAGE_SAME, TUNE_DONE, TUNE_SAME, TUNE_ALL_DONE, TUNE_ALL_SAME,
+		TUNE_ALL_PARTIAL, TUNE_UNKNOWN, TUNE_UNAVAILABLE, TUNE_MASTER_ONLY, MEMORY_DONE, MEMORY_COUNTER, MEMORY_NO_ARTIFACT,
+		MEMORY_BAD_COUNTER, MEMORY_FULL, COOLDOWN_RESET_DONE, MANA_STATUS, MANA_DONE, MANA_RESERVE, MANA_OFFLINE, MANA_STATS_INCOME, MANA_STATS_CONSUMABLES, MANA_STATS_SPENT, MANA_STATS_COMBAT, MANA_STATS_WEAK, MANA_STATS_COLD, MANA_STATS_NONE,
 		MANA_GROWTH_SET, MANA_GROWTH_CLEARED, HEARTH_STATUS, HEARTH_MISSING, HEARTH_NONE, HEARTH_GIVEN, HEARTH_CLEARED,
 		INFO_HEADER, INFO_KIND, INFO_IDS, INFO_ID, INFO_STAGE, INFO_SOCKETS, INFO_OWNER, INFO_ALLOWED, INFO_MEMORY, INFO_NOTCHES,
 		INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED, LIST_UNKNOWN, KIND_MASTER,
-		KIND_ARTIFACT, KIND_TWIN, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_KEY_H, HELP_TOOLTIP, HELP_HELP,
-		HELP_ADMIN, HELP_GIVE, HELP_FRAME, HELP_OWNER, HELP_ALLOW, HELP_DENY, HELP_STAGE, HELP_ACCESS, HELP_INFO, HELP_MEMORY,
-		HELP_COOLDOWN_RESET, HELP_HEARTH, HELP_MANA, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_STAGE_OPT, ARG_NUMBER,
+		KIND_ARTIFACT, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_KEY_H, HELP_TOOLTIP, HELP_HELP,
+		HELP_ADMIN, HELP_GIVE, HELP_FRAME, HELP_OWNER, HELP_ALLOW, HELP_DENY, HELP_STAGE, HELP_TUNE, HELP_ACCESS, HELP_INFO, HELP_MEMORY,
+		HELP_COOLDOWN_RESET, HELP_HEARTH, HELP_MANA, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_STAGE_OPT, ARG_TUNING, ARG_NUMBER,
 		ARG_COUNTER_OPT, ARG_OPTIONAL, ARG_HEARTH, ARG_MANA);
 
 	private CommandTexts() {
@@ -211,6 +221,10 @@ public final class CommandTexts {
 
 	public static Component stageOptional() {
 		return Component.translatable(ARG_STAGE_OPT);
+	}
+
+	public static Component tuning() {
+		return Component.translatable(ARG_TUNING, Texts.TARGET_ALL);
 	}
 
 	public static Component number() {

@@ -5,15 +5,26 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworkin
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
+import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 
 import eu.pb4.graves.registry.GraveBlockEntity;
 
 import dev.veldar.Veldar;
+import dev.veldar.crafting.CraftingStations;
+import dev.veldar.crafting.CrystalChargerRenderer;
+import dev.veldar.crafting.FoundryScreen;
+import dev.veldar.crafting.WorkbenchRenderer;
+import dev.veldar.crafting.WorkbenchScreen;
+import dev.veldar.crucible.CrucibleBlockEntities;
+import dev.veldar.crucible.CrucibleRenderer;
+import dev.veldar.crucible.PedestalRenderer;
 import dev.veldar.grave.ObeliskRenderer;
 import dev.veldar.hud.HudConfig;
+import dev.veldar.net.ConsumableRefusalPayload;
 import dev.veldar.net.MasterViewPayload;
 import dev.veldar.net.PowerTablePayload;
+import dev.veldar.net.VersionCheck;
 import dev.veldar.net.VersionHelloPayload;
 import dev.veldar.net.VersionReplyPayload;
 
@@ -21,8 +32,15 @@ public class VeldarClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		ArtifactTooltip.register();
+		MenuScreens.register(CraftingStations.FOUNDRY_MENU, FoundryScreen::new);
+		MenuScreens.register(CraftingStations.WORKBENCH_MENU, WorkbenchScreen::new);
+		InfusionTooltip.register();
 		// The name and the cause carved on the death obelisk (the block entity of the module veldar-graves); the block is its own model
-		BlockEntityRenderers.register(GraveBlockEntity.BLOCK_ENTITY_TYPE, ObeliskRenderer::new);
+		BlockEntityRenderers.register(GraveBlockEntity.BLOCK_ENTITY_TYPE, context -> new ObeliskRenderer());
+		BlockEntityRenderers.register(CrucibleBlockEntities.CRUCIBLE, CrucibleRenderer::new);
+		BlockEntityRenderers.register(CrucibleBlockEntities.PEDESTAL, PedestalRenderer::new);
+		BlockEntityRenderers.register(CraftingStations.CHARGER_ENTITY, context -> new CrystalChargerRenderer());
+		BlockEntityRenderers.register(CraftingStations.WORKBENCH_ENTITY, context -> new WorkbenchRenderer());
 		// The registry view: replaced on every payload, dropped with the connection
 		ClientPlayNetworking.registerGlobalReceiver(MasterViewPayload.TYPE, (payload, context) -> ClientMasterView.set(payload));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientMasterView.clear());
@@ -31,18 +49,31 @@ public class VeldarClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientPowerTable.clear());
 		// The marks of the Обход: kept per session, outlined by the client mixins, dropped with the connection
 		ClientPatrol.register();
+		ClientAdder.register();
+		ClientBindweed.register();
+		ClientEarthworks.register();
+		ClientStarRoad.register();
 		// The Ether: the payload receiver, the view object and the flask in its corner (ManaHud), the price quote, the signs
 		// row and its payload, and the settings command of the flask; all dropped with the connection
 		HudConfig.reload();
 		ManaHud.register();
+		ChillOverlay.register();
+		EtherColdAudio.register();
+		ClientPlayNetworking.registerGlobalReceiver(ConsumableRefusalPayload.TYPE, (payload, context) -> {
+			var player = context.player();
+			if (player.isUsingItem() && player.getUsedItemHand() == payload.hand() && player.getUseItem().is(payload.item())) {
+				player.stopUsingItem();
+			}
+		});
 		ClientSigns.register();
 		SignRow.register();
 		HudSettingsCommand.register();
 		// The version handshake: the server decides, the client only answers with its version
 		ClientConfigurationNetworking.registerGlobalReceiver(VersionHelloPayload.TYPE,
-			(payload, context) -> context.responseSender().sendPacket(new VersionReplyPayload(Veldar.version())));
+			(payload, context) -> context.responseSender().sendPacket(new VersionReplyPayload(VersionCheck.protocolVersion())));
 		StrangerPrediction.register();
 		VeldarKeys.register();
+		AbilityScreen.register();
 		ArmorCooldownHud.register();
 		Veldar.LOGGER.info("Veldar client loaded");
 	}

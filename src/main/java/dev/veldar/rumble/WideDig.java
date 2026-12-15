@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -134,6 +135,12 @@ public final class WideDig {
 			given = true;
 			job.last();
 			return targets;
+		}
+
+		@Override
+		public BlockBreaker.Verdict before(BlockBreaker.Job job, BlockBreaker.Target target) {
+			LoadoutEntry entry = LoadoutService.sounding(player, POWER);
+			return entry != null && job.instance().equals(entry.instance()) ? BlockBreaker.Verdict.BREAK : BlockBreaker.Verdict.STOP;
 		}
 
 		@Override

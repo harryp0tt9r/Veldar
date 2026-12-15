@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.function.ToLongFunction;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -37,6 +38,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -55,8 +57,7 @@ import dev.veldar.power.table.PowerTable;
 /**
  * Гон (0.2.12, docs/powers/snake_tongue.md «Ступень 1», docs/dev/powers/snake_tongue.md «Гон»): the След an arrow of the genuine
  * bow lays on an enemy mob, who can carry one, its 12 s and its refresh, the limits of the short marks, the 20% an arrow of any
- * player deals to a marked mob (and the arrows and blows that deal none), the course correction at the shot (the cone of 6
- * degrees, 32 blocks, a clear line, the smallest angle, a real turn, the drop paid once, weak under the line, the flag), and what
+ * player deals to a marked mob (and the arrows and blows that deal none), the course correction at the shot (near-miss window, one turn, 32 blocks, a clear line, the smallest angle, a real turn, the drop paid once, weak under the line, the flag), and what
  * the viewers see. The scene is a real survival player of the player list with the stage-1 bow; it stands at the height of 250
  * blocks, away from every other test's mobs and blocks, and the mobs stand still in the air (no AI, no fall). Arrows are real:
  * the bow's own releaseUsing makes and turns them, and the tests fly them tick by tick as the world would. The clock of the
@@ -196,7 +197,10 @@ public class ChaseGameTest {
 
 		/** Flies the arrow tick by tick the way the world would, until it is gone or this many ticks passed. */
 		void fly(AbstractArrow arrow, int ticks) {
-			for (int i = 0; i < ticks && !arrow.isRemoved(); i++) arrow.tick();
+			for (int i = 0; i < ticks && !arrow.isRemoved(); i++) {
+				arrow.tickCount++;
+				arrow.tick();
+			}
 		}
 
 		@Override
@@ -226,6 +230,11 @@ public class ChaseGameTest {
 				body.run(s);
 			}
 		}, "snake_tongue");
+	}
+
+	// The longer flight and legacy cone tests opt into a larger window to isolate their original assertions.
+	private static void wideMissScene(GameTestHelper helper, Case body) {
+		TestUtil.withTable(table -> TestUtil.withParams(table, "chase", Map.of("near_miss", 4F)), () -> scene(helper, body));
 	}
 
 	private static void same(GameTestHelper helper, float actual, float expected, String what) {
@@ -542,7 +551,7 @@ public class ChaseGameTest {
 	@GameTest
 	public void aSteeredArrowHitsAStillTarget(GameTestHelper helper) {
 		for (double distance : new double[] {20.0, 30.0}) {
-			scene(helper, s -> {
+			wideMissScene(helper, s -> {
 				Zombie z = s.target(distance, 3);
 				Chase.lay(s.player(), z);
 				long expires = Chase.expires(z);
@@ -569,7 +578,7 @@ public class ChaseGameTest {
 	 */
 	@GameTest
 	public void theSolvedFlightPassesThroughTheMiddle(GameTestHelper helper) {
-		TestUtil.withTable(table -> TestUtil.withParams(table, "chase", Map.of("steer_spread", 0F)), () -> {
+		TestUtil.withTable(table -> TestUtil.withParams(table, "chase", Map.of("steer_spread", 0F, "near_miss", 4F)), () -> {
 			for (double distance : new double[] {20.0, 30.0}) {
 				scene(helper, s -> {
 					Zombie z = s.target(distance, 3);
@@ -615,10 +624,10 @@ public class ChaseGameTest {
 		helper.succeed();
 	}
 
-	/** The cone is 6 degrees (half-angle): 5.9 is turned and paid, 6.1 is not. */
+	/** An existing datapack can constrain the additional acquisition cone. */
 	@GameTest
-	public void theConeIsSixDegrees(GameTestHelper helper) {
-		scene(helper, s -> {
+	public void configuredConeStillRespectsSixDegrees(GameTestHelper helper) {
+		TestUtil.withTable(table -> TestUtil.withParams(table, "chase", Map.of("cone_degrees", 6F, "near_miss", 4F)), () -> scene(helper, s -> {
 			Zombie inside = s.target(20, 5.9);
 			Chase.lay(s.player(), inside);
 			AbstractArrow arrow = s.shoot();
@@ -631,10 +640,98 @@ public class ChaseGameTest {
 			Zombie outside = s.target(20, 6.1);
 			Chase.lay(s.player(), outside);
 			AbstractArrow plain = s.shoot();
-			helper.assertValueEqual(ManaService.centi(s.player()), 1000, Component.literal("6.1 degrees: not turned, nothing paid"));
+			helper.assertValueEqual(ManaService.centi(s.player()), 1000, Component.literal("6.1 degrees: nothing paid"));
 			near(helper, bearing(plain.getDeltaMovement()), 0.0, 2.0, "6.1 degrees: as aimed");
 			s.fly(plain, 60);
 			same(helper, outside.getHealth(), 1000.0F, "and passes by");
+		}));
+		helper.succeed();
+	}
+
+	@GameTest
+	public void shippedWindowCorrectsNearMissesButLeavesDirectAndDistantShotsAlone(GameTestHelper helper) {
+		scene(helper, s -> {
+			Zombie direct = s.zombie(s.x, SKY + 0.48, s.z + 8);
+			Zombie flank = s.zombie(s.x + 0.90, SKY + 0.48, s.z + 8);
+			Chase.lay(s.player(), direct);
+			Chase.lay(s.player(), flank);
+			AbstractArrow arrow = s.shoot();
+			helper.assertValueEqual(ManaService.centi(s.player()), 1000, "already hitting is free");
+			s.fly(arrow, 8);
+			helper.assertTrue(direct.getHealth() < 1000, "the intended direct hit lands");
+			helper.assertValueEqual(flank.getHealth(), 1000F, "a second mark does not divert a direct hit");
+
+			Chase.clear(direct);
+			direct.discard();
+			AbstractArrow guided = s.shoot();
+			near(helper, bearing(guided.getDeltaMovement()), 6.4, 0.5, "the close miss visibly turns");
+			helper.assertValueEqual(ManaService.centi(s.player()), 980, "one turn costs one drop");
+			s.fly(guided, 8);
+			helper.assertTrue(flank.getHealth() < 1000, "the corrected arrow hits");
+		});
+		scene(helper, s -> {
+			Zombie far = s.zombie(s.x + 1.65, SKY + 0.48, s.z + 12);
+			Zombie behind = s.zombie(s.x, SKY + 0.48, s.z - 4);
+			Chase.lay(s.player(), far);
+			Chase.lay(s.player(), behind);
+			AbstractArrow plain = s.shoot();
+			near(helper, bearing(plain.getDeltaMovement()), 0.0, 2.0, "the actual path misses the mark by more than one block");
+			helper.assertValueEqual(ManaService.centi(s.player()), 1000, "the distant miss and the mob behind are free");
+			s.fly(plain, 8);
+			helper.assertValueEqual(far.getHealth(), 1000F, "no course correction to the farther mob");
+			helper.assertValueEqual(behind.getHealth(), 1000F, "no course correction behind the shooter");
+		});
+		helper.succeed();
+	}
+
+	@GameTest
+	public void aGrazingInterceptionAtAClosedGateRefusesTheTurn(GameTestHelper helper) {
+		scene(helper, s -> {
+			Zombie marked = s.zombie(s.x + 0.90, SKY + 0.48, s.z + 12.0);
+			Zombie interceptor = s.zombie(s.x + 1.12, SKY + 0.48, s.z + 9.90);
+			Chase.lay(s.player(), marked);
+			BlockPos gate = BlockPos.containing(s.x + 1, SKY + 1, s.z + 10);
+			s.level.setBlock(gate, Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.EAST), 2);
+			try {
+				AbstractArrow plain = s.shoot();
+				helper.assertValueEqual(ManaService.centi(s.player()), 1000, "the caught trajectory does not cost a drop");
+				s.fly(plain, 8);
+				same(helper, marked.getHealth(), 1000F, "the original shot still misses the marked mob");
+				same(helper, interceptor.getHealth(), 1000F, "the original shot still misses the interceptor");
+				plain.discard();
+				interceptor.discard();
+				AbstractArrow corrected = s.shoot();
+				helper.assertValueEqual(ManaService.centi(s.player()), 980, "the gate alone leaves room for correction");
+				s.fly(corrected, 8);
+				helper.assertTrue(marked.getHealth() < 1000F, "the paid arrow hits through the clear lane");
+			} finally {
+				s.level.setBlock(gate, Blocks.AIR.defaultBlockState(), 2);
+			}
+		});
+		helper.succeed();
+	}
+
+	@GameTest
+	public void shippedWindowPicksTheNarrowerOfTwoMarksAndHonorsTheTurnCap(GameTestHelper helper) {
+		scene(helper, s -> {
+			Zombie narrower = s.zombie(s.x + 0.75, SKY + 0.48, s.z + 8.0);
+			Zombie wider = s.zombie(s.x - 0.95, SKY + 0.48, s.z + 8.0);
+			Chase.lay(s.player(), wider);
+			Chase.lay(s.player(), narrower);
+			TestUtil.withTable(table -> TestUtil.withParams(table, "chase", Map.of("max_turn_degrees", 2F)), () -> {
+				AbstractArrow plain = s.shoot();
+				helper.assertValueEqual(ManaService.centi(s.player()), 1000, "a required turn above the cap cannot spend the drop");
+				s.fly(plain, 8);
+				helper.assertValueEqual(narrower.getHealth(), 1000F, "the capped correction leaves the original miss");
+				helper.assertValueEqual(wider.getHealth(), 1000F, "the other mark is outside the cap too");
+				plain.discard();
+			});
+			AbstractArrow guided = s.shoot();
+			near(helper, bearing(guided.getDeltaMovement()), 5.4, 0.5, "the candidate closest to the aim wins");
+			helper.assertValueEqual(ManaService.centi(s.player()), 980, "one turn is paid");
+			s.fly(guided, 8);
+			helper.assertTrue(narrower.getHealth() < 1000, "the nearer angle is hit");
+			helper.assertValueEqual(wider.getHealth(), 1000F, "the other eligible mark is left alone");
 		});
 		helper.succeed();
 	}
@@ -642,7 +739,7 @@ public class ChaseGameTest {
 	/** The range is 32 blocks: 31.9 is turned, 32.1 is not. */
 	@GameTest
 	public void theRangeIsThirtyTwoBlocks(GameTestHelper helper) {
-		scene(helper, s -> {
+		wideMissScene(helper, s -> {
 			Zombie far = s.target(32.1, 0);
 			Chase.lay(s.player(), far);
 			AbstractArrow plain = s.shoot();
@@ -663,7 +760,7 @@ public class ChaseGameTest {
 	/** A block in the line from the eyes to the mob: no turn, no drop. With the wall gone the same shot turns. */
 	@GameTest
 	public void aWallStopsTheSteer(GameTestHelper helper) {
-		scene(helper, s -> {
+		wideMissScene(helper, s -> {
 			Zombie z = s.target(20, 3);
 			Chase.lay(s.player(), z);
 			List<BlockPos> wall = new ArrayList<>();
@@ -690,7 +787,7 @@ public class ChaseGameTest {
 	/** Of two marked mobs in the cone the smaller angle wins, whichever is nearer. */
 	@GameTest
 	public void theSmallestAngleWins(GameTestHelper helper) {
-		scene(helper, s -> {
+		wideMissScene(helper, s -> {
 			Zombie wide = s.target(12, -4.5);
 			Zombie narrow = s.target(25, 1.5);
 			Chase.lay(s.player(), wide);
@@ -706,8 +803,8 @@ public class ChaseGameTest {
 			Chase.clear(wide);
 			wide.discard();
 			ManaService.fill(s.player());
-			Zombie near = s.target(10, 2);
-			Zombie far = s.target(24, 2);
+			Zombie near = s.target(10, 4.5);
+			Zombie far = s.target(24, 4.5);
 			Chase.lay(s.player(), far);
 			Chase.lay(s.player(), near);
 			AbstractArrow second = s.shoot();
@@ -720,7 +817,7 @@ public class ChaseGameTest {
 	/** Anyone's След counts: a mob marked by another player is steered at for this shooter, who pays the drop. */
 	@GameTest
 	public void anyonesMarkCounts(GameTestHelper helper) {
-		scene(helper, s -> {
+		wideMissScene(helper, s -> {
 			TestUtil.Connected friend = s.add(6, 0);
 			Zombie z = s.target(20, 3);
 			Chase.lay(friend.player(), z);
@@ -739,7 +836,7 @@ public class ChaseGameTest {
 	 */
 	@GameTest
 	public void underTheLineTheArrowFliesAsAimed(GameTestHelper helper) {
-		scene(helper, s -> {
+		wideMissScene(helper, s -> {
 			ServerPlayer p = s.player();
 			Zombie z = s.target(20, 3);
 			Chase.lay(p, z);
@@ -773,7 +870,7 @@ public class ChaseGameTest {
 	 */
 	@GameTest
 	public void noRealTurnNoDrop(GameTestHelper helper) {
-		TestUtil.withTable(table -> TestUtil.withParams(table, "chase", Map.of("steer_spread", 0F)), () -> scene(helper, s -> {
+		TestUtil.withTable(table -> TestUtil.withParams(table, "chase", Map.of("steer_spread", 0F, "near_miss", 4F)), () -> scene(helper, s -> {
 			Zombie z = s.target(20, 3);
 			Chase.lay(s.player(), z);
 			AbstractArrow arrow = s.shoot();
@@ -791,7 +888,7 @@ public class ChaseGameTest {
 	/** An arrow is steered once, at the shot: a mob that walks off after it is not followed. */
 	@GameTest
 	public void inFlightTheArrowIsNotSteered(GameTestHelper helper) {
-		scene(helper, s -> {
+		wideMissScene(helper, s -> {
 			Zombie z = s.target(20, 3);
 			Chase.lay(s.player(), z);
 			AbstractArrow arrow = s.shoot();
@@ -807,7 +904,7 @@ public class ChaseGameTest {
 	/** Creative and spectator drops are free (DripService): the arrow is turned, the Ether stays. */
 	@GameTest
 	public void aCreativeShooterPaysNothing(GameTestHelper helper) {
-		scene(helper, s -> {
+		wideMissScene(helper, s -> {
 			s.player().setGameMode(GameType.CREATIVE);
 			Zombie z = s.target(20, 3);
 			Chase.lay(s.player(), z);
@@ -837,7 +934,7 @@ public class ChaseGameTest {
 
 	// ----- What the viewers see
 
-	/** The tag and the steer are the bow's: a twin of the bow does not shoot at all, so it tags and turns nothing. */
+	/** The tag and the steer are the bow's: a stranger’s bow does not shoot at all, so it tags and turns nothing. */
 	@GameTest
 	public void aStrangersBowTagsNothing(GameTestHelper helper) {
 		scene(helper, s -> {
@@ -867,7 +964,7 @@ public class ChaseGameTest {
 	/** A paid turn is a spark of swamp dust at the arrow and a faint hiss heard 8 blocks; a shot with no turn makes neither. */
 	@GameTest
 	public void aTurnSparksAndHisses(GameTestHelper helper) {
-		scene(helper, s -> {
+		wideMissScene(helper, s -> {
 			Zombie z = s.target(20, 3);
 			Chase.lay(s.player(), z);
 			s.owner.sent();

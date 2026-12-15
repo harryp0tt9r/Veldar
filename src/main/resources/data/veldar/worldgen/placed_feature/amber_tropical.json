@@ -1,0 +1,32 @@
+{
+	"feature": "veldar:amber_buried",
+	"placement": [
+		{
+			"type": "minecraft:rarity_filter",
+			"chance": 2
+		},
+		{
+			"type": "minecraft:in_square"
+		},
+		{
+			"type": "minecraft:height_range",
+			"height": {
+				"type": "minecraft:uniform",
+				"min_inclusive": {
+					"absolute": -54
+				},
+				"max_inclusive": {
+					"absolute": 50
+				}
+			}
+		},
+		{
+			"type": "veldar:crystal_location",
+			"dimension": "minecraft:overworld",
+			"surface_biome": "veldar:amber_tropical"
+		},
+		{
+			"type": "minecraft:biome"
+		}
+	]
+}

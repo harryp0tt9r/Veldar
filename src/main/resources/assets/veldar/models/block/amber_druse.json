@@ -1,0 +1,154 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"mineral": "veldar:block/amber_druse", "particle": "#mineral"},
+  "elements": [
+    {
+      "name": "Stone fragment",
+      "from": [3.5, 0, 4.5],
+      "to": [11, 0.9, 11.75],
+      "faces": {
+        "up": {"uv": [12, 0, 16, 6], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Stone fragment",
+      "from": [6.1, 0, 4.1],
+      "to": [12.25, 1.15, 10.6],
+      "faces": {
+        "up": {"uv": [12, 8, 16, 14], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Stone fragment",
+      "from": [3.75, 0, 9.9],
+      "to": [6.25, 0.7, 12.25],
+      "faces": {
+        "up": {"uv": [12, 0, 16, 6], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Stone fragment",
+      "from": [10.4, 0, 4.0],
+      "to": [12.8, 0.65, 6.8],
+      "faces": {
+        "up": {"uv": [12, 8, 16, 14], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Large rounded amber mass",
+      "from": [6.55, 0.58, 7.15],
+      "to": [10.85, 5.09, 10.85],
+      "rotation": {"origin": [8.7, 0.58, 9.0], "axis": "y", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Large rounded amber mass \u2022 bevel",
+      "from": [7.031, 5.09, 7.631],
+      "to": [10.369, 5.65, 10.369],
+      "rotation": {"origin": [8.7, 0.58, 9.0], "axis": "y", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Low warm amber mass",
+      "from": [4.15, 0.58, 5.725],
+      "to": [7.45, 3.29, 8.275],
+      "rotation": {"origin": [5.8, 0.58, 7.0], "axis": "y", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Low warm amber mass \u2022 bevel",
+      "from": [4.482, 3.29, 6.056],
+      "to": [7.118, 3.85, 7.944],
+      "rotation": {"origin": [5.8, 0.58, 7.0], "axis": "y", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Amber chip at the edge",
+      "from": [9.65, 0.58, 5.6],
+      "to": [12.15, 2.44, 7.6],
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Amber chip at the edge \u2022 bevel",
+      "from": [9.91, 2.44, 5.86],
+      "to": [11.89, 3.0, 7.34],
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Amber chip in front",
+      "from": [7.025, 0.58, 4.325],
+      "to": [8.775, 1.742, 5.875],
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Amber chip in front \u2022 bevel",
+      "from": [7.227, 1.742, 4.526],
+      "to": [8.574, 2.15, 5.673],
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    }
+  ]
+}

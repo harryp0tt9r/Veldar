@@ -1,6 +1,7 @@
 package dev.veldar.test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -23,7 +24,9 @@ import dev.veldar.master.MasterService;
 import dev.veldar.net.ManaPayload;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.EffectResult;
+import dev.veldar.power.GrantSource;
 import dev.veldar.power.KeyPressHandler;
+import dev.veldar.power.ManaClass;
 import dev.veldar.power.Notice;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerEffect;
@@ -33,6 +36,8 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTable;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues.Cue;
 
 /**
@@ -48,8 +53,10 @@ public class ManaCostGameTest {
 	private static final Identifier WICKET = TestUtil.id("wicket");
 	private static final Identifier BULWARK = TestUtil.id("bulwark");
 	private static final Identifier TRENCH = TestUtil.id("trench");
-	private static final Identifier PITFALL = TestUtil.id("pitfall");
+	private static final Identifier REMAINDER_EVENT = TestUtil.id("bulwark");
 	private static final Identifier RADUNITSA = TestUtil.id("radunitsa");
+	private static final PowerGrant TEST_REACTION = new PowerGrant(RADUNITSA, GrantSource.MASTER, PowerKey.NONE, 30,
+		List.of(), 3, 0, Map.of(), 4, Optional.of(ManaClass.REACTION));
 
 	private static DispatchReport press(GameTestHelper helper, FakePlayer player, PowerKey key) {
 		DispatchReport report = KeyPressHandler.handle(player, key);
@@ -68,10 +75,10 @@ public class ManaCostGameTest {
 		return report.steps().stream().map(s -> s.power().getPath() + " " + s.outcome()).toList();
 	}
 
-	// A tier-3 master of the player in the inventory: the reserve is 19 (the loadout sees only the hand and the armor)
-	private static void reserveNineteen(GameTestHelper helper, FakePlayer p) {
+	// A tier-3 master in the inventory adds 9 to the reserve without joining the loadout.
+	private static void addTierThreeMaster(GameTestHelper helper, FakePlayer p, int expectedReserve) {
 		p.getInventory().setItem(20, ManaTestUtil.tiered(helper, "dry_wind", p.nameAndId(), 1, 3));
-		helper.assertValueEqual(ManaRules.reserve(p), 19, Component.literal("reserve 19"));
+		helper.assertValueEqual(ManaRules.reserve(p), expectedReserve, Component.literal("reserve with a tier-3 master"));
 	}
 
 	/**
@@ -80,7 +87,7 @@ public class ManaCostGameTest {
 	 */
 	@GameTest
 	public void successSpendsAndStartsTheCooldown(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
@@ -96,17 +103,16 @@ public class ManaCostGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "great_serpent");
+		}, "great_serpent"));
 		helper.succeed();
 	}
 
 	/**
-	 * A refusal spends nothing and starts nothing: 3.99 of 10 against a price of 6 -> the NOT_ENOUGH cue, the Ether as it
-	 * was, the cooldown ready, no payload, no accounting.
+	 * A shortfall on Bindweed displays its refusal sign. Ether and the cooldown are unchanged, with no mana payload or accounting.
 	 */
 	@GameTest
 	public void refusalSpendsNothing(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
@@ -114,7 +120,9 @@ public class ManaCostGameTest {
 				rig.clear();
 				DispatchReport report = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(report), List.of("bindweed NO_MANA"), Component.literal("steps"));
-				assertCues(helper, report, "the single refusal", Cue.NOT_ENOUGH);
+				assertCues(helper, report, "the refusal has no audio or text");
+				helper.assertTrue(SignService.signs(p).stream().anyMatch(sign -> sign.id().equals(SignIds.BINDWEED_REFUSED)
+					&& sign.number() == 6), "the refusal sign shows the cost in Ether");
 				helper.assertValueEqual(ManaService.centi(p), 399, Component.literal("nothing taken"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 				helper.assertValueEqual(rig.payloads(), List.of(), Component.literal("nothing told"));
@@ -128,7 +136,7 @@ public class ManaCostGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "great_serpent");
+		}, "great_serpent"));
 		helper.succeed();
 	}
 
@@ -167,7 +175,7 @@ public class ManaCostGameTest {
 		} finally {
 			PowerEffects.register(BINDWEED, previous);
 		}
-		helper.assertTrue(PowerEffects.isStub(BINDWEED), "the stub is back");
+		helper.assertTrue(PowerEffects.hasCodeEffect(BINDWEED), "the real Bindweed effect is restored");
 		helper.succeed();
 	}
 
@@ -177,7 +185,7 @@ public class ManaCostGameTest {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 19);
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 
 				// Обход (work, 2) against the Калитка (event, 12): 1 is too little for the price, and the rule would refuse too -> the Ether
@@ -218,7 +226,7 @@ public class ManaCostGameTest {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 19);
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
 				ManaService.set(p, 1200);
@@ -233,8 +241,8 @@ public class ManaCostGameTest {
 	}
 
 	/**
-	 * Z with two events and Ether for one: the second is refused without being counted, and the press sounds the first's
-	 * stub (REFUSE) and then the NOT_ENOUGH of the second; alone the same refusal is the NOT_ENOUGH alone.
+	 * Z with two events and Ether for one: the second is refused without being counted, and the press sounds the real
+	 * Калитка's ACK and then the NOT_ENOUGH of the second; alone the same refusal is the NOT_ENOUGH alone.
 	 */
 	@GameTest
 	public void mergedZLine(GameTestHelper helper) {
@@ -245,7 +253,7 @@ public class ManaCostGameTest {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
 				DispatchReport merged = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(merged), List.of("wicket FIRED", "bulwark NO_MANA"), Component.literal("steps"));
-				assertCues(helper, merged, "the stub, then the lack", Cue.REFUSE, Cue.NOT_ENOUGH);
+				assertCues(helper, merged, "the acknowledgement, then the lack", Cue.ACK, Cue.NOT_ENOUGH);
 				helper.assertValueEqual(merged.fired(), List.of(WICKET), Component.literal("a refusal is not a firing"));
 				helper.assertTrue(CooldownService.ready(p, BULWARK), "the refused power starts no cooldown");
 
@@ -268,10 +276,10 @@ public class ManaCostGameTest {
 	 */
 	@GameTest
 	public void crowdedZPressSoundsOnce(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(TestUtil.id("waymarks"), () -> TestUtil.withStub(TestUtil.id("leap"), () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 19);
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId(), 2));
@@ -312,12 +320,12 @@ public class ManaCostGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "dry_wind", "night_hag", "iron_heart", "storm_petrel", "starfall");
+		}, "dry_wind", "night_hag", "iron_heart", "storm_petrel", "starfall")));
 		helper.succeed();
 	}
 
 	/**
-	 * The price is cut to the reserve when above it (the Заслон costs 14 and the reserve is 10: all of it), free at 0 or with
+	 * The price is cut to the reserve when above it (the Заслон costs 14 with an owned chestpiece and the reserve is 13: all of it), free at 0 or with
 	 * no class, and a reaction or a drop is not a key press' business. At least 1 when the price is above 0.
 	 */
 	@GameTest
@@ -327,16 +335,17 @@ public class ManaCostGameTest {
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 3));
 				ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
-				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 10, Component.literal("14 cut to the reserve of 10"));
-				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 10, Component.literal("12 cut to 10"));
+				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 13, Component.literal("14 cut to the reserve of 13"));
+				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 12, Component.literal("12 fits the reserve of 13"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "tocsin")), 0, Component.literal("no class: free"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "heavy_hit")), 0, Component.literal("a drop is paid by drip"));
-				reserveNineteen(helper, p);
-				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 14, Component.literal("14 within a reserve of 19"));
+				addTierThreeMaster(helper, p, 22);
+				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 14, Component.literal("14 within a reserve of 22"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 12, Component.literal("12"));
 
 				ItemStack hoe = TestUtil.master(helper, "earth_rumble", p.nameAndId(), 3);
-				helper.assertValueEqual(ManaService.cost(p, grant(hoe, "radunitsa")), 0, Component.literal("a reaction is paid when it triggers"));
+				helper.assertValueEqual(ManaService.cost(p, TEST_REACTION), 0, Component.literal("a reaction is paid when it triggers"));
+				helper.assertValueEqual(ManaService.cost(p, grant(hoe, "radunitsa")), 4, Component.literal("the contour is a work power"));
 				helper.assertValueEqual(ManaService.cost(p, grant(hoe, "trench")), 3, Component.literal("a work power"));
 
 				// A price of 0 in a class, and the multiplier hook: at least 1 above 0, up with a bigger factor, cut to the reserve
@@ -352,7 +361,7 @@ public class ManaCostGameTest {
 					ManaHooks.setCostMultiplier((player, g) -> 1.5);
 					helper.assertValueEqual(ManaService.cost(p, patrol), 3, Component.literal("2 x 1.5"));
 					ManaHooks.setCostMultiplier((player, g) -> 100.0);
-					helper.assertValueEqual(ManaService.cost(p, patrol), 19, Component.literal("200 cut to the reserve of 19"));
+					helper.assertValueEqual(ManaService.cost(p, patrol), 22, Component.literal("200 cut to the reserve of 22"));
 				} finally {
 					ManaHooks.setCostMultiplier(before);
 				}
@@ -379,7 +388,7 @@ public class ManaCostGameTest {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			ManaHooks.CostMultiplier before = ManaHooks.setCostMultiplier(null);
 			try {
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 19);
 				PowerGrant flare = grant(TestUtil.master(helper, "lodestar", p.nameAndId(), 3), "flare");
 				PowerGrant bulwark = grant(TestUtil.master(helper, "iron_heart", p.nameAndId(), 3), "bulwark");
 				PowerGrant patrol = grant(TestUtil.master(helper, "night_hag", p.nameAndId(), 1), "patrol");
@@ -412,7 +421,7 @@ public class ManaCostGameTest {
 			try {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("patrol FIRED"), Component.literal("fired"));
-				helper.assertValueEqual(ManaService.centi(p), 700, Component.literal("3 of 10 spent"));
+				helper.assertValueEqual(ManaService.centi(p), 1000, Component.literal("3 of 13 spent"));
 			} finally {
 				ManaHooks.setCostMultiplier(before);
 				ManaTestUtil.done(p);
@@ -446,36 +455,39 @@ public class ManaCostGameTest {
 
 	/**
 	 * The remainder rule with an event: the work power may not take the Ether under the price of the cheapest READY event
-	 * of the loadout (Западня 14). With the event on cooldown it keeps what the reaction needs (Радуница 4); with the flag
+	 * of the loadout (Заслон 14). With the event on cooldown it keeps four units for the test reaction; with the flag
 	 * off it keeps nothing. The Ров answers with its stub here (0.2.10 gave it a real effect, which wants ground to dig):
 	 * the test is about the Ether step of the dispatcher.
 	 */
 	@GameTest
 	public void remainderRuleEventReactionAndFlag(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withTable(table -> TestUtil.withMasterGrants(table, "earth_rumble",
+			grants -> TestUtil.replace(grants, RADUNITSA.getPath(), TEST_REACTION)), () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			PowerEffect real = PowerEffects.register(TRENCH, PowerEffects.STUB);
 			try {
-				reserveNineteen(helper, p);
+				addTierThreeMaster(helper, p, 19);
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "earth_rumble", p.nameAndId(), 3));
 
+				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
+
 				ManaService.Remainder both = ManaService.remainder(p);
-				helper.assertValueEqual(both, new ManaService.Remainder(1400, PITFALL), Component.literal("the event, the larger of the two"));
+				helper.assertValueEqual(both, new ManaService.Remainder(1400, REMAINDER_EVENT), Component.literal("the event, the larger of the two"));
 
 				ManaService.set(p, 1600);
 				DispatchReport held = press(helper, p, PowerKey.X);
-				helper.assertValueEqual(steps(held), List.of("trench REMAINDER"), Component.literal("the Ров keeps the Западня's 14"));
+				helper.assertValueEqual(steps(held), List.of("obkop SKIPPED", "trench REMAINDER"), Component.literal("the Ров keeps the Заслон's 14"));
 				assertCues(helper, held, "the event kept", Cue.NOT_ENOUGH);
 
-				// The Западня cooling down: only the reaction's 4 are kept
-				CooldownService.start(PowerContext.of(p, p.getMainHandItem(), grant(p.getMainHandItem(), "pitfall")));
+				// The Заслон cooling down: only the reaction's 4 are kept
+				CooldownService.start(PowerContext.of(p, p.getItemBySlot(EquipmentSlot.CHEST), grant(p.getItemBySlot(EquipmentSlot.CHEST), "bulwark")));
 				helper.assertValueEqual(ManaService.remainder(p), new ManaService.Remainder(400, RADUNITSA), Component.literal("the reaction alone"));
 				ManaService.set(p, 600);
 				DispatchReport reaction = press(helper, p, PowerKey.X);
-				helper.assertValueEqual(steps(reaction), List.of("trench REMAINDER"), Component.literal("6 - 3 = 3 < 4"));
+				helper.assertValueEqual(steps(reaction), List.of("obkop SKIPPED", "trench REMAINDER"), Component.literal("6 - 3 = 3 < 4"));
 				assertCues(helper, reaction, "the reaction kept", Cue.NOT_ENOUGH);
 				ManaService.set(p, 700);
-				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("trench FIRED"), Component.literal("7 - 3 = 4"));
+				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("obkop SKIPPED", "trench FIRED"), Component.literal("7 - 3 = 4"));
 				helper.assertValueEqual(ManaService.centi(p), 400, Component.literal("left with the reaction's 4"));
 
 				// The flag off: nothing is kept
@@ -484,14 +496,14 @@ public class ManaCostGameTest {
 					table.revision()), () -> {
 					helper.assertTrue(ManaService.remainder(p) == null, "no remainder");
 					ManaService.set(p, 300);
-					helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("trench FIRED"), Component.literal("the Ров takes the last 3"));
+					helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("obkop SKIPPED", "trench FIRED"), Component.literal("the Ров takes the last 3"));
 					helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("down to 0"));
 				});
 			} finally {
 				if (real != null) PowerEffects.register(TRENCH, real);
 				ManaTestUtil.done(p);
 			}
-		}, "dry_wind", "earth_rumble");
+		}, "dry_wind", "earth_rumble", "iron_heart"));
 		helper.succeed();
 	}
 
@@ -501,7 +513,7 @@ public class ManaCostGameTest {
 	 */
 	@GameTest
 	public void roadClassIsExempt(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
 				p.getInventory().setItem(20, ManaTestUtil.tiered(helper, "dry_wind", p.nameAndId(), 1, 3));
@@ -514,7 +526,7 @@ public class ManaCostGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "dry_wind", "great_serpent", "night_hag");
+		}, "dry_wind", "great_serpent", "night_hag"));
 		helper.succeed();
 	}
 
@@ -529,7 +541,7 @@ public class ManaCostGameTest {
 			try {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("patrol FIRED"), Component.literal("fired"));
-				helper.assertValueEqual(ManaService.centi(p), 800, Component.literal("2 of 10 spent in creative"));
+				helper.assertValueEqual(ManaService.centi(p), 1100, Component.literal("2 of 13 spent in creative"));
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -543,7 +555,7 @@ public class ManaCostGameTest {
 	 */
 	@GameTest
 	public void guestPaysAndIsNotLifted(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BULWARK, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try {
 				NameAndId owner = TestUtil.player();
@@ -556,7 +568,7 @@ public class ManaCostGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "iron_heart");
+		}, "iron_heart"));
 		helper.succeed();
 	}
 }

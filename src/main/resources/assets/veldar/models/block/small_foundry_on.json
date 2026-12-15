@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"fire": "veldar:block/small_foundry_on", "particle": "#fire"},
+  "elements": [
+    {
+      "name": "Lit firebox", "from": [4, 2, -0.01], "to": [12, 8, 0], "light_emission": 15, "shade": false,
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#fire", "cullface": "north"}
+      }
+    }
+  ]
+}

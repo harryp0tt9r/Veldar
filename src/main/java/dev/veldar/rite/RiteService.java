@@ -22,9 +22,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -46,22 +48,16 @@ import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
 
 /**
- * The Ether rites (docs/MANA_CORE.md, «Обряды Эфира», docs/dev/MANA_ECONOMY.md): the first one today, the «Обряд
- * пробуждения» in the «кострище».
+ * The Ether rites (docs/MANA_CORE.md, «Обряды Эфира», docs/dev/MANA_ECONOMY.md).
  * <p>
- * <b>Start.</b> A player who sneaks and uses an empty main hand on a block that is the centre of a rite's structure (any
- * game mode but spectator; no master item is needed, the Ether is for everyone). The click is consumed. The checks go in
- * this order, each with the REFUSE cue but the plan, which is a chat line: the rite is done already; the structure is wrong (a
- * short plan and the first part missing); the player already holds a rite; the player stands outside the field of the
- * structure («Присесть внутри строения»). A rite whose predecessor is not done is not offered (the click passes).
- * <b>Hold.</b> The server counts hold_ticks from the start, without a client packet. The player must stay within
- * break_distance blocks of where he began and take no damage; the structure is looked at once a second. A move, damage, a
- * broken structure, a change of world ends it with the INTERRUPT cue and spends nothing; a logout, a death or a respawn ends it silently.
- * <b>End.</b> The flag is set (ManaGrowth), the reserve grows by the rite's gain and the client is told; the Ether itself is
- * not touched, so the new depth is empty; a pinned Зарубка «Пробуждение: день N» on every genuine master the
- * player owns and carries, the light pillar and a sound. A built structure serves every player once each. The refusal cues
- * and the plan repeat at most once in LINE_WINDOW ticks per player (a held right click sends a use every four ticks). The clock is the
- * server tick counter (a seam for tests). Server thread only.
+ * <b>Start.</b> A player sneaks and uses an empty main hand on a rite centre. The player must have finished the predecessor,
+ * stand inside the structure and have the offering ready. A completed rite refuses repeat clicks.
+ * <b>Hold.</b> The player must stay within break_distance blocks of where they began and take no damage. The server checks
+ * the structure once a second. A move, damage, a broken structure or a change of world interrupts the rite. Logout, death
+ * and respawn discard the hold.
+ * <b>End.</b> The server rechecks the structure and the offering, consumes the offering and awards the flag and reserve.
+ * The current Ether stays at its pre-rite value. Each genuine master the player owns and carries gets the rite's pinned
+ * notch. The structure is shared and each player can use it once. Server thread only.
  */
 public final class RiteService {
 	public static final int LINE_WINDOW = 40;
@@ -83,7 +79,7 @@ public final class RiteService {
 			this.player = player;
 			this.rite = rite;
 			this.level = player.level().dimension();
-			this.centre = centre;
+			this.centre = centre.immutable();
 			this.start = player.position();
 			this.begin = begin;
 			this.nextStructure = begin + STRUCTURE_PERIOD;
@@ -149,6 +145,18 @@ public final class RiteService {
 	private static InteractionResult onUse(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
 		if (level.isClientSide() || !(player instanceof ServerPlayer who) || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
 		if (who.isSpectator() || !who.isShiftKeyDown() || !who.getMainHandItem().isEmpty()) return InteractionResult.PASS;
+		// Empty hands target a solid block. Check whether a well source lies in front of that target.
+		Vec3 eye = who.getEyePosition();
+		BlockHitResult sourceHit = level.clip(new ClipContext(eye, hit.getLocation(), ClipContext.Block.OUTLINE,
+			ClipContext.Fluid.SOURCE_ONLY, who));
+		BlockPos source = sourceHit.getBlockPos();
+		if (sourceHit.getType() == HitResult.Type.BLOCK && who.level().getFluidState(source).isSource()
+			&& EtherRites.all().values().stream().anyMatch(rite -> rite.pattern().waterSource()
+				&& level.getBlockState(source).is(rite.pattern().centre())
+				&& rite.pattern().ring().filter(ring -> RiteStructure.hasRim(who.level(), source, ring)).isPresent())) {
+			InteractionResult result = attempt(who, source);
+			if (result != InteractionResult.PASS) return result;
+		}
 		return attempt(who, hit.getBlockPos());
 	}
 
@@ -185,6 +193,10 @@ public final class RiteService {
 			refuse(player);
 			return InteractionResult.SUCCESS;
 		}
+		if (rite.offering().isPresent() && rite.offering().get().payment(player, pos) == null) {
+			refuseOffering(player, rite);
+			return InteractionResult.SUCCESS;
+		}
 		begin(player, rite, pos);
 		return InteractionResult.SUCCESS;
 	}
@@ -208,11 +220,19 @@ public final class RiteService {
 			Component line = lines.get(i);
 			player.sendSystemMessage(i == 0 ? Texts.prefixed(line) : Component.literal("  ").append(line).withStyle(ChatFormatting.GRAY));
 		}
+		rite.offering().ifPresent(offering ->
+			player.sendSystemMessage(Component.literal("  ").append(offering.description()).withStyle(ChatFormatting.GRAY)));
 	}
 
 	// A refusal of the click (done already, a hold running, outside the structure): the REFUSE cue, within the same window as the plan
 	private static void refuse(ServerPlayer player) {
 		if (lineAllowed(player)) Cues.play(player, Cue.REFUSE);
+	}
+
+	private static void refuseOffering(ServerPlayer player, EtherRite rite) {
+		if (!lineAllowed(player)) return;
+		Cues.play(player, Cue.REFUSE);
+		player.sendSystemMessage(Texts.prefixed(rite.offering().orElseThrow().description()));
 	}
 
 	private static boolean lineAllowed(ServerPlayer player) {
@@ -255,22 +275,27 @@ public final class RiteService {
 				broken(player);
 				continue;
 			}
-			if (now >= hold.nextStructure) {
+			boolean finishing = now - hold.begin >= hold.rite.holdTicks();
+			if (now >= hold.nextStructure || finishing) {
 				hold.nextStructure = now + STRUCTURE_PERIOD;
-				if (RiteStructure.check(player.level(), hold.centre, hold.rite.pattern()) != null) {
+				if (EtherRites.byOrder(hold.rite.order()).filter(hold.rite::equals).isEmpty()
+					|| RiteStructure.check(player.level(), hold.centre, hold.rite.pattern()) != null) {
 					broken(player);
 					continue;
 				}
 			}
-			if (now - hold.begin >= hold.rite.holdTicks()) {
-				HOLDS.remove(player.getUUID());
-				complete(player, hold.rite, hold.centre);
+			if (finishing) {
+				if (complete(player, hold.rite, hold.centre)) HOLDS.remove(player.getUUID());
+				else broken(player);
 				continue;
 			}
 			if (now >= hold.nextCountdown) {
 				hold.nextCountdown = now + COUNTDOWN_PERIOD;
 				int left = secondsOf((int) (hold.rite.holdTicks() - (now - hold.begin)));
-				player.sendOverlayMessage(Texts.prefixed(Component.translatable(RiteTexts.COUNTDOWN, left).withStyle(ChatFormatting.GOLD)));
+				Component countdown = hold.rite.pattern().ring().isEmpty()
+					? Component.translatable(RiteTexts.COUNTDOWN, left)
+					: Component.translatable(RiteTexts.NAMED_COUNTDOWN, RiteTexts.name(hold.rite), left);
+				player.sendOverlayMessage(Texts.prefixed(countdown.copy().withStyle(ChatFormatting.GOLD)));
 			}
 		}
 	}
@@ -293,12 +318,21 @@ public final class RiteService {
 	public static boolean complete(ServerPlayer player, EtherRite rite, BlockPos centre) {
 		ManaGrowth growth = VeldarAttachments.growth(player);
 		if (!growth.canDo(rite.order())) return false;
-		// The Ether is read first: a player who never had a value would start the new, deeper flask full
+		Runnable payment = null;
+		if (rite.offering().isPresent()) {
+			payment = rite.offering().get().payment(player, centre);
+			if (payment == null) return false;
+		}
+		// The Ether is read first: a player who never had a value would start the new, deeper flask full.
 		ManaService.centi(player);
+		if (payment != null) payment.run();
 		player.setAttached(VeldarAttachments.MANA_GROWTH, growth.with(rite.order()));
 		ManaService.refresh(player);
 		int reserve = ManaRules.reserve(player);
 		notch(player, rite);
+		if (rite.pattern().ring().isPresent()) {
+			player.sendSystemMessage(Texts.prefixed(Component.translatable(RiteTexts.COMPLETED, RiteTexts.name(rite), reserve)));
+		}
 		ServerLevel level = player.level();
 		LightPillar.start(level, Vec3.atBottomCenterOf(centre));
 		level.playSound(null, centre, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.4F, 1.3F);
@@ -306,11 +340,18 @@ public final class RiteService {
 		return true;
 	}
 
-	// «Пробуждение: день N» pinned on every genuine master the player owns and carries (none: no notch, the rite still counts)
+	// A rite's dated notch is pinned on every genuine master the player owns and carries.
 	private static void notch(ServerPlayer player, EtherRite rite) {
-		if (rite.order() != 1) return;
+		String kind = switch (rite.order()) {
+			case 1 -> Notch.AWAKENING;
+			case 2 -> Notch.SATURATION;
+			case 3 -> Notch.ABYSS;
+			default -> null;
+		};
+		if (kind == null) return;
 		int day = Notch.day(player.level().getServer()) + 1;
-		for (ItemStack stack : ManaRules.ownMasters(player)) Artifacts.addNotch(stack, Notch.awakening(player.nameAndId(), day));
+		Notch notch = Notch.etherRite(kind, player.nameAndId(), day);
+		for (ItemStack stack : ManaRules.ownMasters(player)) Artifacts.addNotch(stack, notch);
 		LoadoutService.markDirty(player);
 	}
 }

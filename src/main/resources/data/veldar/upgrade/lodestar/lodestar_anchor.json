@@ -1,0 +1,5 @@
+{
+	"master": "veldar:lodestar",
+	"tuning": "veldar:lodestar_anchor",
+	"required_stage": 2
+}

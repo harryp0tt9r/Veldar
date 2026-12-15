@@ -35,12 +35,15 @@ import dev.veldar.hud.HudNumbers;
 import dev.veldar.hud.HudRect;
 import dev.veldar.hud.ManaHudLayout;
 import dev.veldar.master.Masters;
+import dev.veldar.mana.ManaRules;
+import dev.veldar.net.BindweedRoadPayload;
 import dev.veldar.net.ManaPayload;
 import dev.veldar.net.PriceQuotePayload;
 import dev.veldar.power.ManaClass;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerSlot;
+import dev.veldar.sign.SignIds;
 
 /**
  * The flask: the player's Ether as a glass drop in a corner of the screen, filled from the bottom up (docs/MANA_CORE.md, «HUD:
@@ -55,8 +58,8 @@ import dev.veldar.power.PowerSlot;
  * slice for 30 ticks with «-14»; a refusal flash (red outline, a red wash on the empty part) for 6 ticks; a flash of the surface
  * row and a rising bubble for the drops, the surface pulsing at the Hearth, a gold spark at the tip for the second wind. A full
  * flask fades to 35% after 200 ticks and comes back at once on any change; an empty one never fades. Reduced motion drops the
- * flashes, the pulse and the bubble but keeps the price. The cold looks (0.3.5), the amulet's column (0.7), the Вьюн's
- * shimmer (0.3.8) and the Пожиратель's flash (0.5) are not drawn yet.
+ * flashes, the pulse and the bubble but keeps the price. The Вьюн's projected road drain shimmers on the liquid, with a
+ * steady tint in reduced motion.
  * <p>
  * State is static (one client), moved on the client tick; the level eases up and drops at once, and is drawn between the last
  * two ticks by the partial tick. Reset when the connection ends.
@@ -67,12 +70,12 @@ public final class ManaHud {
 	private static final Identifier SHINE = Veldar.id("mana/drop_shine");
 
 	// The palette of the design
-	public static final int OUTLINE = 0x1A120B;
+	public static final int OUTLINE = 0x18202C;
 	public static final int RIM = 0xA88C6A;
 	public static final int EMPTY = 0x3A2A20;
 	// The Ether is blue (0.2.14, docs/MANA_CORE.md): a vertical gradient from the top of the glass to the bottom
-	public static final int FILL_TOP = 0x6FD3F7;
-	public static final int FILL_BOTTOM = 0x2F78E8;
+	public static final int FILL_TOP = 0x6DDCCE;
+	public static final int FILL_BOTTOM = 0x287BB5;
 	public static final int GLINT = 0xE3F7FF;
 	// The second wind's spark stays gold
 	public static final int SPARK = 0xFFD27A;
@@ -88,6 +91,10 @@ public final class ManaHud {
 	public static final int FADE_AFTER = 200;
 	public static final int HEARTH_PERIOD = 40;
 	public static final int EFFECTS_EASE = 6;
+	private static final int BINDWEED_PERIOD = 40;
+	private static final int BINDWEED_TINT = 0x69F2BC;
+	private static final int CRITICAL_TINT = 0xAB9AD8;
+	private static final int CRITICAL_PERIOD = 92;
 	// The faded flask keeps this much of its brightness
 	public static final float FADED = 0.35F;
 	// The slice of a price: cream at half strength; the wash of a refusal: red at a quarter
@@ -106,10 +113,13 @@ public final class ManaHud {
 	private static int centi = -1;
 	private static int maxCenti = -1;
 	private static byte flags;
+	private static byte zone;
 	private static int idle;
 	private static long ticks;
 	private static int previewTicks;
 	private static int previewCenti;
+	private static boolean previewRefused;
+	private static int bindweedCenti;
 	private static int flashTicks;
 	private static int glintTicks;
 	private static int bubbleTicks;
@@ -127,6 +137,10 @@ public final class ManaHud {
 	public static void register() {
 		ClientPlayNetworking.registerGlobalReceiver(ManaPayload.TYPE, (payload, context) -> receive(payload));
 		ClientPlayNetworking.registerGlobalReceiver(PriceQuotePayload.TYPE, (payload, context) -> quote(payload));
+		ClientPlayNetworking.registerGlobalReceiver(BindweedRoadPayload.TYPE, (payload, context) -> {
+			bindweedCenti = payload.forecastCenti();
+			idle = 0;
+		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
 		ClientTickEvents.END_CLIENT_TICK.register(ManaHud::tick);
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, ID, ManaHud::extract);
@@ -143,10 +157,12 @@ public final class ManaHud {
 		boolean first = centi < 0;
 		// Any change brings a faded flask back: the value, the reserve, a state flag that went on or off (against the stored ones, before
 		// they are replaced), a spend, a drop
-		boolean changed = payload.centi() != centi || payload.maxCenti() != maxCenti || flagsOf(payload) != flags || payload.spent() || payload.drip();
+		boolean changed = payload.centi() != centi || payload.maxCenti() != maxCenti || flagsOf(payload) != flags || payload.zone() != zone
+			|| payload.spent() || payload.drip();
 		centi = payload.centi();
 		maxCenti = payload.maxCenti();
 		flags = (byte) flagsOf(payload);
+		zone = payload.zone();
 		float target = target();
 		if (first) {
 			shown = target;
@@ -171,7 +187,8 @@ public final class ManaHud {
 	public static void quote(PriceQuotePayload payload) {
 		previewTicks = PREVIEW_TICKS;
 		previewCenti = payload.centi();
-		if (payload.refused()) flashTicks = FLASH_TICKS;
+		previewRefused = payload.refused();
+		flashTicks = previewRefused ? FLASH_TICKS : 0;
 		idle = 0;
 	}
 
@@ -187,8 +204,11 @@ public final class ManaHud {
 		centi = -1;
 		maxCenti = -1;
 		flags = 0;
+		zone = 0;
 		idle = 0;
 		previewTicks = 0;
+		previewRefused = false;
+		bindweedCenti = 0;
 		flashTicks = 0;
 		glintTicks = 0;
 		bubbleTicks = 0;
@@ -280,10 +300,10 @@ public final class ManaHud {
 			ItemStack stack = player.getItemBySlot(slot);
 			ArtifactData data = Artifacts.data(stack);
 			if (data == null || PowerSlot.of(stack).equipmentSlot() != slot) continue;
-			if (!(ClientMasterView.status(data) instanceof ClientMasterView.Genuine genuine) || !genuine.entry().grants(who)) continue;
+			if (!(ClientMasterView.status(data) instanceof ClientMasterView.Issued issued) || !issued.entry().grants(who)) continue;
 			for (PowerGrant grant : ClientPowerTable.get().grants(stack, data)) {
 				if (grant.manaClass().orElse(null) != ManaClass.EVENT || grant.key() == PowerKey.NONE || grant.mana() <= 0) continue;
-				if (genuine.entry().stage() < grant.minStage()) continue;
+				if (issued.entry().stage() < grant.minStage()) continue;
 				if (grant.hasCooldown() && cooldowns.isOnCooldown(CooldownProbes.of(grant.power()))) continue;
 				int price = Math.min(grant.mana(), reserve);
 				if (best == 0 || price < best) best = price;
@@ -336,7 +356,7 @@ public final class ManaHud {
 		Minecraft client = Minecraft.getInstance();
 		if (!visible(client, client.player)) return null;
 		HudConfig config = HudConfig.current();
-		return ManaHudLayout.blocked(guiWidth, guiHeight, config, scale(client, config), leftHanded(client), effectsNow(0F));
+		return layout(client, config, guiWidth, guiHeight, 0F).blocked();
 	}
 
 	public static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
@@ -346,9 +366,14 @@ public final class ManaHud {
 		draws++;
 		HudConfig config = HudConfig.current();
 		float partial = deltaTracker.getGameTimeDeltaPartialTick(true);
-		int scale = scale(client, config);
-		ManaHudLayout.Layout layout = ManaHudLayout.layout(graphics.guiWidth(), graphics.guiHeight(), config, scale, leftHanded(client), effectsNow(partial));
+		ManaHudLayout.Layout layout = layout(client, config, graphics.guiWidth(), graphics.guiHeight(), partial);
 		draw(graphics, client.font, config, layout, Mth.lerp(partial, shownPrevious, shown), partial);
+	}
+
+	private static ManaHudLayout.Layout layout(Minecraft client, HudConfig config, int width, int height, float partial) {
+		int textWidth = ManaHudLayout.textWidth(config.text());
+		if (textWidth > 0 && previewTicks > 0) textWidth = Math.max(textWidth, client.font.width(previewText()) + 2);
+		return ManaHudLayout.layout(width, height, config, scale(client, config), leftHanded(client), effectsNow(partial), textWidth);
 	}
 
 	// ----- Drawing
@@ -422,12 +447,14 @@ public final class ManaHud {
 			for (int row = surface; row < h; row++) {
 				int color = fillAt(row, h);
 				if (row == surface) color = mix(color, GLINT, 0.4F);
+				if (zone == ManaRules.ZONE_VOID) color = mix(color, CRITICAL_TINT, 0.45F);
 				if (row == surface) {
 					color = bright(color, pulse);
 					if (glintTicks > 0 && !still) color = GLINT;
 				}
 				g.fill(inset + shape.left(row), inset + row, inset + shape.right(row), inset + row + 1, argb(color, fade));
 			}
+			bindweed(g, shape, fade, level, rows, partial, still);
 			// A bubble rises two pixels from under the surface, in one column
 			if (bubbleTicks > 0 && !still && rows >= 5) {
 				int row = surface + 3 - bubbleRise(bubbleTicks);
@@ -436,7 +463,8 @@ public final class ManaHud {
 			}
 		}
 
-		marks(g, shape, fade, rows, level);
+		marks(g, shape, fade);
+		coldRim(g, shape, fade, still, partial);
 		if (previewTicks > 0) preview(g, shape, fade, level);
 		g.blitSprite(RenderPipelines.GUI_TEXTURED, SHINE, 0, 0, ManaHudLayout.DROP_W, ManaHudLayout.DROP_H, argb(0xFFFFFF, fade));
 
@@ -448,7 +476,7 @@ public final class ManaHud {
 		if ((flags & ManaPayload.FLAG_SECOND_WIND) != 0) {
 			int tip = shape.left(0) + inset;
 			boolean on = still || ((ticks / 4) & 1) == 0;
-			g.fill(tip, 0, tip + 2, 2, argb(on ? SPARK : mix(SPARK, FILL_TOP, 0.5F), fade));
+			g.fill(tip, 0, tip + 2, 2, argb(on ? SPARK : mix(SPARK, OUTLINE, 0.35F), fade));
 		}
 
 		// The number: «-14» while the price shows, else the Ether
@@ -456,10 +484,53 @@ public final class ManaHud {
 		g.pose().popMatrix();
 	}
 
-	// The lines of the glass: 30% across, 10% half across, the quarters on the rim, the cheapest ready event outside the left rim
-	private static void marks(GuiGraphicsExtractor g, DropShape shape, float fade, int rows, float level) {
+	private static void bindweed(GuiGraphicsExtractor g, DropShape shape, float fade, float level, int rows, float partial, boolean still) {
+		if (bindweedCenti <= 0 || maxCenti <= 0 || !ClientSigns.hasActive(SignIds.BINDWEED, partial)) return;
+		float afterRoad = level - bindweedCenti / (float) maxCenti;
+		// At small costs the area can round to the same row. Keep the surface tinted while the road draws Ether.
+		int bottom = Math.min(rows - 1, shape.rows(afterRoad));
+		float phase = (float) ((ticks % BINDWEED_PERIOD + partial) * (2 * Math.PI / BINDWEED_PERIOD));
+		float opacity = still ? 0.35F : 0.35F + 0.15F * Mth.sin(phase);
+		int tint = argb(BINDWEED_TINT, opacity * fade);
 		int inset = DropShape.BORDER;
-		int cream = argb(CREAM, fade);
+		for (int row = shape.height() - rows; row < shape.height() - bottom; row++) {
+			g.fill(inset + shape.left(row), inset + row, inset + shape.right(row), inset + row + 1, tint);
+		}
+	}
+
+	private static void coldRim(GuiGraphicsExtractor g, DropShape shape, float fade, boolean still, float partial) {
+		if (zone == ManaRules.ZONE_WARM) return;
+		int inset = DropShape.BORDER;
+		int shoulder = shape.surfaceRow(shape.rows(0.75));
+		if (zone != ManaRules.ZONE_VOID) {
+			int light = argb(0xCDE8F7, fade * (zone == ManaRules.ZONE_FROST ? 0.94F : 0.62F));
+			int x = inset + shape.left(shoulder) - 1;
+			int y = inset + shoulder;
+			g.fill(x, y, x + 1, y + 3, light);
+			if (zone == ManaRules.ZONE_FROST) {
+				int opposite = inset + shape.right(shoulder);
+				g.fill(opposite, y, opposite + 1, y + 3, light);
+			}
+			return;
+		}
+
+		// A shallow, slow change on the glass rim. Leave the well clear even at one row or zero.
+		float phase = (float) ((ticks % CRITICAL_PERIOD + partial) * Math.PI * 2.0 / CRITICAL_PERIOD);
+		float accent = still ? 0.86F : 0.86F + 0.12F * Mth.sin(phase);
+		int tint = argb(CRITICAL_TINT, fade * accent);
+		for (int row = Math.max(0, shape.height() - 6); row < shape.height(); row++) {
+			int y = inset + row;
+			int left = inset + shape.left(row) - 1;
+			int right = inset + shape.right(row);
+			g.fill(left, y, left + 1, y + 1, tint);
+			g.fill(right, y, right + 1, y + 1, tint);
+		}
+	}
+
+	// The lines of the glass: 30% across, 10% half across, the quarters on the rim, the cheapest ready event outside the left rim
+	private static void marks(GuiGraphicsExtractor g, DropShape shape, float fade) {
+		int inset = DropShape.BORDER;
+		int cream = argb(zone > 0 ? 0xCDE8F7 : CREAM, fade);
 		int dark = argb(NOTCH_DARK, fade);
 		// 30%: the whole width of the glass on its row; 10%: the middle half of it. One row of cream and dark pixels in turn, so one of
 		// the two shows on the liquid and on the empty part alike
@@ -521,10 +592,10 @@ public final class ManaHud {
 
 	private static void number(GuiGraphicsExtractor g, Font font, HudConfig config, ManaHudLayout.Layout layout, float fade) {
 		String text;
-		int color = CREAM;
+		int color = zone == ManaRules.ZONE_VOID ? 0xD1C3E8 : CREAM;
 		if (previewTicks > 0) {
-			text = "-" + (previewCenti + 99) / 100;
-			if (centi < previewCenti) color = REFUSAL;
+			text = previewText();
+			if (previewRefused || centi < previewCenti) color = REFUSAL;
 		} else {
 			text = HudNumbers.text(config.text(), centi, maxCenti);
 		}
@@ -545,6 +616,13 @@ public final class ManaHud {
 		g.text(font, text, x, y - 1, outline, false);
 		g.text(font, text, x, y + 1, outline, false);
 		g.text(font, text, x, y, argb(color, fade), false);
+	}
+
+	private static String previewText() {
+		int fraction = previewCenti % 100;
+		String units = "-" + previewCenti / 100;
+		if (fraction == 0) return units;
+		return units + (fraction < 10 ? ".0" : ".") + fraction;
 	}
 
 	// ----- For the tests

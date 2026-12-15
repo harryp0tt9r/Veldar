@@ -1,0 +1,10 @@
+{
+  "textures": {"shaft": "veldar_graves:block/obelisk/base/shaft", "masonry": "veldar_graves:block/obelisk/base/masonry", "particle": "veldar_graves:block/obelisk/base/masonry"},
+  "elements": [
+    {"from": [1, 0, 1], "to": [15, 12, 15], "faces": {"north": {"texture": "#shaft", "uv": [0.25, 2.0, 3.75, 8.0]}, "east": {"texture": "#shaft", "uv": [4.25, 2.0, 7.75, 8.0]}, "south": {"texture": "#shaft", "uv": [8.25, 2.0, 11.75, 8.0]}, "west": {"texture": "#shaft", "uv": [12.25, 2.0, 15.75, 8.0]}, "up": {"texture": "#masonry"}, "down": {"texture": "#masonry"}}},
+    {"from": [2, 12, 2], "to": [5, 15, 5], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry", "uv": [0, 0, 3, 3]}, "down": {"texture": "#masonry"}}},
+    {"from": [11, 12, 2], "to": [14, 16, 5], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry", "uv": [8, 0, 11, 3]}, "down": {"texture": "#masonry"}}},
+    {"from": [2, 12, 11], "to": [5, 14, 14], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry", "uv": [8, 0, 11, 3]}, "down": {"texture": "#masonry"}}},
+    {"from": [11, 12, 11], "to": [14, 13, 14], "faces": {"north": {"texture": "#masonry"}, "east": {"texture": "#masonry"}, "south": {"texture": "#masonry"}, "west": {"texture": "#masonry"}, "up": {"texture": "#masonry", "uv": [0, 8, 3, 11]}, "down": {"texture": "#masonry"}}}
+  ]
+}

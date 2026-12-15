@@ -328,6 +328,109 @@ public class DroughtGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(skyAccess = true, padding = 4)
+	public void witheringExecutesAtTheThresholdAndSpreadsOnce(GameTestHelper helper) {
+		scene(helper, s -> {
+			Zombie target = s.zombie(5.5, 2.5);
+			Zombie receiver = s.zombie(6.5, 2.5);
+			s.hits(target, 4);
+			ServerPlayer fifth = s.add(3.5, 3.5).player();
+			dev.veldar.master.MasterService.allow(s.server, TestUtil.id("dry_wind"), fifth.nameAndId());
+			fifth.setItemSlot(EquipmentSlot.MAINHAND, s.player().getMainHandItem().copy());
+			fifth.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(0.2);
+			ManaService.fill(fifth);
+			set(fifth, FULL);
+			target.damageCooldownTime = 0;
+			fifth.attack(target);
+			s.hit(target); // Another player hits after the fifth stack.
+			target.setHealth(250);
+			s.advance(19);
+			near(helper, target.getHealth(), 250, EPS, "still alive before the due tick");
+			s.advance(1);
+			helper.assertFalse(target.isAlive(), "exactly 25% was lethal at the due tick");
+			helper.assertTrue(target.getKillCredit() == fifth, "normal vanilla kill credit belongs to the fifth hitter, even after a later hit");
+			helper.assertTrue(Drought.stacks(receiver) == 2, "death spread one packet of two stacks");
+			s.advance(20);
+			helper.assertTrue(Drought.stacks(receiver) == 2, "later passes do not spread a second packet");
+		});
+		helper.succeed();
+	}
+
+	@GameTest(skyAccess = true, padding = 4)
+	public void aboveThresholdWitheringIsLimitedAndDoesNotRearm(GameTestHelper helper) {
+		scene(helper, s -> {
+			Zombie target = s.zombie(5.5, 2.5);
+			s.hits(target, 5);
+			target.setHealth(251);
+			s.advance(20);
+			near(helper, target.getHealth(), 247, EPS, "only four damage, without the 10% dried bonus");
+			s.hit(target);
+			float afterHit = target.getHealth();
+			s.advance(20);
+			near(helper, target.getHealth(), afterHit, EPS, "the sixth swing did not rearm withering");
+
+			Zombie ordinary = s.zombie(5.5, 4.5);
+			ordinary.getAttribute(Attributes.MAX_HEALTH).setBaseValue(20);
+			ordinary.setHealth(7);
+			Drought.lay(ordinary, 5);
+			s.advance(20);
+			near(helper, ordinary.getHealth(), 5, EPS, "the damage of an unowned fifth stack is also capped at 10% max health");
+		});
+		helper.succeed();
+	}
+
+	@GameTest(skyAccess = true, padding = 4)
+	public void deathUnloadAndWeakHitCancelPendingWithering(GameTestHelper helper) {
+		scene(helper, s -> {
+			Zombie early = s.zombie(5.5, 2.5);
+			Zombie receiver = s.zombie(6.5, 2.5);
+			s.hits(early, 5);
+			early.kill(s.level);
+			helper.assertTrue(Drought.stacks(receiver) == 2, "early death still spreads");
+
+			Zombie unloading = s.zombie(5.5, 3.5);
+			s.hits(unloading, 5);
+			unloading.setHealth(250);
+			unloading.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+			Zombie weak = s.zombie(5.5, 4.0);
+			s.hits(weak, 5);
+			ManaService.set(s.player(), 0);
+			s.hit(s.zombie(5.5, 5.0)); // The refused first drop sets the existing weak flag.
+			s.hit(weak);
+			weak.setHealth(250);
+			s.advance(20);
+			helper.assertTrue(Drought.stacks(receiver) == 2, "early death spread only once");
+			helper.assertTrue(unloading.getHealth() == 250 && Drought.stacks(unloading) == 0, "unloaded mob was forgotten");
+			helper.assertTrue(weak.getHealth() == 250 && Drought.weak(weak) && Drought.dried(weak),
+				"a weak follow-up canceled the kill and kept the existing passive stats");
+		});
+		helper.succeed();
+	}
+
+	@GameTest(skyAccess = true, padding = 4)
+	public void ashAtFiveUsesTheRealKillerAndPeacefulTargetsSurvive(GameTestHelper helper) {
+		scene(helper, s -> {
+			Zombie original = s.zombie(5.5, 2.5);
+			Zombie middle = s.zombie(8.5, 2.5);
+			Zombie receiver = s.zombie(11.5, 2.5);
+			var cow = s.spawn(EntityTypes.COW, 5.5, 3.5);
+			Drought.lay(original, 3);
+			Drought.lay(middle, 1);
+			Drought.lay(receiver, 3);
+			Drought.lay(cow, 5);
+			cow.setHealth(2);
+			receiver.setHealth(250);
+			original.hurtServer(s.level, s.level.damageSources().playerAttack(s.player()), 2000);
+			helper.assertTrue(Drought.stacks(middle) == 3 && Drought.stacks(receiver) == 3, "the first death reaches only the middle mob");
+			middle.kill(s.level);
+			helper.assertTrue(Drought.stacks(receiver) == 5 && !Drought.paidBy(receiver, s.player()), "free ash reached five through the middle mob");
+			s.advance(20);
+			helper.assertTrue(!receiver.isAlive() && receiver.getKillCredit() == s.player(), "free ash attributed the kill");
+			helper.assertTrue(cow.getHealth() == 2, "passive stacks never execute a peaceful mob");
+		});
+		helper.succeed();
+	}
+
 	/** The extra tenth comes before the ceilings: a cap that follows still caps. */
 	@GameTest(skyAccess = true, padding = 4)
 	public void theBonusComesBeforeTheCaps(GameTestHelper helper) {

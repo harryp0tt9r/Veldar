@@ -1,0 +1,18 @@
+{
+	"master": "veldar:great_serpent",
+	"tuning": "veldar:tunnel",
+	"required_stage": 2,
+	"adds": [
+		{
+			"power": "veldar:tunnel",
+			"source": "master",
+			"key": "x",
+			"priority": 25,
+			"min_stage": 2,
+			"mana": 1,
+			"mana_class": "work",
+			"conditions": ["sneaking"],
+			"requires_tuning": "veldar:tunnel"
+		}
+	]
+}

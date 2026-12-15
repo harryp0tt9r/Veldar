@@ -40,7 +40,8 @@ import dev.veldar.artifact.Artifacts;
  * break.
  * <p>
  * Every block is looked at again right before it breaks and a block that fails is skipped (nothing is spent for it, since
- * the Plan's before hook, where a price is taken, comes after the looks): it is the same state as when it was queued; the world
+ * the Plan's before hook, where a price is taken, comes after the looks): the state matches the queued block under the Plan's
+ * rules (exact state equality by default); the world
  * lets this player act there (ServerLevel.mayInteract: spawn protection and the world border, which destroyBlock does not ask)
  * and he is not restricted from it (blockActionRestricted); its chunk is loaded; the player is in the world, alive and in the
  * level of the job, holds the same master item in his main hand, and is within 32 blocks. A break that destroyBlock still
@@ -89,6 +90,10 @@ public final class BlockBreaker {
 	 */
 	public interface Plan {
 		@Nullable List<Target> next(Job job);
+
+		default boolean matches(BlockState queued, BlockState current) {
+			return queued.equals(current);
+		}
 
 		default Verdict before(Job job, Target target) {
 			return Verdict.BREAK;
@@ -354,11 +359,13 @@ public final class BlockBreaker {
 		BlockPos pos = target.pos();
 		if (!standing(job)) return Step.GONE;
 		if (!level.hasChunkAt(pos)) return Step.SKIPPED;
-		if (!level.getBlockState(pos).equals(target.state())) return Step.SKIPPED;
+		BlockState current = level.getBlockState(pos);
+		if (!job.plan.matches(target.state(), current)) return Step.SKIPPED;
 		if (!job.instance.equals(held(player))) return Step.SKIPPED;
 		if (player.distanceToSqr(Vec3.atCenterOf(pos)) > MAX_DISTANCE * MAX_DISTANCE) return Step.SKIPPED;
 		if (!level.mayInteract(player, pos)) return Step.SKIPPED;
 		if (player.blockActionRestricted(level, pos, player.gameMode.getGameModeForPlayer())) return Step.SKIPPED;
+		if (current != target.state()) target = new Target(pos, current);
 		switch (job.plan.before(job, target)) {
 			case SKIP -> {
 				return Step.SKIPPED;
@@ -373,7 +380,8 @@ public final class BlockBreaker {
 		boolean before = breaking;
 		breaking = true;
 		try {
-			done = player.gameMode.destroyBlock(pos);
+			// Vanilla can return true even if removeBlock was unsuccessful.
+			done = player.gameMode.destroyBlock(pos) && !level.getBlockState(pos).is(target.state().getBlock());
 		} catch (RuntimeException e) {
 			Veldar.LOGGER.error("[Veldar] узел блоков: {} не сломал {}", player.getPlainTextName(), pos, e);
 			done = false;

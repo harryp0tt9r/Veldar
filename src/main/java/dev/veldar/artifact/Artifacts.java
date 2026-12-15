@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 import dev.veldar.item.VeldarComponents;
@@ -51,6 +52,18 @@ public final class Artifacts {
 		if (after == before) return false;
 		stack.set(VeldarComponents.NOTCHES, after);
 		return true;
+	}
+
+	/**
+	 * Records the first smith for a completed recipe that tracks its crafter. Call on the server once the craft can
+	 * commit, before moving or copying the result into the destination, including on shift-click. The recipe selects
+	 * eligible results. Later readers use the smith notch's who UUID for identity and the argument for display.
+	 */
+	public static boolean recordSmith(ServerPlayer player, ItemStack result) {
+		if (result.isEmpty() || notches(result).entries().stream().anyMatch(notch -> Notch.SMITH.equals(notch.kind()))) {
+			return false;
+		}
+		return addNotch(result, Notch.smith(player.nameAndId(), Notch.day(player.level().getServer())));
 	}
 
 	// How the stack is named in notices: its display name

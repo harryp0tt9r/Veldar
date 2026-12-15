@@ -1,4 +1,9 @@
 {
 	"kind": "active",
+	"params": {
+		"forward_speed": 1.5,
+		"ground_forward_speed": 2.345,
+		"up_speed": 1.0
+	},
 	"silent_in_combat": true
 }

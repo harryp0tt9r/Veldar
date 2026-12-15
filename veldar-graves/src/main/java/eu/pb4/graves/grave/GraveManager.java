@@ -16,6 +16,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -53,6 +54,8 @@ public final class GraveManager extends SavedData {
     private final Set<Long> emptyChecks = new LinkedHashSet<>();
     /** FRESH records whose chunk loaded since the last tick: their time is checked on the first tick after the load. */
     private final Set<Long> freshChecks = new LinkedHashSet<>();
+    private static final String RECALL_WITHDRAWALS = "RecallWithdrawals";
+    private final Set<UUID> recallWithdrawals = new LinkedHashSet<>();
     private long ticker;
     private long currentGraveId = 0;
 
@@ -69,6 +72,20 @@ public final class GraveManager extends SavedData {
         if (INSTANCE != null) {
             INSTANCE.setDirty();
         }
+    }
+
+    /** Kept with the grave inventory even when taking its last item removes the grave itself. */
+    public void recordRecallWithdrawal(UUID transaction) {
+        if (this.recallWithdrawals.add(transaction)) this.setDirty();
+    }
+
+    public void forgetRecallWithdrawal(UUID transaction) {
+        if (this.recallWithdrawals.remove(transaction)) this.setDirty();
+    }
+
+    /** Reads proof from the same serialized payload as the grave inventories. */
+    public static boolean savedRecallWithdrawal(CompoundTag data, UUID transaction) {
+        return data.read(RECALL_WITHDRAWALS, UUIDUtil.CODEC.listOf()).orElseGet(List::of).contains(transaction);
     }
 
     public void add(Grave grave) {
@@ -123,6 +140,7 @@ public final class GraveManager extends SavedData {
             stones.add(tag);
         }
         nbt.put("Tombstones", stones);
+        if (!this.recallWithdrawals.isEmpty()) nbt.store(RECALL_WITHDRAWALS, UUIDUtil.CODEC.listOf(), List.copyOf(this.recallWithdrawals));
         return nbt;
     }
 
@@ -132,6 +150,7 @@ public final class GraveManager extends SavedData {
         int current = SharedConstants.getCurrentVersion().dataVersion().version();
 
         manager.currentGraveId = nbt.getLongOr("CurrentGrave", 0);
+        nbt.read(RECALL_WITHDRAWALS, UUIDUtil.CODEC.listOf()).ifPresent(manager.recallWithdrawals::addAll);
 
         for (var graveNbt : nbt.getListOrEmpty("Graves")) {
             try {

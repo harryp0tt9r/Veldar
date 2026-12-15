@@ -1,3 +1,10 @@
 {
-	"kind": "active"
+	"kind": "active",
+	"params": {
+		"range": 4,
+		"burst_radius": 4,
+		"max_targets": 4,
+		"min_stacks": 2,
+		"damage_per_stack": 1.5
+	}
 }

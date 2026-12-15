@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.DoubleSupplier;
 import java.util.function.Predicate;
 import java.util.function.ToLongFunction;
 
@@ -44,7 +45,7 @@ import dev.veldar.scheduler.VeldarScheduler;
  * run in one pass every 10 ticks (DRAW_PERIOD). The marks sit in a map by level and chunk, so a lookup near a point
  * (nearest, which the Падучая asks for every falling player every tick) touches only the chunks it can reach and is a plain
  * hash read when there is nothing near. Particles go to the players of the same level within DRAW_RADIUS of the mark
- * (ServerLevel.sendParticles reaches 32 blocks); when more than marks.crowd players are within that radius the painter is
+ * (32 blocks by default); when more than marks.crowd players are within that radius the painter is
  * told to thin its density.
  * <p>
  * How a mark looks is its power's painter (painter). The clock is the server tick counter, like the combat clock (a seam for
@@ -61,12 +62,15 @@ public final class TrailMemory {
 		void paint(ServerLevel level, Mark mark, boolean crowded);
 	}
 
+	private record Drawing(DoubleSupplier radius, Painter painter, boolean decoration) {
+	}
+
 	// Every mark by id, oldest first (insertion order is age order: ids only grow)
 	private static final Map<Long, Mark> ALL = new LinkedHashMap<>();
 	private static final Map<UUID, Map<Long, Mark>> BY_OWNER = new HashMap<>();
 	// Level -> chunk -> marks standing in it
 	private static final Map<ResourceKey<Level>, Map<Long, List<Mark>>> CELLS = new HashMap<>();
-	private static final Map<Identifier, Painter> PAINTERS = new HashMap<>();
+	private static final Map<Identifier, Drawing> PAINTERS = new HashMap<>();
 	private static long nextId = 1;
 	private static volatile ToLongFunction<MinecraftServer> clock = MinecraftServer::getTickCount;
 
@@ -93,28 +97,69 @@ public final class TrailMemory {
 	// How the marks of this power are drawn; a power with no painter has invisible marks, and null takes the painter away.
 	// Returns the one replaced
 	public static @Nullable Painter painter(Identifier power, @Nullable Painter painter) {
-		return painter == null ? PAINTERS.remove(power) : PAINTERS.put(power, painter);
+		Drawing old = painter == null ? PAINTERS.remove(power) : PAINTERS.put(power, new Drawing(() -> DRAW_RADIUS, painter, false));
+		return old == null ? null : old.painter();
+	}
+
+	/** Registers visual-only marks. They give way to marks that affect play when the budget is full. */
+	public static void decorator(Identifier power, DoubleSupplier radius, Painter painter) {
+		PAINTERS.put(power, new Drawing(radius, painter, true));
 	}
 
 	// ----- Placing and removing
 
 	/**
 	 * Places a mark that lives lifetime ticks (at least one) and makes room for it: if the owner now has more than
-	 * marks.per_player marks his oldest fades, and if the server has more than marks.per_server the oldest of the server
-	 * does. Marks that ran out and were not swept yet do not count against the limits.
+	 * marks.per_player marks a visual mark fades first, then the oldest remaining mark. The server cap uses the same order.
+	 * Marks that ran out and were not swept yet do not count against the limits.
 	 */
 	public static Mark place(ServerLevel level, UUID owner, Identifier power, String kind, Vec3 pos, int lifetime) {
 		long now = now(level.getServer());
 		sweep(now);
+		return insert(level, owner, power, kind, pos, lifetime, now);
+	}
+
+	/** Places a visual mark only if it can fit without displacing a functional mark. */
+	public static @Nullable Mark decorate(ServerLevel level, UUID owner, Identifier power, String kind, Vec3 pos, int lifetime) {
+		long now = now(level.getServer());
+		sweep(now);
+		PowerRules rules = PowerTables.server().rules();
+		Map<Long, Mark> mine = BY_OWNER.get(owner);
+		if (fullOfFunctionalMarks(mine, rules.marksPerPlayer()) || fullOfFunctionalMarks(ALL, rules.marksPerServer())) return null;
+		return insert(level, owner, power, kind, pos, lifetime, now);
+	}
+
+	private static boolean fullOfFunctionalMarks(@Nullable Map<Long, Mark> marks, int limit) {
+		if (marks == null || marks.size() < limit) return false;
+		int functional = 0;
+		for (Mark mark : marks.values()) {
+			if (!decoration(mark) && ++functional >= limit) return true;
+		}
+		return false;
+	}
+
+	private static Mark insert(ServerLevel level, UUID owner, Identifier power, String kind, Vec3 pos, int lifetime, long now) {
 		Mark mark = new Mark(nextId++, owner, power, kind, level.dimension(), pos, now, now + Math.max(1, lifetime));
 		ALL.put(mark.id(), mark);
 		BY_OWNER.computeIfAbsent(owner, id -> new LinkedHashMap<>()).put(mark.id(), mark);
 		CELLS.computeIfAbsent(mark.level(), key -> new HashMap<>()).computeIfAbsent(cell(pos.x, pos.z), key -> new ArrayList<>()).add(mark);
 		PowerRules rules = PowerTables.server().rules();
 		Map<Long, Mark> mine = BY_OWNER.get(owner);
-		while (mine.size() > rules.marksPerPlayer()) remove(mine.values().iterator().next());
-		while (ALL.size() > rules.marksPerServer()) remove(ALL.values().iterator().next());
+		while (mine.size() > rules.marksPerPlayer()) remove(firstToFade(mine));
+		while (ALL.size() > rules.marksPerServer()) remove(firstToFade(ALL));
 		return mark;
+	}
+
+	private static Mark firstToFade(Map<Long, Mark> marks) {
+		for (Mark mark : marks.values()) {
+			if (decoration(mark)) return mark;
+		}
+		return marks.values().iterator().next();
+	}
+
+	private static boolean decoration(Mark mark) {
+		Drawing drawing = PAINTERS.get(mark.power());
+		return drawing != null && drawing.decoration();
 	}
 
 	/** Makes the mark fade now; false when it was not there (already faded or swept). */
@@ -218,11 +263,15 @@ public final class TrailMemory {
 		sweep(now(server));
 		if (ALL.isEmpty() || PAINTERS.isEmpty()) return;
 		int crowd = PowerTables.server().rules().marksCrowd();
-		double reach = DRAW_RADIUS * DRAW_RADIUS;
+		Map<Identifier, Double> ranges = new HashMap<>();
 		Map<ResourceKey<Level>, List<ServerPlayer>> players = new HashMap<>();
 		for (Mark mark : List.copyOf(ALL.values())) {
-			Painter painter = PAINTERS.get(mark.power());
-			if (painter == null) continue;
+			Drawing drawing = PAINTERS.get(mark.power());
+			if (drawing == null) continue;
+			double reach = ranges.computeIfAbsent(mark.power(), id -> {
+				double radius = drawing.radius().getAsDouble();
+				return radius * radius;
+			});
 			ServerLevel level = server.getLevel(mark.level());
 			if (level == null) continue;
 			List<ServerPlayer> there = players.computeIfAbsent(mark.level(), key -> level.players());
@@ -232,7 +281,7 @@ public final class TrailMemory {
 			}
 			if (viewers == 0) continue;
 			try {
-				painter.paint(level, mark, viewers > crowd);
+				drawing.painter().paint(level, mark, viewers > crowd);
 			} catch (RuntimeException e) {
 				Veldar.LOGGER.error("[Veldar] метка {} ({}) не нарисовалась", mark.id(), mark.power(), e);
 			}

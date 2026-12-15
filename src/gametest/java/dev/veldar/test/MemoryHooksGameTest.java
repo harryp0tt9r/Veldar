@@ -48,7 +48,7 @@ import dev.veldar.memory.MemoryCounter;
 import dev.veldar.memory.MemoryHooks;
 
 /**
- * The game events that make the masters remember (0.2.14, MemoryHooks): a source per master, the refusals (stranger, twin,
+ * The game events that make the masters remember (0.2.14, MemoryHooks): a source per master, the refusals (stranger, unissued,
  * creative, a placed block), the buffer (nothing is written at the event, a write is due after 30 seconds, on a slot change and
  * on leaving, and waits while the player digs, draws or broke a block just now), and the tier that grows the Ether's reserve.
  */
@@ -300,7 +300,7 @@ public class MemoryHooksGameTest {
 				helper.assertValueEqual(job.broken(), 3, Component.literal("the job broke three"));
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.GROUND_DUG), 5, Component.literal("each block of the node counted once"));
 			} finally {
-				BlockBreaker.forget();
+				BlockBreaker.jobsOf(p).forEach(BlockBreaker.Job::cancel);
 				done(p);
 			}
 		}, "earth_rumble");
@@ -504,7 +504,7 @@ public class MemoryHooksGameTest {
 		helper.succeed();
 	}
 
-	// A stranger's stack, a twin, a blank and a player in creative remember nothing
+	// A stranger's stack, an unissued master, a blank and a player in creative remember nothing
 	@GameTest
 	public void refusalsCountNothing(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
@@ -518,11 +518,11 @@ public class MemoryHooksGameTest {
 				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.ORES_MINED), 0, Component.literal("a stranger's pickaxe"));
 				helper.assertFalse(MemoryHooks.note(p, "great_serpent", 5), "note says no");
 
-				ItemStack twin = TestUtil.master(helper, "night_hag", p.nameAndId(), 1);
-				TestUtil.master(helper, "night_hag", p.nameAndId(), 1);
-				p.setItemSlot(EquipmentSlot.HEAD, twin);
+				ItemStack unissued = TestUtil.master(helper, "night_hag", p.nameAndId(), 1);
+				TestUtil.registry(helper).restore(TestUtil.id("night_hag"), null);
+				p.setItemSlot(EquipmentSlot.HEAD, unissued);
 				for (int i = 0; i < 120; i++) MemoryHooks.second(p);
-				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_WORN), 0, Component.literal("a twin helmet"));
+				helper.assertValueEqual(MemoryHooks.pending(p, MemoryCounter.MINUTES_WORN), 0, Component.literal("an unissued helmet"));
 
 				p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
 				hand(p, new ItemStack(TestUtil.def("great_serpent").item()));
@@ -708,7 +708,7 @@ public class MemoryHooksGameTest {
 
 	/**
 	 * A tier rise grows the reserve at once: +3 per tier up to 9 (the best item, never the sum), the client is told the new size, and
-	 * the drip flags are worked out against the new line. 10 + 8 (rite) + 9 = 27, and more counting does not pass it.
+	 * the drip flags are worked out against the new line. 10 + 3 (chestpiece) + 8 (rite) + 9 = 30, and more counting does not pass it.
 	 */
 	@GameTest
 	public void tierRiseGrowsTheReserve(GameTestHelper helper) {
@@ -718,29 +718,29 @@ public class MemoryHooksGameTest {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 1));
 				ItemStack pick = hand(p, TestUtil.master(helper, "great_serpent", p.nameAndId(), 1));
 				ManaService.fill(p);
-				helper.assertValueEqual(ManaRules.reserve(p), 10, Component.literal("the birth reserve"));
-				// 380 is over the line of 10 (3.00) and under the line of 13 (3.90)
-				ManaService.set(p, 380);
-				helper.assertFalse(DripService.isWeak(p, TestUtil.id("heavy_hit")), "full strength at 3.80 of 10");
+				helper.assertValueEqual(ManaRules.reserve(p), 13, Component.literal("the birth reserve and worn chestpiece"));
+				// 470 is over the line of 13 (3.90) and under the line of 16 (4.80)
+				ManaService.set(p, 470);
+				helper.assertFalse(DripService.isWeak(p, TestUtil.id("heavy_hit")), "full strength at 4.70 of 13");
 				rig.clear();
 				rise(p, 99);
-				helper.assertValueEqual(ManaRules.reserve(p), 10, Component.literal("99 ores: still tier 0"));
+				helper.assertValueEqual(ManaRules.reserve(p), 13, Component.literal("99 ores: still tier 0"));
 				rise(p, 1);
-				helper.assertValueEqual(ManaRules.reserve(p), 13, Component.literal("100 ores: tier 1 adds 3"));
-				helper.assertTrue(rig.payloads().stream().anyMatch(payload -> payload.maxCenti() == 1300), "the client was told the size 13 at once");
-				helper.assertTrue(DripService.isWeak(p, TestUtil.id("heavy_hit")), "3.80 is under the new line 3.90: weak");
-				helper.assertValueEqual(ManaService.centi(p), 380, Component.literal("the Ether itself is not raised"));
+				helper.assertValueEqual(ManaRules.reserve(p), 16, Component.literal("100 ores: tier 1 adds 3"));
+				helper.assertTrue(rig.payloads().stream().anyMatch(payload -> payload.maxCenti() == 1600), "the client was told the size 16 at once");
+				helper.assertTrue(DripService.isWeak(p, TestUtil.id("heavy_hit")), "4.70 is under the new line 4.80: weak");
+				helper.assertValueEqual(ManaService.centi(p), 470, Component.literal("the Ether itself is not raised"));
 
 				p.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, false, false, false));
 				rise(p, 900);
-				helper.assertValueEqual(ManaRules.reserve(p), 10 + 8 + 6, Component.literal("1000 ores: tier 2"));
+				helper.assertValueEqual(ManaRules.reserve(p), 10 + 3 + 8 + 6, Component.literal("1000 ores: tier 2"));
 				rise(p, 4000);
-				helper.assertValueEqual(ManaRules.reserve(p), 27, Component.literal("5000 ores: tier 3, 10 + 8 + 9"));
+				helper.assertValueEqual(ManaRules.reserve(p), 30, Component.literal("5000 ores: tier 3, 10 + 3 + 8 + 9"));
 				rise(p, 100_000);
-				helper.assertValueEqual(ManaRules.reserve(p), 27, Component.literal("the memory cap holds"));
+				helper.assertValueEqual(ManaRules.reserve(p), 30, Component.literal("the memory cap holds"));
 				helper.assertValueEqual(ManaRules.items(p), 9, Component.literal("items give at most 9"));
 				p.getInventory().setItem(21, ManaTestUtil.tiered(helper, "dry_wind", p.nameAndId(), 1, 3));
-				helper.assertValueEqual(ManaRules.reserve(p), 27, Component.literal("two tier-3 items are the best one, not the sum"));
+				helper.assertValueEqual(ManaRules.reserve(p), 30, Component.literal("two tier-3 items contribute the single best tier"));
 			} finally {
 				done(p);
 			}
@@ -867,6 +867,44 @@ public class MemoryHooksGameTest {
 				spawned.forEach(Entity::discard);
 				done(p);
 				done(victim);
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void copiedSwordsShareOneBatchAndKillLimit(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			FakePlayer player = ManaTestUtil.survivor(helper);
+			ServerLevel level = helper.getLevel();
+			DamageSource attack = level.damageSources().playerAttack(player);
+			long[] clock = {75_000};
+			var before = MemoryHooks.setClock(server -> clock[0]);
+			try {
+				ItemStack original = TestUtil.master(helper, "dry_wind", player.nameAndId(), 1);
+				ItemStack copy = original.copy();
+				player.getInventory().setItem(0, original);
+				player.getInventory().setItem(1, copy);
+				for (int i = 0; i < 40; i++) {
+					player.getInventory().setSelectedSlot(i % 2);
+					MemoryHooks.killed(player, new Zombie(EntityTypes.ZOMBIE, level), attack);
+				}
+				helper.assertValueEqual(MemoryHooks.pending(player, MemoryCounter.KILLS), 20, Component.literal("copies share one burst"));
+				helper.assertValueEqual(count(original, MemoryCounter.KILLS) + count(copy, MemoryCounter.KILLS), 0,
+					Component.literal("both stacks still await the batch"));
+				MemoryHooks.flush(player, true);
+				MemoryHooks.flush(player, true);
+				helper.assertValueEqual(count(original, MemoryCounter.KILLS) + count(copy, MemoryCounter.KILLS), 20,
+					Component.literal("the batch was written once across the two stacks"));
+				clock[0] += 300;
+				for (int slot = 0; slot < 2; slot++) {
+					player.getInventory().setSelectedSlot(slot);
+					MemoryHooks.killed(player, new Zombie(EntityTypes.ZOMBIE, level), attack);
+				}
+				helper.assertValueEqual(MemoryHooks.pending(player, MemoryCounter.KILLS), 1, Component.literal("one token refills after 15 seconds"));
+			} finally {
+				MemoryHooks.setClock(before);
+				done(player);
 			}
 		}, "dry_wind");
 		helper.succeed();

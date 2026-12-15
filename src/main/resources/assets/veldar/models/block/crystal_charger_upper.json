@@ -1,0 +1,83 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"atlas": "veldar:block/crystal_charger", "particle": "#atlas"},
+  "elements": [
+    {
+      "name": "Smoked chamber", "from": [5.02, 0, 5.02], "to": [10.98, 10.5, 10.98],
+      "faces": {
+        "north": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
+        "east": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
+        "south": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
+        "west": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
+        "up": {"uv": [0, 4, 4, 8], "texture": "#atlas"},
+        "down": {"uv": [0, 4, 4, 8], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Iron upright", "from": [3.75, 0, 3.75], "to": [5.25, 10.5, 5.25],
+      "faces": {
+        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "up": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Iron upright", "from": [10.75, 0, 3.75], "to": [12.25, 10.5, 5.25],
+      "faces": {
+        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "up": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Iron upright", "from": [3.75, 0, 10.75], "to": [5.25, 10.5, 12.25],
+      "faces": {
+        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "up": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Iron upright", "from": [10.75, 0, 10.75], "to": [12.25, 10.5, 12.25],
+      "faces": {
+        "north": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "east": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "south": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "west": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "up": {"uv": [12, 0, 16, 4], "texture": "#atlas"},
+        "down": {"uv": [12, 0, 16, 4], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Bronze collar", "from": [2.45, 10.5, 2.45], "to": [13.55, 12.25, 13.55],
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
+        "east": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
+        "south": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
+        "west": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#atlas"},
+        "down": {"uv": [8, 0, 12, 4], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Carved upper head", "from": [1.5, 12.25, 1.5], "to": [14.5, 16, 14.5],
+      "faces": {
+        "north": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
+        "east": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
+        "south": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
+        "west": {"uv": [0, 0, 4, 4], "texture": "#atlas"},
+        "up": {"uv": [4, 0, 8, 4], "texture": "#atlas"},
+        "down": {"uv": [0, 0, 4, 4], "texture": "#atlas"}
+      }
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+gradle.projectsEvaluated {
+	def project = gradle.rootProject
+	def sourceDir = project.file("tools/crystal-worldgen")
+	def output = project.layout.buildDirectory.dir("crystal-probe")
+	def serverDir = output.get().dir("server").asFile
+
+	def compile = project.tasks.register("compileCrystalProbe", JavaCompile) {
+		source project.fileTree(sourceDir) { include "*.java" }
+		classpath = project.sourceSets.main.compileClasspath + project.sourceSets.main.output
+		destinationDirectory = output.map { it.dir("classes") }
+		options.release = 25
+	}
+	def jar = project.tasks.register("crystalProbeJar", Jar) {
+		from compile.map { it.destinationDirectory }
+		from project.fileTree(sourceDir) { include "*.json" }
+		destinationDirectory = output
+		archiveFileName = "crystal-probe.jar"
+	}
+
+	project.loom.runs.named("server") {
+		runDir "build/crystal-probe/server"
+		vmArg "-Dfabric.addMods=${jar.get().archiveFile.get().asFile}"
+	}
+	project.tasks.named("runServer") {
+		dependsOn jar
+		doFirst {
+			if (new File(serverDir, "probe-world").exists()) {
+				throw new GradleException("Move the previous build/crystal-probe/server/probe-world before running the probe.")
+			}
+			serverDir.mkdirs()
+			new File(serverDir, "eula.txt").text = "eula=true\n"
+			new File(serverDir, "server.properties").text = """
+level-name=probe-world
+level-seed=8675309
+server-ip=127.0.0.1
+server-port=25576
+view-distance=3
+simulation-distance=3
+max-tick-time=600000
+online-mode=false
+"""
+		}
+		doLast {
+			def log = new File(serverDir, "logs/latest.log")
+			if (!log.exists() || !log.text.contains("CRYSTAL PROBE PASSED")) {
+				throw new GradleException("The crystal worldgen probe did not pass. See ${log}.")
+			}
+		}
+	}
+}

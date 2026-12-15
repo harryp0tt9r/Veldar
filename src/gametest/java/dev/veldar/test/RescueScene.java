@@ -68,7 +68,7 @@ final class RescueScene implements AutoCloseable {
 	}
 
 	/**
-	 * A wearer in whatever chest piece the function makes for him (a stranger's, a twin, a blank, a memory tier). The piece
+	 * A wearer in whatever chest piece the function makes for him (a stranger's, an unissued master, a blank, a memory tier). The piece
 	 * is stripped of its enchantments (the masters wear Protection, which cuts every hit by a sixth): the numbers of a test
 	 * are then the hit's own.
 	 */

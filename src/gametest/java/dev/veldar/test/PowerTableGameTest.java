@@ -96,7 +96,7 @@ import dev.veldar.power.table.PowerTables;
  */
 public class PowerTableGameTest {
 	/**
-	 * The 33 powers of docs/MASTER_POWERS.md (the 30 and three named parts), typed out on their own so a typo in a JSON
+	 * The 34 power definitions, typed out on their own so a typo in a JSON
 	 * file fails here: master, power, name, kind, key, stage, cooldown in ticks (seconds x 20), Ether price, cost class
 	 * (null = free), conditions and the params of the definition. Priority is 10 x stage.
 	 */
@@ -109,10 +109,10 @@ public class PowerTableGameTest {
 	}
 
 	// The whole powers the docs silence during the combat clock (MASTER_POWERS.md «PvP»); the silent parts of the stubs have no flag
-	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin", "trench", "pitfall");
+	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin", "trench", "obkop", "earthworks", "radunitsa", "pitfall");
 
 	// Defined, but granted to nobody until its skill step
-	private static final Set<String> NOT_GRANTED = Set.of("wide_dig");
+	private static final Set<String> NOT_GRANTED = Set.of("wide_dig", "pitfall", "tunnel");
 	private static final Set<String> OFF_BY_DEFAULT = Set.of();
 
 	private static final List<Row> TABLE = List.of(
@@ -123,17 +123,25 @@ public class PowerTableGameTest {
 				Map.entry("lodge_ticks", 12000F), Map.entry("lodge_cut", 4F))),
 		row("iron_heart", "heavy_hit", "Тяжёлый удар слабее", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.of("min_damage", 3F, "cut", 0.25F, "max_cut", 3F, "lock_ticks", 30F)).dripping(per("hit_taken", 0.04)),
-		row("iron_heart", "bulwark", "Заслон", PowerKind.ACTIVE, PowerKey.Z, 2, 3000, 14, ManaClass.EVENT, List.of(), Map.of()),
+		row("iron_heart", "bulwark", "Заслон", PowerKind.ACTIVE, PowerKey.Z, 2, 3000, 14, ManaClass.EVENT, List.of(),
+			Map.of("window_ticks", 160F, "max_allies", 4F, "radius", 8F, "break_radius", 10F,
+				"raw_share", 0.5F, "self_share", 0.6F, "health_budget", 12F, "min_health", 6F)),
 		row("iron_heart", "surety", "Порука", PowerKind.ACTIVE, PowerKey.H, 3, 7200, 12, ManaClass.EVENT, List.of(), Map.of()),
 		row("night_hag", "patrol", "Обход", PowerKind.ACTIVE, PowerKey.X, 1, 400, 2, ManaClass.WORK, List.of(PowerCondition.EMPTY_MAIN_HAND),
 			Map.of("ticks", 120F, "radius", 24F, "vertical", 12F, "max_marks", 12F, "friend_radius", 16F, "refresh_ticks", 5F, "guard_radius", 24F)),
-		row("night_hag", "wicket", "Калитка", PowerKind.ACTIVE, PowerKey.Z, 2, 2400, 12, ManaClass.EVENT, List.of(), Map.of()),
+		row("night_hag", "wicket", "Калитка", PowerKind.ACTIVE, PowerKey.Z, 2, 2400, 12, ManaClass.EVENT, List.of(),
+			Map.of("kalitka.self_ticks", 160F, "otsvet.ticks", 400F, "otsvet.mult", 1.5F, "target_range", 16F,
+				"lose_target_radius", 24F, "visibility_range", 2F, "particle_period", 10F)),
 		row("night_hag", "candle", "Свеча", PowerKind.ACTIVE, PowerKey.H, 3, 900, 8, ManaClass.EVENT, List.of(), Map.of("per_20_blocks", 1F)),
 		row("storm_petrel", "beaten_path", "Торная дорога", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.of("step", 0.05F, "cap", 0.3F, "count_max", 6F, "pass_ticks", 200F, "decay_ticks", 36000F, "cells", 8000F, "ramp_ticks", 20F,
 				"spark_from", 5F, "run_blocks", 1F))
 			.dripping(new DripEntry.PerSecond(0.007, 0.2)),
-		row("storm_petrel", "waymarks", "Вешки", PowerKind.ACTIVE, PowerKey.Z, 2, 3600, 18, ManaClass.EVENT, List.of(), Map.of()),
+		row("storm_petrel", "waymarks", "Вешки", PowerKind.ACTIVE, PowerKey.Z, 2, 3600, 18, ManaClass.EVENT, List.of(),
+			Map.ofEntries(Map.entry("run_ticks", 100F), Map.entry("run_bonus", .40F), Map.entry("step_height", 1F),
+				Map.entry("cells", 250F), Map.entry("duration_ticks", 24_000F), Map.entry("bonus", .25F), Map.entry("stack_cap", .40F),
+				Map.entry("give_away_ticks", 400F), Map.entry("exit_ramp_ticks", 20F), Map.entry("marker_spacing", 5F),
+				Map.entry("horn_volume", 3F), Map.entry("view_radius", 48F))),
 		row("storm_petrel", "relay", "Перекладные", PowerKind.ACTIVE, PowerKey.H, 3, 2400, 17, ManaClass.EVENT, List.of(), Map.of()),
 		row("starfall", "catch_fall", "Подхват", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.ofEntries(Map.entry("landing_small", 5F), Map.entry("landing_big", 10F), Map.entry("ring_base", 1F), Map.entry("ring_per_block", 0.2F),
@@ -142,44 +150,55 @@ public class PowerTableGameTest {
 				Map.entry("pad_radius", 1F), Map.entry("bounce_min", 3F), Map.entry("bounce_base", 0.5F), Map.entry("bounce_per_block", 0.03F),
 				Map.entry("bounce_max", 1.1F), Map.entry("bounce_pause", 20F), Map.entry("toss_extra", 20F), Map.entry("toss_max", 120F)))
 			.dripping(per("landing_small", 0.05), per("landing_big", 0.09)),
-		row("starfall", "leap", "Скок", PowerKind.ACTIVE, PowerKey.Z, 2, 120, 6, ManaClass.WORK, List.of(), Map.of()),
+		row("starfall", "leap", "Скок", PowerKind.ACTIVE, PowerKey.Z, 2, 120, 6, ManaClass.WORK, List.of(), Map.of("forward_speed", 1.5F, "ground_forward_speed", 2.345F, "up_speed", 1.0F)),
 		row("starfall", "star_road", "Звёздная дорога", PowerKind.ACTIVE, PowerKey.H, 3, 200, 11, ManaClass.WORK, List.of(), Map.of()),
 		row("dry_wind", "drought", "Сухота", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.ofEntries(Map.entry("max_stacks", 5F), Map.entry("boss_max", 3F), Map.entry("weak_max", 3F), Map.entry("stack_ticks", 160F),
 				Map.entry("full_charge", 0.9F), Map.entry("cut_per_stack", 0.08F), Map.entry("slow_per_stack", 0.03F), Map.entry("dried_scale", 0.2F),
 				Map.entry("dried_taken", 0.1F), Map.entry("spread_min", 3F), Map.entry("spread_radius", 4F), Map.entry("spread_stacks", 2F),
-				Map.entry("spread_per_tick", 8F)))
+				Map.entry("spread_per_tick", 8F), Map.entry("wither_ticks", 20F), Map.entry("wither_threshold", 0.25F),
+				Map.entry("wither_damage_cap", 4F), Map.entry("wither_damage_share", 0.1F)))
 			.dripping(per("first_dry", 0.04)),
-		row("dry_wind", "thirst", "Жажда", PowerKind.ACTIVE, PowerKey.X, 2, 200, 3, ManaClass.WORK, List.of(), Map.of()),
+		row("dry_wind", "thirst", "Жажда", PowerKind.ACTIVE, PowerKey.X, 2, 200, 3, ManaClass.WORK, List.of(),
+			Map.of("range", 4F, "burst_radius", 4F, "max_targets", 4F, "min_stacks", 2F, "damage_per_stack", 1.5F)),
 		row("dry_wind", "census", "Перепись", PowerKind.ACTIVE, PowerKey.H, 3, 400, 20, ManaClass.WORK, List.of(), Map.of()),
 		row("snake_tongue", "chase", "Гон", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
-			Map.of("mark_ticks", 240F, "bonus", 0.2F, "steer", 1F, "cone_degrees", 6F, "steer_range", 32F, "steer_spread", 0.2F, "min_turn_degrees", 0.05F,
-				"trail_radius", 48F))
+			Map.of("mark_ticks", 240F, "bonus", 0.2F, "steer", 1F, "cone_degrees", 12F, "steer_range", 32F, "steer_spread", 0F,
+				"min_turn_degrees", 0.05F, "max_turn_degrees", 12F, "near_miss", 1F, "trail_radius", 48F))
 			.dripping(per("arrow", 0.02)),
-		row("snake_tongue", "adder", "Подколодная", PowerKind.ACTIVE, PowerKey.X, 2, 200, 8, ManaClass.WORK, List.of(), Map.of()),
-		row("snake_tongue", "atonement", "Искупление", PowerKind.TOGGLE, PowerKey.H, 3, 0, 0, ManaClass.REACTION, List.of(),
+		row("snake_tongue", "adder", "Подколодная", PowerKind.ACTIVE, PowerKey.X, 2, 200, 8, ManaClass.WORK, List.of(),
+			Map.ofEntries(Map.entry("charge_ticks", 200F), Map.entry("search", 18F), Map.entry("bite", 18F),
+				Map.entry("crawl_speed", 0.3F), Map.entry("crawl_ticks", 60F), Map.entry("stuck_ticks", 5F), Map.entry("hold_ticks", 60F),
+				Map.entry("hold_slow", 0.5F), Map.entry("poison_damage", 1F), Map.entry("poison_period", 20F), Map.entry("poison_hits", 6F))),
+		row("snake_tongue", "atonement", "Искупление", PowerKind.TOGGLE, PowerKey.H, 3, 0, 3, ManaClass.REACTION, List.of(),
 			Map.of("arrow", 3F, "trident", 4F, "fireball", 8F, "self_scale", 1.5F, "pause_ticks", 10F)),
 		row("great_serpent", "vein_heart", "Сердце жилы", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.of("max_blocks", 8F, "weak_max_blocks", 3F, "pull_ticks", 2F, "pause_ticks", 50F, "thread_ticks", 60F)).dripping(per("vein_block", 0.025)),
 		row("great_serpent", "bindweed", "Вьюн", PowerKind.ACTIVE, PowerKey.X, 2, 160, 6, ManaClass.ROAD, List.of(),
-			Map.of("search_cost_low", 6F, "search_cost_mid", 8F, "search_cost_high", 12F, "drain_per_s", 0.5F)),
-		row("great_serpent", "wary", "Сторожкий", PowerKind.ACTIVE, PowerKey.H, 3, 400, 14, ManaClass.WORK, List.of(), Map.of()),
+			Map.of("search_cost_low", 6F, "search_cost_mid", 8F, "search_cost_high", 12F, "drain_per_s", 0.5F,
+				"max_path", 32F, "search_radius", 32F, "drain_per_s_stage_3", 0.375F, "max_path_stage_3", 48F, "search_radius_stage_3", 48F)),
+		row("great_serpent", "tunnel", "Проходка", PowerKind.ACTIVE, PowerKey.X, 2, 0, 1, ManaClass.WORK,
+			List.of(PowerCondition.SNEAKING), Map.of()),
+		row("great_serpent", "wary", "Окно к жиле", PowerKind.ACTIVE, PowerKey.H, 3, 400, 14, ManaClass.WORK, List.of(), Map.of()),
 		row("windfall", "berserk", "Берсерк", PowerKind.ACTIVE, PowerKey.X, 1, 400, 3, ManaClass.WORK, List.of(),
 			Map.of("ticks", 200F, "attack_speed", 0.25F, "damage_bonus", 0.3F, "damage_taken", 0.4F)),
-		row("windfall", "smoke", "Дымокур", PowerKind.ACTIVE, PowerKey.H, 2, 300, 11, ManaClass.WORK, List.of(), Map.of()),
+		row("windfall", "smoke", "Дымокур", PowerKind.ACTIVE, PowerKey.H, 2, 300, 11, ManaClass.WORK, List.of(),
+			Map.of("radius", 4F, "cone_degrees", 110F, "max_targets", 3F, "interrupt_ticks", 12F, "melee_ready_ticks", 4F)),
 		row("windfall", "once_human", "Был человек", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 0, null, List.of(), Map.of("mercy", 6F, "return", 8F)),
+		row("earth_rumble", "obkop", "Обкоп", PowerKind.ACTIVE, PowerKey.X, 1, 1200, 8, ManaClass.EVENT, List.of(PowerCondition.SNEAKING),
+			Map.of("reach", 16F, "r_min", 4F, "r_max", 12F, "dig_ticks", 60F)),
 		row("earth_rumble", "trench", "Ров", PowerKind.ACTIVE, PowerKey.X, 1, 160, 3, ManaClass.WORK, List.of(),
 			Map.of("range", 6F, "length", 8F, "width", 2F, "depth", 2F, "follow", 3F, "wear", 8F, "fence_reach", 24F, "people_margin", 2F)),
 		row("earth_rumble", "gravedigger", "Могильщик", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, null, List.of(), Map.of()),
-		row("earth_rumble", "wide_dig", "Копание 3x3", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
+		row("earth_rumble", "wide_dig", "Широкий забой", PowerKind.PASSIVE, PowerKey.NONE, 1, 0, 0, ManaClass.DRIP, List.of(),
 			Map.of("min_extra", 2F)).dripping(per("swing_3x3", 0.006)),
+		row("earth_rumble", "earthworks", "Укладка грунта", PowerKind.ACTIVE, PowerKey.H, 2, 0, 1, ManaClass.WORK, List.of(), Map.of()),
 		row("earth_rumble", "pitfall", "Западня", PowerKind.ACTIVE, PowerKey.H, 2, 3000, 14, ManaClass.EVENT, List.of(),
 			Map.ofEntries(Map.entry("range", 24F), Map.entry("clod_speed", 1.5F), Map.entry("clod_gravity", 0.03F), Map.entry("clod_ticks", 40F),
 				Map.entry("size", 5F), Map.entry("corners", 0F), Map.entry("depth", 3F), Map.entry("delay_ticks", 10F), Map.entry("hold_ticks", 240F),
 				Map.entry("close_ticks", 20F), Map.entry("refund_cooldown", 200F), Map.entry("damage", 10F), Map.entry("wear", 20F),
 				Map.entry("player_margin", 2F), Map.entry("npc_margin", 1F), Map.entry("player_lift_ticks", 10F), Map.entry("volume", 1.5F))),
-		row("earth_rumble", "radunitsa", "Радуница", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 4, ManaClass.REACTION, List.of(),
-			Map.of("return_ticks", 400F)),
+		row("earth_rumble", "radunitsa", "Уровень участка", PowerKind.ACTIVE, PowerKey.H, 3, 100, 4, ManaClass.WORK, List.of(), Map.of()),
 		row("lodestar", "hearth_path", "К огню", PowerKind.ACTIVE, PowerKey.X, 1, 3600, 8, ManaClass.EVENT, List.of(),
 			Map.of("duration", 50F, "column_at", 10F, "column_height", 12F)),
 		row("lodestar", "guide", "Поводырь", PowerKind.PASSIVE, PowerKey.NONE, 2, 0, 2, ManaClass.EVENT, List.of(), Map.of("xp", 30F)),
@@ -228,13 +247,14 @@ public class PowerTableGameTest {
 				helper.assertValueEqual(g.power(), TestUtil.id(r.power()), Component.literal("power of " + what));
 				helper.assertValueEqual(g.source(), GrantSource.MASTER, Component.literal("source of " + what));
 				helper.assertValueEqual(g.key(), r.key(), Component.literal("key of " + what));
-				helper.assertValueEqual(g.priority(), 10 * r.stage(), Component.literal("priority of " + what));
+				helper.assertValueEqual(g.priority(), r.power().equals("obkop") ? 5 : 10 * r.stage(), Component.literal("priority of " + what));
 				helper.assertValueEqual(g.minStage(), r.stage(), Component.literal("min stage of " + what));
 				helper.assertValueEqual(g.cooldownTicks(), r.cooldown(), Component.literal("cooldown of " + what));
 				helper.assertValueEqual(g.mana(), r.mana(), Component.literal("mana of " + what));
 				helper.assertValueEqual(g.manaClass(), Optional.ofNullable(r.manaClass()), Component.literal("mana class of " + what));
 				helper.assertValueEqual(g.conditions(), r.conditions(), Component.literal("conditions of " + what));
 				helper.assertValueEqual(g.params(), Map.of(), Component.literal("grant params of " + what));
+				helper.assertValueEqual(g.requiresTuning(), Optional.empty(), Component.literal("no tuning requirement in the shipped table: " + what));
 				PowerDef def = table.def(g.power()).orElseThrow();
 				helper.assertValueEqual(def.kind(), r.kind(), Component.literal("kind of " + what));
 				helper.assertValueEqual(def.params(), r.params(), Component.literal("def params of " + what));
@@ -245,11 +265,21 @@ public class PowerTableGameTest {
 				helper.assertValueEqual(def.strength(), Optional.empty(), Component.literal("strength of " + what));
 				helper.assertValueEqual(def.silentInCombat(), SILENT_IN_COMBAT.contains(r.power()), Component.literal("silent in combat: " + what));
 				helper.assertValueEqual(def.defaultOn(), !OFF_BY_DEFAULT.contains(r.power()), Component.literal("a toggle's default: " + what));
+				helper.assertFalse(def.skill(), "no skill in the shipped table: " + what);
 				helper.assertValueEqual(def.name().getString(), r.name(), Component.literal("name of " + what));
 				helper.assertValueEqual(PowerDef.nameKey(g.power()), "veldar.power." + r.power(), Component.literal("name key of " + what));
 				// A price without a class would be charged as nothing; a class with a price of 0 keeps its price in the params
 				if (r.manaClass() == null) helper.assertValueEqual(g.mana(), 0, Component.literal("a free grant costs nothing: " + what));
 			}
+		}
+		for (Row r : TABLE) {
+			if (!NOT_GRANTED.contains(r.power())) continue;
+			PowerDef def = table.def(TestUtil.id(r.power())).orElseThrow();
+			helper.assertValueEqual(def.kind(), r.kind(), "kind of " + r.power());
+			helper.assertValueEqual(def.params(), r.params(), "parameters of " + r.power());
+			helper.assertValueEqual(def.drip(), r.drip(), "drip of " + r.power());
+			helper.assertValueEqual(def.name().getString(), r.name(), "name of " + r.power());
+			helper.assertValueEqual(def.silentInCombat(), SILENT_IN_COMBAT.contains(r.power()), "combat behavior of " + r.power());
 		}
 		helper.assertValueEqual(table.withCooldown().stream().map(Identifier::getPath).sorted().toList(),
 			TABLE.stream().filter(r -> r.cooldown() > 0 && !NOT_GRANTED.contains(r.power())).map(Row::power).sorted().toList(), Component.literal("powers with a cooldown"));
@@ -332,6 +362,23 @@ public class PowerTableGameTest {
 				"{\"marks.per_server\":-5}", "{\"marks.crowd\":-1}")) {
 			helper.assertTrue(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(bad)).isError(), "refused: " + bad);
 		}
+		PowerRules secondWind = PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(
+			"{\"second_wind.threshold\":50,\"second_wind.mult\":1.5,\"second_wind.fill_below\":0.8}")).getOrThrow();
+		helper.assertValueEqual(secondWind.secondWindThreshold(), 50, Component.literal("second wind threshold"));
+		helper.assertValueEqual(secondWind.secondWindMultiplier(), 1.5, Component.literal("second wind multiplier"));
+		helper.assertValueEqual(secondWind.secondWindFillBelow(), 0.8, Component.literal("second wind fill"));
+		helper.assertTrue(secondWind.corruptionEnabled(), "older rules with no corruption key use the shipped default");
+		PowerRules corruptionOff = PowerRules.CODEC.parse(JsonOps.INSTANCE,
+			JsonParser.parseString("{\"corruption.enabled\":false}")).getOrThrow();
+		helper.assertFalse(corruptionOff.corruptionEnabled(), "a datapack can switch off corruption");
+		helper.assertValueEqual(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("{}")).getOrThrow(), PowerRules.DEFAULT,
+			Component.literal("a 0.3.4 rules file gets the shipped second wind"));
+		for (String bad : List.of("{\"second_wind.threshold\":-1}", "{\"second_wind.threshold\":121}",
+				"{\"second_wind.threshold\":60.5}", "{\"second_wind.mult\":0}", "{\"second_wind.mult\":-1}",
+				"{\"second_wind.mult\":\"fast\"}", "{\"second_wind.mult\":NaN}", "{\"second_wind.mult\":Infinity}",
+				"{\"second_wind.fill_below\":-0.1}", "{\"second_wind.fill_below\":1.1}")) {
+			helper.assertTrue(PowerRules.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(bad)).isError(), "refused: " + bad);
+		}
 		JsonElement written = PowerRules.CODEC.encodeStart(JsonOps.INSTANCE, PowerRules.DEFAULT).getOrThrow();
 		helper.assertValueEqual(PowerRules.CODEC.parse(JsonOps.INSTANCE, written).getOrThrow(), PowerRules.DEFAULT, Component.literal("round trip"));
 		helper.succeed();
@@ -383,6 +430,43 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(PowerTablePayload.STREAM_CODEC.decode(payload).table(), table, Component.literal("payload round trip"));
 		helper.assertValueEqual(PowerTablePayload.TYPE.id(), TestUtil.id("power_table"), Component.literal("channel"));
 		helper.assertTrue(payload.writerIndex() < 32 * 1024, "a few kilobytes: " + payload.writerIndex());
+		helper.succeed();
+	}
+
+	@GameTest
+	public void skillAndTuningCodecDefaultsAndRoundTrip(GameTestHelper helper) {
+		Identifier power = TestUtil.id("atonement");
+		Identifier tuning = Identifier.parse("veldar-test:alpha");
+		PowerDef bare = PowerDef.fileCodec(power).parse(JsonOps.INSTANCE, JsonParser.parseString("{\"kind\":\"toggle\"}")).getOrThrow();
+		helper.assertFalse(bare.skill(), "file skill defaults to false");
+		PowerDef skill = PowerDef.fileCodec(power).parse(JsonOps.INSTANCE,
+			JsonParser.parseString("{\"kind\":\"toggle\",\"skill\":true}")).getOrThrow();
+		helper.assertTrue(skill.skill(), "explicit file skill");
+		helper.assertValueEqual(PowerDef.CODEC.parse(JsonOps.INSTANCE,
+			JsonParser.parseString("{\"id\":\"veldar:atonement\",\"kind\":\"toggle\",\"skill\":true}")).getOrThrow(), skill,
+			Component.literal("explicit synced skill"));
+		helper.assertTrue(PowerDef.fileCodec(power).parse(JsonOps.INSTANCE,
+			JsonParser.parseString("{\"kind\":\"toggle\",\"skill\":\"yes\"}")).isError(), "skill rejects a string");
+		helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerDef.CODEC, bare), bare, Component.literal("default def NBT"));
+		helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerDef.CODEC, skill), skill, Component.literal("skill def NBT"));
+		helper.assertTrue(skill.withDefaultOn(false).skill(), "copy keeps skill");
+
+		PowerGrant ordinary = grantFromJson("{\"power\":\"veldar:atonement\",\"source\":\"master\"}");
+		helper.assertValueEqual(ordinary.requiresTuning(), Optional.empty(), Component.literal("grant tuning defaults to absent"));
+		PowerGrant tuned = grantFromJson("{\"power\":\"veldar:atonement\",\"source\":\"master\",\"requires_tuning\":\"veldar-test:alpha\"}");
+		helper.assertValueEqual(tuned.requiresTuning(), Optional.of(tuning), Component.literal("explicit grant tuning"));
+		helper.assertTrue(PowerGrant.CODEC.parse(JsonOps.INSTANCE,
+			JsonParser.parseString("{\"power\":\"veldar:atonement\",\"source\":\"master\",\"requires_tuning\":false}")).isError(),
+			"requires_tuning rejects a boolean");
+		helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerGrant.CODEC, ordinary), ordinary, Component.literal("default grant NBT"));
+		helper.assertValueEqual(TestUtil.nbtRoundTrip(helper, PowerGrant.CODEC, tuned), tuned, Component.literal("tuned grant NBT"));
+		for (PowerTable original : List.of(new PowerTable(Map.of(power, bare), Map.of(TestUtil.id("snake_tongue"), List.of(ordinary)), PowerRules.DEFAULT, 0),
+				new PowerTable(Map.of(power, skill), Map.of(TestUtil.id("snake_tongue"), List.of(tuned)), PowerRules.DEFAULT, 0))) {
+			RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), TestUtil.regs(helper));
+			PowerTable.STREAM_CODEC.encode(buf, original);
+			helper.assertValueEqual(PowerTable.STREAM_CODEC.decode(buf), original, Component.literal("explicit and default fields over the stream"));
+			helper.assertFalse(buf.isReadable(), "whole synthetic table read");
+		}
 		helper.succeed();
 	}
 
@@ -493,14 +577,34 @@ public class PowerTableGameTest {
 	@GameTest
 	public void reloadReadsTheRules(GameTestHelper helper) {
 		PowerTable saved = PowerTables.server();
+		FakePlayer player = ManaTestUtil.survivor(helper);
 		try {
-			PowerTableValidator.Result changed = reloadWithPack(helper, "rules_changed", Map.of("veldar/veldar/power_rules.json", "{\"memory_tier\":3,\"combat_ticks\":300}"));
+			PowerTableValidator.Result changed = reloadWithPack(helper, "rules_changed", Map.of("veldar/veldar/power_rules.json",
+				"{\"memory_tier\":3,\"combat_ticks\":300,\"second_wind.threshold\":50,\"second_wind.mult\":1.5,\"second_wind.fill_below\":0.8}"));
 			helper.assertValueEqual(changed.errors(), 0, Component.literal("errors: " + changed.problems()));
-			helper.assertValueEqual(changed.table().rules(), new PowerRules(3, 0.75, 0.60, 300), Component.literal("rules from the pack"));
-			PowerTableValidator.Result bad = reloadWithPack(helper, "rules_bad", Map.of("veldar/veldar/power_rules.json", "{\"memory_tier\":0}"));
+			helper.assertValueEqual(changed.table().rules(), new PowerRules(3, 0.75, 0.60, 300, 0.30, 0.10, true, true, 10.0F, 64, 256, 6, 6,
+				PowerRules.DRAIN_SHARES, 20, 50, 1.5, 0.8), Component.literal("rules from the pack"));
+			ChillTestUtil.credits(player, 50);
+			dev.veldar.mana.ManaService.set(player, 1000);
+			dev.veldar.mana.ManaService.pass(player);
+			helper.assertValueEqual(dev.veldar.mana.ManaRules.rateTenths(player), 345, Component.literal("valid reload applies on the next pass"));
+			PowerTableValidator.Result partial = reloadWithPack(helper, "rules_second_wind_partial",
+				Map.of("veldar/veldar/power_rules.json", "{\"second_wind.threshold\":50}"));
+			helper.assertValueEqual(partial.table().rules().secondWindThreshold(), 50, Component.literal("partial override"));
+			helper.assertValueEqual(partial.table().rules().secondWindMultiplier(), 1.2, Component.literal("partial multiplier default"));
+			helper.assertValueEqual(partial.table().rules().secondWindFillBelow(), 0.9, Component.literal("partial fill default"));
+			PowerTableValidator.Result bad = reloadWithPack(helper, "rules_bad", Map.of("veldar/veldar/power_rules.json",
+				"{\"memory_tier\":0,\"second_wind.threshold\":50,\"second_wind.mult\":0}"));
 			helper.assertValueEqual(bad.errors(), 1, Component.literal("a bad rules file is one error: " + bad.problems()));
-			helper.assertValueEqual(bad.table().rules(), PowerRules.DEFAULT, Component.literal("and the defaults stand"));
+			helper.assertValueEqual(bad.table().rules(), PowerRules.DEFAULT, Component.literal("bad second-wind fields are not applied partially"));
+			PowerTableValidator.Result corrected = reloadWithPack(helper, "rules_second_wind_corrected",
+				Map.of("veldar/veldar/power_rules.json", "{\"second_wind.threshold\":61,\"second_wind.mult\":1.25,\"second_wind.fill_below\":0.95}"));
+			helper.assertValueEqual(corrected.errors(), 0, Component.literal("corrected reload errors"));
+			helper.assertValueEqual(corrected.table().rules().secondWindThreshold(), 61, Component.literal("corrected threshold"));
+			helper.assertValueEqual(corrected.table().rules().secondWindMultiplier(), 1.25, Component.literal("corrected multiplier"));
+			helper.assertValueEqual(corrected.table().rules().secondWindFillBelow(), 0.95, Component.literal("corrected fill"));
 		} finally {
+			ManaTestUtil.done(player);
 			restore(saved);
 		}
 		helper.succeed();
@@ -556,7 +660,8 @@ public class PowerTableGameTest {
 		helper.assertValueEqual(stubs.errors(), 0, Component.literal("no errors"));
 		helper.assertValueEqual(stubs.warnings(), 1, Component.literal("the stubs line only: the parked Копание 3x3 is silent (0.2.14)"));
 		String line = stubs.problems().stream().map(PowerTableValidator.Problem::message).filter(m -> m.contains("заглушк")).findFirst().orElseThrow();
-		helper.assertTrue(line.contains("(20)") && line.contains("veldar:bulwark") && line.contains("veldar:flare"), line);
+		helper.assertTrue(line.contains("(24)") && line.contains("veldar:tunnel") && line.contains("veldar:earthworks") && line.contains("veldar:bulwark")
+			&& line.contains("veldar:flare") && line.contains("veldar:obkop"), line);
 		helper.assertFalse(line.contains("veldar:tocsin") || line.contains("veldar:atonement"), "passives and toggles need no effect: " + line);
 		PowerTableValidator.Result coded = PowerTableValidator.validate(shipped.defs(), shipped.masters(), shipped.rules(), allMasters(), id -> true);
 		helper.assertValueEqual(coded.problems(), List.of(), Component.literal("all coded: nothing to say"));
@@ -696,7 +801,7 @@ public class PowerTableGameTest {
 			helper.assertTrue(result.problems().stream().anyMatch(p -> p.message().contains("test:extra_active")), "named in the stub warning");
 			restore(saved);
 			helper.assertTrue(PowerEffects.get(extra).isEmpty(), "gone with the table");
-			helper.assertTrue(PowerEffects.isStub(TestUtil.id("bulwark")), "the others stay");
+			helper.assertTrue(PowerEffects.hasCodeEffect(TestUtil.id("bulwark")), "the real effect remains installed");
 		} finally {
 			restore(saved);
 		}
@@ -714,11 +819,11 @@ public class PowerTableGameTest {
 	 */
 	@GameTest
 	public void hGrantsAreOnlyPressedByH(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		Identifier surety = TestUtil.id("surety");
+		TestUtil.withStub(TestUtil.id("bulwark"), () -> TestUtil.withStub(surety, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 3));
-				Identifier surety = TestUtil.id("surety");
 				LoadoutEntry entry = LoadoutService.get(p).find(surety).orElseThrow();
 				helper.assertValueEqual(entry.key(), PowerKey.H, Component.literal("the grant names H"));
 				helper.assertTrue(entry.sounding(), "and sounds at stage 3");
@@ -733,7 +838,7 @@ public class PowerTableGameTest {
 				DispatchReport x = KeyPressHandler.handle(p, PowerKey.X);
 				helper.assertValueEqual(x.steps(), List.of(), Component.literal("X has nothing on the chest"));
 				helper.assertTrue(CooldownService.ready(p, surety), "Порука stays ready");
-				// H fires Порука (a stub) and starts its cooldown, and walks nothing of Z (the flask was emptied by Заслон)
+				// The isolated H effect starts the cooldown and does not dispatch any Z grants.
 				ManaService.fill(p);
 				DispatchReport h = KeyPressHandler.handle(p, PowerKey.H);
 				helper.assertTrue(h != null && h.key() == PowerKey.H, "the handler takes H");
@@ -743,7 +848,7 @@ public class PowerTableGameTest {
 			} finally {
 				CooldownService.resetAll(p);
 			}
-		}, "iron_heart");
+		}, "iron_heart")));
 		helper.succeed();
 	}
 
@@ -763,26 +868,21 @@ public class PowerTableGameTest {
 				int chestT2 = TestUtil.def("iron_heart").memory().t2();
 				int helmetT2 = TestUtil.def("night_hag").memory().t2();
 				int bootsT2 = TestUtil.def("starfall").memory().t2();
-				int shovelT2 = TestUtil.def("earth_rumble").memory().t2();
 				// Below tier 2 nothing is cut
 				helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("event below tier 2"));
 				helper.assertValueEqual(duration(p, helmet, "patrol"), 400, Component.literal("work below tier 2"));
-				helper.assertValueEqual(duration(p, shovel, "pitfall"), 3000, Component.literal("Западня below tier 2: 150 s"));
 				chest.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.HITS_TAKEN, chestT2));
 				helmet.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.MINUTES_WORN, helmetT2));
 				boots.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.FALLS_ABSORBED, bootsT2));
-				shovel.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.GROUND_DUG, shovelT2));
 				// 0.2.14: the cut is the stage 1's alone. At the stage 3 these stacks were issued at, tier 2 cuts nothing
 				helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("stage 3: no cut on an event"));
 				helper.assertValueEqual(duration(p, chest, "tocsin"), 24000, Component.literal("stage 3: the Набат keeps its 20 minutes"));
 				helper.assertValueEqual(duration(p, helmet, "wicket"), 2400, Component.literal("stage 3: Калитка uncut"));
-				helper.assertValueEqual(duration(p, shovel, "pitfall"), 3000, Component.literal("stage 3: Западня uncut"));
 				// Stage 2, set in the registry (it wins over the stack's own snapshot): still no cut
 				stage(helper, 2);
 				helper.assertValueEqual(duration(p, chest, "bulwark"), 3000, Component.literal("stage 2: no cut on an event"));
 				helper.assertValueEqual(duration(p, chest, "tocsin"), 24000, Component.literal("stage 2: the Набат uncut"));
 				helper.assertValueEqual(duration(p, helmet, "wicket"), 2400, Component.literal("stage 2: Калитка uncut"));
-				helper.assertValueEqual(duration(p, shovel, "pitfall"), 3000, Component.literal("stage 2: Западня uncut"));
 				// Stage 1 and the stage a master falls to (0): the cut stands
 				for (int stage : new int[] {1, 0}) {
 					stage(helper, stage);
@@ -793,7 +893,6 @@ public class PowerTableGameTest {
 					helper.assertValueEqual(duration(p, boots, "leap"), 120, Component.literal("Скок is a lock"));
 					helper.assertValueEqual(duration(p, boots, "star_road"), 200, Component.literal("and so is Звёздная дорога"));
 					helper.assertValueEqual(duration(p, shovel, "trench"), 160, Component.literal("Ров is a lock: 8 s whatever the tier"));
-					helper.assertValueEqual(duration(p, shovel, "pitfall"), 2250, Component.literal("Западня is an event: 3000 x 0.75 (the dev doc writes 2240, the card 112 s; the code derives it)"));
 				}
 				stage(helper, 1);
 				// The rules are the table's: a higher tier and a stronger cut and a lower floor
@@ -804,7 +903,6 @@ public class PowerTableGameTest {
 					helper.assertValueEqual(duration(p, chest, "bulwark"), 1500, Component.literal("a factor of one half"));
 					helper.assertValueEqual(duration(p, helmet, "patrol"), 400, Component.literal("a lock stays whatever the factor"));
 					helper.assertValueEqual(duration(p, shovel, "trench"), 160, Component.literal("Ров stays too"));
-					helper.assertValueEqual(duration(p, shovel, "pitfall"), 1500, Component.literal("Западня follows the factor"));
 				});
 				TestUtil.withTable(table -> new PowerTable(table.defs(), table.masters(), new PowerRules(2, 0.5, 0.7, 200), table.revision()), () -> {
 					helper.assertValueEqual(duration(p, chest, "bulwark"), 2100, Component.literal("the floor stops the cut at 70%"));

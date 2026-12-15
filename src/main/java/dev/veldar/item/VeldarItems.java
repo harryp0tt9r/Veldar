@@ -8,10 +8,13 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Unit;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.component.DamageResistant;
 import net.minecraft.world.item.equipment.ArmorType;
+import net.minecraft.world.level.block.Block;
 
 import dev.veldar.Veldar;
 
@@ -41,6 +44,14 @@ public final class VeldarItems {
 	// The only master without enchantments: an enchanted COMMON item renders aqua by itself, the lodestar needs RARE
 	public static final Item LODESTAR = register("lodestar", LodestarItem::new, master().rarity(Rarity.RARE));
 
+	public static final Item VELADIUM_INGOT = register("veladium_ingot", Item::new, new Item.Properties());
+	public static final Item VELADIUM_HELMET = veladiumArmor("veladium_helmet", ArmorType.HELMET);
+	public static final Item VELADIUM_CHESTPLATE = veladiumArmor("veladium_chestplate", ArmorType.CHESTPLATE);
+	public static final Item VELADIUM_LEGGINGS = veladiumArmor("veladium_leggings", ArmorType.LEGGINGS);
+	public static final Item VELADIUM_BOOTS = veladiumArmor("veladium_boots", ArmorType.BOOTS);
+	public static final Item WIDE_DIG_UPGRADE = register("wide_dig_upgrade", Item::new, new Item.Properties());
+	public static final Item ETHER_INFUSION = register("ether_infusion", EtherConsumableItem::infusion, new Item.Properties());
+
 	public static final ResourceKey<Item> LAST_HEARTH_KEY = ResourceKey.create(Registries.ITEM, Veldar.id("last_hearth"));
 
 	public static final Item LAST_HEARTH = Registry.register(BuiltInRegistries.ITEM, LAST_HEARTH_KEY,
@@ -49,11 +60,48 @@ public final class VeldarItems {
 			// Tags are bound late, so the damage resistance is a delayed component
 			.delayedComponent(DataComponents.DAMAGE_RESISTANT, regs -> new DamageResistant(regs.getOrThrow(VeldarTags.ARTIFACT_IMMUNE)))));
 
+	public static final ResourceKey<Item> CRUCIBLE_KEY = ResourceKey.create(Registries.ITEM, Veldar.id("crucible"));
+	public static final ResourceKey<Item> PEDESTAL_KEY = ResourceKey.create(Registries.ITEM, Veldar.id("pedestal"));
+	public static final Item CRUCIBLE = Registry.register(BuiltInRegistries.ITEM, CRUCIBLE_KEY,
+		new net.minecraft.world.item.BlockItem(VeldarBlocks.CRUCIBLE, new Item.Properties().setId(CRUCIBLE_KEY).useBlockDescriptionPrefix()));
+	public static final Item PEDESTAL = Registry.register(BuiltInRegistries.ITEM, PEDESTAL_KEY,
+		new net.minecraft.world.item.BlockItem(VeldarBlocks.PEDESTAL, new Item.Properties().setId(PEDESTAL_KEY).useBlockDescriptionPrefix()));
+
+	public static final Item CRYSTAL_POWDER = register("crystal_powder", Item::new, new Item.Properties());
+	public static final Item SMALL_FOUNDRY = craftingStation("small_foundry", VeldarBlocks.SMALL_FOUNDRY);
+	public static final Item MAGICAL_WORKBENCH = craftingStation("magical_workbench", VeldarBlocks.MAGICAL_WORKBENCH);
+
+	public static final Item CUT_JACINTH = cutCrystal("cut_jacinth");
+	public static final Item CUT_SERPENTINE = cutCrystal("cut_serpentine");
+	public static final Item CUT_ROCK_CRYSTAL = cutCrystal("cut_rock_crystal");
+	public static final Item CUT_MORION = cutCrystal("cut_morion");
+	public static final Item CUT_AMBER = cutCrystal("cut_amber");
+	public static final Item CRYSTAL_CHARGER = craftingStation("crystal_charger", VeldarBlocks.CRYSTAL_CHARGER);
+
+	private static Item cutCrystal(String path) {
+		return register(path, CutCrystalItem::new, new Item.Properties());
+	}
+
+	private static Item craftingStation(String path, Block block) {
+		return register(path, properties -> new BlockItem(block, properties), new Item.Properties().useBlockDescriptionPrefix());
+	}
+
+	public static final Item CLEANSING_FLOWER = register("cleansing_flower",
+		properties -> new net.minecraft.world.item.BlockItem(VeldarBlocks.CLEANSING_FLOWER, properties.useBlockDescriptionPrefix()),
+		new Item.Properties());
+
 	private VeldarItems() {
 	}
 
 	// Loads the class, registering the items
 	public static void init() {
+		Svetets.init();
+	}
+
+	/** The four craftable pieces, also used to recognise the output when recording its smith. */
+	public static boolean isVeladiumArmor(ItemStack stack) {
+		return stack.is(VELADIUM_HELMET) || stack.is(VELADIUM_CHESTPLATE)
+			|| stack.is(VELADIUM_LEGGINGS) || stack.is(VELADIUM_BOOTS);
 	}
 
 	/**
@@ -67,6 +115,10 @@ public final class VeldarItems {
 
 	private static Item armor(String path, ArmorType type) {
 		return register(path, MasterItem::new, master().humanoidArmor(VeldarMaterials.masterArmor(Veldar.id(path)), type));
+	}
+
+	private static Item veladiumArmor(String path, ArmorType type) {
+		return register(path, Item::new, new Item.Properties().humanoidArmor(VeldarMaterials.VELADIUM_ARMOR, type));
 	}
 
 	private static Item register(String path, Function<Item.Properties, Item> factory, Item.Properties properties) {

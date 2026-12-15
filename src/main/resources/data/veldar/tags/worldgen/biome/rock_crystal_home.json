@@ -1,0 +1,10 @@
+{
+	"values": [
+		"#minecraft:is_mountain",
+		"minecraft:snowy_taiga",
+		"minecraft:snowy_plains",
+		"minecraft:ice_spikes",
+		"minecraft:grove",
+		"minecraft:snowy_slopes"
+	]
+}

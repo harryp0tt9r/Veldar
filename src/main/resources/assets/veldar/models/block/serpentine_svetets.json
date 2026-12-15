@@ -1,0 +1,6 @@
+{
+  "parent": "veldar:block/svetets_lantern",
+  "textures": {
+    "glow": "veldar:block/serpentine_svetets"
+  }
+}

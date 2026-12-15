@@ -47,6 +47,11 @@ public class HeavyHitGameTest {
 	private static final Identifier TOCSIN = TestUtil.id("tocsin");
 	private static final float EPSILON = 1.0E-4F;
 
+	// Keep the drop fixtures at a reserve of 10 while the worn master still grants Heavy Hit.
+	private static RescueScene guestScene(GameTestHelper helper) {
+		return new RescueScene(helper, player -> ManaTestUtil.guestMaster(helper, player, "iron_heart", 1));
+	}
+
 	private static float lost(ServerPlayer player, float healthBefore) {
 		return healthBefore - player.getHealth();
 	}
@@ -84,7 +89,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void aHeavyBlowIsCutByAQuarter(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Zombie zombie = s.zombie(8.0);
 				s.wearer.sent();
@@ -111,7 +116,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void theChainIsHeardWithinEightBlocks(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				Zombie zombie = s.zombie(8.0);
 				TestUtil.Connected near = s.add(8.5, 2.5);
 				TestUtil.Connected far = s.add(14.5, 2.5);
@@ -136,7 +141,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void theCutIsCappedAtThree(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				Zombie zombie = s.zombie(20.0);
 				assertTaken(helper, blow(s, zombie), 17.0F, "20 cut by 3");
 				s.now += 30;
@@ -157,7 +162,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void theThresholdIsThreeAfterArmor(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Zombie zombie = s.zombie(2.9);
 				assertTaken(helper, blow(s, zombie), 2.9F, "2.9 is under the line");
@@ -191,7 +196,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void theLockHoldsThirtyTicks(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Zombie zombie = s.zombie(8.0);
 				assertTaken(helper, blow(s, zombie), 6.0F, "the first is cut");
@@ -215,7 +220,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void underTheLineNothingIsCutOrPaid(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Zombie zombie = s.zombie(8.0);
 				ManaService.set(w, 320);
@@ -238,7 +243,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void aPlayersHitIsNeverCut(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				ServerPlayer enemy = s.add(2.5, 4.5).player();
 				assertTaken(helper, taken(s, s.level.damageSources().playerAttack(enemy), 8.0F), 8.0F, "a player's blow");
@@ -270,7 +275,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void aMobsSpearOrMaceBlowIsCut(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				ServerPlayer enemy = s.add(2.5, 4.5).player();
 				Zombie zombie = s.zombie(8.0);
@@ -293,7 +298,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void environmentAndPeriodicDamageIsNeverCut(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Zombie zombie = s.zombie(3.0);
 				var d = s.level.damageSources();
@@ -315,7 +320,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void mobProjectilesAndExplosionsAreCut(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Skeleton skeleton = s.spawn(EntityTypes.SKELETON);
 				Creeper creeper = s.spawn(EntityTypes.CREEPER);
@@ -355,7 +360,7 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void aLethalHeavyHitIsCutBeforeTheEdge(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Zombie zombie = s.zombie(8.0);
 				w.setHealth(5.0F);
@@ -371,7 +376,7 @@ public class HeavyHitGameTest {
 				zombie.doHurtTarget(s.level, w);
 				helper.assertValueEqual(Tocsin.edge(w).debt(), 7.0F, Component.literal("a blow of 8 cut to 6 and added to the debt"));
 			}
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Zombie zombie = s.zombie(8.0);
 				w.setHealth(7.0F);
@@ -381,7 +386,7 @@ public class HeavyHitGameTest {
 				helper.assertValueEqual(w.getHealth(), 1.0F, Component.literal("on 1 health"));
 				helper.assertTrue(CooldownService.ready(w, TOCSIN), "and the Набат is still ready");
 			}
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Zombie zombie = s.zombie(20.0);
 				w.setHealth(18.0F);
@@ -408,7 +413,7 @@ public class HeavyHitGameTest {
 			try (RescueScene s = new RescueScene(helper, player -> new ItemStack(Items.NETHERITE_CHESTPLATE))) {
 				assertTaken(helper, blow(s, s.zombie(8.0)), 8.0F, "a plain chestplate");
 			}
-			try (RescueScene s = new RescueScene(helper)) {
+			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				DamageSource mob = s.level.damageSources().mobAttack(s.zombie(8.0));
 				for (GameType mode : List.of(GameType.CREATIVE, GameType.SPECTATOR)) {
@@ -427,9 +432,9 @@ public class HeavyHitGameTest {
 	@GameTest
 	public void theRiderIsWiredAtItsPlaceInTheChain(GameTestHelper helper) {
 		List<String> names = DamageHooks.names(DamageHooks.Stage.AFTER_ARMOR);
-		helper.assertValueEqual(names, List.of("heavy_hit", "drought_dried", "berserk_blow", "berserk_price", "chase_bonus", "mace_cap", "tocsin_edge"),
-			Component.literal("the shipped chain: the rider, the bonuses on a dried mob (0.2.11), of the Берсерк both ways (0.2.13) and on a marked one (0.2.12), the ceiling, the edge"));
-		helper.assertTrue(DamageHooks.ORDER_HEAVY_HIT < DamageHooks.ORDER_CAP && DamageHooks.ORDER_CAP < DamageHooks.ORDER_EDGE, "and by the order numbers");
+		helper.assertValueEqual(names, List.of("bulwark", "heavy_hit", "drought_dried", "census", "berserk_blow", "berserk_price", "chase_bonus", "mace_cap", "tocsin_edge"),
+			Component.literal("the shipped chain: Заслон, the rider, the bonuses on a dried mob (0.2.11), of the Берсерк both ways (0.2.13) and on a marked one (0.2.12), the ceiling, the edge"));
+		helper.assertTrue(DamageHooks.ORDER_BULWARK < DamageHooks.ORDER_HEAVY_HIT && DamageHooks.ORDER_HEAVY_HIT < DamageHooks.ORDER_CAP && DamageHooks.ORDER_CAP < DamageHooks.ORDER_EDGE, "and by the order numbers");
 		helper.succeed();
 	}
 }

@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * One death record: the source of truth for the stacks inside an obelisk (the block entity only holds the id and the
@@ -197,6 +198,11 @@ public final class Grave {
         return this.engine;
     }
 
+    public void enableEngine() {
+        this.engine = true;
+        GraveManager.markDirty();
+    }
+
     public Location getLocation() {
         return this.location;
     }
@@ -295,6 +301,34 @@ public final class Grave {
             this.removeIfEmpty(server);
         }
         return removed;
+    }
+
+    /** Returns the actual stored stack after validating its slot and unique identity. */
+    public ItemStack takeExact(int index, ItemStack expected, Predicate<ItemStack> identity, ServerPlayer player) {
+        if (this.isRemoved || index < 0 || index >= this.items.size() || expected.isEmpty()) return ItemStack.EMPTY;
+        PositionedItemStack entry = this.items.get(index);
+        if (!ItemStack.matches(entry.stack(), expected) || !identity.test(entry.stack())
+                || this.items.stream().filter(item -> !item.isEmpty() && identity.test(item.stack())).count() != 1) return ItemStack.EMPTY;
+        ItemStack taken = entry.stack();
+        this.items.remove(index);
+        GraveManager.markDirty();
+        try {
+            GraveStackTakenEvent.EVENT.invoker().onTaken(this, player, taken.copy());
+        } catch (Throwable e) {
+            GravesMod.LOGGER.error("[Veldar Graves] a listener of TAKEN failed for obelisk {}", this.id, e);
+        }
+        this.removeIfEmpty(player.level().getServer());
+        return taken;
+    }
+
+    /** Replaces one containing stack without moving the grave's other slots. */
+    public boolean replaceExact(int index, ItemStack expected, ItemStack replacement) {
+        if (this.isRemoved || index < 0 || index >= this.items.size() || expected.isEmpty() || replacement.isEmpty()) return false;
+        PositionedItemStack entry = this.items.get(index);
+        if (!ItemStack.matches(entry.stack(), expected)) return false;
+        this.items.set(index, new PositionedItemStack(replacement, entry.slot(), entry.inventoryMask(), entry.optionalData()));
+        GraveManager.markDirty();
+        return true;
     }
 
     /** Copies of the entries as they are now (an empty stack for an empty entry), to tell later what left. */

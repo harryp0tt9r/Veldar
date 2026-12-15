@@ -36,7 +36,7 @@ import dev.veldar.artifact.Artifacts;
  * (ObeliskDrain.addExemption) are the other seams; the module has a safe default for each.
  */
 public final class ObeliskSeams {
-	/** A master stack put into an obelisk: where, and which instance. A twin or a blank carries an instance too; the listener decides. */
+	/** A master stack put into an obelisk: where, and which instance. The listener decides which issued stack to track. */
 	public record MasterCapture(long obelisk, Identifier dimension, BlockPos pos, UUID instance, Identifier master) {
 	}
 
@@ -89,7 +89,7 @@ public final class ObeliskSeams {
 
 	/**
 	 * Removes the stack(s) of this instance from the obelisk's record; true when one was there. Works with the chunk unloaded.
-	 * The caller (Призыв) issues the new instance first, so what is removed here is already an inert twin.
+	 * The caller identifies the physical stack by its instance ID.
 	 */
 	public static boolean removeStack(MinecraftServer server, long obeliskId, UUID instance) {
 		return GravesApi.removeStack(server, obeliskId, stack -> {

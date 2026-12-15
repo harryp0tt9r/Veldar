@@ -1,0 +1,46 @@
+{
+  "format_version": "26.3",
+  "parent": "minecraft:block/block",
+  "textures": {
+    "atlas": "veldar:block/pedestal",
+    "particle": "#atlas"
+  },
+  "elements": [
+    {
+      "from": [1, 0, 1],
+      "to": [15, 3, 15],
+      "faces": {
+        "north": {"uv": [0.0, 6.0, 8.0, 8.5], "texture": "#atlas"},
+        "east": {"uv": [0.0, 6.0, 8.0, 8.5], "texture": "#atlas"},
+        "south": {"uv": [0.0, 6.0, 8.0, 8.5], "texture": "#atlas"},
+        "west": {"uv": [0.0, 6.0, 8.0, 8.5], "texture": "#atlas"},
+        "up": {"uv": [8.0, 8.0, 16.0, 16.0], "texture": "#atlas"},
+        "down": {"uv": [8.0, 8.0, 16.0, 16.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [4, 3, 4],
+      "to": [12, 12, 12],
+      "faces": {
+        "north": {"uv": [0.0, 0.0, 8.0, 6.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 0.0, 8.0, 6.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 0.0, 8.0, 6.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 0.0, 8.0, 6.0], "texture": "#atlas"},
+        "up": {"uv": [0.0, 13.0, 4.0, 16.0], "texture": "#atlas"},
+        "down": {"uv": [0.0, 13.0, 4.0, 16.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [2, 12, 2],
+      "to": [14, 16, 14],
+      "faces": {
+        "north": {"uv": [0.0, 8.5, 8.0, 11.0], "texture": "#atlas"},
+        "east": {"uv": [0.0, 8.5, 8.0, 11.0], "texture": "#atlas"},
+        "south": {"uv": [0.0, 8.5, 8.0, 11.0], "texture": "#atlas"},
+        "west": {"uv": [0.0, 8.5, 8.0, 11.0], "texture": "#atlas"},
+        "up": {"uv": [8.0, 0.0, 16.0, 8.0], "texture": "#atlas"},
+        "down": {"uv": [8.0, 8.0, 16.0, 16.0], "texture": "#atlas"}
+      }
+    }
+  ]
+}

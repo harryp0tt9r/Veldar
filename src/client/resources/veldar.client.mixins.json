@@ -4,9 +4,15 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"PatrolEntityMixin",
+		"PatrolHelmetLayerMixin",
 		"PatrolMinecraftMixin",
+		"CrucibleAttackMixin",
+		"ItemStackRenderStateAccessor",
+		"ItemRenderLayerAccessor",
 		"AbstractClientPlayerMixin",
 		"FirstPersonHandsAndItemsMixin",
+		"StarRoadCameraMixin",
+		"StarRoadPositionMixin",
 		"GuiGraphicsExtractorMixin"
 	],
 	"injectors": {

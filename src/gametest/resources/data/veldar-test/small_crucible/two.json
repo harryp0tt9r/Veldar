@@ -1,0 +1,6 @@
+{
+  "primary": "minecraft:andesite",
+  "offerings": ["minecraft:stick", "minecraft:stick"],
+  "result": {"id": "minecraft:polished_andesite", "count": 2},
+  "duration": 30
+}

@@ -1,0 +1,38 @@
+{
+	"feature": "veldar:morion_geode",
+	"placement": [
+		{
+			"type": "minecraft:rarity_filter",
+			"chance": 50
+		},
+		{
+			"type": "minecraft:in_square"
+		},
+		{
+			"type": "minecraft:height_range",
+			"height": {
+				"type": "minecraft:uniform",
+				"min_inclusive": {
+					"absolute": -46
+				},
+				"max_inclusive": {
+					"absolute": -34
+				}
+			}
+		},
+		{
+			"type": "veldar:crystal_location",
+			"dimension": "minecraft:overworld"
+		},
+		{
+			"type": "minecraft:block_predicate_filter",
+			"predicate": {
+				"type": "minecraft:matching_block_tag",
+				"tag": "veldar:morion_support"
+			}
+		},
+		{
+			"type": "minecraft:biome"
+		}
+	]
+}

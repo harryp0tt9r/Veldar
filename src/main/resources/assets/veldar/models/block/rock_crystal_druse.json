@@ -1,0 +1,198 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"mineral": "veldar:block/rock_crystal_druse", "particle": "#mineral"},
+  "elements": [
+    {
+      "name": "Stone fragment",
+      "from": [3.5, 0, 4.5],
+      "to": [11, 0.9, 11.75],
+      "faces": {
+        "up": {"uv": [12, 0, 16, 6], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Stone fragment",
+      "from": [6.1, 0, 4.1],
+      "to": [12.25, 1.15, 10.6],
+      "faces": {
+        "up": {"uv": [12, 8, 16, 14], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Stone fragment",
+      "from": [3.75, 0, 9.9],
+      "to": [6.25, 0.7, 12.25],
+      "faces": {
+        "up": {"uv": [12, 0, 16, 6], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Tall clear prism",
+      "from": [6.725, 0.58, 7.175],
+      "to": [9.475, 5.75, 10.125],
+      "rotation": {"origin": [8.1, 0.58, 8.65], "axis": "y", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Tall clear prism \u2022 shoulder",
+      "from": [7.137, 5.75, 7.588],
+      "to": [9.062, 6.463, 9.713],
+      "rotation": {"origin": [8.1, 0.58, 8.65], "axis": "y", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Tall clear prism \u2022 tip",
+      "from": [7.577, 6.463, 8.027],
+      "to": [8.622, 7.0, 9.273],
+      "rotation": {"origin": [8.1, 0.58, 8.65], "axis": "y", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Eastern clear prism",
+      "from": [9.7, 0.58, 6.125],
+      "to": [11.3, 3.95, 7.875],
+      "rotation": {"origin": [10.5, 0.58, 7.0], "axis": "z", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Eastern clear prism \u2022 shoulder",
+      "from": [9.94, 3.95, 6.365],
+      "to": [11.06, 4.663, 7.635],
+      "rotation": {"origin": [10.5, 0.58, 7.0], "axis": "z", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Eastern clear prism \u2022 tip",
+      "from": [10.196, 4.663, 6.621],
+      "to": [10.804, 5.2, 7.379],
+      "rotation": {"origin": [10.5, 0.58, 7.0], "axis": "z", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Western clear prism",
+      "from": [4.7, 0.58, 6.9],
+      "to": [6.5, 3.65, 8.9],
+      "rotation": {"origin": [5.6, 0.58, 7.9], "axis": "z", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Western clear prism \u2022 shoulder",
+      "from": [4.97, 3.65, 7.17],
+      "to": [6.23, 4.363, 8.63],
+      "rotation": {"origin": [5.6, 0.58, 7.9], "axis": "z", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Western clear prism \u2022 tip",
+      "from": [5.258, 4.363, 7.458],
+      "to": [5.942, 4.9, 8.342],
+      "rotation": {"origin": [5.6, 0.58, 7.9], "axis": "z", "angle": 22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Small clear prism",
+      "from": [6.95, 0.58, 4.7],
+      "to": [8.65, 2.129, 6.3],
+      "rotation": {"origin": [7.8, 0.58, 5.5], "axis": "x", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Small clear prism \u2022 shoulder",
+      "from": [7.19, 2.129, 4.94],
+      "to": [8.41, 2.625, 6.06],
+      "rotation": {"origin": [7.8, 0.58, 5.5], "axis": "x", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Small clear prism \u2022 tip",
+      "from": [7.446, 2.625, 5.196],
+      "to": [8.154, 3.0, 5.804],
+      "rotation": {"origin": [7.8, 0.58, 5.5], "axis": "x", "angle": -22.5},
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    }
+  ]
+}

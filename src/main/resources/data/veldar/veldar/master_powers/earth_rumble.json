@@ -1,6 +1,17 @@
 {
 	"grants": [
 		{
+			"power": "veldar:obkop",
+			"source": "master",
+			"key": "x",
+			"conditions": ["sneaking"],
+			"priority": 5,
+			"min_stage": 1,
+			"cooldown": 1200,
+			"mana": 8,
+			"mana_class": "event"
+		},
+		{
 			"power": "veldar:trench",
 			"source": "master",
 			"key": "x",
@@ -18,23 +29,23 @@
 			"min_stage": 1
 		},
 		{
-			"power": "veldar:pitfall",
+			"power": "veldar:earthworks",
 			"source": "master",
 			"key": "h",
 			"priority": 20,
 			"min_stage": 2,
-			"cooldown": 3000,
-			"mana": 14,
-			"mana_class": "event"
+			"mana": 1,
+			"mana_class": "work"
 		},
 		{
 			"power": "veldar:radunitsa",
 			"source": "master",
-			"key": "none",
+			"key": "h",
 			"priority": 30,
 			"min_stage": 3,
+			"cooldown": 100,
 			"mana": 4,
-			"mana_class": "reaction"
+			"mana_class": "work"
 		}
 	]
 }

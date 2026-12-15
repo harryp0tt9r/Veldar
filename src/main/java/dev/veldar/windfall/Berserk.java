@@ -29,6 +29,7 @@ import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.combat.DamageHooks;
 import dev.veldar.combat.HitSources;
+import dev.veldar.combat.OathDamage;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.LoadoutService;
@@ -185,7 +186,8 @@ public final class Berserk {
 	// AFTER_ARMOR, the bonus place: a mob's hit on a raging player does more, axe in the hand or not
 	static float price(LivingEntity victim, DamageSource source, float amount) {
 		if (RAGES.isEmpty() || amount <= 0.0F || !(victim instanceof ServerPlayer player) || player.isCreative() || player.isSpectator()) return amount;
-		if (!raging(player) || !HitSources.mobSourced(source)) return amount;
+		// Заслон has its own damage budget. The penalty still applies to direct hits on the raging player.
+		if (source instanceof OathDamage || !raging(player) || !HitSources.mobSourced(source)) return amount;
 		return amount * (float) (1.0 + rules().damageTaken());
 	}
 

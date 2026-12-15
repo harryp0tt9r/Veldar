@@ -50,7 +50,10 @@ import dev.veldar.power.Powers;
 import dev.veldar.power.Toggles;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTableValidator;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues.Cue;
+import dev.veldar.upgrade.UpgradeTable;
 
 /**
  * The key H (0.2.4): the walk of X over the H grants (the main hand first, a master held in it keeps the press from the
@@ -92,6 +95,24 @@ public class KeyHGameTest {
 		TestUtil.withMasters(helper, body, paths);
 	}
 
+	private static PowerDef asSkill(PowerDef def) {
+		return new PowerDef(def.id(), def.kind(), def.params(), def.property(), def.strength(), def.silentInCombat(), def.drip(), def.defaultOn(), true);
+	}
+
+	private static void withTunedSkill(GameTestHelper helper, Runnable body) {
+		Identifier tuning = Identifier.parse("veldar-test:alpha");
+		UpgradeTable upgrades = UpgradeTestUtil.table(UpgradeTestUtil.tuning(TestUtil.id("snake_tongue"), tuning.toString(), 3, 20));
+		TestUtil.withTable(table -> {
+			Map<Identifier, PowerDef> defs = new java.util.LinkedHashMap<>(table.defs());
+			defs.put(ATONEMENT, asSkill(defs.get(ATONEMENT)));
+			PowerGrant old = table.masterGrants(TestUtil.id("snake_tongue")).stream().filter(g -> g.power().equals(ATONEMENT)).findFirst().orElseThrow();
+			PowerGrant conditional = new PowerGrant(old.power(), old.source(), old.key(), old.priority(), old.conditions(), old.minStage(),
+				old.cooldownTicks(), old.params(), old.mana(), old.manaClass(), Optional.of(tuning));
+			return TestUtil.withMasterGrants(new dev.veldar.power.table.PowerTable(defs, table.masters(), table.rules(), table.revision()),
+				"snake_tongue", grants -> TestUtil.replace(grants, "atonement", conditional));
+		}, () -> TestUtil.withUpgrades(upgrades, () -> TestUtil.withMasters(helper, body, "snake_tongue")));
+	}
+
 	/** Отвод of Змееуст at stage 3: on until the first press, the lines name the sign, below stage 3 H changes nothing. */
 	@GameTest
 	public void atonementFlipsFromOn(GameTestHelper helper) {
@@ -127,7 +148,7 @@ public class KeyHGameTest {
 			PowerGrant grant = table.masterGrants(TestUtil.id("snake_tongue")).stream()
 				.filter(g -> g.power().equals(ATONEMENT)).findFirst().orElseThrow();
 			PowerGrant priced = new PowerGrant(grant.power(), grant.source(), grant.key(), grant.priority(),
-				grant.conditions(), grant.minStage(), 160, grant.params(), 2, Optional.of(ManaClass.WORK));
+				grant.conditions(), grant.minStage(), 160, grant.params(), 2, Optional.of(ManaClass.WORK), grant.requiresTuning());
 			return TestUtil.withMasterGrants(table, "snake_tongue", grants -> TestUtil.replace(grants, "atonement", priced));
 		}, () -> withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
@@ -166,64 +187,69 @@ public class KeyHGameTest {
 	 */
 	@GameTest
 	public void heldMasterKeepsHFromTheArmor(GameTestHelper helper) {
-		withMasters(helper, () -> {
-			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			try {
-				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 3));
-				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 3));
-				// An empty hand: the armor answers, the helmet first
-				DispatchReport bare = press(helper, p, PowerKey.H);
-				helper.assertValueEqual(steps(bare), List.of("candle FIRED"), Component.literal("the helmet decides"));
-				assertCues(helper, bare, "its stub", Cue.REFUSE);
-				helper.assertFalse(CooldownService.ready(p, CANDLE), "Свеча cooling down");
-				helper.assertTrue(CooldownService.ready(p, SURETY), "Порука untouched");
-				rest(p);
-				// A plain item in the hand is no master
-				p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
-				helper.assertValueEqual(steps(press(helper, p, PowerKey.H)), List.of("candle FIRED"), Component.literal("a stick lets H through"));
-				rest(p);
-				// The helmet is not awake yet: its refusal is remembered silently and the chest answers
-				p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
-				// The chest answers with a line of its own, so that its notice and the remembered refusal cannot be taken for one another
-				PowerEffect says = ctx -> EffectResult.success(Notice.actionBar(Component.literal("Порука встала.")));
-				PowerEffect stub = PowerEffects.register(SURETY, says);
-				DispatchReport walk;
+		TestUtil.withStub(CANDLE, () -> {
+			withMasters(helper, () -> {
+				FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 				try {
-					walk = press(helper, p, PowerKey.H);
-				} finally {
-					PowerEffects.register(SURETY, stub);
-				}
-				helper.assertValueEqual(steps(walk), List.of("candle STAGE", "surety FIRED"), Component.literal("the walk goes on past a refusal"));
-				helper.assertValueEqual(walk.line(), "[Наследие] Порука встала.", Component.literal("and says only the one that fired"));
-				helper.assertValueEqual(walk.cues(), List.of(), Component.literal("the remembered refusal is silent"));
-				rest(p);
-				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 3));
+					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 3));
+					p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 3));
+					// An empty hand: the armor answers, the helmet first
+					DispatchReport bare = press(helper, p, PowerKey.H);
+					helper.assertValueEqual(steps(bare), List.of("candle FIRED"), Component.literal("the helmet decides"));
+					assertCues(helper, bare, "its stub", Cue.REFUSE);
+					helper.assertFalse(CooldownService.ready(p, CANDLE), "Свеча cooling down");
+					helper.assertTrue(CooldownService.ready(p, SURETY), "Порука untouched");
+					rest(p);
+					// A plain item in the hand is no master
+					p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
+					helper.assertValueEqual(steps(press(helper, p, PowerKey.H)), List.of("candle FIRED"), Component.literal("a stick lets H through"));
+					rest(p);
+					// The helmet is not awake yet: its refusal is remembered silently and the chest answers
+					p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
+					// The chest answers with a line of its own, so that its notice and the remembered refusal cannot be taken for one another
+					PowerEffect says = ctx -> EffectResult.success(Notice.actionBar(Component.literal("Порука встала.")));
+					PowerEffect stub = PowerEffects.register(SURETY, says);
+					DispatchReport walk;
+					try {
+						walk = press(helper, p, PowerKey.H);
+					} finally {
+						PowerEffects.register(SURETY, stub);
+					}
+					helper.assertValueEqual(steps(walk), List.of("candle STAGE", "surety FIRED"), Component.literal("the walk goes on past a refusal"));
+					helper.assertValueEqual(walk.line(), "[Наследие] Порука встала.", Component.literal("and says only the one that fired"));
+					helper.assertValueEqual(walk.cues(), List.of(), Component.literal("the remembered refusal is silent"));
+					rest(p);
+					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 3));
 
-				// A master in the hand: its toggle answers, the armor is not reached
-				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3));
-				helper.assertValueEqual(steps(press(helper, p, PowerKey.H)), List.of("atonement FIRED"), Component.literal("the bow's toggle only"));
-				helper.assertTrue(CooldownService.ready(p, CANDLE) && CooldownService.ready(p, SURETY), "no armor power started");
-				// A master that is not awake enough: the refusal is said, the armor is not reached
-				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", p.nameAndId(), 1));
-				DispatchReport early = press(helper, p, PowerKey.H);
-				helper.assertValueEqual(steps(early), List.of("census STAGE"), Component.literal("Перепись wants stage 3"));
-				assertCues(helper, early, "the master says so", Cue.REFUSE);
-				// A stranger's master
-				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", TestUtil.player(), 3));
-				DispatchReport stranger = press(helper, p, PowerKey.H);
-				helper.assertValueEqual(steps(stranger), List.of("wary DENIED"), Component.literal("a stranger's pickaxe stops the press"));
-				assertCues(helper, stranger, "its refusal", Cue.REFUSE);
-				// A blank master (its own item, never issued)
-				p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Masters.byId(TestUtil.id("earth_rumble")).orElseThrow().item()));
-				DispatchReport blank = press(helper, p, PowerKey.H);
-				helper.assertValueEqual(steps(blank), List.of(), Component.literal("a blank walks no entry"));
-				assertCues(helper, blank, "and answers like a twin", Cue.REFUSE);
-				helper.assertTrue(CooldownService.ready(p, CANDLE) && CooldownService.ready(p, SURETY), "the armor was never reached");
-			} finally {
-				ManaTestUtil.done(p);
-			}
-		}, "night_hag", "iron_heart", "snake_tongue", "dry_wind", "great_serpent", "earth_rumble");
+					// A master in the hand: its toggle answers, the armor is not reached
+					p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3));
+					helper.assertValueEqual(steps(press(helper, p, PowerKey.H)), List.of("atonement FIRED"), Component.literal("the bow's toggle only"));
+					helper.assertTrue(CooldownService.ready(p, CANDLE) && CooldownService.ready(p, SURETY), "no armor power started");
+					// A master that is not awake enough: the refusal is said, the armor is not reached
+					p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", p.nameAndId(), 1));
+					DispatchReport early = press(helper, p, PowerKey.H);
+					helper.assertValueEqual(steps(early), List.of("census STAGE"), Component.literal("Перепись wants stage 3"));
+					assertCues(helper, early, "the master reports through its sign");
+					helper.assertTrue(SignService.has(p, TestUtil.id("census_refused")), "the stage refusal sign");
+					// A stranger's master
+					p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", TestUtil.player(), 3));
+					DispatchReport stranger = press(helper, p, PowerKey.H);
+					helper.assertValueEqual(steps(stranger), List.of("wary DENIED"), Component.literal("a stranger's pickaxe stops the press"));
+					assertCues(helper, stranger, "the pickaxe reports through its sign");
+					helper.assertTrue(SignService.has(p, TestUtil.id("wary_refused")), "the pickaxe refusal sign");
+					// A blank master (its own item, never issued)
+					p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Masters.byId(TestUtil.id("earth_rumble")).orElseThrow().item()));
+					DispatchReport blank = press(helper, p, PowerKey.H);
+					helper.assertValueEqual(steps(blank), List.of(), Component.literal("a blank walks no entry"));
+					assertCues(helper, blank, "no automatic notice");
+					helper.assertTrue(SignService.has(p, SignIds.EARTHWORKS_REFUSED), "the refusal is shown by the Earthworks sign");
+					helper.assertTrue(CooldownService.ready(p, CANDLE) && CooldownService.ready(p, SURETY), "the armor was never reached");
+				} finally {
+					ManaTestUtil.done(p);
+				}
+			}, "night_hag", "iron_heart", "snake_tongue", "dry_wind", "great_serpent", "earth_rumble");
+		});
 		helper.succeed();
 	}
 
@@ -246,7 +272,8 @@ public class KeyHGameTest {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", TestUtil.player(), 3));
 				DispatchReport denied = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(denied), List.of("surety DENIED"), Component.literal("the stranger's piece is walked"));
-				assertCues(helper, denied, "and sounded at the end", Cue.REFUSE);
+				assertCues(helper, denied, "refusal uses only the sign");
+				helper.assertTrue(SignService.has(p, SURETY.withSuffix("_refused")), "the compact refusal sign");
 				helper.assertTrue(CooldownService.ready(p, SURETY), "no cooldown for a refusal");
 			} finally {
 				ManaTestUtil.done(p);
@@ -365,6 +392,116 @@ public class KeyHGameTest {
 		helper.succeed();
 	}
 
+	@GameTest
+	public void skillRequiresShiftAndTuningWithoutFalsePositives(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		Identifier tuning = Identifier.parse("veldar-test:alpha");
+		withTunedSkill(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			try {
+				ItemStack bow = TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3);
+				p.setItemSlot(EquipmentSlot.MAINHAND, bow);
+				p.setShiftKeyDown(true);
+				press(helper, p, PowerKey.H);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "missing requires_tuning cannot flip");
+				MasterService.promote(server, TestUtil.id("snake_tongue"), tuning, MasterService.PromoteSource.ADMIN, false);
+				p.setShiftKeyDown(false);
+				press(helper, p, PowerKey.H);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "H without shift cannot flip a skill");
+				p.setShiftKeyDown(true);
+				press(helper, p, PowerKey.X);
+				press(helper, p, PowerKey.Z);
+				KeyPressHandler.handleHeld(p, ATONEMENT);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "X, Z and held use cannot flip a skill");
+				p.setShiftKeyDown(false);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "shift alone sends no key press");
+				p.setShiftKeyDown(true);
+				MasterService.setStage(server, TestUtil.id("snake_tongue"), 2);
+				press(helper, p, PowerKey.H);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "insufficient current stage cannot flip");
+				MasterService.setStage(server, TestUtil.id("snake_tongue"), 3);
+				rest(p);
+				int full = ManaService.centi(p);
+				DispatchReport off = press(helper, p, PowerKey.H);
+				helper.assertFalse(Toggles.state(p, ATONEMENT), "H+shift switches off");
+				helper.assertValueEqual(off.cues(), List.of(Cue.INTERRUPT), Component.literal("off cue"));
+				DispatchReport on = press(helper, p, PowerKey.H);
+				helper.assertTrue(Toggles.state(p, ATONEMENT), "second H+shift switches on");
+				helper.assertValueEqual(on.cues(), List.of(Cue.ACK), Component.literal("on cue"));
+				helper.assertValueEqual(ManaService.centi(p), full, Component.literal("skill flips are free"));
+				helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "skill flips start no cooldown");
+
+				FakePlayer stranger = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+				stranger.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", TestUtil.player(), 3));
+				MasterService.promote(server, TestUtil.id("snake_tongue"), tuning, MasterService.PromoteSource.ADMIN, false);
+				stranger.setShiftKeyDown(true);
+				press(helper, stranger, PowerKey.H);
+				helper.assertTrue(Toggles.state(stranger, ATONEMENT), "a stranger cannot flip");
+			} finally {
+				ManaTestUtil.done(p);
+			}
+		});
+		helper.succeed();
+	}
+
+	@GameTest
+	public void skillHandThenArmorAndOldToggleOnShift(GameTestHelper helper) {
+		TestUtil.withTable(table -> {
+			Map<Identifier, PowerDef> defs = new java.util.LinkedHashMap<>(table.defs());
+			defs.put(ATONEMENT, asSkill(defs.get(ATONEMENT)));
+			PowerDef candle = defs.get(CANDLE);
+			defs.put(CANDLE, asSkill(new PowerDef(candle.id(), PowerKind.TOGGLE, candle.params(), candle.property(), candle.strength(),
+				candle.silentInCombat(), candle.drip(), candle.defaultOn())));
+			return new dev.veldar.power.table.PowerTable(defs, table.masters(), table.rules(), table.revision());
+		}, () -> TestUtil.withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 3));
+			p.setShiftKeyDown(true);
+			press(helper, p, PowerKey.H);
+			helper.assertFalse(Toggles.state(p, CANDLE), "H+shift reaches a skill on armor with an empty hand");
+			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3));
+			press(helper, p, PowerKey.H);
+			helper.assertFalse(Toggles.state(p, ATONEMENT), "the main-hand skill answers");
+			helper.assertFalse(Toggles.state(p, CANDLE), "the armor skill was not flipped twice");
+		}, "night_hag", "snake_tongue"));
+		withMasters(helper, () -> {
+			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			try {
+				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3));
+				p.setShiftKeyDown(true);
+				press(helper, p, PowerKey.H);
+				helper.assertFalse(Toggles.state(p, ATONEMENT), "an ordinary toggle still answers H while shifting");
+			} finally {
+				ManaTestUtil.done(p);
+			}
+		}, "snake_tongue");
+		helper.succeed();
+	}
+
+	@GameTest
+	@SuppressWarnings("removal")
+	public void skillToggleSurvivesRespawn(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		withTunedSkill(helper, () -> {
+			ServerPlayer player = helper.makeMockServerPlayerInLevel();
+			ServerPlayer fresh = null;
+			try {
+				player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", player.nameAndId(), 3));
+				MasterService.promote(server, TestUtil.id("snake_tongue"), Identifier.parse("veldar-test:alpha"), MasterService.PromoteSource.ADMIN, false);
+				player.setShiftKeyDown(true);
+				press(helper, player, PowerKey.H);
+				helper.assertFalse(Toggles.state(player, ATONEMENT), "skill switched off before death");
+				fresh = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+				helper.assertFalse(Toggles.state(fresh, ATONEMENT), "skill state is copied on respawn");
+			} finally {
+				ServerPlayer listed = fresh != null ? fresh : player;
+				listed.getInventory().clearContent();
+				server.getPlayerList().remove(listed);
+			}
+		});
+		helper.succeed();
+	}
+
 	/** The help has a line for H after X and Z, and the whole admin help still fits the 20 rows of the open chat (unwrapped lines here). */
 	@GameTest
 	public void helpLineForH(GameTestHelper helper) {
@@ -373,8 +510,8 @@ public class KeyHGameTest {
 		helper.assertTrue(reply.succeeded(), "help ran");
 		int x = reply.lines().indexOf("  Способность артефакта - сила вещи в руке, иначе сила брони.");
 		int z = reply.lines().indexOf("  Способность брони - силы надетой брони, не больше двух за нажатие.");
-		int h = reply.lines().indexOf("  Третья способность - третья сила и тумблеры.");
-		helper.assertTrue(x >= 0 && z == x + 1 && h == z + 1, "X, Z, H in a row: " + reply.lines());
+		int h = reply.lines().indexOf("  Третья способность - третья сила и тумблеры, Призыв вещи - вернуть вещь.");
+		helper.assertTrue(x >= 0 && z == x + 1 && h == z + 1, "X, Z, then H and V share the third line: " + reply.lines());
 		helper.assertTrue(reply.lines().size() <= 20, "the header and the lines fit 20 rows: " + reply.lines().size());
 		helper.succeed();
 	}

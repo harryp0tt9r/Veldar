@@ -39,9 +39,8 @@ import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 
 /**
- * The checks of the flask that need the game (0.2.5), run on the client beside the pure rules of HudPureChecks (which the server
- * tests run too): the glass the client read from the sprite is the glass the jar holds, the widest numbers fit the zones the layout
- * reserves in the real font, and the fade, the price and the flashes follow what the flask is told.
+ * The checks of the flask that need the game (0.2.5), run on the client. The glass the client read from the sprite is the
+ * glass the jar holds, the widest numbers fit the zones reserved in the real font, and the fade, price and flashes follow server updates.
  */
 final class ManaHudClientChecks {
 	private ManaHudClientChecks() {
@@ -58,10 +57,6 @@ final class ManaHudClientChecks {
 		DropShape jar = HudPureChecks.shippedShape();
 		for (int rows = 0; rows <= loaded.height(); rows++) check(loaded.area(rows) == jar.area(rows), "the client reads the glass the jar holds: row " + rows);
 		for (int row = 0; row < loaded.height(); row++) check(loaded.left(row) == jar.left(row) && loaded.right(row) == jar.right(row), "and its outline: row " + row);
-		HudPureChecks.percent();
-		HudPureChecks.config();
-		HudPureChecks.layouts();
-		HudPureChecks.numbers();
 		fonts(mc);
 		state();
 		bubble();

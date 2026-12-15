@@ -51,6 +51,8 @@ import dev.veldar.power.PowerEffects;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
 import dev.veldar.power.Toggles;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues.Cue;
 
 /**
@@ -78,6 +80,12 @@ public class DispatchGameTest {
 		DispatchReport report = KeyPressHandler.handle(player, key);
 		if (report == null) helper.fail("press of " + key + " was not dispatched");
 		return report;
+	}
+
+	private static void assertBindweedFeedback(GameTestHelper helper, ServerPlayer player, DispatchReport report, Identifier sign) {
+		helper.assertTrue(SignService.has(player, sign), "Bindweed shows the expected sign");
+		helper.assertTrue(report.actionBar().isEmpty() && report.chat().isEmpty() && report.cues().isEmpty(),
+			"Bindweed reports its outcome through the sign alone");
 	}
 
 	private static List<String> steps(DispatchReport report) {
@@ -162,7 +170,7 @@ public class DispatchGameTest {
 	// X: the main hand first. Полоз in the hand and Ночница worn: Вьюн fires and starts its cooldown, the helmet is untouched
 	@GameTest
 	public void xMainHandFirst(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
@@ -171,13 +179,13 @@ public class DispatchGameTest {
 				helper.assertValueEqual(steps(report), List.of("bindweed FIRED"), Component.literal("steps"));
 				helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 160, Component.literal("bindweed cooldown"));
 				helper.assertTrue(CooldownService.ready(p, PATROL), "the helmet's patrol untouched");
-				assertCues(helper, report, "the stub sounds the refusal", Cue.REFUSE);
+				helper.assertTrue(report.cues().isEmpty(), "Bindweed suppresses the stub’s cue");
 				helper.assertValueEqual(VeldarAttachments.runtime(p).pressesAccepted(), 1, Component.literal("accepted"));
 				helper.assertTrue(VeldarAttachments.runtime(p).lastReport() == report, "the report is kept");
 			} finally {
 				forget(p);
 			}
-		}, "great_serpent", "night_hag");
+		}, "great_serpent", "night_hag"));
 		helper.succeed();
 	}
 
@@ -330,7 +338,7 @@ public class DispatchGameTest {
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("bindweed DENIED"), Component.literal("steps"));
-			assertCues(helper, report, "line", Cue.REFUSE);
+			assertBindweedFeedback(helper, p, report, SignIds.BINDWEED_REFUSED);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			helper.assertValueEqual(report.chat(), List.of(), Component.literal("no hint for a player"));
 			helper.assertTrue(Toggles.state(p, TEST_TOGGLE), "the armor was not reached");
@@ -338,18 +346,18 @@ public class DispatchGameTest {
 		helper.succeed();
 	}
 
-	// A twin: silent but for its notice, no cooldown, and the press is used up: the worn Буревестник stays
+	// An invalid master: silent but for its refusal, no cooldown, and the press is used up: the worn Буревестник stays
 	@GameTest
-	public void xTwinRefused(GameTestHelper helper) {
+	public void xUnissuedRefused(GameTestHelper helper) {
 		TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-			ItemStack twin = TestUtil.master(helper, "great_serpent", p.nameAndId(), 2);
-			TestUtil.master(helper, "great_serpent", p.nameAndId(), 2);
-			p.setItemSlot(EquipmentSlot.MAINHAND, twin);
+			ItemStack unissued = TestUtil.master(helper, "great_serpent", p.nameAndId(), 2);
+			TestUtil.registry(helper).restore(TestUtil.id("great_serpent"), null);
+			p.setItemSlot(EquipmentSlot.MAINHAND, unissued);
 			p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 			DispatchReport report = press(helper, p, PowerKey.X);
-			helper.assertValueEqual(steps(report), List.of("bindweed TWIN"), Component.literal("steps"));
-			assertCues(helper, report, "line", Cue.REFUSE);
+			helper.assertValueEqual(steps(report), List.of("bindweed DENIED"), Component.literal("steps"));
+			assertBindweedFeedback(helper, p, report, SignIds.BINDWEED_REFUSED);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			helper.assertTrue(Toggles.state(p, TEST_TOGGLE), "the armor was not reached");
 		}, "great_serpent", "storm_petrel"));
@@ -357,11 +365,11 @@ public class DispatchGameTest {
 	}
 
 	/**
-	 * A held blank Полоз (its item from /give, no veldar:artifact) uses up X as the twin does: no entries walked, its
+	 * A held blank Полоз (its item from /give, no veldar:artifact) uses up X: no entries walked, its
 	 * notice, and the worn Буревестник stays on.
 	 */
 	@GameTest
-	public void xHeldBlankLikeTwin(GameTestHelper helper) {
+	public void xHeldBlank(GameTestHelper helper) {
 		TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
@@ -369,7 +377,7 @@ public class DispatchGameTest {
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId()));
 				DispatchReport report = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(report), List.of(), Component.literal("steps"));
-				assertCues(helper, report, "line", Cue.REFUSE);
+				assertBindweedFeedback(helper, p, report, SignIds.BINDWEED_REFUSED);
 				helper.assertValueEqual(report.chat(), List.of(), Component.literal("no chat"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 				helper.assertTrue(Toggles.state(p, TEST_TOGGLE), "the armor was not reached");
@@ -394,7 +402,7 @@ public class DispatchGameTest {
 			MasterService.setStage(server, TestUtil.id("great_serpent"), 1);
 			DispatchReport report = press(helper, p, PowerKey.X);
 			helper.assertValueEqual(steps(report), List.of("bindweed STAGE"), Component.literal("steps"));
-			assertCues(helper, report, "line", Cue.REFUSE);
+			assertBindweedFeedback(helper, p, report, SignIds.BINDWEED_REFUSED);
 			helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 			// The issued stage is 1: the same refusal without any setStage
 			p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId()));
@@ -406,7 +414,7 @@ public class DispatchGameTest {
 	// The second press while Вьюн cools down shows the time left and starts nothing
 	@GameTest
 	public void xSecondPressOnCooldown(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
@@ -414,12 +422,12 @@ public class DispatchGameTest {
 				long end = CooldownService.state(p.getUUID()).endGameTime().get(BINDWEED);
 				DispatchReport second = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(second), List.of("bindweed ON_COOLDOWN"), Component.literal("second"));
-				assertCues(helper, second, "time left", Cue.REFUSE);
+				assertBindweedFeedback(helper, p, second, SignIds.BINDWEED_WAIT);
 				helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime().get(BINDWEED), end, Component.literal("end unchanged"));
 			} finally {
 				forget(p);
 			}
-		}, "great_serpent");
+		}, "great_serpent"));
 		helper.succeed();
 	}
 
@@ -457,7 +465,7 @@ public class DispatchGameTest {
 	 */
 	@GameTest
 	public void zMaxTwo(GameTestHelper helper) {
-		TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(WAYMARKS, () -> TestUtil.withStub(BULWARK, () -> TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
@@ -466,7 +474,7 @@ public class DispatchGameTest {
 				DispatchReport ready = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(ready), List.of("wicket FIRED", "bulwark FIRED"), Component.literal("all ready"));
 				helper.assertTrue(CooldownService.ready(p, WAYMARKS), "waymarks untouched");
-				assertCues(helper, ready, "two stubs, one cue", Cue.REFUSE);
+				assertCues(helper, ready, "the real Калитка acknowledges, the Заслон stub refuses", Cue.ACK, Cue.REFUSE);
 
 				CooldownService.resetAll(p);
 				ItemStack helmet = p.getItemBySlot(EquipmentSlot.HEAD);
@@ -478,7 +486,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "iron_heart", "night_hag", "storm_petrel"));
+		}, "iron_heart", "night_hag", "storm_petrel"))));
 		helper.succeed();
 	}
 
@@ -490,7 +498,7 @@ public class DispatchGameTest {
 	@GameTest
 	public void zRefusalSilentAndFirst(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BULWARK, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
@@ -507,7 +515,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "iron_heart", "storm_petrel");
+		}, "iron_heart", "storm_petrel"));
 		helper.succeed();
 	}
 
@@ -556,7 +564,9 @@ public class DispatchGameTest {
 			PowerEffects.register(WICKET, previousWicket);
 			PowerEffects.register(WAYMARKS, previousWaymarks);
 		}
-		helper.assertTrue(PowerEffects.isStub(BULWARK) && PowerEffects.isStub(WICKET) && PowerEffects.isStub(WAYMARKS), "the stubs are back");
+		helper.assertTrue(PowerEffects.get(BULWARK).orElseThrow() == previous && PowerEffects.get(WAYMARKS).orElseThrow() == previousWaymarks, "the previous effects are restored");
+		helper.assertTrue(PowerEffects.get(WICKET).orElseThrow() == previousWicket && !PowerEffects.isStub(WICKET),
+			"the previous real Калитка effect is restored");
 		helper.succeed();
 	}
 
@@ -595,7 +605,7 @@ public class DispatchGameTest {
 			PowerEffects.register(BULWARK, previousBulwark);
 			connected.leave();
 		}
-		helper.assertTrue(PowerEffects.isStub(WAYMARKS) && PowerEffects.isStub(BULWARK), "the stubs are back");
+		helper.assertTrue(PowerEffects.get(WAYMARKS).orElseThrow() == previous && PowerEffects.get(BULWARK).orElseThrow() == previousBulwark, "the previous effects are restored");
 		helper.succeed();
 	}
 
@@ -664,7 +674,7 @@ public class DispatchGameTest {
 					CooldownService.start(PowerContext.of(p, pick, Powers.grant(pick, BINDWEED).orElseThrow()));
 					DispatchReport refused = press(helper, p, PowerKey.X);
 					helper.assertValueEqual(steps(refused), List.of("bindweed REFUSED"), Component.literal("refused first"));
-					helper.assertValueEqual(refused.line(), "[Наследие] Здесь нечего добывать.", Component.literal("precheck notice, a text of the test"));
+					helper.assertTrue(refused.actionBar().isEmpty() && refused.chat().isEmpty(), "Bindweed precheck suppresses the test effect’s text");
 					helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 160, Component.literal("cooldown untouched"));
 					refuse[0] = false;
 					helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("bindweed ON_COOLDOWN"), Component.literal("then the cooldown"));
@@ -675,7 +685,7 @@ public class DispatchGameTest {
 		} finally {
 			PowerEffects.register(BINDWEED, previous);
 		}
-		helper.assertTrue(PowerEffects.isStub(BINDWEED), "the stub is back");
+		helper.assertTrue(PowerEffects.hasCodeEffect(BINDWEED), "the real Bindweed effect is restored");
 		helper.succeed();
 	}
 
@@ -745,18 +755,24 @@ public class DispatchGameTest {
 				TestUtil.op(server, a.nameAndId(), LevelBasedPermissionSet.GAMEMASTER);
 				a.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", TestUtil.player()));
 				admin.sent();
+				assertBindweedFeedback(helper, a, press(helper, a, PowerKey.X), SignIds.BINDWEED_REFUSED);
+				helper.assertTrue(TestUtil.Connected.only(admin.sent(), ClientboundSystemChatPacket.class).isEmpty(),
+					"Bindweed denies with its sign even for an admin");
+
+				a.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", TestUtil.player(), 2));
+				admin.sent();
 				press(helper, a, PowerKey.X);
 				List<Object> first = admin.sent();
 				String name = a.getPlainTextName();
 				helper.assertValueEqual(overlays(first), List.of(), Component.literal("no line for the deny"));
 				helper.assertValueEqual(sounds(first), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("the deny sounds"));
-				helper.assertValueEqual(chats(first), List.of("[Наследие] Допустить себя: /veldar allow great_serpent " + name
+				helper.assertValueEqual(chats(first), List.of("[Наследие] Допустить себя: /veldar allow windfall " + name
 					+ ", ко всем сразу: /veldar allow all " + name), Component.literal("hint"));
 				// A click puts each command into the chat box, and both are commands of the tree (A61)
 				Component hint = TestUtil.Connected.only(first, ClientboundSystemChatPacket.class).stream().filter(packet -> !packet.overlay())
 					.findFirst().orElseThrow().content();
 				List<String> clicks = TestUtil.clickCommands(hint);
-				helper.assertValueEqual(clicks, List.of("/veldar allow great_serpent " + name, "/veldar allow all " + name),
+				helper.assertValueEqual(clicks, List.of("/veldar allow windfall " + name, "/veldar allow all " + name),
 					Component.literal("hint clicks"));
 				for (String click : clicks) helper.assertTrue(TestUtil.parses(server, server.createCommandSourceStack(), click), click + " parses");
 				press(helper, a, PowerKey.X);
@@ -776,7 +792,7 @@ public class DispatchGameTest {
 				press(helper, b, PowerKey.X);
 				helper.assertValueEqual(chats(other.sent()), List.of("[Наследие] Допустить себя: /veldar allow hand " + b.getPlainTextName()),
 					Component.literal("hand hint"));
-			}, "great_serpent");
+			}, "great_serpent", "windfall");
 		} finally {
 			TestUtil.deop(server, admin.player().nameAndId());
 			TestUtil.deop(server, other.player().nameAndId());
@@ -885,16 +901,15 @@ public class DispatchGameTest {
 	}
 
 	/**
-	 * A blank master (the item without veldar:artifact) answers like a twin: held, X says it was never issued; worn, the
-	 * press is silent in the walk and the blank notice comes where a twin's would.
+	 * A blank master (the item without veldar:artifact) is refused when held. A worn blank gives a refusal in loadout order.
 	 */
 	@GameTest
-	public void blankLikeTwin(GameTestHelper helper) {
+	public void blankHeldOrWorn(GameTestHelper helper) {
 		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TestUtil.def("great_serpent").item()));
 		DispatchReport held = press(helper, p, PowerKey.X);
 		helper.assertValueEqual(steps(held), List.of(), Component.literal("no entries"));
-		assertCues(helper, held, "held blank", Cue.REFUSE);
+		assertBindweedFeedback(helper, p, held, SignIds.BINDWEED_REFUSED);
 		helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 
 		p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
@@ -905,7 +920,7 @@ public class DispatchGameTest {
 		assertCues(helper, press(helper, p, PowerKey.X), "no X power on the blank chest");
 		p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(TestUtil.def("night_hag").item()));
 		assertCues(helper, press(helper, p, PowerKey.X), "worn blank on X", Cue.REFUSE);
-		// Its Обход needs an empty hand: with a stick a twin would be skipped, so the blank is silent too
+		// Its Обход needs an empty hand: the blank is skipped when holding a stick
 		p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
 		DispatchReport stick = press(helper, p, PowerKey.X);
 		assertCues(helper, stick, "a blank whose condition fails is silent");
@@ -913,7 +928,7 @@ public class DispatchGameTest {
 	}
 
 	/**
-	 * A worn blank takes the place in the loadout order its twin would: a blank Железное Сердце (Заслон, priority 20, the
+	 * A worn blank is refused in loadout order: a blank Железное Сердце (Заслон, priority 20, the
 	 * chest) and a stranger's Буревестник (Вешки, 20, the leggings, after the chest) -> Z says the blank, not the deny
 	 * remembered in the walk; with the stranger's Ночница on the head instead (before the chest) the deny comes first.
 	 */
@@ -928,7 +943,8 @@ public class DispatchGameTest {
 			assertCues(helper, report, "the blank first", Cue.REFUSE);
 			// With the blank off, the remembered deny is said
 			p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
-			assertCues(helper, press(helper, p, PowerKey.Z), "then the deny", Cue.REFUSE);
+			assertCues(helper, press(helper, p, PowerKey.Z), "then the deny sign");
+			helper.assertTrue(dev.veldar.sign.SignService.has(p, dev.veldar.sign.SignIds.WAYMARKS_REFUSED), "the leggings show the refusal");
 			// A stranger's helmet comes before the chest in the loadout: its deny is first, the blank after it
 			p.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
 			p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(TestUtil.def("iron_heart").item()));
@@ -995,10 +1011,10 @@ public class DispatchGameTest {
 				helper.assertFalse(LoadoutService.isDirty(p), "no event");
 				// The Дымокур is on H since the Берсерк took X (0.2.13)
 				DispatchReport report = press(helper, p, PowerKey.H);
-				helper.assertValueEqual(steps(report), List.of("smoke FIRED"), Component.literal("the axe's power"));
+				helper.assertValueEqual(steps(report), List.of("smoke REFUSED"), Component.literal("the axe's power ran and found no attack"));
 				helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("rebuilt once"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "the old stack's power did not fire");
-				helper.assertValueEqual(CooldownService.remainingTicks(p, SMOKE), 300, Component.literal("smoke cooldown"));
+				helper.assertTrue(CooldownService.ready(p, SMOKE), "smoke missed and started no cooldown");
 				press(helper, p, PowerKey.H);
 				helper.assertValueEqual(VeldarAttachments.runtime(p).loadoutBuilds(), builds + 1, Component.literal("no more rebuilds"));
 			} finally {
@@ -1015,7 +1031,7 @@ public class DispatchGameTest {
 	 */
 	@GameTest
 	public void gainedSlotRebuildsOnce(GameTestHelper helper) {
-		TestUtil.withFreePowers(() -> TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(WAYMARKS, () -> TestUtil.withStub(BINDWEED, () -> TestUtil.withFreePowers(() -> TestUtil.withLegacyX(() -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				// Issued first: an issue is a registry mutation, which makes every loadout stale by itself
@@ -1046,7 +1062,7 @@ public class DispatchGameTest {
 			} finally {
 				forget(p);
 			}
-		}, "great_serpent", "night_hag", "storm_petrel")));
+		}, "great_serpent", "night_hag", "storm_petrel")))));
 		helper.succeed();
 	}
 

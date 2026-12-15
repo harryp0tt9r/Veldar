@@ -32,7 +32,7 @@ import dev.veldar.text.Texts;
 
 /**
  * owner, allow, deny and access (§8.3). A master is changed by id wherever it is (MasterService and the registry); hand
- * means the main hand of the sender (or of the player of `execute as`): a genuine master there is changed by its id, a
+ * means the main hand of the sender (or of the player of `execute as`): an issued master there is changed by its id, a
  * player artifact in its own component (revision + 1), and owner hand makes an unissued or blank master the genuine
  * one (adopt, A48). Players are profiles, so offline players can be named.
  */
@@ -74,7 +74,7 @@ public final class AccessCommands {
 			case ArtifactTarget.Held _ -> {
 				HeldItem hand = HeldItem.of(VeldarCommands.player(source));
 				switch (hand.kind()) {
-					case GENUINE -> ownerOf(source, hand.def(), who);
+					case ISSUED -> ownerOf(source, hand.def(), who);
 					case UNISSUED, BLANK -> adopt(source, hand, who);
 					case PLAYER_ARTIFACT -> {
 						ArtifactData data = hand.data();
@@ -123,7 +123,7 @@ public final class AccessCommands {
 			case ArtifactTarget.Held _ -> {
 				HeldItem hand = HeldItem.of(VeldarCommands.player(source));
 				switch (hand.kind()) {
-					case GENUINE -> allowOne(source, hand.def(), who);
+					case ISSUED -> allowOne(source, hand.def(), who);
 					case PLAYER_ARTIFACT -> {
 						ArtifactData data = hand.data();
 						if (data.isOwner(who.id())) throw VeldarCommands.failure(CommandTexts.ALLOW_OWNER, hand.label(), who.name());
@@ -207,7 +207,7 @@ public final class AccessCommands {
 			case ArtifactTarget.Held _ -> {
 				HeldItem hand = HeldItem.of(VeldarCommands.player(source));
 				switch (hand.kind()) {
-					case GENUINE -> denyOne(source, hand.def(), who);
+					case ISSUED -> denyOne(source, hand.def(), who);
 					case PLAYER_ARTIFACT -> {
 						ArtifactData data = hand.data();
 						if (!data.isOwner(who.id()) && !data.isAllowed(who.id())) {

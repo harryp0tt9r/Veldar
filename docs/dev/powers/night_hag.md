@@ -16,10 +16,11 @@ Implementation notes for Claude and developers, split from [powers/night_hag.md]
 - The mixin `SleepStatus.update` (a wrapper around the `isSpectator` call, verified in the bytecode) is deferred until playtesting. Without it the night is skipped if `playersSleepingPercentage` on the server is at most 50 (record this in the server README and in `CHECKLIST`).
 - The helmet gives no light: natural spawning is impossible closer than 24 blocks to any player (`NaturalSpawner.isRightDistanceToPlayerAndSpawnPoint`, the constant 576 = 24 squared, verified in the bytecode).
 
-**Калитка** (step 0.3.7, 0.85 step; size M, 2 signs; phantoms are off on the server).
-- A mixin on the return value of `LivingEntity.getVisibilityPercent(ServerLevel, Entity)`: it is read by `TargetingConditions.test`, where the range is at least 2 blocks (verified). Отсвет multiplies it by `otsvet.mult` (1.5).
-- At the start `Mob.setTarget(null)`, and for mobs with a brain (piglins, hoglins) also erasing the `ATTACK_TARGET` memory, otherwise they keep the target without a visibility check.
-- Durations: `kalitka.self_ticks 160` (8 s on yourself, the same as on a friend), `otsvet.ticks 400` (20 s).
+**Калитка** (step 0.3.7, 0.85 step; size M, 2 signs; phantoms are off on the server). Built in 0.3.7 (`patrol/Wicket`, `patrol/WicketRules`, params in `power/wicket.json`).
+- Active Wicket caps visibility inside `TargetingConditions.test` using `visibility_range` divided by the positive range the AI supplies. Standard targeting goals supply the effective `follow_range`, including attribute modifiers. Vanilla applies a 2-block minimum at positive ranges and skips the distance check at range zero. Line of sight still applies. Отсвет multiplies the original `LivingEntity.getVisibilityPercent` by `otsvet.mult` (1.5) while Wicket is inactive. GameTests cover the default 2 blocks and 6 blocks after `/reload`.
+- At the start `Mob.setTarget(null)`, and for piglins and hoglins also erasing the `ATTACK_TARGET` memory, otherwise they keep the target without a visibility check. Bosses and the Warden stay excluded through `CanAffect.enemy`.
+- Durations: `kalitka.self_ticks 160` (8 s on yourself, the same as on a friend), `otsvet.ticks 400` (20 s). The two transient maps expire independently; hitting a mob or taking mob damage ends only Wicket. Death, logout, level change and server stop clear both. Signs use the existing SignService and the two new 16x16 sprites; there is no MobEffect or new network/persistent model.
+- Integration result: 1040 server tests and the full client suite are green. Fresh review found no blocker/major/minor. PNG presence and structure were checked automatically; visual readability was not reviewed because of HTTP 400.
 
 **Свеча** (step 0.6.7; size M 0.6, 1 sign).
 - Obelisk layer ([dev/MASTER_POWERS.md](../MASTER_POWERS.md), «Death graves»): the module's `CREATED` event gives the position, the owner and the killer-is-player flag, which cuts off PvP (no thread). Threads live in the in-memory store: 6 per wearer, 256 per server.

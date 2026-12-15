@@ -18,17 +18,22 @@ import dev.veldar.master.Masters;
  * resolves them; the server's own copy resolves them for the log). Chat lines carry the prefix «[Наследие]» (D16).
  */
 public final class Texts {
+	public static final String ADMIN_BLANK_SEEN = "veldar.admin.blank_seen";
 	public static final String PREFIX = "veldar.prefix";
 
 	// Admin channel
-	public static final String ADMIN_SPLIT = "veldar.admin.split";
-	public static final String ADMIN_TWIN_SEEN = "veldar.admin.twin_seen";
-	public static final String ADMIN_BLANK_SEEN = "veldar.admin.blank_seen";
 	// A reload of the power files that had errors (0.2.1): their count, details in the log
 	public static final String ADMIN_POWER_TABLE_ERRORS = "veldar.admin.power_table_errors";
 
 	// The line of a master item's tooltip: the Ether the player holds (the flask is drawn since 0.2.5)
 	public static final String MANA_LINE = "veldar.mana.line";
+	public static final String MANA_LOW = "veldar.mana.low";
+	public static final String MANA_CONSUMABLE_FULL = "veldar.mana.consumable_full";
+	public static final String MANA_CONSUMABLE_SATED = "veldar.mana.consumable_sated";
+	public static final String MANA_INFUSION_TOOLTIP = "veldar.mana.infusion_tooltip";
+	public static final String MANA_SHARD_TOOLTIP = "veldar.mana.shard_tooltip";
+	public static final String MANA_SATED_TOOLTIP = "veldar.mana.sated_tooltip";
+	public static final String SECOND_WIND_OPEN = "veldar.mana.second_wind_open";
 
 	// Набат and «Долг Ложа» (0.2.6): the death messages of the two damage types (the key is death.attack.<message_id>, and
 	// with .player added when the dead one has a kill credit: the types carry no entity, so vanilla asks for the credited
@@ -71,6 +76,7 @@ public final class Texts {
 	// key so bindings saved before survive) and the reserve keys O and P (A1)
 	public static final String KEY_CATEGORY = "key.category.veldar.main";
 	public static final String KEY_THIRD = "key.veldar.reserve_1";
+	public static final String KEY_RECALL = "key.veldar.recall";
 
 	// Command words (A61: one root, subcommands): the tree (command/VeldarCommands) and every text that shows a command
 	// use these same strings, so a hint or a help line cannot drift from the tree
@@ -82,6 +88,8 @@ public final class Texts {
 	public static final String CMD_ALLOW = "allow";
 	public static final String CMD_DENY = "deny";
 	public static final String CMD_STAGE = "stage";
+	public static final String CMD_TUNE = "tune";
+	public static final String FORCE = "force";
 	public static final String CMD_ACCESS = "access";
 	public static final String CMD_INFO = "info";
 	public static final String CMD_LIST = "list";
@@ -108,10 +116,11 @@ public final class Texts {
 	public static final String TARGET_HAND = "hand";
 
 	// Every key above, for the lang test
-	public static final List<String> KEYS = List.of(PREFIX, ADMIN_SPLIT, ADMIN_TWIN_SEEN, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS,
-		DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE,
+	public static final List<String> KEYS = List.of(PREFIX, ADMIN_BLANK_SEEN, ADMIN_POWER_TABLE_ERRORS,
+		DEATH_DEBT, DEATH_DEBT_PLAYER, DEATH_OATH, DEATH_OATH_PLAYER, DEATH_STAR_RING, MANA_LINE, MANA_LOW, SECOND_WIND_OPEN,
+		MANA_CONSUMABLE_FULL, MANA_CONSUMABLE_SATED, MANA_INFUSION_TOOLTIP, MANA_SHARD_TOOLTIP, MANA_SATED_TOOLTIP,
 		DENY_HINT, DENY_HINT_HAND, ADMIN_VOID_RESCUE, ADMIN_VOID_RESCUE_HEARTH, ADMIN_HEARTH_LIT,
-		ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD);
+		ADMIN_HEARTH_OUT, VERSION_MISSING, VERSION_MISMATCH, TIME_SECONDS, TIME_MINUTES, TIME_MINUTES_SECONDS, KEY_CATEGORY, KEY_THIRD, KEY_RECALL);
 
 	private Texts() {
 	}

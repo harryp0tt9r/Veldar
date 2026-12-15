@@ -1,0 +1,56 @@
+{
+	"type": "minecraft:block",
+	"random_sequence": "veldar:blocks/rock_crystal_druse",
+	"pools": [
+		{
+			"rolls": 1,
+			"entries": [
+				{
+					"type": "minecraft:alternatives",
+					"children": [
+						{
+							"type": "minecraft:item",
+							"name": "veldar:rock_crystal_druse",
+							"condition": "minecraft:tool/can_silk_touch"
+						},
+						{
+							"type": "minecraft:item",
+							"name": "veldar:rock_crystal_shard",
+							"condition": {
+								"type": "minecraft:match_tool",
+								"predicate": {
+									"items": "#veldar:druse_pickaxes"
+								}
+							},
+							"modifier": [
+								{
+									"type": "minecraft:set_count",
+									"count": {
+										"type": "minecraft:uniform",
+										"min": 2,
+										"max": 4
+									}
+								},
+								{
+									"type": "minecraft:apply_bonus",
+									"enchantment": "minecraft:fortune",
+									"formula": "minecraft:ore_drops"
+								},
+								{
+									"type": "minecraft:explosion_decay"
+								}
+							]
+						},
+						{
+							"type": "minecraft:item",
+							"name": "veldar:rock_crystal_shard",
+							"modifier": {
+								"type": "minecraft:explosion_decay"
+							}
+						}
+					]
+				}
+			]
+		}
+	]
+}

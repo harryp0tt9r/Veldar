@@ -65,7 +65,7 @@ public final class HeavyHit {
 
 	static float apply(LivingEntity victim, DamageSource source, float amount) {
 		if (!(victim instanceof ServerPlayer player) || amount <= 0.0F || player.isCreative() || player.isSpectator()) return amount;
-		if (!HitSources.mobSourced(source)) return amount;
+		if (!(source instanceof OathDamage) && !HitSources.mobSourced(source)) return amount;
 		LoadoutEntry entry = LoadoutService.sounding(player, POWER);
 		if (entry == null) return amount;
 		if (amount < entry.power().param("min_damage", 3.0F)) return amount;

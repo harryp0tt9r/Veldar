@@ -159,6 +159,12 @@ public final class ManaCommands {
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_INCOME, name,
 			units((int) ManaStats.incomeCenti(id, ManaStats.Income.REGEN)), units((int) ManaStats.incomeCenti(id, ManaStats.Income.SLEEP)),
 			units((int) ManaStats.drainedCenti(id))));
+		long infusion = ManaStats.incomeCenti(id, ManaStats.Income.INFUSION);
+		long shard = ManaStats.incomeCenti(id, ManaStats.Income.SHARD);
+		if (infusion > 0 || shard > 0) {
+			VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_CONSUMABLES, name,
+				units((int) infusion), units((int) shard)));
+		}
 		Map<Identifier, Long> spent = ManaStats.spentBy(id);
 		long total = spent.values().stream().mapToLong(Long::longValue).sum();
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_SPENT, name, units((int) total), listed(spent, true)));
@@ -166,6 +172,9 @@ public final class ManaCommands {
 		long full = ManaStats.fullInCombatSeconds(id);
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_COMBAT, name, combat, full, combat == 0 ? 0 : full * 100 / combat));
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_WEAK, name, listed(ManaStats.weakTicksBy(id), false)));
+		long cold = ManaStats.coldSeconds(id);
+		VeldarCommands.reply(source, Component.translatable(CommandTexts.MANA_STATS_COLD, name, cold,
+			combat == 0 ? 0 : cold * 100 / combat, ManaStats.coldSeconds(id, 1), ManaStats.coldSeconds(id, 2), ManaStats.coldSeconds(id, 3)));
 		return 1;
 	}
 

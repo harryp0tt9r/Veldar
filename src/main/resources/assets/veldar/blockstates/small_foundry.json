@@ -1,0 +1,12 @@
+{
+  "multipart": [
+    { "when": { "facing": "north" }, "apply": { "model": "veldar:block/small_foundry" } },
+    { "when": { "facing": "east" }, "apply": { "model": "veldar:block/small_foundry", "y": 90 } },
+    { "when": { "facing": "south" }, "apply": { "model": "veldar:block/small_foundry", "y": 180 } },
+    { "when": { "facing": "west" }, "apply": { "model": "veldar:block/small_foundry", "y": 270 } },
+    { "when": { "facing": "north", "lit": "true" }, "apply": { "model": "veldar:block/small_foundry_on" } },
+    { "when": { "facing": "east", "lit": "true" }, "apply": { "model": "veldar:block/small_foundry_on", "y": 90 } },
+    { "when": { "facing": "south", "lit": "true" }, "apply": { "model": "veldar:block/small_foundry_on", "y": 180 } },
+    { "when": { "facing": "west", "lit": "true" }, "apply": { "model": "veldar:block/small_foundry_on", "y": 270 } }
+  ]
+}

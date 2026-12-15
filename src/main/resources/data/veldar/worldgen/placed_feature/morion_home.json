@@ -1,0 +1,27 @@
+{
+	"feature": "veldar:morion",
+	"placement": [
+		{
+			"type": "minecraft:in_square"
+		},
+		{
+			"type": "minecraft:height_range",
+			"height": {
+				"type": "minecraft:uniform",
+				"min_inclusive": {
+					"absolute": -58
+				},
+				"max_inclusive": {
+					"absolute": -17
+				}
+			}
+		},
+		{
+			"type": "veldar:crystal_location",
+			"dimension": "minecraft:overworld"
+		},
+		{
+			"type": "minecraft:biome"
+		}
+	]
+}

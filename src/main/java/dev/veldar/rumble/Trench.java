@@ -31,6 +31,7 @@ import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.Columns;
 import dev.veldar.block.Columns.Stop;
 import dev.veldar.item.VeldarTags;
+import dev.veldar.grave.ObeliskCorruption;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.Notice;
@@ -271,6 +272,10 @@ public final class Trench implements PowerEffect {
 			Cut next = (Cut) column;
 			List<BlockBreaker.Target> targets = new ArrayList<>();
 			for (BlockPos pos : next.cells()) targets.add(BlockBreaker.Target.of(level, pos));
+			List<BlockPos> columns = new ArrayList<>();
+			Direction right = dir.getClockWise();
+			for (int i = 0; i < rules.width(); i++) columns.add(line.relative(right, i).atY(next.top()));
+			ObeliskCorruption.fenceTrench(level, line, columns, 24);
 			columnEffect(level, line, next.top(), dir.getClockWise(), rules.width());
 			around = next.top();
 			line = line.relative(dir);

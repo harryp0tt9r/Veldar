@@ -28,9 +28,9 @@ import dev.veldar.Veldar;
  * also decides how much the armor pieces lose in durability. The cut of what a dried mob deals (Сухота, 0.2.11) is the first
  * to register here: armor then reduces the already cut blow.</li>
  * <li>AFTER_ARMOR: the amount after armor, Resistance and enchantments, which is what is then taken from the absorption
- * hearts and the health: the damage dealt (but on a witch, see above). Hooks run in ascending order: ORDER_BULWARK (Заслон takes its share, 0.3.10),
- * ORDER_HEAVY_HIT (the Железное Сердце rider that weakens a heavy mob hit, 0.2.6; its threshold and cap are measured on
- * this amount), ORDER_BONUS (raises such as the extra tenth a dried mob takes, 0.2.11, and the 20% of Гон on a marked mob, 0.2.12), ORDER_CAP (ceilings: MaceCap), so
+ * hearts and the health: the damage dealt (but on a witch, see above). A transferred Bulwark hit must fit in the
+ * shared reserve at this point to enter the chain. Hooks run in ascending order: ORDER_BULWARK (personal absorption),
+ * ORDER_HEAVY_HIT (the Железное Сердце rider that weakens a heavy mob hit, 0.2.6; its threshold and cap see the remainder), ORDER_BONUS (raises such as the extra tenth a dried mob takes, 0.2.11, and the 20% of Гон on a marked mob, 0.2.12), ORDER_CAP (ceilings: MaceCap), so
  * nothing a bonus adds can lift a capped hit and a cap sees what the cuts left.</li>
  * </ul>
  * The Набат edge (0.2.6) judges the finished hit and so comes after every hook: its observer sits at ORDER_EDGE, past the

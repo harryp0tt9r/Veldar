@@ -46,21 +46,26 @@ import java.util.Set;
  */
 public class GraveBlock extends Block implements EntityBlock, SimpleWaterloggedBlock {
     public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;
+    public static final EnumProperty<GraveAppearance> APPEARANCE = EnumProperty.create("appearance", GraveAppearance.class);
     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
 
-    // The shapes follow the models: a plinth and a shaft below, the rest of the shaft and a stepped tip above
-    private static final VoxelShape LOWER_SHAPE = Shapes.or(Block.box(0, 0, 0, 16, 3, 16), Block.box(2, 3, 2, 14, 16, 14));
-    private static final VoxelShape UPPER_SHAPE = Shapes.or(Block.box(2, 0, 2, 14, 9, 14), Block.box(3, 9, 3, 13, 11, 13),
-            Block.box(4, 11, 4, 12, 13, 12), Block.box(5, 13, 5, 11, 15, 11), Block.box(6, 15, 6, 10, 16, 10));
+    // All appearances use the same collision for the two halves. The crown extension is decorative and lives entirely on the client.
+    private static final VoxelShape LOWER_SHAPE = Shapes.or(Block.box(0, 0, 0, 16, 2, 16),
+            Block.box(1, 2, 1, 15, 3, 15), Block.box(2, 3, 2, 14, 16, 14));
+    private static final VoxelShape UPPER_SHAPE = Shapes.or(Block.box(2, 0, 2, 14, 11, 14),
+            Block.box(1, 11, 1, 15, 13, 15), Block.box(2, 13, 2, 14, 14, 14),
+            Block.box(2, 14, 2, 5, 16, 5), Block.box(11, 14, 2, 14, 16, 5),
+            Block.box(2, 14, 11, 5, 16, 14), Block.box(11, 14, 11, 14, 16, 14));
 
     public GraveBlock(Properties settings) {
         super(settings);
-        this.registerDefaultState(this.getStateDefinition().any().setValue(HALF, DoubleBlockHalf.LOWER).setValue(WATERLOGGED, false));
+        this.registerDefaultState(this.getStateDefinition().any().setValue(HALF, DoubleBlockHalf.LOWER).setValue(WATERLOGGED, false)
+                .setValue(APPEARANCE, GraveAppearance.BASE));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(HALF, WATERLOGGED);
+        builder.add(HALF, WATERLOGGED, APPEARANCE);
     }
 
     @Override

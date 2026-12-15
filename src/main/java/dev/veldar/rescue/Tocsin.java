@@ -56,7 +56,7 @@ import dev.veldar.text.Cues.Cue;
  * lift him or for him to heal the debt off. A passive that is free: it never asks for Ether and never calls a drop.
  * <p>
  * <b>Entering.</b> The first saver of DeathSaves (it runs before the totem, which is not spent). It saves when the chest
- * piece sounds (worn, granted, stage 1 or more: strangers, twins and blanks get nothing), the combat clock is not running
+ * piece sounds (worn, granted, stage 1 or more: strangers and invalid or blank masters get nothing), the combat clock is not running
  * (the power is silent in combat) and the cooldown is ready; it starts the 20-minute cooldown (15 at memory tier 2, from the
  * table) at once. While the power cools down, or the death is the void, /kill or the debt, the hit kills as usual. The
  * debt starts as the excess of the hit over the health and absorption the player had, up to the cap minus one: the first

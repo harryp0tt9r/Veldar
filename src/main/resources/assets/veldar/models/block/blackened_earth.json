@@ -1,0 +1,8 @@
+{
+	"parent": "minecraft:block/cube_bottom_top",
+	"textures": {
+		"bottom": "veldar:block/blackened_earth_side",
+		"side": "veldar:block/blackened_earth_side",
+		"top": "veldar:block/blackened_earth_top"
+	}
+}

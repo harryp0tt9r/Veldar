@@ -70,7 +70,7 @@ final class FallScene implements AutoCloseable {
 	private final ToLongFunction<MinecraftServer> catchClock;
 	private final ToLongFunction<MinecraftServer> trailClock;
 
-	/** A wearer in the Звездопад boots issued to him at stage 1, a full flask. */
+	/** A wearer in borrowed Звездопад boots at stage 1, with the baseline reserve and a full flask. */
 	FallScene(GameTestHelper helper) {
 		this(helper, true);
 	}
@@ -91,9 +91,8 @@ final class FallScene implements AutoCloseable {
 		catchClock = CatchFall.setClock(s -> now);
 		trailClock = TrailMemory.setClock(s -> now);
 		TrailMemory.clear();
-		CatchFall.forgetAll();
 		wearer = add(0.0, 0.0);
-		if (boots) equip(w());
+		if (boots) equip(w(), ManaTestUtil.guestMaster(helper, w(), "starfall", 1));
 	}
 
 	ServerPlayer w() {
@@ -105,7 +104,10 @@ final class FallScene implements AutoCloseable {
 	 * Protection and may wear Feather Falling): the numbers of a test are then the damage's own.
 	 */
 	void equip(ServerPlayer player) {
-		ItemStack feet = TestUtil.master(helper, "starfall", player.nameAndId(), 1);
+		equip(player, TestUtil.master(helper, "starfall", player.nameAndId(), 1));
+	}
+
+	private void equip(ServerPlayer player, ItemStack feet) {
 		feet.set(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
 		player.setItemSlot(EquipmentSlot.FEET, feet);
 		ManaService.fill(player);

@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "half=lower,lit=false": {
+      "model": "veldar:block/crystal_charger"
+    },
+    "half=lower,lit=true": {
+      "model": "veldar:block/crystal_charger"
+    },
+    "half=upper,lit=false": {
+      "model": "veldar:block/crystal_charger_upper"
+    },
+    "half=upper,lit=true": {
+      "model": "veldar:block/crystal_charger_upper"
+    }
+  }
+}

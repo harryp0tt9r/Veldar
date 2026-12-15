@@ -48,6 +48,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.artifact.Grant;
+import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
@@ -69,6 +70,8 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.Powers;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTable;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues.Cue;
 
 /**
@@ -515,7 +518,7 @@ public class CombatGameTest {
 	}
 
 	/**
-	 * Скок (Z of the boots, an Ether power of 6 with a cooldown) in combat: refused with the exact text, no cooldown and no
+	 * Скок (Z of the boots, an Ether power of 6 with a cooldown) in combat: refused with a compact sign, no cooldown and no
 	 * Ether spent; when the clock is over the same press fires and pays.
 	 */
 	@GameTest
@@ -526,11 +529,12 @@ public class CombatGameTest {
 				try {
 					p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", p.nameAndId(), 2));
 					int before = ManaService.centi(p);
-					helper.assertValueEqual(before, 1000, Component.literal("a full flask"));
+					helper.assertValueEqual(before, 1300, Component.literal("a full flask with the owned boots"));
 					CombatClock.start(p);
 					DispatchReport report = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(report), List.of("leap SILENCED"), Component.literal("steps"));
-					assertCues(helper, report, "the silence", Cue.REFUSE);
+					assertCues(helper, report, "the silence uses a sign");
+					helper.assertTrue(SignService.has(p, SignIds.LEAP_REFUSED), "combat refusal sign");
 					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("no cooldown"));
 					helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "nothing in the cooldown store");
 					helper.assertValueEqual(ManaService.centi(p), before, Component.literal("no Ether spent"));
@@ -541,7 +545,8 @@ public class CombatGameTest {
 					clock.advance(200);
 					DispatchReport after = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(after), List.of("leap FIRED"), Component.literal("fires after the clock"));
-					assertCues(helper, after, "the stub", Cue.REFUSE);
+					assertCues(helper, after, "the launch has no generic cue");
+					helper.assertFalse(SignService.has(p, SignIds.LEAP_REFUSED), "a successful leap clears the refusal");
 					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 120, Component.literal("the cooldown starts"));
 					helper.assertValueEqual(ManaService.centi(p), before - 600, Component.literal("the price is paid"));
 				} finally {
@@ -587,17 +592,25 @@ public class CombatGameTest {
 	public void nonSilentPowerStillWorksInCombat(GameTestHelper helper) {
 		try (Clock clock = new Clock()) {
 			TestUtil.withMasters(helper, () -> {
-				FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+				TestUtil.Connected wearer = TestUtil.connect(helper);
+				TestUtil.Connected ally = TestUtil.connect(helper);
+				ServerPlayer p = wearer.player();
 				try {
+					p.setGameMode(GameType.SURVIVAL);
+					ally.player().setGameMode(GameType.SURVIVAL);
+					p.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+					ally.player().connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
 					p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
+					ManaService.fill(p);
 					CombatClock.start(p);
 					DispatchReport report = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(report), List.of("bulwark FIRED"), Component.literal("steps"));
-					assertCues(helper, report, "the stub", Cue.REFUSE);
+					helper.assertTrue(Bulwark.protects(p, ally.player()), "the wearer can shield an ally while in combat");
 					helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 3000, Component.literal("cooldown"));
 					helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("the price (cut to the reserve) is paid"));
 				} finally {
-					ManaTestUtil.done(p);
+					ally.leave();
+					wearer.leave();
 				}
 			}, "iron_heart");
 		}
@@ -668,7 +681,7 @@ public class CombatGameTest {
 		try (Clock clock = new Clock()) {
 			TestUtil.withMasters(helper, () -> {
 				FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-				PowerEffect previous = null;
+				PowerEffect original = PowerEffects.register(LEAP, PowerEffects.STUB);
 				try {
 					p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", p.nameAndId(), 2));
 					helper.assertFalse(CombatClock.silences(p, Powers.def(LEAP).orElseThrow()), "the flag alone silences nothing");
@@ -690,19 +703,19 @@ public class CombatGameTest {
 					// A refusal of the effect's own precheck
 					CombatClock.clear(p);
 					ManaService.fill(p);
-					previous = PowerEffects.register(LEAP, refusing("Скок: некуда прыгнуть."));
+					PowerEffects.register(LEAP, refusing("Скок: некуда прыгнуть."));
 					DispatchReport refused = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(refused), List.of("leap REFUSED"), Component.literal("out of combat: the precheck speaks"));
 					helper.assertValueEqual(refused.line(), "[Наследие] Скок: некуда прыгнуть.", Component.literal("its line"));
 					CombatClock.start(p);
 					assertSilenced(helper, press(helper, p, PowerKey.Z), "over a refusing precheck");
 				} finally {
-					if (previous != null) PowerEffects.register(LEAP, previous);
+					PowerEffects.register(LEAP, original);
 					ManaTestUtil.done(p);
 				}
 			}, "starfall");
 		}
-		helper.assertTrue(PowerEffects.isStub(LEAP), "the stub is back");
+		helper.assertTrue(PowerEffects.hasCodeEffect(LEAP), "the live leap is back");
 		helper.succeed();
 	}
 
@@ -764,7 +777,9 @@ public class CombatGameTest {
 					CombatClock.start(p);
 					DispatchReport alone = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(alone), List.of("leap SILENCED"), Component.literal("alone"));
-					assertCues(helper, alone, "one cue, at the end", Cue.REFUSE);
+					assertCues(helper, alone, "the single refusal uses a sign");
+					helper.assertTrue(SignService.has(p, SignIds.LEAP_REFUSED), "its sign was shown");
+					SignService.remove(p, SignIds.LEAP_REFUSED);
 					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 					// The helmet answers with a line of its own, so that its notice and the silence cannot be taken for one another
 					PowerEffect says = ctx -> EffectResult.success(Notice.actionBar(Component.literal("Калитка встала.")));
@@ -778,6 +793,7 @@ public class CombatGameTest {
 					helper.assertValueEqual(steps(both), List.of("wicket FIRED", "leap SILENCED"), Component.literal("the helmet fired, the boots were silent"));
 					helper.assertValueEqual(both.line(), "[Наследие] Калитка встала.", Component.literal("only what fired is said"));
 					helper.assertValueEqual(both.cues(), List.of(), Component.literal("and the silence is not sounded"));
+					helper.assertFalse(SignService.has(p, SignIds.LEAP_REFUSED), "a successful helmet suppresses the boots' pending refusal");
 					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("no cooldown for the silenced one"));
 				} finally {
 					ManaTestUtil.done(p);
@@ -793,7 +809,7 @@ public class CombatGameTest {
 		try (Clock clock = new Clock()) {
 			TestUtil.Connected connected = TestUtil.connect(helper);
 			try {
-				TestUtil.withMasters(helper, () -> {
+				TestUtil.withStub(LEAP, () -> TestUtil.withMasters(helper, () -> {
 					ServerPlayer p = connected.player();
 					p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", p.nameAndId(), 2));
 					CombatClock.start(p);
@@ -805,7 +821,7 @@ public class CombatGameTest {
 						.map(packet -> packet.getSound().value().location() + " " + packet.getVolume() + " " + packet.getPitch()).toList();
 					helper.assertValueEqual(sounds, List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("one low note"));
 					p.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
-				}, "starfall");
+				}, "starfall"));
 			} finally {
 				connected.leave();
 			}

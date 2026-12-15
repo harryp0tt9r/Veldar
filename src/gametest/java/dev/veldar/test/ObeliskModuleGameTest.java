@@ -1,13 +1,16 @@
 package dev.veldar.test;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -18,6 +21,8 @@ import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveManager;
 import eu.pb4.graves.grave.GraveState;
 import eu.pb4.graves.grave.PositionedItemStack;
+import eu.pb4.graves.registry.GraveBlock;
+import eu.pb4.graves.registry.GravesRegistry;
 
 /**
  * The nested module (0.2.7 run 1): it is loaded as its own mod with the licence files in its root, and its record format
@@ -35,6 +40,21 @@ public class ObeliskModuleGameTest {
 			helper.assertTrue(module.findPath(file).isPresent(), "the module root holds " + file);
 		}
 		helper.assertTrue(module.getMetadata().getEnvironment().matches(EnvType.SERVER) && module.getMetadata().getEnvironment().matches(EnvType.CLIENT), "environment *");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void legacyBlockStatesKeepTheirHalfAndWater(GameTestHelper helper) {
+		var base = GravesRegistry.GRAVE_BLOCK.defaultBlockState();
+		for (DoubleBlockHalf half : DoubleBlockHalf.values()) {
+			for (boolean water : new boolean[] { false, true }) {
+				var expected = base.setValue(GraveBlock.HALF, half).setValue(GraveBlock.WATERLOGGED, water);
+				var oldState = NbtUtils.writeBlockState(expected);
+				oldState.getCompoundOrEmpty("Properties").remove("appearance");
+				helper.assertValueEqual(NbtUtils.readBlockState(BuiltInRegistries.BLOCK, oldState), expected,
+					Component.literal("a pre-appearance block decodes to the base model with its original half and water"));
+			}
+		}
 		helper.succeed();
 	}
 
@@ -65,7 +85,7 @@ public class ObeliskModuleGameTest {
 				helper.assertValueEqual(back.getLocation(), grave.getLocation(), Component.literal("location"));
 				helper.assertValueEqual(back.getState(), GraveState.FRESH, Component.literal("state"));
 				helper.assertValueEqual(back.getPower(), 100, Component.literal("power"));
-				helper.assertFalse(back.isEngine(), "engine flag");
+				helper.assertTrue(back.isEngine(), "a newly created obelisk keeps its engine flag");
 				helper.assertFalse(back.isKillerPlayer(), "killer flag");
 				helper.assertValueEqual(back.getGameCreationTime(), grave.getGameCreationTime(), Component.literal("creation game time"));
 				helper.assertValueEqual(ObeliskTestUtil.counts(back), ObeliskTestUtil.counts(grave), Component.literal("stacks"));
@@ -77,6 +97,13 @@ public class ObeliskModuleGameTest {
 				for (int i = 0; i < grave.getItems().size(); i++) {
 					helper.assertValueEqual(back.getItems().get(i).slot(), grave.getItems().get(i).slot(), Component.literal("slot of entry " + i));
 				}
+				CompoundTag oldSave = saved.copy();
+				for (var tag : oldSave.getListOrEmpty("Graves")) {
+					CompoundTag record = (CompoundTag) tag;
+					if (record.getLongOr("Id", -1) == grave.getId()) record.remove("Engine");
+				}
+				Grave legacy = GraveManager.fromNbt(oldSave, server.registryAccess(), server.getFixerUpper()).getId(grave.getId());
+				helper.assertTrue(legacy != null && !legacy.isEngine(), "an older record with no engine flag loads as before");
 
 				// A record that cannot be decoded is kept verbatim, logged, and never served half-loaded
 				ListTag list = saved.getListOrEmpty("Graves");

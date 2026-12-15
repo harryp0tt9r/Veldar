@@ -74,14 +74,13 @@ public final class InfoCommands {
 	}
 
 	/**
-	 * The main-hand stack: its kind, ids, and every field of the snapshot (a genuine master's stage, owner and allowed
+	 * The main-hand stack: its kind, ids, and every field of the snapshot (an issued master's stage, owner and allowed
 	 * come from the registry, the truth); a blank master only has its kind and ids.
 	 */
 	private static int held(CommandContext<CommandSourceStack> ctx, HeldItem hand) throws CommandSyntaxException {
 		String kind = switch (hand.kind()) {
-			case GENUINE -> CommandTexts.KIND_MASTER;
+			case ISSUED -> CommandTexts.KIND_MASTER;
 			case PLAYER_ARTIFACT -> CommandTexts.KIND_ARTIFACT;
-			case TWIN -> CommandTexts.KIND_TWIN;
 			case BLANK -> CommandTexts.KIND_BLANK;
 			case UNISSUED -> CommandTexts.KIND_UNISSUED;
 			case UNKNOWN -> CommandTexts.KIND_UNKNOWN;
@@ -99,7 +98,7 @@ public final class InfoCommands {
 		}
 		ArtifactData data = hand.data();
 		if (data != null) {
-			MasterEntry entry = hand.kind() == HeldItem.Kind.GENUINE ? hand.entry() : null;
+			MasterEntry entry = hand.kind() == HeldItem.Kind.ISSUED ? hand.entry() : null;
 			int stage = entry != null ? entry.stage() : data.stage();
 			lines.add(stage(stage));
 			lines.add(line(CommandTexts.INFO_SOCKETS, sockets(data)));
@@ -186,19 +185,19 @@ public final class InfoCommands {
 		List<Component> lines = new ArrayList<>();
 		lines.add(Component.translatable(CommandTexts.HELP_KEY_X, key.apply(MasterDef.KEY_X)));
 		lines.add(Component.translatable(CommandTexts.HELP_KEY_Z, key.apply(MasterDef.KEY_Z)));
-		lines.add(Component.translatable(CommandTexts.HELP_KEY_H, key.apply(Texts.KEY_THIRD)));
+		lines.add(Component.translatable(CommandTexts.HELP_KEY_H, key.apply(Texts.KEY_THIRD), key.apply(Texts.KEY_RECALL)));
 		lines.add(Component.translatable(CommandTexts.HELP_HELP, Texts.cmd(Texts.CMD_HELP)));
 		lines.add(Component.translatable(CommandTexts.HELP_TOOLTIP));
 		// The player's own client answers it (HudSettingsCommand); the server only knows it
 		lines.add(Component.translatable(HudTexts.HELP, HudCommand.syntax()));
 		if (VeldarPermissions.isAdmin(source)) {
-			lines.add(Component.translatable(CommandTexts.HELP_ADMIN, Texts.TARGET_HAND, Texts.CMD_GIVE, Texts.TARGET_ALL, Texts.CMD_ALLOW, Texts.CMD_DENY));
 			lines.add(Component.translatable(CommandTexts.HELP_GIVE, GiveCommand.syntax(false)));
 			lines.add(Component.translatable(CommandTexts.HELP_FRAME, Texts.cmd(Texts.CMD_FRAME, CommandTexts.playerOptional())));
 			lines.add(Component.translatable(CommandTexts.HELP_OWNER, Texts.cmd(Texts.CMD_OWNER, CommandTexts.master(), CommandTexts.player())));
 			lines.add(Component.translatable(CommandTexts.HELP_ALLOW, Texts.cmd(Texts.CMD_ALLOW, CommandTexts.targetOrAll(), CommandTexts.player())));
 			lines.add(Component.translatable(CommandTexts.HELP_DENY, Texts.cmd(Texts.CMD_DENY, CommandTexts.targetOrAll(), CommandTexts.player())));
 			lines.add(Component.translatable(CommandTexts.HELP_STAGE, Texts.cmd(Texts.CMD_STAGE, CommandTexts.master(), CommandTexts.stage())));
+			lines.add(Component.translatable(CommandTexts.HELP_TUNE, Texts.cmd(Texts.CMD_TUNE, CommandTexts.master(), CommandTexts.tuning(), CommandTexts.optional(Texts.FORCE))));
 			lines.add(Component.translatable(CommandTexts.HELP_ACCESS, Texts.cmd(Texts.CMD_ACCESS, CommandTexts.playerOptional())));
 			lines.add(Component.translatable(CommandTexts.HELP_INFO, Texts.cmd(Texts.CMD_INFO, CommandTexts.targetOptional()), Texts.cmd(Texts.CMD_LIST)));
 			lines.add(Component.translatable(CommandTexts.HELP_MEMORY, Texts.cmd(Texts.CMD_MEMORY, CommandTexts.number(), CommandTexts.counterOptional())));

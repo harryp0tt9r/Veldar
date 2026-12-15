@@ -1,0 +1,9 @@
+{
+	"type": "veldar:crystal_outcrop",
+	"druse": {
+		"id": "veldar:amber_druse"
+	},
+	"support": "veldar:amber_support",
+	"min_depth": 8,
+	"surface_biome": true
+}

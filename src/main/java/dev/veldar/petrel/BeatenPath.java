@@ -22,6 +22,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -60,8 +61,9 @@ import dev.veldar.scheduler.VeldarScheduler;
  * bonus is capped at +10% and nothing is taken (вполсилы); the full bonus comes back when the core's flag says full again.
  * Creative and spectator pay nothing (the core's rule).</li>
  * <li><b>Where it ends</b>: the modifier is removed when the power leaves the loadout (leggings off, another player's, stage),
- * on death, logout and in spectator (within the 5 ticks of a pass, at once on death and logout); a change of world keeps it.</li>
- * <li><b>Given away</b> (giveAway, for the Вешки of 0.3.11 and the Перекладные of 0.6.9): until a server tick the modifier is
+ * on death, logout and in spectator (within the 5 ticks of a pass, at once on death and logout). A change of world keeps
+ * the personal bonus until the ground is checked again and sheds the shared bonus immediately.</li>
+ * <li><b>Given away</b> (giveAway, for the Вешки of 0.3.11 and the Перекладные of 0.6.9): until a server tick the personal bonus is
  * zero and the road costs nothing; the memory goes on counting.</li>
  * <li><b>Sparks</b>: entering a cell of count 5 or 6 sends one burst of dust in the Буревестник colour 0xBFF2EA at the feet to
  * every player in range.</li>
@@ -151,6 +153,10 @@ public final class BeatenPath {
 			if (entity instanceof ServerPlayer player) release(player);
 		});
 		ServerPlayerEvents.LEAVE.register(BeatenPath::release);
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
+			onTeleport(player);
+			Waymarks.clearRelays(player);
+		});
 		// The data is marked dirty on the way out, so the last minute is saved with the world
 		ServerLifecycleEvents.SERVER_STOPPING.register(BeatenPath::flush);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> forgetAll());
@@ -177,10 +183,12 @@ public final class BeatenPath {
 		GIVEN_AWAY.clear();
 	}
 
-	// Tests only: forgets the wearer's state without touching his attribute
+	// Tests only: forgets the wearer's state without touching his personal speed modifier
 	public static void forget(ServerPlayer player) {
 		WALKERS.remove(player.getUUID());
 		GIVEN_AWAY.remove(player.getUUID());
+		Waymarks.cancel(player);
+		Waymarks.clearRider(player);
 	}
 
 	// ----- What the sign and the seams read
@@ -202,14 +210,13 @@ public final class BeatenPath {
 	}
 
 	/**
-	 * The suppression seam of the Вешки (0.3.11, «отдал бег» for 20 seconds) and the Перекладные (0.6.9): until the server
-	 * tick untilTick the player's modifier is zero and the road costs nothing. It takes effect at once (the modifier is
-	 * removed now) and the bonus starts again from 0 when it ends. An untilTick that is not in the future ends it.
+	 * Suppresses the personal bonus and its payment until the given server tick. The personal bonus starts from zero
+	 * when it ends. Any shared road beneath the player still works.
 	 */
 	public static void giveAway(ServerPlayer player, long untilTick) {
 		long now = tickClock.applyAsLong(player.level().getServer());
 		GIVEN_AWAY.values().removeIf(until -> until <= now);
-		if (untilTick > now) GIVEN_AWAY.put(player.getUUID(), untilTick);
+		if (untilTick > now) GIVEN_AWAY.merge(player.getUUID(), untilTick, Math::max);
 		else GIVEN_AWAY.remove(player.getUUID());
 		if (untilTick <= now) return;
 		Walker walker = WALKERS.get(player.getUUID());
@@ -218,7 +225,11 @@ public final class BeatenPath {
 			walker.passes = 0;
 			walker.restart(player);
 		}
-		apply(player, 0.0);
+		refreshSpeed(player);
+	}
+
+	static long now(MinecraftServer server) {
+		return tickClock.applyAsLong(server);
 	}
 
 	// Whether the road is given away now
@@ -230,6 +241,10 @@ public final class BeatenPath {
 	// ----- The pass
 
 	static void pass(MinecraftServer server) {
+		if (!GIVEN_AWAY.isEmpty()) {
+			long now = tickClock.applyAsLong(server);
+			GIVEN_AWAY.values().removeIf(until -> until <= now);
+		}
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			try {
 				pass(player);
@@ -241,7 +256,8 @@ public final class BeatenPath {
 
 	/**
 	 * One look at a player (every 5 ticks): a wearer enters cells, the bonus moves a step toward what the best cell gives,
-	 * the modifier follows, and once a second the road is paid. Anyone else loses the modifier and what is remembered of him.
+	 * the modifier follows, and once a second the personal road is paid. Players without the leggings use the same
+	 * modifier when they stand on a shared road.
 	 */
 	public static void pass(ServerPlayer player) {
 		if (!player.isAlive() || player.isSpectator()) {
@@ -250,7 +266,8 @@ public final class BeatenPath {
 		}
 		LoadoutEntry entry = LoadoutService.sounding(player, POWER);
 		if (entry == null) {
-			release(player);
+			WALKERS.remove(player.getUUID());
+			refreshSpeed(player);
 			return;
 		}
 		MinecraftServer server = player.level().getServer();
@@ -301,7 +318,7 @@ public final class BeatenPath {
 			walker.applied = 0.0;
 			walker.passes = 0;
 			walker.restart(player);
-			apply(player, 0.0);
+			refreshSpeed(player);
 			return;
 		}
 		double target = walker.target;
@@ -312,12 +329,13 @@ public final class BeatenPath {
 		walker.applied = Math.abs(gap) <= reach ? target : walker.applied + Math.copySign(reach, gap);
 
 		double effect = speedEffect(player);
-		apply(player, effect <= 0.0 ? walker.applied : effect + EPS >= walker.applied ? 0.0 : (1.0 + walker.applied) / (1.0 + effect) - 1.0);
+		double combined = Waymarks.combine(player, walker.applied);
+		applyAboveEffect(player, combined, effect);
 		if (++walker.passes >= CHARGE_PERIOD / PERIOD) {
 			walker.passes = 0;
 			// Carried, the bonus does nothing (a boat, a mount and a glide do not run on his legs): the second is not paid for
 			if (carried) walker.ran = 0.0;
-			else pay(player, walker, rules, effect);
+			else pay(player, walker, rules, effect, combined);
 		}
 	}
 
@@ -331,15 +349,53 @@ public final class BeatenPath {
 		return player.isPassenger() || player.isFallFlying() || player.getAbilities().flying || player.isSwimming();
 	}
 
+	static boolean offFoot(ServerPlayer player) {
+		return carried(player) || player.isInWater() || player.isInLava();
+	}
+
+	/** Breaks the walk at a real teleport, including teleports shorter than the walk-distance guard. */
+	public static void onTeleport(ServerPlayer player) {
+		removeSharedSpeed(player);
+		breakSteps(player);
+	}
+
+	/** A launch or landing powered by Скок is not a step towards a road. */
+	public static void breakSteps(ServerPlayer player) {
+		Waymarks.interrupt(player);
+		Walker walker = WALKERS.get(player.getUUID());
+		if (walker == null) return;
+		walker.hasCell = false;
+		walker.restart(player);
+	}
+
+	/** The hit that starts the combat clock removes any shared bonus immediately. */
+	public static void onCombatStarted(ServerPlayer player) {
+		removeSharedSpeed(player);
+	}
+
+	private static void removeSharedSpeed(ServerPlayer player) {
+		Waymarks.cancel(player);
+		Waymarks.clearRider(player);
+		applyAboveEffect(player, applied(player), speedEffect(player));
+	}
+
+	static void refreshSpeed(ServerPlayer player) {
+		applyAboveEffect(player, Waymarks.combine(player, applied(player)), speedEffect(player));
+	}
+
+	private static void applyAboveEffect(ServerPlayer player, double road, double effect) {
+		apply(player, effect <= 0.0 ? road : effect + EPS >= road ? 0.0 : (1.0 + road) / (1.0 + effect) - 1.0);
+	}
+
 	/**
 	 * The second's payment: the road pays on its own applied bonus above +10%, and only when the Speed effect gives less than
-	 * it and the wearer walked at least runBlocks over the second (the path he took, so that going back and forth pays). The
+	 * the combined road bonus and the wearer walked at least runBlocks over the second (the path he took, so that going back and forth pays). The
 	 * core decides whether he can pay (WEAK is the weak flag, read by the next pass).
 	 */
-	private static void pay(ServerPlayer player, Walker walker, BeatenPathRules rules, double effect) {
+	private static void pay(ServerPlayer player, Walker walker, BeatenPathRules rules, double effect, double combined) {
 		boolean moved = walker.ran + EPS >= rules.runBlocks();
 		walker.ran = 0.0;
-		if (!moved || effect + EPS >= walker.applied || walker.applied <= DripService.ROAD_FREE_BONUS + EPS) return;
+		if (!moved || effect + EPS >= combined || walker.applied <= DripService.ROAD_FREE_BONUS + EPS) return;
 		ManaService.dripPerSecond(player, POWER, walker.applied);
 	}
 
@@ -367,6 +423,9 @@ public final class BeatenPath {
 		WALKERS.remove(player.getUUID());
 		AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
 		if (speed != null && speed.hasModifier(MODIFIER)) speed.removeModifier(MODIFIER);
+		Waymarks.clearRider(player);
+		Waymarks.cancel(player);
+		Waymarks.clearRelays(player);
 	}
 
 	// One burst of dust in the colour of the Буревестник at the feet, to every player in range of the world's particles

@@ -1,8 +1,13 @@
 package dev.veldar.item;
 
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -11,6 +16,7 @@ import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.level.Level;
 
 import dev.veldar.channel.HearthPath;
+import dev.veldar.hearth.HearthService;
 
 /**
  * Путеводная Звезда, «звезда в оправе»: a star shard in a setting, raised over the head while the use key is held. The
@@ -24,6 +30,11 @@ public class LodestarItem extends Item {
 
 	public LodestarItem(Properties properties) {
 		super(properties);
+	}
+
+	@Override
+	public void inventoryTick(ItemStack stack, ServerLevel level, Entity holder, @Nullable EquipmentSlot slot) {
+		if (holder instanceof ServerPlayer) HearthService.aim(stack, level.getServer());
 	}
 
 	@Override

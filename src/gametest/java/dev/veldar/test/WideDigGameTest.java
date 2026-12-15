@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -15,26 +16,40 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.BlockGuards;
+import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.crucible.CrucibleItemStrike;
+import dev.veldar.cooldown.CooldownService;
+import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.DripService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
+import dev.veldar.master.MasterService;
 import dev.veldar.power.GrantSource;
+import dev.veldar.power.KeyPressHandler;
+import dev.veldar.power.LoadoutService;
 import dev.veldar.power.ManaClass;
 import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
+import dev.veldar.rite.crucible.SmallCrucibleRecipe;
 import dev.veldar.rumble.WideDig;
+import dev.veldar.upgrade.UpgradeTable;
 import dev.veldar.text.Cues.Cue;
 
 /**
@@ -59,6 +74,14 @@ public class WideDigGameTest {
 			out.add(GRANT);
 			return out;
 		}), () -> TestUtil.withMasters(helper, body, "earth_rumble"));
+	}
+
+	private static ItemStack inventoryItem(ServerPlayer player, Item item) {
+		var inventory = player.getInventory();
+		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+			if (inventory.getItem(slot).is(item)) return inventory.removeItemNoUpdate(slot);
+		}
+		throw new AssertionError("missing " + item);
 	}
 
 	private static FakePlayer digger(GameTestHelper helper, GameType mode) {
@@ -122,6 +145,83 @@ public class WideDigGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(maxTicks = 230)
+	public void earnedUpgradeFitsTheExistingShovelAndKeepsTrench(GameTestHelper helper) {
+		BlockPos center = new BlockPos(4, 1, 4);
+		helper.setBlock(center, VeldarBlocks.CRUCIBLE);
+		for (Direction side : Direction.Plane.HORIZONTAL) helper.setBlock(center.relative(side, 2), VeldarBlocks.PEDESTAL);
+		CrucibleBlockEntity crucible = CrucibleTestUtil.crucible(helper, center);
+		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT));
+		helper.assertTrue(CrucibleTestUtil.click(helper, p, center).consumesAction(), "iron ingot at the center");
+		p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.AMETHYST_SHARD));
+		helper.assertTrue(CrucibleTestUtil.click(helper, p, center.north(2)).consumesAction(), "amethyst offering");
+		p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FLINT));
+		helper.assertTrue(CrucibleTestUtil.click(helper, p, center.east(2)).consumesAction(), "flint offering");
+		p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		p.setShiftKeyDown(true);
+		helper.assertTrue(CrucibleTestUtil.click(helper, p, center).consumesAction(), "start the shipped recipe");
+		p.setShiftKeyDown(false);
+
+		helper.runAfterDelay(SmallCrucibleRecipe.DEFAULT_DURATION + 2, () -> {
+			TestUtil.withMasters(helper, () -> {
+				BlockScene scene = new BlockScene(helper);
+				try {
+					helper.assertTrue(crucible.getItem().is(VeldarItems.WIDE_DIG_UPGRADE), "the actual recipe produced the upgrade");
+					helper.assertTrue(CrucibleTestUtil.click(helper, p, center).consumesAction(), "collect the upgrade");
+					ItemStack upgrade = inventoryItem(p, VeldarItems.WIDE_DIG_UPGRADE);
+					ItemStack shovel = TestUtil.master(helper, "earth_rumble", p.nameAndId());
+					var instance = BlockScene.instance(shovel);
+					p.setItemInHand(InteractionHand.MAIN_HAND, shovel);
+					helper.assertTrue(CrucibleTestUtil.click(helper, p, center).consumesAction(), "put the issued shovel in the crucible");
+					p.setItemInHand(InteractionHand.MAIN_HAND, upgrade);
+					helper.assertTrue(CrucibleTestUtil.click(helper, p, center.east(2)).consumesAction(), "put the upgrade on the east pedestal");
+					p.setShiftKeyDown(true);
+					helper.assertTrue(CrucibleTestUtil.click(helper, p, center).consumesAction(), "fit the upgrade from the pedestal");
+					p.setShiftKeyDown(false);
+					helper.assertTrue(CrucibleTestUtil.pedestal(helper, center.east(2)).getItem().isEmpty(), "one ready upgrade was consumed");
+					helper.assertValueEqual(Artifacts.data(crucible.getItem()).upgrades(), List.of(WideDig.POWER),
+						"the installed ID is already on the center stack");
+					helper.assertValueEqual(BlockScene.instance(crucible.getItem()), instance, "the same shovel stayed in the slot");
+					Vec3 display = CrucibleItemStrike.anchor(crucible, scene.level.getGameTime(), 0);
+					p.snapTo(display.x, display.y - p.getEyeHeight() + 0.6, display.z + 2.4);
+					p.lookAt(EntityAnchorArgument.Anchor.EYES, display);
+					helper.assertTrue(CrucibleItemStrike.strike(p, crucible.getBlockPos(), crucible.strikeRevision()),
+						"strike the displayed shovel to remove it");
+					var drop = TestUtil.itemsNear(helper, center, 3).stream()
+						.filter(entity -> entity.getItem().is(VeldarItems.EARTH_RUMBLE)).findFirst().orElseThrow();
+					p.setItemInHand(InteractionHand.MAIN_HAND, drop.getItem());
+					drop.discard();
+					ManaService.fill(p);
+					List<BlockPos> cube = scene.cube(0, 2, 0, 3, 3, 3, Blocks.DIRT);
+					BlockPos middle = scene.abs(1, 3, 1);
+					face(p, middle, Direction.UP);
+					p.gameMode.destroyBlock(middle);
+					run(p);
+					helper.assertTrue(planeGone(scene, cube, middle, Direction.Axis.Y), "the earned upgrade digs the nine-block plane");
+					helper.assertTrue(LoadoutService.sounding(p, TestUtil.id("trench")) != null,
+						"the upgraded shovel still has Trench on X");
+
+					scene.cube(0, 0, 3, 13, 1, 4, Blocks.STONE);
+					List<BlockPos> field = scene.cube(0, 1, 3, 13, 2, 4, Blocks.DIRT);
+					scene.cube(0, 3, 3, 13, 3, 4, Blocks.AIR);
+					Vec3 feet = Vec3.atBottomCenterOf(scene.abs(1, 3, 3));
+					p.snapTo(feet.x, feet.y, feet.z);
+					p.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(scene.abs(3, 3, 3)));
+					var trench = KeyPressHandler.handle(p, PowerKey.X);
+					helper.assertTrue(trench != null && trench.fired().equals(List.of(TestUtil.id("trench"))), "X still starts the trench");
+					BlockBreaker.runPasses(List.of(p), 12);
+					helper.assertValueEqual(scene.count(field, Blocks.DIRT), field.size() - 32, "the trench never triggered extra 3x3 swings");
+					helper.assertTrue(scene.air(scene.abs(3, 2, 3)) && scene.air(scene.abs(10, 1, 4)), "both ends of the trench were dug");
+				} finally {
+					CooldownService.resetAll(p);
+					done(scene, p);
+				}
+			}, "earth_rumble");
+			helper.succeed();
+		});
+	}
+
 	/**
 	 * A wall dug from the side: the face is a west one, the plane across the x axis: the nine blocks of the plane x = 3 go and the
 	 * eighteen on either side stay, one drop of the Ether for the swing (0.06, not eight times), one dirt for each block, and the
@@ -150,6 +250,58 @@ public class WideDigGameTest {
 			}
 		});
 		helper.succeed();
+	}
+
+	@GameTest
+	public void queuedWideDigRequiresTheCurrentTunedOriginal(GameTestHelper helper) {
+		var master = TestUtil.id("earth_rumble");
+		TestUtil.withMasters(helper, () -> {
+			BlockScene scene = new BlockScene(helper);
+			FakePlayer player = digger(helper, GameType.SURVIVAL);
+			ItemStack original = player.getMainHandItem();
+			try {
+				var server = helper.getLevel().getServer();
+				helper.assertTrue(MasterService.promote(server, master, POWER, MasterService.PromoteSource.ADMIN, false).changed(),
+					"install the shipped tuning");
+				var cube = queueTunedSwing(helper, scene, player);
+				ItemStack fake = new ItemStack(Items.NETHERITE_SHOVEL);
+				fake.set(VeldarComponents.ARTIFACT, Artifacts.data(original));
+				player.setItemInHand(InteractionHand.MAIN_HAND, fake);
+				run(player);
+				assertRefundedSwing(helper, scene, player, cube);
+
+				player.setItemInHand(InteractionHand.MAIN_HAND, original);
+				cube = queueTunedSwing(helper, scene, player);
+				TestUtil.withUpgrades(UpgradeTable.EMPTY, () -> run(player));
+				assertRefundedSwing(helper, scene, player, cube);
+
+				cube = queueTunedSwing(helper, scene, player);
+				MasterService.reissue(server, TestUtil.def("earth_rumble"), player.nameAndId());
+				helper.assertTrue(MasterService.promote(server, master, POWER, MasterService.PromoteSource.ADMIN, false).changed(),
+					"the replacement has the tuning while the prior item stays in hand");
+				run(player);
+				assertRefundedSwing(helper, scene, player, cube);
+			} finally {
+				done(scene, player);
+			}
+		}, "earth_rumble");
+		helper.succeed();
+	}
+
+	private static List<BlockPos> queueTunedSwing(GameTestHelper helper, BlockScene scene, ServerPlayer player) {
+		var cube = scene.cube(2, 2, 2, 3, 3, 3, Blocks.DIRT);
+		BlockPos centre = scene.abs(3, 3, 3);
+		face(player, centre, Direction.WEST);
+		helper.assertTrue(player.gameMode.destroyBlock(centre), "the player's break starts a swing");
+		helper.assertValueEqual(BlockBreaker.jobsOf(player).size(), 1, "the neighbours are queued");
+		helper.assertValueEqual(ManaService.centi(player), 1000 - SWING, "the swing debit has happened");
+		return cube;
+	}
+
+	private static void assertRefundedSwing(GameTestHelper helper, BlockScene scene, ServerPlayer player, List<BlockPos> cube) {
+		helper.assertValueEqual(BlockBreaker.jobsOf(player).size(), 0, "the invalid swing stopped");
+		helper.assertValueEqual(scene.count(cube, Blocks.DIRT), 26, "only the centre broke");
+		helper.assertValueEqual(ManaService.centi(player), 1000, "the debit was refunded");
 	}
 
 	/** A floor dug from above: the face is the top one, the plane across the y axis. */

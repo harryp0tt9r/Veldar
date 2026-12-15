@@ -99,7 +99,7 @@ public final class GiveCommand {
 		if (issued.isEmpty()) throw issuedAlready(def, null, target);
 		Delivery.giveOrDrop(target, issued.get().stack());
 		// «Полоз: владелец - Аня, ступень 2.»
-		VeldarCommands.report(source, Component.translatable(before == null ? CommandTexts.GIVE_DONE : CommandTexts.GIVE_REISSUED,
+		VeldarCommands.report(source, Component.translatable(CommandTexts.GIVE_DONE,
 			Texts.master(def.id()), target.getPlainTextName(), issued.get().entry().stage()));
 		return 1;
 	}

@@ -237,8 +237,8 @@ public class ProtectionGameTest {
 	}
 
 	/**
-	 * 0.2.14: a shulker box ITEM that holds a master (genuine of its owner, a stale twin of a reissued master, a silent
-	 * twin, a master id on a vanilla item, a blank master item, a master two boxes deep) never despawns and takes no damage
+	 * 0.2.14: a shulker box ITEM that holds a master (genuine of its owner, an older stack of a reissued master, an unissued
+	 * master, a master id on a vanilla item, a blank master item, a master two boxes deep) never despawns and takes no damage
 	 * either, and keeps both through a save and a second load event. Boxes with nothing, a plain sword or a player
 	 * artifact age, are hurt and despawn as before.
 	 */
@@ -259,7 +259,7 @@ public class ProtectionGameTest {
 				ItemStack genuine = MasterService.issue(server, def, owner).orElseThrow().stack();
 				ItemStack stale = MasterService.issue(server, TestUtil.def("great_serpent"), owner).orElseThrow().stack();
 				MasterService.reissue(server, TestUtil.def("great_serpent"), TestUtil.player());
-				helper.assertValueEqual(AccessService.check(owner.id(), stale, registry), AccessResult.TWIN, Component.literal("the stale stack is a twin"));
+				helper.assertValueEqual(AccessService.check(owner.id(), stale, registry), AccessResult.DENIED, Component.literal("the former owner lost access"));
 				ItemStack deep = box(box(master(helper, "night_hag")));
 				List<ItemStack> keepers = List.of(box(genuine), box(stale), box(master(helper, "windfall")), box(onVanilla(Items.STICK, "not_in_table")),
 					box(new ItemStack(VeldarItems.WINDFALL)), box(new ItemStack(Items.NETHERITE_SWORD), master(helper, "iron_heart")), deep);
@@ -1227,7 +1227,7 @@ public class ProtectionGameTest {
 		});
 	}
 
-	// A master of the table as MasterItems.create builds it, outside the registry: a silent twin, protected all the same
+	// A master of the table as MasterItems.create builds it, outside the registry: an unissued master, protected all the same
 	static ItemStack master(GameTestHelper helper, String path) {
 		MasterDef def = TestUtil.def(path);
 		return MasterItems.create(def, TestUtil.regs(helper), data(def.id()));

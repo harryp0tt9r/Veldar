@@ -23,11 +23,12 @@ Implementation notes for Claude and developers, split from [powers/iron_heart.md
 - Lock: 30 ticks per wearer. The drop goes through the core: `ManaService.drip(player, power, "heavy_hit")` returns paid or вполсилы; in вполсилы the rider does not cut. Rules of the drop (line, hysteresis, creative, helpers): [dev/MANA_CORE.md](../MANA_CORE.md).
 - Visible: rust-red particles on the chest and a chain clink at low volume (8 blocks). No noise event, so Ищейка does not hear the rider; the Набат bell does call it. Амулет накопления, Подпитка, Огрех and the Амулет возобновления do not touch the drop.
 
-**Заслон (step 0.3.10, M, 2 signs).**
-- `ALLOW_DAMAGE` on an ally (the source is not a player): cancel it and call `hurtServer` on the wearer with `0.5 * amount` of own type `veldar:oath` (the wearer's armor counts, no knockback); a flag guards against re-entry.
-- Chains: `sendParticles` once every 4 ticks; allies via `PlayerLookup.around`; the "hit the wearer" mark in `RuntimeState` for 30 s.
-- Order of checks on key press (`PowerDispatcher`): cooldown, эфир, remainder rule, application. A refusal spends nothing and does not start the cooldown.
-- Step 0.3.10 goes together with Жажда (0.85 step). In version 0.3 the uptime of Заслон is measured.
+**Заслон (stage 6 of 0.4).**
+
+- The armor key uses the usual `PowerDispatcher` payment and cooldown. A successful press opens a window even with no eligible allies. `window_ticks` is 160, `health_budget` is 12, and `min_health` is 6. The cost is 14 ether and the default cooldown is 3000 ticks.
+- A direct hit on the wearer reaches `DamageHooks.AFTER_ARMOR` after shields, hurt cooldown, armor, Resistance and protection enchantments. The window spends `min(remaining, amount * self_share)` once. The result flows through the chest rider and Набат, with vanilla absorption then applied to the remainder. `self_share` defaults to 0.6 when absent from an old power JSON. PvP, the void, `/kill`, lodge debt and redirected oath damage bypass personal absorption.
+- The ally path hooks `LivingEntity.hurtServer` after the ally's shield and hurt cooldown and before armor. An eligible mob hit can transfer `raw_share` of the passing amount as `veldar:oath`. The wearer's armor, Resistance and protection enchantments set the full cost. The oath skips personal absorption and spends that cost once. Armor wear, Resistance statistics, waking and releasing shoulder riders take effect on acceptance. If a share fails, the next eligible owner can try, then the original hit proceeds. A successful handoff also suppresses the ally's explosion knockback.
+- Chains start within `radius` 8, break past `break_radius` 10 and update every four ticks. Activation selects up to `max_allies` 4 eligible allies. Combat hours and the 600-tick recent attack check apply to links. The personal window persists when the last chain breaks. The compact HUD sign tracks remaining shared health points.
 
 **Порука (step 0.6.4, M, 2 signs).**
 - `ALLOW_DEATH` on the friend (before the totem), `ALLOW_DAMAGE` for a 20-tick window.

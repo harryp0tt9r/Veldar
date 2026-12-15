@@ -2,15 +2,23 @@ package dev.veldar.net;
 
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
+import dev.veldar.crucible.CrucibleItemStrike;
 import dev.veldar.data.MasterRegistry;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.power.AbilityPreferencesService;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.table.PowerTables;
+import dev.veldar.rumble.Earthworks;
+import dev.veldar.rumble.Contour;
+import dev.veldar.serpent.BindweedTargetService;
 
 /**
  * Payload types of the mod, registered in common init before any receiver (both sides need the codec): the registry
@@ -26,14 +34,57 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(MasterViewPayload.TYPE, MasterViewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PowerTablePayload.TYPE, PowerTablePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ManaPayload.TYPE, ManaPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(ConsumableRefusalPayload.TYPE, ConsumableRefusalPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PatrolMarksPayload.TYPE, PatrolMarksPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PatrolHelmetPayload.TYPE, PatrolHelmetPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(SignsPayload.TYPE, SignsPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PriceQuotePayload.TYPE, PriceQuotePayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(BindweedRoadPayload.TYPE, BindweedRoadPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(BindweedVisualPayload.TYPE, BindweedVisualPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(EarthworksPreviewPayload.TYPE, EarthworksPreviewPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(ContourPreviewPayload.TYPE, ContourPreviewPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(EarthworksPreviewSeenPayload.TYPE, EarthworksPreviewSeenPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(EarthworksAreaViewPayload.TYPE, EarthworksAreaViewPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(EarthworksAreaRequestPayload.TYPE, EarthworksAreaRequestPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(AdderVisualPayload.TYPE, AdderVisualPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(StarRoadStepPayload.TYPE, StarRoadStepPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(AbilityViewPayload.TYPE, AbilityViewPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(AbilityRequestPayload.TYPE, AbilityRequestPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(BindweedTargetViewPayload.TYPE, BindweedTargetViewPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(BindweedTargetRequestPayload.TYPE, BindweedTargetRequestPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(RecallPressPayload.TYPE, RecallPressPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(CrucibleStrikePayload.TYPE, CrucibleStrikePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundConfiguration().register(VersionHelloPayload.TYPE, VersionHelloPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundConfiguration().register(VersionReplyPayload.TYPE, VersionReplyPayload.STREAM_CODEC);
 		// Play handlers already run on the server thread
+		ServerPlayNetworking.registerGlobalReceiver(AbilityRequestPayload.TYPE, (payload, context) -> {
+			ServerPlayer player = context.player();
+			if (!ServerPlayNetworking.canSend(player, AbilityViewPayload.TYPE)
+					|| !VeldarAttachments.runtime(player).admitAbilityRequest(player.level().getServer().getTickCount())) return;
+			ServerPlayNetworking.send(player, AbilityPreferencesService.request(player, payload.key(), payload.choice()));
+		});
+		ServerPlayNetworking.registerGlobalReceiver(BindweedTargetRequestPayload.TYPE, (payload, context) -> {
+			ServerPlayer player = context.player();
+			if (!ServerPlayNetworking.canSend(player, BindweedTargetViewPayload.TYPE)
+					|| !VeldarAttachments.runtime(player).admitAbilityRequest(player.level().getServer().getTickCount())) return;
+			ServerPlayNetworking.send(player, BindweedTargetService.request(player, payload));
+		});
 		ServerPlayNetworking.registerGlobalReceiver(KeyPressPayload.TYPE, (payload, context) -> KeyPressHandler.handle(context.player(), payload.key()));
+		ServerPlayNetworking.registerGlobalReceiver(RecallPressPayload.TYPE, (payload, context) -> dev.veldar.recall.Recall.handlePress(context.player()));
+		ServerPlayNetworking.registerGlobalReceiver(CrucibleStrikePayload.TYPE,
+			(payload, context) -> CrucibleItemStrike.strike(context.player(), payload.pos(), payload.revision()));
+		ServerPlayNetworking.registerGlobalReceiver(EarthworksPreviewSeenPayload.TYPE,
+			(payload, context) -> {
+				Earthworks.previewSeen(context.player(), payload.preview());
+				Contour.previewSeen(context.player(), payload.preview());
+			});
+		ServerPlayNetworking.registerGlobalReceiver(EarthworksAreaRequestPayload.TYPE, (payload, context) -> {
+			ServerPlayer player = context.player();
+			if (!ServerPlayNetworking.canSend(player, EarthworksAreaViewPayload.TYPE)
+					|| !VeldarAttachments.runtime(player).admitAbilityRequest(player.level().getServer().getTickCount())) return;
+			ServerPlayNetworking.send(player, Earthworks.configure(player, payload));
+		});
 	}
 
 	// Players without the channel (test mock players) get nothing
@@ -52,10 +103,29 @@ public final class VeldarNetworking {
 		if (ServerPlayNetworking.canSend(player, ManaPayload.TYPE)) ServerPlayNetworking.send(player, payload);
 	}
 
+	public static void refuseConsumable(ServerPlayer player, InteractionHand hand, Item item) {
+		if (!(player instanceof FakePlayer) && ServerPlayNetworking.canSend(player, ConsumableRefusalPayload.TYPE)) {
+			ServerPlayNetworking.send(player, new ConsumableRefusalPayload(hand, item));
+		}
+	}
+
 	// The marks of an Обход session (0.2.12), to one viewer; a fake player and a player without the channel (a mock) get nothing
 	public static void sendPatrol(ServerPlayer player, PatrolMarksPayload payload) {
 		if (player instanceof FakePlayer) return;
 		if (ServerPlayNetworking.canSend(player, PatrolMarksPayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
+	public static void broadcastPatrolHelmet(ServerPlayer presser, int ticks) {
+		for (ServerPlayer observer : PlayerLookup.tracking(presser)) {
+			if (observer != presser) sendPatrolHelmet(observer, presser.getId(), ticks);
+		}
+		sendPatrolHelmet(presser, presser.getId(), ticks);
+	}
+
+	public static void sendPatrolHelmet(ServerPlayer viewer, int entityId, int ticks) {
+		if (!(viewer instanceof FakePlayer) && ServerPlayNetworking.canSend(viewer, PatrolHelmetPayload.TYPE)) {
+			ServerPlayNetworking.send(viewer, new PatrolHelmetPayload(entityId, ticks));
+		}
 	}
 
 	// The player's own signs, to that player alone

@@ -10,7 +10,8 @@ import net.minecraft.util.StringRepresentable;
  */
 public enum PowerCondition implements StringRepresentable {
 	EMPTY_MAIN_HAND("empty_main_hand"),
-	LOOKING_AT_BLOCK("looking_at_block");
+	LOOKING_AT_BLOCK("looking_at_block"),
+	SNEAKING("sneaking");
 
 	public static final Codec<PowerCondition> CODEC = StringRepresentable.fromEnum(PowerCondition::values);
 

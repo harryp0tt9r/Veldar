@@ -2,12 +2,14 @@ package dev.veldar.data;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.Loadout;
 import dev.veldar.protect.ProtectionNotice;
+import dev.veldar.serpent.Bindweed;
 import dev.veldar.text.Cues;
 
 /**
@@ -29,6 +31,9 @@ public final class RuntimeState {
 	private long pressWindowStart;
 	private int pressesInWindow;
 	private int pressesAccepted;
+	private static final int ABILITY_BURST = 6;
+	private int abilityBudget = ABILITY_BURST;
+	private int lastAbilityRequest;
 	// When the admin deny hint went out last, -1 before the first
 	private long denyHintTick = -1;
 	private @Nullable DispatchReport lastReport;
@@ -45,6 +50,39 @@ public final class RuntimeState {
 	private float strikeLife;
 	// The server tick the heavy-hit rider is locked until; 0 before the first cut
 	private long heavyHitLockEnd;
+	private Bindweed.@Nullable Session bindweed;
+	private int adderChargeEnd;
+	private @Nullable UUID adderSession;
+
+	public @Nullable UUID adderSession() {
+		return adderSession;
+	}
+
+	public UUID getOrCreateAdderSession() {
+		if (adderSession == null) adderSession = UUID.randomUUID();
+		return adderSession;
+	}
+
+	public void invalidateAdderSession() {
+		adderSession = null;
+		adderChargeEnd = 0;
+	}
+
+	public int adderChargeEnd() {
+		return adderChargeEnd;
+	}
+
+	public void adderChargeEnd(int end) {
+		this.adderChargeEnd = end;
+	}
+
+	public Bindweed.@Nullable Session bindweed() {
+		return bindweed;
+	}
+
+	public void bindweed(Bindweed.@Nullable Session session) {
+		this.bindweed = session;
+	}
 
 	public @Nullable Loadout loadout() {
 		return loadout;
@@ -82,6 +120,16 @@ public final class RuntimeState {
 		if (pressesInWindow >= max) return false;
 		pressesInWindow++;
 		pressesAccepted++;
+		return true;
+	}
+
+	// Opening and clicking can share a tick. Refill one request per tick, independently of power presses.
+	public boolean admitAbilityRequest(int tick) {
+		int elapsed = tick - lastAbilityRequest;
+		lastAbilityRequest = tick;
+		abilityBudget += Math.clamp(elapsed, 0, ABILITY_BURST - abilityBudget);
+		if (abilityBudget == 0) return false;
+		abilityBudget--;
 		return true;
 	}
 

@@ -1,0 +1,19 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "veldar:veladium"
+      }
+    ],
+    "humanoid_baby": [
+      {
+        "texture": "veldar:veladium"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "veldar:veladium"
+      }
+    ]
+  }
+}

@@ -6,41 +6,35 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
+
+import dev.veldar.Veldar;
+import dev.veldar.combat.CanAffect;
 import dev.veldar.mana.DripService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.Ambience;
 
 /**
- * The course correction of the Гон (docs/powers/snake_tongue.md): when the owner shoots the genuine bow, an arrow tagged by the
- * bow (Chase.tag) is turned once, at the shot, toward the mob with a След that lies within the cone of the aim. The bow calls
- * it from its shootProjectile, after vanilla has given the arrow its direction (shootFromRotation overwrites any change made
- * earlier, docs/dev/powers/snake_tongue.md).
- * <ol>
- * <li><b>Who.</b> The mobs carrying a live След (anyone's) whose centre is within coneDegrees (6) of the direction the shooter
- * aims, within steerRange (32) blocks of his eyes, with a clear line from the eyes to the centre; the smallest angle wins. A
- * player is never found: only mobs carry a След.</li>
- * <li><b>How.</b> The arrow keeps its vanilla speed and the momentum the shooter gives it; only the direction is solved so that
- * the flight, with the arrow's own drag (0.99) and gravity (0.05) in the order AbstractArrow.tick applies them, passes through
- * the centre of the mob. The solved flight is walked in steps and refused if a block stands in its way, or if the arrow, drawn
- * too weakly, cannot get there at all. A turn of less than minTurnDegrees is no turn. The arrow then flies with the
- * steerSpread inaccuracy of its own (0.2 of the bow's), and is never steered again.</li>
- * <li><b>The price.</b> A real turn calls the drop once (ManaService.drip, trigger arrow). Paid, the arrow is turned, with a
- * spark of swamp dust and a faint hiss; weak (under the line), the arrow flies as aimed and nothing is taken. No target, no
- * turn, no drop. A creative or spectator shooter pays nothing (DripService).</li>
- * </ol>
- * Server thread only.
+ * A single paid course correction after the master bow has launched the arrow. The unmodified flight must miss a
+ * visible marked enemy by a short distance. The corrected dry-air flight keeps launch speed and shooter momentum.
  */
 public final class ChaseSteer {
 	// The most ticks the solved flight is walked; the arrow's life in the air is longer, the range is 32 blocks
@@ -52,6 +46,9 @@ public final class ChaseSteer {
 	// AbstractArrow: the drag per tick and the gravity (javap 26.3)
 	private static final double DRAG = 0.99;
 	private static final double GRAVITY = 0.05;
+	private static final int TRAIL_TICKS = 12;
+	private static final AttachmentType<Integer> TURNED_AT = AttachmentRegistry.create(Veldar.id("chase_turned_at"));
+	private static final DustParticleOptions DUST = new DustParticleOptions(Chase.SWAMP, 0.8F);
 
 	private ChaseSteer() {
 	}
@@ -66,16 +63,16 @@ public final class ChaseSteer {
 	 */
 	public static boolean steer(LivingEntity shooter, Projectile projectile, float angle) {
 		if (!(shooter instanceof ServerPlayer player) || !(projectile instanceof AbstractArrow arrow) || !(player.level() instanceof ServerLevel level)) return false;
-		if (!player.getUUID().equals(Chase.shooterOf(arrow))) return false;
+		if (!player.getUUID().equals(Chase.shooterOf(arrow)) || arrow.hasAttached(TURNED_AT)) return false;
 		ChaseRules rules = Chase.rules();
 		if (!rules.steer()) return false;
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = direction(player.getXRot(), player.getYRot() + angle);
 		Plan plan = plan(level, player, arrow, eye, look, rules);
-		if (plan == null || plan.turnDegrees() <= rules.minTurnDegrees()) return false;
+		if (plan == null) return false;
 		// A real turn asks for the drop; weak, the arrow flies as aimed
 		if (ManaService.drip(player, Chase.POWER, Chase.TRIGGER) == DripService.Result.WEAK) return false;
-		apply(level, player, arrow, plan, rules);
+		apply(level, arrow, plan);
 		return true;
 	}
 
@@ -83,20 +80,33 @@ public final class ChaseSteer {
 	 * Finds the mob and solves the flight, or null when there is none to steer at. Nothing is changed and nothing is paid.
 	 */
 	static @Nullable Plan plan(ServerLevel level, ServerPlayer player, AbstractArrow arrow, Vec3 eye, Vec3 look, ChaseRules rules) {
+		Vec3 start = arrow.position();
+		Vec3 velocity = arrow.getDeltaMovement();
+		List<Vec3> vanilla = null;
 		List<Candidate> found = new ArrayList<>();
 		for (Mob mob : Chase.carriers(level.getServer())) {
-			if (mob.level() != level) continue;
-			Vec3 centre = mob.getBoundingBox().getCenter();
-			Vec3 to = centre.subtract(eye);
-			double distance = to.length();
-			if (distance < 1.0E-6 || distance > rules.steerRange()) continue;
-			double angle = Math.toDegrees(Math.acos(Mth.clamp(to.dot(look) / distance, -1.0, 1.0)));
-			if (angle <= rules.coneDegrees()) found.add(new Candidate(mob, centre, angle, distance));
+			if (mob.level() != level || !CanAffect.offensive(player, mob) || !mob.canBeHitByProjectile()) continue;
+			AABB box = mob.getBoundingBox();
+			Vec3 centre = box.getCenter();
+			double distance = eye.distanceTo(centre);
+			double facing = centre.subtract(eye).dot(look);
+			if (distance < 1.0E-6 || distance > rules.steerRange() || facing <= 0.0) continue;
+			double angle = angleBetween(centre.subtract(eye), look);
+			if (angle > rules.coneDegrees() || !loaded(level, centre, centre)) continue;
+			if (vanilla == null) vanilla = vanillaPath(level, player, start, velocity, look, rules.steerRange());
+			double miss = missSquared(vanilla, box, rules.nearMiss());
+			if (miss > rules.nearMiss() * rules.nearMiss()) continue;
+			if (!clear(level, player, eye, centre, false)) continue;
+			found.add(new Candidate(mob, centre, angle, distance));
 		}
-		found.sort(Comparator.comparingDouble(Candidate::angle).thenComparingDouble(Candidate::distance));
+		if (found.isEmpty() || vanilla == null) return null;
+		FlightHit direct = entityContact(level, player, arrow, vanilla);
+		if (direct != null && found.stream().anyMatch(candidate -> candidate.mob() == direct.entity())) return null;
+		found.sort(Comparator.comparingDouble(Candidate::angle).thenComparingDouble(Candidate::distance)
+			.thenComparing(candidate -> candidate.mob().getUUID()));
 		for (Candidate candidate : found) {
-			if (!clear(level, player, eye, candidate.centre())) continue;
-			Plan plan = solve(level, player, arrow, candidate);
+			if (direct != null && (direct.entity() == candidate.mob() || direct.distance() <= candidate.distance())) continue;
+			Plan plan = solve(level, player, arrow, candidate, rules);
 			if (plan != null) return plan;
 		}
 		return null;
@@ -105,12 +115,100 @@ public final class ChaseSteer {
 	private record Candidate(Mob mob, Vec3 centre, double angle, double distance) {
 	}
 
+	private static List<Vec3> vanillaPath(ServerLevel level, ServerPlayer player, Vec3 start, Vec3 velocity, Vec3 look, double range) {
+		List<Vec3> path = new ArrayList<>();
+		path.add(start);
+		Vec3 at = start;
+		for (int step = 0; step < MAX_STEPS; step++) {
+			Vec3 to = at.add(velocity);
+			if (!loaded(level, at, to)) break;
+			HitResult hit = level.clipIncludingBorder(new ClipContext(at, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, player));
+			path.add(hit.getLocation());
+			if (hit.getType() != HitResult.Type.MISS || to.subtract(start).dot(look) > range + 2.0) break;
+			at = to;
+			velocity = afterTick(velocity);
+		}
+		return path;
+	}
+
+	private static double missSquared(List<Vec3> path, AABB box, double reach) {
+		AABB nearby = box.inflate(reach);
+		double best = Double.POSITIVE_INFINITY;
+		for (int i = 1; i < path.size(); i++) {
+			Vec3 from = path.get(i - 1);
+			Vec3 to = path.get(i);
+			if (touches(box, from, to)) return 0.0;
+			if (!touches(nearby, from, to)) continue;
+			// Distance to a convex box is convex along a segment. Bound a one-dimensional minimum.
+			double left = 0.0;
+			double right = 1.0;
+			for (int round = 0; round < 24; round++) {
+				double third = (right - left) / 3.0;
+				double a = left + third;
+				double b = right - third;
+				if (box.distanceToSqr(from.lerp(to, a)) < box.distanceToSqr(from.lerp(to, b))) right = b;
+				else left = a;
+			}
+			double distance = Math.min(box.distanceToSqr(from), box.distanceToSqr(to));
+			best = Math.min(best, Math.min(distance, box.distanceToSqr(from.lerp(to, (left + right) * 0.5))));
+		}
+		return best;
+	}
+
+	private record FlightHit(Entity entity, double distance) {
+	}
+
+	private static @Nullable FlightHit entityContact(ServerLevel level, ServerPlayer player, AbstractArrow arrow, List<Vec3> path) {
+		for (int step = 1; step < path.size(); step++) {
+			Vec3 from = path.get(step - 1);
+			Vec3 to = path.get(step);
+			double margin = Math.clamp((arrow.tickCount + step - 2) / 20F, 0F, 0.3F);
+			Entity nearest = null;
+			double best = Double.POSITIVE_INFINITY;
+			AABB area = new AABB(from, to).inflate(1.0);
+			for (Entity entity : level.getEntities(arrow, area, candidate -> hittable(player, candidate))) {
+				AABB box = entity.getBoundingBox();
+				Vec3 contact = box.clip(from, to).orElse(null);
+				if (contact == null && margin > 0) {
+					Vec3 edge = box.inflate(margin).clip(from, to).orElse(null);
+					if (edge != null && grazesBody(level, arrow, box, edge)) contact = edge;
+				}
+				if (contact == null) continue;
+				double distance = from.distanceToSqr(contact);
+				if (distance < best) {
+					nearest = entity;
+					best = distance;
+				}
+			}
+			if (nearest != null) return new FlightHit(nearest, path.getFirst().distanceTo(from) + Math.sqrt(best));
+		}
+		return null;
+	}
+
+	// Vanilla only needs the lateral ray to reach the actual box before the obstruction.
+	private static boolean grazesBody(ServerLevel level, AbstractArrow arrow, AABB box, Vec3 edge) {
+		Vec3 centre = box.getCenter();
+		if (!loaded(level, edge, centre)) return false;
+		Vec3 reachable = level.clipIncludingBorder(new ClipContext(edge, centre, ClipContext.Block.COLLIDER,
+			ClipContext.Fluid.NONE, arrow)).getLocation();
+		return box.clip(edge, reachable).isPresent();
+	}
+
+	private static boolean hittable(ServerPlayer shooter, Entity candidate) {
+		return candidate.canBeHitByProjectile() && !shooter.isPassengerOfSameVehicle(candidate)
+			&& (!(candidate instanceof Player player) || shooter.canHarmPlayer(player));
+	}
+
+	private static boolean touches(AABB box, Vec3 from, Vec3 to) {
+		return box.contains(from) || box.contains(to) || box.clip(from, to).isPresent();
+	}
+
 	/**
 	 * The velocity that takes the arrow from where it is through the centre of the mob, with its vanilla speed and the
 	 * shooter's momentum. The aim point starts at the centre and is moved by the miss of each trial flight, which is how a
 	 * gun is laid for the drop of its shell; null when the arrow cannot get there or a block is in the way.
 	 */
-	private static @Nullable Plan solve(ServerLevel level, ServerPlayer player, AbstractArrow arrow, Candidate candidate) {
+	private static @Nullable Plan solve(ServerLevel level, ServerPlayer player, AbstractArrow arrow, Candidate candidate, ChaseRules rules) {
 		Vec3 start = arrow.position();
 		Vec3 launched = arrow.getDeltaMovement();
 		Vec3 momentum = momentum(player);
@@ -134,13 +232,28 @@ public final class ChaseSteer {
 			aim = aim.add(miss);
 		}
 		if (lastMiss > MISS) return null;
-		// The solved flight must be free of blocks all the way to the mob
+		Vec3 direction = velocity.subtract(momentum);
+		if (rules.steerSpread() > 0) {
+			velocity = arrow.getMovementToShoot(direction.x, direction.y, direction.z, (float) speed, (float) rules.steerSpread())
+				.normalize().scale(speed).add(momentum);
+		}
+		double turn = angleBetween(launched, velocity);
+		if (turn <= rules.minTurnDegrees() || turn > rules.maxTurnDegrees()) return null;
+
 		List<Vec3> path = new ArrayList<>();
 		if (crossing(start, velocity, along, distance, path) == null) return null;
+		AABB box = candidate.mob().getBoundingBox();
 		for (int i = 1; i < path.size(); i++) {
-			if (!clear(level, player, path.get(i - 1), path.get(i))) return null;
+			Vec3 from = path.get(i - 1);
+			Vec3 to = path.get(i);
+			if (!clear(level, player, from, to, true)) return null;
+			if (touches(box, from, to)) {
+				FlightHit first = entityContact(level, player, arrow, path.subList(0, i + 1));
+				if (first != null && first.entity() == candidate.mob()) return new Plan(candidate.mob(), velocity, turn);
+				return null;
+			}
 		}
-		return new Plan(candidate.mob(), velocity, angleBetween(launched, velocity));
+		return null;
 	}
 
 	/**
@@ -164,22 +277,43 @@ public final class ChaseSteer {
 			}
 			position = next;
 			if (path != null) path.add(position);
-			v = new Vec3(v.x * DRAG, v.y * DRAG - GRAVITY, v.z * DRAG);
+			v = afterTick(v);
 			// An arrow that has lost its way forward or fallen far under the start never gets there
 			if (v.dot(along) <= 0.0 || position.y < start.y - 64.0) return null;
 		}
 		return null;
 	}
 
-	// Turns the arrow: the solved direction with the steered arrow's spread, the vanilla speed, the shooter's momentum on top
-	private static void apply(ServerLevel level, ServerPlayer player, AbstractArrow arrow, Plan plan, ChaseRules rules) {
-		Vec3 momentum = momentum(player);
-		Vec3 direction = plan.velocity().subtract(momentum);
-		arrow.shoot(direction.x, direction.y, direction.z, (float) direction.length(), (float) rules.steerSpread());
-		arrow.setDeltaMovement(arrow.getDeltaMovement().add(momentum));
+	private static Vec3 afterTick(Vec3 velocity) {
+		return new Vec3(velocity.x * DRAG, velocity.y * DRAG - GRAVITY, velocity.z * DRAG);
+	}
+
+	private static void apply(ServerLevel level, AbstractArrow arrow, Plan plan) {
+		arrow.setAttached(TURNED_AT, arrow.tickCount);
+		Vec3 velocity = plan.velocity();
+		arrow.setDeltaMovement(velocity);
+		arrow.setYRot((float) Math.toDegrees(Math.atan2(velocity.x, velocity.z)));
+		arrow.setXRot((float) Math.toDegrees(Math.atan2(velocity.y, velocity.horizontalDistance())));
+		arrow.yRotO = arrow.getYRot();
+		arrow.xRotO = arrow.getXRot();
 		Vec3 at = arrow.position();
-		level.sendParticles(new DustParticleOptions(Chase.SWAMP, 0.8F), at.x, at.y, at.z, 4, 0.12, 0.12, 0.12, 0.0);
+		level.sendParticles(DUST, at.x, at.y, at.z, 4, 0.12, 0.12, 0.12, 0.0);
 		Ambience.CHASE_STEER.playAt(level, at);
+	}
+
+	/** The first moments of the paid arrow show the turn with the same dust as its release. */
+	public static void trail(AbstractArrow arrow, Vec3 from) {
+		if (!(arrow.level() instanceof ServerLevel level) || from.equals(arrow.position()) || from.distanceToSqr(arrow.position()) > 64) return;
+		Vec3 to = arrow.position();
+		for (int i = 1; i <= 5; i++) {
+			Vec3 at = from.lerp(to, i / 5.0);
+			level.sendParticles(DUST, at.x, at.y, at.z, 1, 0.025, 0.025, 0.025, 0.0);
+		}
+	}
+
+	public static boolean leavesTrail(AbstractArrow arrow) {
+		Integer turnedAt = arrow.getAttached(TURNED_AT);
+		return turnedAt != null && arrow.tickCount - turnedAt < TRAIL_TICKS;
 	}
 
 	// What shootFromRotation adds to the arrow: the shooter's own movement, his rise or fall only in the air
@@ -200,8 +334,17 @@ public final class ChaseSteer {
 		return Math.toDegrees(Math.acos(Mth.clamp(a.dot(b) / lengths, -1.0, 1.0)));
 	}
 
-	// Nothing solid between the points: the same clip the arrow's own flight is checked with
-	static boolean clear(ServerLevel level, ServerPlayer player, Vec3 from, Vec3 to) {
-		return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS;
+	private static boolean loaded(ServerLevel level, Vec3 from, Vec3 to) {
+		return BlockGetter.traverseBlocks(from, to, level,
+			(world, pos) -> world.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),
+				SectionPos.blockToSectionCoord(pos.getZ())) == null ? Boolean.FALSE : null,
+			world -> Boolean.TRUE) && level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(to.x),
+				SectionPos.blockToSectionCoord(to.z)) != null;
+	}
+
+	private static boolean clear(ServerLevel level, ServerPlayer player, Vec3 from, Vec3 to, boolean dry) {
+		if (!loaded(level, from, to)) return false;
+		ClipContext.Fluid fluid = dry ? ClipContext.Fluid.ANY : ClipContext.Fluid.NONE;
+		return level.clipIncludingBorder(new ClipContext(from, to, ClipContext.Block.COLLIDER, fluid, player)).getType() == HitResult.Type.MISS;
 	}
 }

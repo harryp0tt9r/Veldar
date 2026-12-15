@@ -15,12 +15,11 @@ Implementation notes for Claude and developers, split from [powers/windfall.md](
 
 The axe has no tree-felling mechanic: breaking a log with it follows the vanilla single-block path.
 
-**Дымокур** (step 0.3.13 together with Поводырь, step weight 1.45; size M, 1 sign «В дыму»)
-- Key H (X went to the Берсерк). The smoke lives in trail memory: server memory only, particles every 10 ticks, limit of 64 marks per player and 256 per server, density drops when more than 6 players are nearby.
-- Targets: `getEntitiesOfClass` once every 10 ticks, `setTarget(null)`.
-- Curing: `ZombieVillager.startConverting(UUID, int)` is private, an accessor or a classtweaker is needed (`setVillagerConversionTime` is public, verified).
-- The only place with a vanilla effect: `startConverting` itself removes Weakness from the zombie villager and applies Strength (verified from the bytecode). This is a vanilla effect on a mob, without an icon, and our code does not apply it; the autotest keeps a whitelist of this one pair. Another such place, if it turns up, will be hidden (no icon and no particles) and entered as a second exception.
-- Game test: repeated cures do not stack discounts beyond the vanilla gossip cap.
+**Дымокур** (stage 2, key H)
+- `windfall/Smoke.java` filters living candidates using `CanAffect.offensive`, range, horizontal angle and a collider ray from the player's eyes. It checks them nearest first and counts successful interruptions toward the target cap.
+- Only a running `MeleeAttackGoal` with its target in vanilla melee range and line of sight can have its next-attack counter moved. A running `RangedBowAttackGoal` must be drawing a bow. It stops using the item without release and waits before drawing again. The two goal accessors target the attack counters in Minecraft 26.3. Target, goal, navigation and Berserk continue normally.
+- The accepted press swings the axe, plays the sweep sound and sends a brown fan of particles clipped against solid blocks. No active interruption is saved or synchronized apart from vanilla goal, item and attack state.
+- Server tests cover both running goals, bounds, refusal, cost and the Berserk follow-up. The client test drives H and captures `smoke_sweep`.
 
 **Был человек** (step 0.6.5 «Милость и Вернуть», size M, 1 sign «Души»)
 - `AFTER_KILLED` with a check of the axe instance and the tag `#veldar:risen`; `RuntimeState` (souls per player); a pass once every 10 ticks over `PlayerLookup.around`; `LivingEntity.heal`; `sendParticles`; the apple counter (real-time days); the mob's `tickCount < 100` at death (the filter "younger than 5 s"). Risen with the mark «обряд» (raised at the Горнило) give no souls and no drops.
@@ -37,4 +36,4 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 | `grant.cooldown` | lock of Дымокур (the same key as for Подколодная) |
 | `#veldar:risen`, `#veldar:bosses` | tags of the risen and of bosses |
 
-The other numbers of the card are in the power's data; the key names are not defined yet.
+The smoke parameters in `power/smoke.json` are `radius`, `cone_degrees`, `max_targets`, `interrupt_ticks` and `melee_ready_ticks`. Old definitions that omit those parameters use the shipped defaults.

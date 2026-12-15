@@ -1,5 +1,14 @@
 {
 	"values": [
-		"veldar:last_hearth"
+		"veldar:last_hearth",
+		"veldar:jacinth_druse",
+		"veldar:serpentine_druse",
+		"veldar:rock_crystal_druse",
+		"veldar:morion_druse",
+		"veldar:amber_druse",
+		"veldar:small_foundry",
+		"veldar:magical_workbench",
+		"veldar:crystal_charger",
+		"veldar:blackened_stone"
 	]
 }

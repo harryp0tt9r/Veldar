@@ -36,13 +36,13 @@ import dev.veldar.text.Cues;
 /**
  * A master that does not answer to the player gives a stranger nothing (A45): no melee hit, no mining, no use (the bow
  * does not draw or, drawn before it stopped answering, shoots nothing; the star is not raised, an axe strips nothing),
- * and a worn piece slips off into the inventory, or to the feet when it is full. The same holds for a twin and a blank
- * master, for anyone. Creative mode is no exception and admins have no bypass (D15). Every refusal plays the REFUSE
+ * and a worn piece slips off into the inventory, or to the feet when it is full. The same holds for invalid and blank masters
+ * for everyone. Creative mode is no exception and admins have no bypass (D15). Every refusal plays the REFUSE
  * cue. Server side only: the client only predicts the use refusal (client StrangerPrediction).
  * <p>
  * Worn pieces are checked at the start of every tick for online players (before the level tick and the equipment
  * detection, so a piece put back on between two ticks never counts), at the end of a tick for any player whose
- * equipment event fired during it (fake players included), and by the sweep.
+ * equipment event fired during it (fake players included).
  */
 public final class StrangerGuard {
 	// Players whose armor changed this tick; checked at the end of the tick, outside the equipment scan
@@ -76,7 +76,10 @@ public final class StrangerGuard {
 		// Packets are handled between ticks and the equipment detection runs after the level tick, so a client that puts
 		// the piece back on right after it slipped off would wear it through every level tick without this
 		ServerTickEvents.START_SERVER_TICK.register(server -> {
-			for (ServerPlayer player : server.getPlayerList().getPlayers()) enforceWorn(player);
+			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+				enforceWorn(player);
+				enforceUse(player);
+			}
 		});
 		ServerPlayerEvents.LEAVE.register(PENDING::remove);
 	}
@@ -154,7 +157,7 @@ public final class StrangerGuard {
 
 	/**
 	 * The only player who may pick up a master a creative player dropped, never that player: the registry owner of a
-	 * genuine master; nobody (a random UUID) for a twin, a blank or an ownerless master, which waits for an admin.
+	 * registered master. Invalid, blank and ownerless items wait for an admin (a random UUID prevents pickup).
 	 */
 	private static UUID keeper(ServerPlayer wearer, ItemStack stack, AccessResult result) {
 		ArtifactData data = Artifacts.data(stack);

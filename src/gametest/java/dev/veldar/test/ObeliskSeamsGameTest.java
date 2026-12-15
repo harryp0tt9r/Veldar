@@ -184,7 +184,7 @@ public class ObeliskSeamsGameTest {
 	// ----- The capture hook
 
 	/**
-	 * The capture hook reports every master stack that goes into an obelisk, genuine or a twin, with the obelisk's id, the dimension
+	 * The capture hook reports every master stack that goes into an obelisk, including an older issued stack, with the obelisk's id, the dimension
 	 * and the position and the stack's own instance; ordinary stacks are not reported, and the module reads no registry of ours.
 	 */
 	@GameTest
@@ -205,12 +205,12 @@ public class ObeliskSeamsGameTest {
 				ObeliskTestUtil.die(p);
 				Grave grave = ObeliskTestUtil.only(helper, p);
 				List<ObeliskSeams.MasterCapture> mine = CAPTURES.stream().filter(capture -> capture.obelisk() == grave.getId()).toList();
-				helper.assertValueEqual(mine.size(), 3, Component.literal("three master stacks reported: the twin, the genuine axe and the heart"));
+				helper.assertValueEqual(mine.size(), 3, Component.literal("three master stacks reported: the older axe, the new axe and the heart"));
 				for (ObeliskSeams.MasterCapture capture : mine) {
 					helper.assertValueEqual(capture.dimension(), helper.getLevel().dimension().identifier(), Component.literal("the dimension"));
 					helper.assertValueEqual(capture.pos(), grave.getLocation().blockPos(), Component.literal("the position"));
 				}
-				helper.assertTrue(mine.stream().anyMatch(capture -> capture.instance().equals(instance(oldAxe)) && capture.master().equals(Veldar.id("windfall"))), "the old axe, a twin");
+				helper.assertTrue(mine.stream().anyMatch(capture -> capture.instance().equals(instance(oldAxe)) && capture.master().equals(Veldar.id("windfall"))), "the old axe");
 				helper.assertTrue(mine.stream().anyMatch(capture -> capture.instance().equals(instance(axe)) && capture.master().equals(Veldar.id("windfall"))), "the genuine axe");
 				helper.assertTrue(mine.stream().anyMatch(capture -> capture.instance().equals(instance(heart)) && capture.master().equals(Veldar.id("iron_heart"))), "the heart");
 				// The reported instance is what removeStack takes

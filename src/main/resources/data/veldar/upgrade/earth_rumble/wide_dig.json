@@ -1,0 +1,14 @@
+{
+	"master": "veldar:earth_rumble",
+	"tuning": "veldar:wide_dig",
+	"required_stage": 1,
+	"adds": [
+		{
+			"power": "veldar:wide_dig",
+			"source": "master",
+			"min_stage": 1,
+			"mana_class": "drip",
+			"requires_tuning": "veldar:wide_dig"
+		}
+	]
+}

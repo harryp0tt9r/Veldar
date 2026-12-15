@@ -1,0 +1,29 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:tags_populated",
+      "values": [
+        "veldar:svetets/morion_shard"
+      ]
+    }
+  ],
+  "type": "veldar:magical_workbench",
+  "materials": [
+    {
+      "ingredient": "veldar:veladium_ingot"
+    },
+    {
+      "ingredient": "minecraft:stick"
+    }
+  ],
+  "crystals": [
+    {
+      "ingredient": "#veldar:svetets/morion_shard"
+    }
+  ],
+  "result": {
+    "id": "veldar:morion_svetets",
+    "count": 4
+  },
+  "ether_centi": 100
+}

@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -21,6 +22,8 @@ import dev.veldar.net.PriceQuotePayload;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
+import dev.veldar.sign.SignIds;
+import dev.veldar.sign.SignService;
 
 /**
  * The price quote (0.2.5, docs/dev/MANA_CORE.md, «HUD: drop gauge», cost preview): the dispatcher tells the player's own client
@@ -58,35 +61,45 @@ public class PriceQuoteGameTest {
 	}
 
 	/**
-	 * Вьюн (the Полоз pickaxe at stage 2, price 6): 3.99 of 10 is refused and the quote is 600, kind refused; at 6.00 the press
-	 * works and says nothing; the lock is then running, and the next press, whatever the Ether, quotes 600 as a cooldown.
+	 * Вьюн (the Полоз pickaxe at stage 2, price 6) uses signs for the shortfall and the lock. Ordinary cooldowns still quote.
 	 */
 	@GameTest
-	public void refusedAndCoolingPressesQuoteThePrice(GameTestHelper helper) {
+	public void bindweedUsesSignsAndOrdinaryCooldownsStillQuote(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try (Recorder recorder = new Recorder()) {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
 				ManaService.set(p, 399);
-				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "NO_MANA", Component.literal("refused"));
-				helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(600, PriceQuotePayload.REFUSED)),
-					Component.literal("the Ether refused: the price, flagged refused"));
-				helper.assertTrue(recorder.quotes.getFirst().player() == p, "to the one who pressed");
+				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "REFUSED", Component.literal("the self-funded road refuses"));
+				helper.assertTrue(recorder.payloads().isEmpty(), "Bindweed refusal sends no flask quote");
+				var refused = SignService.signs(p).getFirst();
+				helper.assertValueEqual(refused.id(), SignIds.BINDWEED_REFUSED, "the shortfall displays the refusal sign");
+				helper.assertValueEqual(refused.number(), 6, "its number is the search price");
 
-				recorder.quotes.clear();
 				ManaService.set(p, 600);
 				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "FIRED", Component.literal("it works"));
 				helper.assertValueEqual(recorder.payloads(), List.of(), Component.literal("a press that works says nothing"));
 
 				ManaService.set(p, 1000);
 				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "ON_COOLDOWN", Component.literal("the lock runs"));
-				helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(600, PriceQuotePayload.COOLDOWN)),
-					Component.literal("on cooldown: the price, flagged cooldown"));
-				helper.assertFalse(recorder.payloads().getFirst().refused(), "a cooldown quote does not flash");
+				helper.assertTrue(SignService.has(p, SignIds.BINDWEED_WAIT), "the lock shows the wait icon");
+				helper.assertTrue(recorder.payloads().isEmpty(), "Bindweed on cooldown sends no quote");
+
+				TestUtil.withStub(PATROL, () -> {
+					p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
+					helper.assertValueEqual(press(helper, p, PowerKey.X).outcome(PATROL).orElseThrow(), DispatchReport.Outcome.FIRED,
+						"a normal activation");
+					helper.assertValueEqual(press(helper, p, PowerKey.X).outcome(PATROL).orElseThrow(), DispatchReport.Outcome.ON_COOLDOWN,
+						"a normal cooldown");
+					helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(200, PriceQuotePayload.COOLDOWN)),
+						"the ordinary quote still shows the price without a refusal flash");
+				});
 			} finally {
+				SignService.forget(p.getUUID());
 				ManaTestUtil.done(p);
 			}
-		}, "great_serpent");
+		}, "great_serpent", "night_hag");
 		helper.succeed();
 	}
 
@@ -119,7 +132,7 @@ public class PriceQuoteGameTest {
 	/** A power that costs nothing has no price to show, and a stage that is too low is no refusal of the price. */
 	@GameTest
 	public void freePowersAndOtherRefusalsSayNothing(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
+		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try (Recorder recorder = new Recorder()) {
 				// Stage 1: Вьюн is a stage 2 power
@@ -137,14 +150,15 @@ public class PriceQuoteGameTest {
 			} finally {
 				ManaTestUtil.done(p);
 			}
-		}, "great_serpent");
+		}, "great_serpent"));
 		helper.succeed();
 	}
 
 	// The quote on the wire: the price in a variable int and the kind in a byte
 	@GameTest
 	public void quoteSurvivesTheWire(GameTestHelper helper) {
-		for (PriceQuotePayload payload : List.of(new PriceQuotePayload(1400, PriceQuotePayload.REFUSED), new PriceQuotePayload(0, PriceQuotePayload.COOLDOWN),
+		for (PriceQuotePayload payload : List.of(new PriceQuotePayload(1400, PriceQuotePayload.REFUSED),
+				new PriceQuotePayload(25, PriceQuotePayload.REFUSED), new PriceQuotePayload(0, PriceQuotePayload.COOLDOWN),
 				new PriceQuotePayload(12000, PriceQuotePayload.COOLDOWN))) {
 			helper.assertValueEqual(TestUtil.streamRoundTrip(PriceQuotePayload.STREAM_CODEC, payload), payload, Component.literal("round trip"));
 		}

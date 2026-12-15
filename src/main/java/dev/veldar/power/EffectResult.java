@@ -30,6 +30,10 @@ public record EffectResult(Status status, Optional<Notice> notice) {
 		return new EffectResult(Status.REFUSED, Optional.of(notice));
 	}
 
+	public static EffectResult refused() {
+		return new EffectResult(Status.REFUSED, Optional.empty());
+	}
+
 	public static EffectResult pending(Notice notice) {
 		return new EffectResult(Status.PENDING, Optional.of(notice));
 	}

@@ -1,0 +1,72 @@
+{
+	"coal": {
+		"tier": "low",
+		"known": true,
+		"value": 1,
+		"items": ["minecraft:coal", "minecraft:coal_ore", "minecraft:deepslate_coal_ore"],
+		"blocks": ["minecraft:coal_ore", "minecraft:deepslate_coal_ore"]
+	},
+	"copper": {
+		"tier": "low",
+		"known": true,
+		"value": 2,
+		"items": ["minecraft:copper_nugget", "minecraft:copper_ingot", "minecraft:raw_copper", "minecraft:copper_ore", "minecraft:deepslate_copper_ore"],
+		"blocks": ["minecraft:copper_ore", "minecraft:deepslate_copper_ore"]
+	},
+	"iron": {
+		"tier": "low",
+		"known": true,
+		"value": 3,
+		"items": ["minecraft:iron_nugget", "minecraft:iron_ingot", "minecraft:raw_iron", "minecraft:iron_ore", "minecraft:deepslate_iron_ore"],
+		"blocks": ["minecraft:iron_ore", "minecraft:deepslate_iron_ore"]
+	},
+	"quartz": {
+		"tier": "low",
+		"known": true,
+		"value": 4,
+		"items": ["minecraft:quartz", "minecraft:nether_quartz_ore"],
+		"blocks": ["minecraft:nether_quartz_ore"]
+	},
+	"gold": {
+		"tier": "mid",
+		"known": false,
+		"value": 5,
+		"items": ["minecraft:gold_nugget", "minecraft:gold_ingot", "minecraft:raw_gold", "minecraft:gold_ore", "minecraft:deepslate_gold_ore", "minecraft:nether_gold_ore"],
+		"blocks": ["minecraft:gold_ore", "minecraft:deepslate_gold_ore", "minecraft:nether_gold_ore"]
+	},
+	"redstone": {
+		"tier": "mid",
+		"known": false,
+		"value": 6,
+		"items": ["minecraft:redstone", "minecraft:redstone_ore", "minecraft:deepslate_redstone_ore"],
+		"blocks": ["minecraft:redstone_ore", "minecraft:deepslate_redstone_ore"]
+	},
+	"lapis": {
+		"tier": "mid",
+		"known": false,
+		"value": 7,
+		"items": ["minecraft:lapis_lazuli", "minecraft:lapis_ore", "minecraft:deepslate_lapis_ore"],
+		"blocks": ["minecraft:lapis_ore", "minecraft:deepslate_lapis_ore"]
+	},
+	"diamond": {
+		"tier": "high",
+		"known": false,
+		"value": 8,
+		"items": ["minecraft:diamond", "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore"],
+		"blocks": ["minecraft:diamond_ore", "minecraft:deepslate_diamond_ore"]
+	},
+	"emerald": {
+		"tier": "high",
+		"known": false,
+		"value": 9,
+		"items": ["minecraft:emerald", "minecraft:emerald_ore", "minecraft:deepslate_emerald_ore"],
+		"blocks": ["minecraft:emerald_ore", "minecraft:deepslate_emerald_ore"]
+	},
+	"ancient_debris": {
+		"tier": "high",
+		"known": false,
+		"value": 0,
+		"items": ["minecraft:ancient_debris", "minecraft:netherite_scrap", "minecraft:netherite_ingot"],
+		"blocks": []
+	}
+}

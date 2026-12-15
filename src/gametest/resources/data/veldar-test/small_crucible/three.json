@@ -1,0 +1,7 @@
+{
+  "primary": "minecraft:diorite",
+  "offerings": [["minecraft:stick", "minecraft:feather"], "minecraft:stick", "minecraft:flint"],
+  "result": {"id": "minecraft:polished_diorite"},
+  "duration": 30,
+  "allow_extras": true
+}

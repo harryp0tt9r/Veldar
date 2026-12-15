@@ -1,0 +1,150 @@
+package dev.veldar.recall;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+
+import eu.pb4.graves.grave.Grave;
+import eu.pb4.graves.grave.GraveManager;
+import eu.pb4.graves.grave.PositionedItemStack;
+import eu.pb4.graves.other.Location;
+import eu.pb4.graves.other.VanillaInventoryMask;
+
+import dev.veldar.artifact.Artifacts;
+import dev.veldar.data.ManaGrowth;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.mana.ManaService;
+import dev.veldar.test.TestUtil;
+
+public final class RecallBatchGameTest {
+	@GameTest
+	public void onePressMovesEveryMasterThatFitsFromTheSameGrave(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var connection = owner(helper);
+			var player = connection.player();
+			var level = helper.getLevel();
+			try {
+				var originals = List.of(
+					TestUtil.master(helper, "lodestar", player.nameAndId(), 2),
+					TestUtil.master(helper, "earth_rumble", player.nameAndId(), 2),
+					TestUtil.master(helper, "night_hag", player.nameAndId(), 2));
+				List<PositionedItemStack> positions = new ArrayList<>();
+				for (int slot = 0; slot < originals.size(); slot++) {
+					positions.add(new PositionedItemStack(originals.get(slot), slot, VanillaInventoryMask.INSTANCE, null));
+				}
+				BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 4));
+				var grave = Grave.create(GraveManager.INSTANCE, player, new Location(level.dimension().identifier(), pos), 0,
+					Component.empty(), false, positions, level.getGameTime());
+				GraveManager.INSTANCE.add(grave);
+				helper.assertTrue(grave.placeBlocks(level), "source grave placed");
+
+				var inventory = player.getInventory();
+				int selected = inventory.getSelectedSlot();
+				int spare = selected == 0 ? 1 : 0;
+				for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+					if (slot != selected && slot != spare) inventory.setItem(slot, new ItemStack(Items.STONE, 64));
+				}
+				int before = ManaService.centi(player);
+				connection.sent();
+				helper.assertTrue(Recall.press(player), "one press recalls the artifacts that fit");
+				var received = List.of(inventory.getItem(selected), inventory.getItem(spare));
+				helper.assertTrue(received.getFirst() != received.getLast(), "the two positions hold distinct artifacts");
+				helper.assertTrue(received.stream().allMatch(item -> originals.stream().anyMatch(original -> item == original)),
+					"both original objects arrived");
+				helper.assertTrue(grave.getItems().stream().filter(entry -> !entry.isEmpty()).count() == 1, "the third artifact stayed in the grave");
+				helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("one fee for the whole batch"));
+				helper.assertValueEqual(Recall.remaining(player), 2400, Component.literal("one cooldown"));
+				var success = TestUtil.Connected.only(connection.sent(), ClientboundSystemChatPacket.class).stream()
+					.filter(ClientboundSystemChatPacket::overlay).map(packet -> packet.content().getString()).filter(line -> line.contains("Призыв")).toList();
+				helper.assertTrue(success.size() == 1 && success.getFirst().contains(" · "), "both names appear in one action bar message");
+				helper.assertFalse(Recall.press(player), "repeated press cannot take a third item");
+				helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("no repeat charge"));
+			} finally {
+				connection.leave();
+			}
+		}, "lodestar", "earth_rumble", "night_hag");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void recoveryCompletesAPartiallySavedBatchWithNoSecondFee(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var connection = owner(helper);
+			var player = connection.player();
+			var level = helper.getLevel();
+			var server = level.getServer();
+			var ledger = new RecallJournal(server);
+			try {
+				ItemStack first = TestUtil.master(helper, "lodestar", player.nameAndId(), 2);
+				ItemStack second = TestUtil.master(helper, "earth_rumble", player.nameAndId(), 2);
+				BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 3));
+				level.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
+				var chest = (ChestBlockEntity) level.getBlockEntity(pos);
+				chest.setItem(0, first);
+				chest.setItem(1, second);
+				int selected = player.getInventory().getSelectedSlot();
+				int spare = selected == 0 ? 1 : 0;
+				UUID batch = UUID.randomUUID();
+				var firstMove = move(player, first, selected, batch);
+				var secondMove = move(player, second, spare, batch);
+				helper.assertTrue(ledger.prepare(List.of(secondMove, firstMove)), "write the full batch before withdrawing anything");
+				try {
+					ItemStack firstTransfer = Recall.withdraw(player, firstMove, source(player, first));
+					helper.assertTrue(firstTransfer == first && Recall.deliver(player, firstMove, firstTransfer, selected), "first item and batch debit saved");
+					helper.assertTrue(Recall.withdraw(player, secondMove, source(player, second)) == second, "second source saved, recipient not yet delivered");
+					int cooldown = Recall.remaining(player);
+					ManaService.set(player, 0);
+					server.saveEverything(true, true, true);
+					var restarted = new RecallJournal(server);
+					Recall.recover(server, restarted);
+					helper.assertTrue(player.getInventory().getItem(selected) == first, "first delivery was not touched");
+					TestUtil.assertSame(helper, second, player.getInventory().getItem(spare), "second recovered after the partial save");
+					helper.assertTrue(restarted.entries().isEmpty(), "both receipts cleared their escrow entries");
+					Recall.recover(server, new RecallJournal(server));
+					helper.assertValueEqual(ManaService.centi(player), 0, Component.literal("the rest of a paid batch needs no Ether"));
+					helper.assertValueEqual(Recall.remaining(player), cooldown, Component.literal("recovery never restarts the batch cooldown"));
+				} finally {
+					ledger.complete(List.of(firstMove, secondMove));
+				}
+			} finally {
+				connection.leave();
+			}
+		}, "lodestar", "earth_rumble");
+		helper.succeed();
+	}
+
+	private static TestUtil.Connected owner(GameTestHelper helper) {
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		player.setGameMode(GameType.SURVIVAL);
+		player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, true, true, true));
+		ManaService.fill(player);
+		return connection;
+	}
+
+	private static RecallSource.Located source(ServerPlayer player, ItemStack stack) {
+		return RecallSource.find(player.level(), Artifacts.data(stack).instance()).getFirst();
+	}
+
+	private static RecallJournal.Move move(ServerPlayer player, ItemStack stack, int destination, UUID batch) {
+		var data = Artifacts.data(stack);
+		var found = source(player, stack);
+		return new RecallJournal.Move(UUID.randomUUID(), player.getUUID(), data.master().orElseThrow(), data.instance(), found.address(), found.path(),
+			destination, stack.copy(), Optional.of(batch));
+	}
+}
