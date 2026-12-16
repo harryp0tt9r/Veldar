@@ -26,8 +26,6 @@ import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -36,7 +34,6 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Difficulty;
@@ -64,6 +61,8 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
@@ -152,7 +151,7 @@ public class TocsinGameTest {
 
 	private static List<ClientboundLevelParticlesPacket> dust(List<Object> sent) {
 		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream()
-			.filter(packet -> packet.particle() instanceof DustParticleOptions).toList();
+			.filter(packet -> packet.particle() instanceof Mote mote && mote.shape() == Mote.Shape.LINK).toList();
 	}
 
 	// The term started over from now: a test that walks through several phases of one edge must not run out of the 40 seconds
@@ -229,7 +228,7 @@ public class TocsinGameTest {
 				helper.assertTrue(overlays(sent).isEmpty(), "no line on the action bar: " + overlays(sent));
 				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, TERM, TERM, 7), Component.literal("the bell with the debt and the term"));
 				helper.assertValueEqual(s.signs.row(w).size(), 1, Component.literal("and nothing else in the row"));
-				List<ClientboundSoundPacket> bells = sounds(sent, SoundEvents.BELL_BLOCK);
+				List<ClientboundSoundPacket> bells = sounds(sent, VeldarSound.IRON_TOCSIN.event());
 				helper.assertValueEqual(bells.size(), 1, Component.literal("one bell at once"));
 				helper.assertValueEqual(bells.getFirst().getVolume(), 3.0F, Component.literal("volume 3, about 48 blocks"));
 				List<ClientboundLevelParticlesPacket> ring = dust(sent);
@@ -264,27 +263,27 @@ public class TocsinGameTest {
 				far.sent();
 				s.signs.clear();
 				s.lethal(1.0F, 5.0F);
-				helper.assertValueEqual(sounds(s.wearer.sent(), SoundEvents.BELL_BLOCK).size(), 1, Component.literal("the bell at once"));
-				helper.assertValueEqual(sounds(near.sent(), SoundEvents.BELL_BLOCK).size(), 1, Component.literal("heard at 40 blocks"));
-				helper.assertValueEqual(sounds(far.sent(), SoundEvents.BELL_BLOCK).size(), 0, Component.literal("not at 60"));
+				helper.assertValueEqual(sounds(s.wearer.sent(), VeldarSound.IRON_TOCSIN.event()).size(), 1, Component.literal("the bell at once"));
+				helper.assertValueEqual(sounds(near.sent(), VeldarSound.IRON_TOCSIN.event()).size(), 1, Component.literal("heard at 40 blocks"));
+				helper.assertValueEqual(sounds(far.sent(), VeldarSound.IRON_TOCSIN.event()).size(), 0, Component.literal("not at 60"));
 
 				s.passes(38);
 				List<Object> before = s.wearer.sent();
-				helper.assertValueEqual(sounds(before, SoundEvents.BELL_BLOCK).size(), 0, Component.literal("nothing before 2 s"));
+				helper.assertValueEqual(sounds(before, VeldarSound.IRON_TOCSIN.event()).size(), 0, Component.literal("nothing before 2 s"));
 				// Nothing is renewed on the action bar every second any more: the ring of the sign runs on the client, and the payload
 				// of the sign came once, when the edge began
 				helper.assertTrue(overlays(before).isEmpty(), "no renewal line at 1 s: " + overlays(before));
 				helper.assertValueEqual(s.signs.to(s.w()).size(), 1, Component.literal("one signs payload so far, the entry's"));
 				s.pass();
 				List<Object> second = s.wearer.sent();
-				helper.assertValueEqual(sounds(second, SoundEvents.BELL_BLOCK).size(), 1, Component.literal("the second bell at 2 s"));
+				helper.assertValueEqual(sounds(second, VeldarSound.IRON_TOCSIN.event()).size(), 1, Component.literal("the second bell at 2 s"));
 				helper.assertValueEqual(dust(second).size(), 48, Component.literal("and the ring in step with it"));
 				helper.assertTrue(overlays(second).isEmpty(), "no line at 2 s either: " + overlays(second));
 				helper.assertValueEqual(s.signs.to(s.w()).size(), 1, Component.literal("and still one signs payload"));
 				s.passes(38);
-				helper.assertValueEqual(sounds(s.wearer.sent(), SoundEvents.BELL_BLOCK).size(), 0, Component.literal("nothing again before 4 s"));
+				helper.assertValueEqual(sounds(s.wearer.sent(), VeldarSound.IRON_TOCSIN.event()).size(), 0, Component.literal("nothing again before 4 s"));
 				s.pass();
-				helper.assertValueEqual(sounds(s.wearer.sent(), SoundEvents.BELL_BLOCK).size(), 1, Component.literal("the third bell"));
+				helper.assertValueEqual(sounds(s.wearer.sent(), VeldarSound.IRON_TOCSIN.event()).size(), 1, Component.literal("the third bell"));
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -599,9 +598,9 @@ public class TocsinGameTest {
 					List<Object> toWearer = s.wearer.sent();
 					helper.assertTrue(overlays(toWearer).isEmpty(), "no line to the wearer: " + overlays(toWearer));
 					helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK, Cue.DONE), Component.literal("the wearer hears the Lodge's debt laid on, then the rescue"));
-					helper.assertValueEqual(sounds(toWearer, SoundEvents.ANVIL_USE).size(), 1, Component.literal("an anvil rings"));
+					helper.assertValueEqual(sounds(toWearer, VeldarSound.IRON_RESCUE.event()).size(), 1, Component.literal("an anvil rings"));
 					helper.assertTrue(TestUtil.Connected.only(toWearer, ClientboundLevelParticlesPacket.class).stream()
-						.anyMatch(packet -> packet.particle().getType() == ParticleTypes.ELECTRIC_SPARK), "sparks");
+						.anyMatch(packet -> packet.particle().equals(Mote.ARC)), "sparks");
 					List<String> toRescuer = overlays(helperC.sent());
 					helper.assertTrue(toRescuer.isEmpty(), "no line to the rescuer, neither «Выручаю» nor the end: " + toRescuer);
 					helper.assertValueEqual(CueLog.heard(r), List.of(Cue.DONE), Component.literal("the rescuer hears the end"));

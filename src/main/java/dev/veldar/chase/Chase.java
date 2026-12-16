@@ -9,7 +9,6 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -30,6 +29,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
@@ -289,7 +289,7 @@ public final class Chase {
 		int each = viewers.size() > crowd ? 2 : 4;
 		double height = mob.getBbHeight();
 		int points = from.distanceToSqr(to) > 0.04 ? 4 : 1;
-		DustParticleOptions dust = new DustParticleOptions(SWAMP, 1.1F);
+		Mote dust = Mote.Shape.THORN.of(SWAMP, 1.1F);
 		for (int i = 0; i < points; i++) {
 			Vec3 at = points == 1 ? to : from.lerp(to, i / (points - 1.0));
 			for (ServerPlayer viewer : viewers) {

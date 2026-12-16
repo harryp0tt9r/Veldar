@@ -1,46 +1,88 @@
-{"variants": {
-  "appearance=base,half=lower,waterlogged=false": {"model": "veldar_graves:block/obelisk/base_lower"},
-  "appearance=base,half=lower,waterlogged=true": {"model": "veldar_graves:block/obelisk/base_lower"},
-  "appearance=base,half=upper,waterlogged=false": {"model": "veldar_graves:block/obelisk/base_upper"},
-  "appearance=base,half=upper,waterlogged=true": {"model": "veldar_graves:block/obelisk/base_upper"},
-  "appearance=stone,half=lower,waterlogged=false": {"model": "veldar_graves:block/obelisk/stone_lower"},
-  "appearance=stone,half=lower,waterlogged=true": {"model": "veldar_graves:block/obelisk/stone_lower"},
-  "appearance=stone,half=upper,waterlogged=false": {"model": "veldar_graves:block/obelisk/stone_upper"},
-  "appearance=stone,half=upper,waterlogged=true": {"model": "veldar_graves:block/obelisk/stone_upper"},
-  "appearance=overgrown,half=lower,waterlogged=false": {"model": "veldar_graves:block/obelisk/overgrown_lower"},
-  "appearance=overgrown,half=lower,waterlogged=true": {"model": "veldar_graves:block/obelisk/overgrown_lower"},
-  "appearance=overgrown,half=upper,waterlogged=false": {"model": "veldar_graves:block/obelisk/overgrown_upper"},
-  "appearance=overgrown,half=upper,waterlogged=true": {"model": "veldar_graves:block/obelisk/overgrown_upper"},
-  "appearance=dry,half=lower,waterlogged=false": {"model": "veldar_graves:block/obelisk/dry_lower"},
-  "appearance=dry,half=lower,waterlogged=true": {"model": "veldar_graves:block/obelisk/dry_lower"},
-  "appearance=dry,half=upper,waterlogged=false": {"model": "veldar_graves:block/obelisk/dry_upper"},
-  "appearance=dry,half=upper,waterlogged=true": {"model": "veldar_graves:block/obelisk/dry_upper"},
-  "appearance=swamp,half=lower,waterlogged=false": {"model": "veldar_graves:block/obelisk/swamp_lower"},
-  "appearance=swamp,half=lower,waterlogged=true": {"model": "veldar_graves:block/obelisk/swamp_lower"},
-  "appearance=swamp,half=upper,waterlogged=false": {"model": "veldar_graves:block/obelisk/swamp_upper"},
-  "appearance=swamp,half=upper,waterlogged=true": {"model": "veldar_graves:block/obelisk/swamp_upper"},
-  "appearance=blood,half=lower,waterlogged=false": {"model": "veldar_graves:block/obelisk/blood_lower"},
-  "appearance=blood,half=lower,waterlogged=true": {"model": "veldar_graves:block/obelisk/blood_lower"},
-  "appearance=blood,half=upper,waterlogged=false": {"model": "veldar_graves:block/obelisk/blood_upper"},
-  "appearance=blood,half=upper,waterlogged=true": {"model": "veldar_graves:block/obelisk/blood_upper"},
-  "appearance=deep,half=lower,waterlogged=false": {"model": "veldar_graves:block/obelisk/deep_lower"},
-  "appearance=deep,half=lower,waterlogged=true": {"model": "veldar_graves:block/obelisk/deep_lower"},
-  "appearance=deep,half=upper,waterlogged=false": {"model": "veldar_graves:block/obelisk/deep_upper"},
-  "appearance=deep,half=upper,waterlogged=true": {"model": "veldar_graves:block/obelisk/deep_upper"},
-  "appearance=split,half=lower,waterlogged=false": {"model": "veldar_graves:block/obelisk/split_lower"},
-  "appearance=split,half=lower,waterlogged=true": {"model": "veldar_graves:block/obelisk/split_lower"},
-  "appearance=split,half=upper,waterlogged=false": {"model": "veldar_graves:block/obelisk/split_upper"},
-  "appearance=split,half=upper,waterlogged=true": {"model": "veldar_graves:block/obelisk/split_upper"},
-  "appearance=root_cage,half=lower": {"model": "veldar_graves:block/void/root_cage_lower"},
-  "appearance=root_cage,half=upper": {"model": "veldar_graves:block/void/root_cage_upper"},
-  "appearance=split_crown,half=lower": {"model": "veldar_graves:block/void/split_crown_lower"},
-  "appearance=split_crown,half=upper": {"model": "veldar_graves:block/void/split_crown_upper"},
-  "appearance=boundary,half=lower": {"model": "veldar_graves:block/void/boundary_lower"},
-  "appearance=boundary,half=upper": {"model": "veldar_graves:block/void/boundary_upper"},
-  "appearance=fragments,half=lower": {"model": "veldar_graves:block/void/fragments_lower"},
-  "appearance=fragments,half=upper": {"model": "veldar_graves:block/void/fragments_upper"},
-  "appearance=window,half=lower": {"model": "veldar_graves:block/void/window_lower"},
-  "appearance=window,half=upper": {"model": "veldar_graves:block/void/window_upper"},
-  "appearance=slabs,half=lower": {"model": "veldar_graves:block/void/slabs_lower"},
-  "appearance=slabs,half=upper": {"model": "veldar_graves:block/void/slabs_upper"}
-}}
+{
+  "variants": {
+    "appearance=base,half=lower": {
+      "model": "veldar_graves:block/void/boundary_lower"
+    },
+    "appearance=base,half=upper": {
+      "model": "veldar_graves:block/void/boundary_upper"
+    },
+    "appearance=stone,half=lower": {
+      "model": "veldar_graves:block/void/slabs_lower"
+    },
+    "appearance=stone,half=upper": {
+      "model": "veldar_graves:block/void/slabs_upper"
+    },
+    "appearance=overgrown,half=lower": {
+      "model": "veldar_graves:block/void/root_cage_lower"
+    },
+    "appearance=overgrown,half=upper": {
+      "model": "veldar_graves:block/void/root_cage_upper"
+    },
+    "appearance=dry,half=lower": {
+      "model": "veldar_graves:block/void/boundary_lower"
+    },
+    "appearance=dry,half=upper": {
+      "model": "veldar_graves:block/void/boundary_upper"
+    },
+    "appearance=swamp,half=lower": {
+      "model": "veldar_graves:block/void/window_lower"
+    },
+    "appearance=swamp,half=upper": {
+      "model": "veldar_graves:block/void/window_upper"
+    },
+    "appearance=blood,half=lower": {
+      "model": "veldar_graves:block/void/split_crown_lower"
+    },
+    "appearance=blood,half=upper": {
+      "model": "veldar_graves:block/void/split_crown_upper"
+    },
+    "appearance=deep,half=lower": {
+      "model": "veldar_graves:block/void/fragments_lower"
+    },
+    "appearance=deep,half=upper": {
+      "model": "veldar_graves:block/void/fragments_upper"
+    },
+    "appearance=split,half=lower": {
+      "model": "veldar_graves:block/void/split_crown_lower"
+    },
+    "appearance=split,half=upper": {
+      "model": "veldar_graves:block/void/split_crown_upper"
+    },
+    "appearance=root_cage,half=lower": {
+      "model": "veldar_graves:block/void/root_cage_lower"
+    },
+    "appearance=root_cage,half=upper": {
+      "model": "veldar_graves:block/void/root_cage_upper"
+    },
+    "appearance=split_crown,half=lower": {
+      "model": "veldar_graves:block/void/split_crown_lower"
+    },
+    "appearance=split_crown,half=upper": {
+      "model": "veldar_graves:block/void/split_crown_upper"
+    },
+    "appearance=boundary,half=lower": {
+      "model": "veldar_graves:block/void/boundary_lower"
+    },
+    "appearance=boundary,half=upper": {
+      "model": "veldar_graves:block/void/boundary_upper"
+    },
+    "appearance=fragments,half=lower": {
+      "model": "veldar_graves:block/void/fragments_lower"
+    },
+    "appearance=fragments,half=upper": {
+      "model": "veldar_graves:block/void/fragments_upper"
+    },
+    "appearance=window,half=lower": {
+      "model": "veldar_graves:block/void/window_lower"
+    },
+    "appearance=window,half=upper": {
+      "model": "veldar_graves:block/void/window_upper"
+    },
+    "appearance=slabs,half=lower": {
+      "model": "veldar_graves:block/void/slabs_lower"
+    },
+    "appearance=slabs,half=upper": {
+      "model": "veldar_graves:block/void/slabs_upper"
+    }
+  }
+}

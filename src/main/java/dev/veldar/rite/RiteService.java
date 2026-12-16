@@ -9,14 +9,11 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -34,6 +31,8 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 
+import dev.veldar.sign.Feedback;
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Notch;
@@ -45,7 +44,7 @@ import dev.veldar.power.LoadoutService;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.text.Cues;
 import dev.veldar.text.Cues.Cue;
-import dev.veldar.text.Texts;
+import dev.veldar.sign.SignService;
 
 /**
  * The Ether rites (docs/MANA_CORE.md, «Обряды Эфира», docs/dev/MANA_ECONOMY.md).
@@ -61,7 +60,7 @@ import dev.veldar.text.Texts;
  */
 public final class RiteService {
 	public static final int LINE_WINDOW = 40;
-	// The look at the structure and the countdown line on the action bar come once a second
+	// The look at the structure and the countdown sign come once a second
 	public static final int STRUCTURE_PERIOD = 20;
 	public static final int COUNTDOWN_PERIOD = 20;
 
@@ -181,7 +180,7 @@ public final class RiteService {
 		if (!growth.canDo(rite.order())) return InteractionResult.PASS;
 		RiteStructure.Missing missing = RiteStructure.check(level, pos, rite.pattern());
 		if (missing != null) {
-			plan(player, rite, missing);
+			missingPart(player, missing);
 			return InteractionResult.SUCCESS;
 		}
 		if (holding(player)) {
@@ -194,7 +193,7 @@ public final class RiteService {
 			return InteractionResult.SUCCESS;
 		}
 		if (rite.offering().isPresent() && rite.offering().get().payment(player, pos) == null) {
-			refuseOffering(player, rite);
+			refuseOffering(player);
 			return InteractionResult.SUCCESS;
 		}
 		begin(player, rite, pos);
@@ -212,27 +211,26 @@ public final class RiteService {
 		return rites;
 	}
 
-	// The chat plan: the prefix on its first line, the rest indented in gray
-	private static void plan(ServerPlayer player, EtherRite rite, RiteStructure.Missing missing) {
+	private static void missingPart(ServerPlayer player, RiteStructure.Missing missing) {
 		if (!lineAllowed(player)) return;
-		List<Component> lines = RiteStructure.plan(rite.pattern(), missing);
-		for (int i = 0; i < lines.size(); i++) {
-			Component line = lines.get(i);
-			player.sendSystemMessage(i == 0 ? Texts.prefixed(line) : Component.literal("  ").append(line).withStyle(ChatFormatting.GRAY));
+		switch (missing.kind()) {
+			case CENTRE -> Feedback.RITE_CENTRE.show(player);
+			case PILLAR -> Feedback.RITE_PILLAR.show(player, missing.corner() + 1);
+			case TOPPER -> Feedback.RITE_TOPPER.show(player, missing.corner() + 1);
+			default -> Feedback.EMPTY.show(player);
 		}
-		rite.offering().ifPresent(offering ->
-			player.sendSystemMessage(Component.literal("  ").append(offering.description()).withStyle(ChatFormatting.GRAY)));
 	}
 
-	// A refusal of the click (done already, a hold running, outside the structure): the REFUSE cue, within the same window as the plan
 	private static void refuse(ServerPlayer player) {
-		if (lineAllowed(player)) Cues.play(player, Cue.REFUSE);
+		if (!lineAllowed(player)) return;
+		Feedback.REFUSED.show(player);
+		Cues.play(player, Cue.REFUSE);
 	}
 
-	private static void refuseOffering(ServerPlayer player, EtherRite rite) {
+	private static void refuseOffering(ServerPlayer player) {
 		if (!lineAllowed(player)) return;
 		Cues.play(player, Cue.REFUSE);
-		player.sendSystemMessage(Texts.prefixed(rite.offering().orElseThrow().description()));
+		Feedback.EMPTY.show(player);
 	}
 
 	private static boolean lineAllowed(ServerPlayer player) {
@@ -248,7 +246,8 @@ public final class RiteService {
 	private static void begin(ServerPlayer player, EtherRite rite, BlockPos centre) {
 		long now = now(player.level().getServer());
 		HOLDS.put(player.getUUID(), new Hold(player, rite, centre, now));
-		player.level().playSound(null, centre, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.0F, 0.8F);
+		SignService.set(player, Feedback.RITE.id, rite.holdTicks(), rite.holdTicks(), secondsOf(rite.holdTicks()));
+		player.level().playSound(null, centre, VeldarSound.RITE_START.event(), SoundSource.BLOCKS, 1.0F, 0.8F);
 	}
 
 	private static int secondsOf(int ticks) {
@@ -292,10 +291,7 @@ public final class RiteService {
 			if (now >= hold.nextCountdown) {
 				hold.nextCountdown = now + COUNTDOWN_PERIOD;
 				int left = secondsOf((int) (hold.rite.holdTicks() - (now - hold.begin)));
-				Component countdown = hold.rite.pattern().ring().isEmpty()
-					? Component.translatable(RiteTexts.COUNTDOWN, left)
-					: Component.translatable(RiteTexts.NAMED_COUNTDOWN, RiteTexts.name(hold.rite), left);
-				player.sendOverlayMessage(Texts.prefixed(countdown.copy().withStyle(ChatFormatting.GOLD)));
+				SignService.number(player, Feedback.RITE.id, left);
 			}
 		}
 	}
@@ -305,6 +301,8 @@ public final class RiteService {
 	public static boolean broken(ServerPlayer player) {
 		Hold hold = HOLDS.remove(player.getUUID());
 		if (hold == null) return false;
+		SignService.remove(player, Feedback.RITE.id);
+		Feedback.STOPPED.show(player);
 		Cues.play(player, Cue.INTERRUPT);
 		return true;
 	}
@@ -330,12 +328,11 @@ public final class RiteService {
 		ManaService.refresh(player);
 		int reserve = ManaRules.reserve(player);
 		notch(player, rite);
-		if (rite.pattern().ring().isPresent()) {
-			player.sendSystemMessage(Texts.prefixed(Component.translatable(RiteTexts.COMPLETED, RiteTexts.name(rite), reserve)));
-		}
+		SignService.remove(player, Feedback.RITE.id);
+		Feedback.DONE.show(player, reserve);
 		ServerLevel level = player.level();
 		LightPillar.start(level, Vec3.atBottomCenterOf(centre));
-		level.playSound(null, centre, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.4F, 1.3F);
+		level.playSound(null, centre, VeldarSound.RITE_FINISH.event(), SoundSource.BLOCKS, 1.4F, 1.3F);
 		Veldar.LOGGER.info("[Veldar] обряд Эфира {}: {} прошёл, резерв {}", rite.id(), player.getPlainTextName(), reserve);
 		return true;
 	}

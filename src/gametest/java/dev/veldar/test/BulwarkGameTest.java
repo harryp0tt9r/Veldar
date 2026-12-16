@@ -13,8 +13,6 @@ import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -24,7 +22,6 @@ import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
@@ -57,6 +54,8 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.artifact.ArtifactMemory;
 import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.CombatClock;
@@ -282,8 +281,8 @@ public class BulwarkGameTest {
 				}
 				helper.assertTrue(reserve(s.owner) == 4, "every ordinary hit used the same reserve");
 				var feedback = s.connection.sent();
-				helper.assertTrue(sound(feedback, SoundEvents.IRON_HIT.location()), "personal absorption has its own sound");
-				helper.assertTrue(!sound(feedback, SoundEvents.CHAIN_HIT.location()), "personal absorption makes no transfer sound");
+				helper.assertTrue(sound(feedback, VeldarSound.IRON_ABSORB.id()), "personal absorption has its own sound");
+				helper.assertTrue(!sound(feedback, VeldarSound.IRON_TRANSFER.id()), "personal absorption makes no transfer sound");
 			} finally {
 				arrow.discard();
 			}
@@ -389,7 +388,7 @@ public class BulwarkGameTest {
 			s.hit(s.owner, s.level.damageSources().fall(), 10);
 			health(helper, s.owner, 8, "personal used just the last four");
 			helper.assertTrue(reserve(s.owner) == 0 && !Bulwark.couldIntercept(ally), "exhaustion removed sign and link immediately");
-			helper.assertTrue(sound(s.connection.sent(), SoundEvents.IRON_BREAK.location()), "the last spend has its own sound");
+			helper.assertTrue(sound(s.connection.sent(), VeldarSound.IRON_EXHAUST.id()), "the last spend has its own sound");
 		});
 	}
 
@@ -860,20 +859,20 @@ public class BulwarkGameTest {
 			s.connection.sent();
 			helper.assertTrue(s.start(), "window opened");
 			helper.assertTrue(TestUtil.Connected.only(s.connection.sent(), ClientboundLevelParticlesPacket.class).stream()
-				.filter(packet -> packet.particle() instanceof DustParticleOptions).count() >= 4, "rust links run between the players");
+				.filter(packet -> packet.particle() instanceof Mote mote && mote.shape() == Mote.Shape.LINK).count() >= 4, "rust links run between the players");
 			s.hit(ally, 2);
 			var hit = s.connection.sent();
 			helper.assertTrue(TestUtil.Connected.only(hit, ClientboundSoundPacket.class).stream()
-				.anyMatch(packet -> packet.getSound().value().location().equals(SoundEvents.CHAIN_HIT.location())), "intercept sound");
+				.anyMatch(packet -> packet.getSound().value().location().equals(VeldarSound.IRON_TRANSFER.id())), "intercept sound");
 			helper.assertTrue(TestUtil.Connected.only(hit, ClientboundLevelParticlesPacket.class).stream()
-				.anyMatch(packet -> packet.particle() == ParticleTypes.CRIT), "visible sparks");
+				.anyMatch(packet -> packet.particle().equals(Mote.ARC)), "visible sparks");
 			s.move(ally, 10);
 			s.advance(1);
 			helper.assertTrue(Bulwark.protects(s.owner, ally), "10 blocks stays attached");
 			s.move(ally, 10.1);
 			s.advance(1);
 			helper.assertTrue(TestUtil.Connected.only(s.connection.sent(), ClientboundSoundPacket.class).stream()
-				.anyMatch(packet -> packet.getSound().value().location().equals(SoundEvents.CHAIN_BREAK.location())), "break sound");
+				.anyMatch(packet -> packet.getSound().value().location().equals(VeldarSound.IRON_SNAP.id())), "break sound");
 			s.move(ally, 4);
 			s.hit(ally, 2);
 			health(helper, ally, 18, "the broken link does not reconnect on return");

@@ -8,7 +8,13 @@ import net.minecraft.world.item.ItemStack;
  * fired it. The cooldown length is computed from this (CooldownService.duration). held (0.2.13) says the use came from
  * the held use key, not from a press of the key: a channel started that way ends when the key is let go.
  */
-public record PowerContext(ServerPlayer player, ItemStack stack, PowerSlot slot, PowerDef power, PowerGrant grant, PowerKey key, boolean held) {
+public record PowerContext(ServerPlayer player, ItemStack stack, PowerSlot slot, PowerDef power, PowerGrant grant, PowerKey key, boolean held,
+		boolean alternate) {
+	// An explicit menu choice can select the alternate route without changing the player's posture.
+	public PowerContext(ServerPlayer player, ItemStack stack, PowerSlot slot, PowerDef power, PowerGrant grant, PowerKey key, boolean held) {
+		this(player, stack, slot, power, grant, key, held, !held && player.isShiftKeyDown());
+	}
+
 	// A use by a press of a key: every context before 0.2.13
 	public PowerContext(ServerPlayer player, ItemStack stack, PowerSlot slot, PowerDef power, PowerGrant grant, PowerKey key) {
 		this(player, stack, slot, power, grant, key, false);

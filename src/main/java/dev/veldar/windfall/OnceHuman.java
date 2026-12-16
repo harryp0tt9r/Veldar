@@ -8,12 +8,10 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -23,6 +21,8 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.CanAffect;
@@ -98,7 +98,7 @@ public final class OnceHuman {
 		pool.expiry.addLast(now + SOUL_TICKS);
 		status(owner, pool, now);
 		Vec3 at = entity.position();
-		pool.level.sendParticles(ParticleTypes.SOUL, at.x, at.y + .9, at.z, 8, .2, .35, .2, .015);
+		pool.level.sendParticles(Mote.SOUL, at.x, at.y + .9, at.z, 8, .2, .35, .2, .015);
 	}
 
 	private static boolean rescue(ServerPlayer ward, DamageSource source, float amount) {
@@ -185,7 +185,7 @@ public final class OnceHuman {
 		if (owner == target) {
 			for (int i = 0; i < 8; i++) {
 				double angle = i * Math.PI / 4;
-				level.sendParticles(ParticleTypes.SOUL, to.x + .65 * Math.cos(angle), to.y - .25,
+				level.sendParticles(Mote.SOUL, to.x + .65 * Math.cos(angle), to.y - .25,
 					to.z + .65 * Math.sin(angle), 1, 0, 0, 0, 0);
 			}
 		} else {
@@ -193,9 +193,9 @@ public final class OnceHuman {
 			for (int i = 1; i <= 10; i++) {
 				double step = i / 10.0;
 				Vec3 at = from.lerp(to, step).add(0, 2 * step * (1 - step), 0);
-				level.sendParticles(ParticleTypes.SOUL, at.x, at.y, at.z, 2, .08, .08, .08, .005);
+				level.sendParticles(Mote.SOUL, at.x, at.y, at.z, 2, .08, .08, .08, .005);
 			}
 		}
-		level.playSound(null, to.x, to.y, to.z, SoundEvents.SOUL_ESCAPE.value(), SoundSource.PLAYERS, .8F, .9F);
+		level.playSound(null, to.x, to.y, to.z, VeldarSound.RESIN_RELEASE.event(), SoundSource.PLAYERS, .8F, .9F);
 	}
 }

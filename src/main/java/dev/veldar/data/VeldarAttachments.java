@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 
 import dev.veldar.Veldar;
+import dev.veldar.hearth.HearthNames;
 import dev.veldar.power.PowerPreferences;
 import dev.veldar.rumble.EarthworksArea;
 
@@ -21,6 +22,9 @@ import dev.veldar.rumble.EarthworksArea;
  * UUID, and so does ManaService what it only needs while the player is online.
  */
 public final class VeldarAttachments {
+	public static final AttachmentType<HearthNames> HEARTH_NAMES = AttachmentRegistry.create(Veldar.id("hearth_names"),
+		builder -> builder.persistent(HearthNames.CODEC).copyOnDeath()
+			.syncWith(ByteBufCodecs.fromCodec(HearthNames.CODEC), AttachmentSyncPredicate.targetOnly()));
 	public static final AttachmentType<PowerToggles> TOGGLES = AttachmentRegistry.create(Veldar.id("toggles"),
 		builder -> builder.persistent(PowerToggles.CODEC).copyOnDeath());
 	public static final AttachmentType<PowerPreferences> POWER_PREFERENCES = AttachmentRegistry.create(Veldar.id("power_preferences"),

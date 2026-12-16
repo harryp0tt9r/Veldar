@@ -1,7 +1,6 @@
 package dev.veldar.crucible;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -18,6 +17,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import dev.veldar.sign.Feedback;
 import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SmallCrucibleRites;
 
@@ -56,7 +56,7 @@ public final class PedestalBlock extends BaseEntityBlock {
 			if (CrucibleRiteService.isClaimedBySmallRite(pedestal)) {
 				return held.isEmpty() ? InteractionResult.FAIL : InteractionResult.CONSUME;
 			}
-			player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
+			Feedback.WAIT.show(player);
 			return InteractionResult.FAIL;
 		}
 		boolean single = SmallCrucibleRites.usesSinglePlacement(serverLevel, pos);

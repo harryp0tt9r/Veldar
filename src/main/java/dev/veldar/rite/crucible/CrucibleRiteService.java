@@ -12,14 +12,10 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
-import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,6 +32,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.sign.Feedback;
 import dev.veldar.Veldar;
 import dev.veldar.access.AccessService;
 import dev.veldar.access.Reconciler;
@@ -141,34 +138,31 @@ public final class CrucibleRiteService {
 		if (!gift.is(recipe.offering()) && (shard == null || !shards.is(shard))) return InteractionResult.PASS;
 		if (!gift.is(recipe.offering()) || Protection.needsKeeping(gift)
 			|| (shard != null && (!shards.is(shard) || shards.getCount() < TUNING_SHARDS || Protection.needsKeeping(shards)))) {
-			player.sendSystemMessage(shard == null
-				? Component.translatable("veldar.crucible.pedestal_tuning_east", recipe.offering().getDefaultInstance().getHoverName())
-				: Component.translatable("veldar.crucible.pedestal_tuning_cost", recipe.offering().getDefaultInstance().getHoverName(),
-					TUNING_SHARDS, shard.getDefaultInstance().getHoverName()));
+			Feedback.EMPTY.show(player);
 			return InteractionResult.FAIL;
 		}
 		MasterRegistry registry = tuningRegistry(player, crucible, recipe);
 		if (registry == null || !player.level().mayInteract(player, east.pos())
 			|| (north != null && !player.level().mayInteract(player, north.pos()))) {
-			player.sendSystemMessage(text("owner"));
+			Feedback.REFUSED.show(player);
 			return InteractionResult.FAIL;
 		}
 		GlobalPos centre = GlobalPos.of(player.level().dimension(), crucible.getBlockPos());
 		List<BlockPos> positions = north == null ? List.of(east.pos()) : List.of(east.pos(), north.pos());
 		UUID nonce = UUID.randomUUID();
 		if (!tryClaim(centre, nonce, positions)) {
-			player.sendSystemMessage(text("busy"));
+			Feedback.WAIT.show(player);
 			return InteractionResult.FAIL;
 		}
 		try {
 			if (!promoteTuning(player, recipe)) {
-				player.sendSystemMessage(text("pedestal_tuning_unavailable"));
+				Feedback.REFUSED.show(player);
 				return InteractionResult.FAIL;
 			}
 			east.pedestal().consumeForRite(nonce, 1);
 			if (north != null) north.pedestal().consumeForRite(nonce, TUNING_SHARDS);
 			syncTuning(crucible, registry);
-			player.sendSystemMessage(text("pedestal_tuning_done"));
+			Feedback.DONE.show(player);
 			return InteractionResult.SUCCESS;
 		} finally {
 			releaseClaims(centre, nonce, positions);
@@ -260,7 +254,7 @@ public final class CrucibleRiteService {
 		if (rite == null) return;
 		AbortFlag flag = FLAGS.get(rite.owner.getUUID());
 		if (flag != null) {
-			if (flag == AbortFlag.PVP) rite.owner.sendSystemMessage(text("aborted"));
+			if (flag == AbortFlag.PVP) Feedback.STOPPED.show(rite.owner);
 			finishAbort(rite, flag == AbortFlag.PVP ? null : flag.messageKey());
 			return;
 		}
@@ -316,13 +310,13 @@ public final class CrucibleRiteService {
 		}
 		var shards = CrucibleRiteShards.plan(crucible, online.getUUID(), rite.definition.shards(), false);
 		if (shards.isEmpty()) {
-			online.sendSystemMessage(text("shards"));
+			Feedback.EMPTY.show(online);
 			finishAbort(rite, null);
 			return;
 		}
 		CrucibleRitePayment payment = paymentWithActiveHelpers(rite, rite.initialPayment, online, level);
 		if (!payment.canPay()) {
-			online.sendSystemMessage(text("ether"));
+			Feedback.EMPTY.show(online);
 			finishAbort(rite, null);
 			return;
 		}
@@ -357,7 +351,7 @@ public final class CrucibleRiteService {
 		}
 		Reconciler.reconcile(centre, online, MasterRegistry.get(level.getServer()));
 		crucible.syncAfterRite(rite.nonce);
-		notifySuccess(online);
+		Feedback.DONE.show(online);
 		finish(rite);
 	}
 
@@ -493,7 +487,7 @@ public final class CrucibleRiteService {
 		Rite rite = RITES.get(GlobalPos.of(level.dimension(), crucible.getBlockPos()));
 		if (rite == null) return false;
 		if (rite.elapsed < BEAM_END_TICK) {
-			player.sendSystemMessage(text("stopped"));
+			Feedback.STOPPED.show(player);
 			finishAbort(rite, null);
 		}
 		return true;
@@ -501,7 +495,10 @@ public final class CrucibleRiteService {
 
 	private static void finishAbort(Rite rite, @Nullable String penalty) {
 		if (RITES.get(rite.centre) != rite) return;
-		if (penalty != null) rite.owner.sendSystemMessage(text(spendPenalty(rite) ? penalty : "aborted"));
+		if (penalty != null) {
+			boolean paid = spendPenalty(rite);
+			if (!rite.owner.isRemoved()) (paid ? Feedback.REFUSED : Feedback.STOPPED).show(rite.owner);
+		}
 		finish(rite);
 	}
 
@@ -572,21 +569,13 @@ public final class CrucibleRiteService {
 	}
 
 	private static boolean refuse(ServerPlayer player, String reason) {
-		player.sendSystemMessage(text(reason));
+		Feedback sign = switch (reason) {
+			case "busy" -> Feedback.WAIT;
+			case "shards", "ether", "pedestals", "reserve" -> Feedback.EMPTY;
+			default -> Feedback.REFUSED;
+		};
+		sign.show(player);
 		return false;
-	}
-
-	private static Component text(String suffix) {
-		return Component.translatable("veldar.crucible." + suffix);
-	}
-
-	private static void notifySuccess(ServerPlayer owner) {
-		owner.connection.send(new ClientboundSetTitleTextPacket(text("title")));
-		owner.connection.send(new ClientboundSetSubtitleTextPacket(text("second_power")));
-		owner.sendSystemMessage(text("second_power"));
-		owner.sendSystemMessage(Component.translatable("veldar.crucible.recall", Component.keybind("key.veldar.recall"))
-			.withStyle(ChatFormatting.GRAY));
-		owner.sendSystemMessage(text("contract"));
 	}
 
 	public static boolean commitNonceForTest(ServerLevel level, BlockPos pos, UUID nonce) {

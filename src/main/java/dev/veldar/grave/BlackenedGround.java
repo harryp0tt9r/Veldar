@@ -3,7 +3,6 @@ package dev.veldar.grave;
 import java.util.Locale;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
@@ -20,12 +19,13 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.item.VeldarBlocks;
 
 public final class BlackenedGround extends Block {
 	public enum VisualStage { FLECKED, INKED, ERODED }
 
-	private static final DustParticleOptions EROSION_DUST = new DustParticleOptions(0x08090B, 0.45F);
+	private static final Mote EROSION_DUST = Mote.Shape.INK.of(0x08090B, 0.45F);
 
 	public static boolean isBlackened(BlockState state) {
 		return state.is(VeldarBlocks.BLACKENED_EARTH) || state.is(VeldarBlocks.BLACKENED_STONE);

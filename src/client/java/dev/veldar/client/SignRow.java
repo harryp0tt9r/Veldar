@@ -18,6 +18,7 @@ import net.minecraft.resources.Identifier;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 
+import dev.veldar.sign.Feedback;
 import dev.veldar.Veldar;
 import dev.veldar.hud.HudRect;
 import dev.veldar.hud.HudRows;
@@ -117,7 +118,7 @@ public final class SignRow {
 	public static Identifier spriteOf(Sign sign) {
 		TextureAtlas gui = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.GUI);
 		Identifier id = sign.id();
-		Identifier sprite = sign.sprite();
+		Identifier sprite = Feedback.sprite(id, sign.sprite());
 		if (id.equals(SignIds.WAYMARKS_RUN)) sprite = Veldar.id("sign/waymarks");
 		if (id.equals(SignIds.BINDWEED_WALL)) sprite = Veldar.id("sign/bindweed");
 		if (id.equals(SignIds.BINDWEED_REFUSED) || id.equals(SignIds.ADDER_REFUSED)
@@ -130,7 +131,11 @@ public final class SignRow {
 			sprite = switch (id.getPath()) {
 				case "star_road_stars" -> Veldar.id("sign/catch_fall");
 				case "relay" -> Veldar.id("sign/waymarks");
-				case "flare_gather", "flare_anchor" -> Veldar.id("sign/guide_following");
+				case "hearth_bound", "hearth_arrived", "recall_success" -> Veldar.id("sign/bindweed_arrived");
+				case "recall_holder" -> Veldar.id("sign/bindweed_stopped");
+				case "hearth_path_refused", "recall_refused" -> Veldar.id("sign/bindweed_unavailable");
+				case "hearth_path_wait", "recall_wait" -> Veldar.id("sign/bindweed_wait");
+				case "hearth_path", "hearth_invite", "flare_gather", "flare_anchor" -> Veldar.id("sign/guide_following");
 				case "surety", "surety_ward", "surety_saved" -> Veldar.id("sign/bulwark");
 				case "candle", "candle_thread" -> Veldar.id("sign/guide_following");
 				case "census_applied" -> Veldar.id("sign/bindweed_arrived");

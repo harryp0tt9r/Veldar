@@ -31,7 +31,6 @@ final class ManaRuntime {
 	long warmUntil;
 	boolean secondWindKnown;
 	boolean secondWind;
-	boolean lowNotice;
 	int coldZone = -1;
 
 	// Class П passives that went weak and have not woken yet: no entry means full strength

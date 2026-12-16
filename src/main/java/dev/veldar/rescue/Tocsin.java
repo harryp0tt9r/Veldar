@@ -11,8 +11,6 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -28,6 +26,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.DamageHooks;
@@ -363,7 +362,7 @@ public final class Tocsin {
 		lodge(player, rules);
 		ServerLevel level = player.level();
 		Ambience.RESCUE.playAt(level, player.position());
-		level.sendParticles(ParticleTypes.ELECTRIC_SPARK, player.getX(), player.getY(0.6), player.getZ(), 24, 0.4, 0.5, 0.4, 0.15);
+		level.sendParticles(Mote.ARC, player.getX(), player.getY(0.6), player.getZ(), 24, 0.4, 0.5, 0.4, 0.15);
 		Cues.play(player, Cue.DONE);
 		Cues.play(rescuer, Cue.DONE);
 		Veldar.LOGGER.info("[Veldar] Набат: {} выручил {}, долг {}, прощено {}", rescuer.getPlainTextName(), player.getPlainTextName(),
@@ -509,7 +508,7 @@ public final class Tocsin {
 	static void pulse(ServerPlayer player) {
 		ServerLevel level = player.level();
 		Ambience.TOCSIN_BELL.playAt(level, player.position());
-		DustParticleOptions dust = new DustParticleOptions(HeavyHit.DUST_COLOR, 1.2F);
+		Mote dust = Mote.Shape.LINK.of(HeavyHit.DUST_COLOR, 1.2F);
 		for (int i = 0; i < RING_POINTS; i++) {
 			double angle = Math.PI * 2.0 * i / RING_POINTS;
 			double x = player.getX() + Math.cos(angle) * RING_RADIUS;

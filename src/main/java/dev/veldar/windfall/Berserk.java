@@ -8,8 +8,6 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -25,6 +23,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.combat.DamageHooks;
@@ -199,21 +198,21 @@ public final class Berserk {
 
 	// At the press: a ring of resin dust at the feet and the roar
 	private static void tellPress(ServerLevel level, ServerPlayer player) {
-		DustParticleOptions dust = new DustParticleOptions(RESIN, 1.0F);
+		Mote dust = Mote.Shape.CINDER.of(RESIN, 1.0F);
 		int points = 24;
 		for (int i = 0; i < points; i++) {
 			double angle = i * Math.PI * 2.0 / points;
 			level.sendParticles(dust, player.getX() + Math.cos(angle) * 1.2, player.getY() + 0.1, player.getZ() + Math.sin(angle) * 1.2, 1, 0.0, 0.0, 0.0, 0.0);
 		}
-		level.sendParticles(ParticleTypes.ANGRY_VILLAGER, player.getX(), player.getY() + player.getBbHeight() + 0.4, player.getZ(), 1, 0.0, 0.0, 0.0, 0.0);
+		level.sendParticles(Mote.Shape.SEAL.of(0xff7146, .48F), player.getX(), player.getY() + player.getBbHeight() + 0.4, player.getZ(), 1, 0.0, 0.0, 0.0, 0.0);
 		Ambience.BERSERK_ROAR.playAt(level, player.position());
 	}
 
 	// Every ten ticks of the rage: an angry puff over the head and a little resin dust round the body
 	private static void tellTick(ServerLevel level, ServerPlayer player, long left) {
 		if (left % 10 != 0) return;
-		level.sendParticles(ParticleTypes.ANGRY_VILLAGER, player.getX(), player.getY() + player.getBbHeight() + 0.4, player.getZ(), 1, 0.2, 0.0, 0.2, 0.0);
-		level.sendParticles(new DustParticleOptions(RESIN, 0.8F), player.getX(), player.getY(0.6), player.getZ(), 3, 0.3, 0.3, 0.3, 0.0);
+		level.sendParticles(Mote.Shape.SEAL.of(0xff7146, .48F), player.getX(), player.getY() + player.getBbHeight() + 0.4, player.getZ(), 1, 0.2, 0.0, 0.2, 0.0);
+		level.sendParticles(Mote.Shape.CINDER.of(RESIN, 0.8F), player.getX(), player.getY(0.6), player.getZ(), 3, 0.3, 0.3, 0.3, 0.0);
 	}
 
 	// ----- Tests

@@ -7,7 +7,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.SectionPos;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -26,6 +25,7 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.mana.DripService;
@@ -48,7 +48,7 @@ public final class ChaseSteer {
 	private static final double GRAVITY = 0.05;
 	private static final int TRAIL_TICKS = 12;
 	private static final AttachmentType<Integer> TURNED_AT = AttachmentRegistry.create(Veldar.id("chase_turned_at"));
-	private static final DustParticleOptions DUST = new DustParticleOptions(Chase.SWAMP, 0.8F);
+	private static final Mote DUST = Mote.Shape.THORN.of(Chase.SWAMP, 0.8F);
 
 	private ChaseSteer() {
 	}

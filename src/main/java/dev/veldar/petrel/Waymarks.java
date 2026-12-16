@@ -13,13 +13,11 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -36,6 +34,8 @@ import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
@@ -74,9 +74,9 @@ public final class Waymarks {
 	private static final String START = "start";
 	private static final double CONTACT_DEPTH = 1.0E-5;
 	private static final double EPS = 1.0E-9;
-	private static final DustParticleOptions ROAD_DUST = new DustParticleOptions(BeatenPath.DUST, 1.30F);
-	private static final DustParticleOptions TIP_DUST = new DustParticleOptions(0xDB8A3D, 1.40F);
-	private static final DustParticleOptions START_DUST = new DustParticleOptions(0xFFD37C, 1.35F);
+	private static final Mote ROAD_DUST = Mote.Shape.FEATHER.of(BeatenPath.DUST, 1.30F);
+	private static final Mote TIP_DUST = Mote.Shape.FEATHER.of(0xDB8A3D, 1.40F);
+	private static final Mote START_DUST = Mote.Shape.FEATHER.of(0xFFD37C, 1.35F);
 	private static final Map<UUID, Run> RUNS = new HashMap<>();
 	private static final Map<UUID, Road> ROADS = new HashMap<>();
 	private static final Map<UUID, Ride> RIDERS = new HashMap<>();
@@ -205,7 +205,7 @@ public final class Waymarks {
 		else BeatenPath.refreshSpeed(player);
 		SignService.set(player, SignIds.WAYMARKS_RUN, rules.runTicks(), rules.runTicks(), Sign.NO_NUMBER);
 		Vec3 origin = player.position();
-		level.playSound(null, origin.x, origin.y, origin.z, SoundEvents.GOAT_HORN_SOUND_VARIANTS.getFirst().value(),
+		level.playSound(null, origin.x, origin.y, origin.z, VeldarSound.WIND_WAYMARKS.event(),
 			SoundSource.PLAYERS, Math.max(0F, def.param("horn_volume", 3F)), 1F);
 		if (!player.isSleeping() && !Wicket.wicketActive(owner)) {
 			try {
@@ -602,7 +602,7 @@ public final class Waymarks {
 		}
 	}
 
-	private static void dust(ServerLevel level, ServerPlayer viewer, DustParticleOptions particle, Vec3 at,
+	private static void dust(ServerLevel level, ServerPlayer viewer, Mote particle, Vec3 at,
 			int count, double dx, double dy, double dz) {
 		level.sendParticles(viewer, particle, true, false, at.x, at.y, at.z, count, dx, dy, dz, 0.0);
 	}

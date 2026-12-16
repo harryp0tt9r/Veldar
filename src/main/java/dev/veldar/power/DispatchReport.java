@@ -8,12 +8,7 @@ import net.minecraft.resources.Identifier;
 
 import dev.veldar.text.Cues;
 
-/**
- * What one key press did (PowerDispatcher): every loadout entry the walk looked at with its outcome, in walk order, and
- * what the player was sent, as sent (with the prefix): the action bar line (for Z the one merged line), the chat
- * lines and the cues the press asked for (each once, whether or not the rate limit let the sound through). Kept in
- * RuntimeState for tests.
- */
+/** A press trace for diagnostics and tests. Legacy text fields describe requested notices, never player packets. */
 public record DispatchReport(PowerKey key, List<Step> steps, Optional<Component> actionBar, List<Component> chat, List<Cues.Cue> cues) {
 	public enum Outcome {
 		// A condition failed, or the slot no longer holds the entry's instance: the next entry is asked

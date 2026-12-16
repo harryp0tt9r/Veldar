@@ -7,11 +7,9 @@ import java.util.function.ToLongFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,6 +24,8 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveState;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.grave.ObeliskDrain;
 import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
@@ -395,10 +395,10 @@ public class ObeliskDrainGameTest {
 			List<ClientboundSoundPacket> sounds = TestUtil.Connected.only(sent, ClientboundSoundPacket.class);
 			List<ClientboundLevelParticlesPacket> motes = TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class);
 			helper.assertValueEqual(sounds.size(), 1, Component.literal("one sound"));
-			helper.assertTrue(sounds.get(0).getSound().value().equals(SoundEvents.RESPAWN_ANCHOR_AMBIENT), "the low respawn-anchor hum");
+			helper.assertTrue(sounds.get(0).getSound().value().equals(VeldarSound.OBELISK_DRAIN.event()), "the obelisk drain");
 			helper.assertTrue(sounds.get(0).getVolume() <= 0.5F && sounds.get(0).getPitch() < 1.0F, "quiet and low");
 			helper.assertValueEqual(motes.size(), ObeliskDrain.TRAIL_MOTES, Component.literal("the trail"));
-			helper.assertTrue(motes.stream().allMatch(m -> m.particle().equals(ParticleTypes.SOUL)), "soul motes");
+			helper.assertTrue(motes.stream().allMatch(m -> m.particle().equals(Mote.DRAIN)), "ink motes");
 			// the motes lie on the line from the player to the centre, ahead of him and no farther than the cap
 			Vec3 centre = new Vec3(s.lower.getX() + 0.5, s.lower.getY() + 0.5, s.lower.getZ() + 0.5);
 			for (ClientboundLevelParticlesPacket m : motes) {

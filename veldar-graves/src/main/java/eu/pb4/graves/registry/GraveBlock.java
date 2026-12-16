@@ -31,9 +31,6 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
@@ -49,14 +46,7 @@ public class GraveBlock extends Block implements EntityBlock, SimpleWaterloggedB
     public static final EnumProperty<GraveAppearance> APPEARANCE = EnumProperty.create("appearance", GraveAppearance.class);
     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
 
-    // All appearances use the same collision for the two halves. The crown extension is decorative and lives entirely on the client.
-    private static final VoxelShape LOWER_SHAPE = Shapes.or(Block.box(0, 0, 0, 16, 2, 16),
-            Block.box(1, 2, 1, 15, 3, 15), Block.box(2, 3, 2, 14, 16, 14));
-    private static final VoxelShape UPPER_SHAPE = Shapes.or(Block.box(2, 0, 2, 14, 11, 14),
-            Block.box(1, 11, 1, 15, 13, 15), Block.box(2, 13, 2, 14, 14, 14),
-            Block.box(2, 14, 2, 5, 16, 5), Block.box(11, 14, 2, 14, 16, 5),
-            Block.box(2, 14, 11, 5, 16, 14), Block.box(11, 14, 11, 14, 16, 14));
-
+    // Both cells use Block's full cube for selection and collision. The client outlines the pair as one column.
     public GraveBlock(Properties settings) {
         super(settings);
         this.registerDefaultState(this.getStateDefinition().any().setValue(HALF, DoubleBlockHalf.LOWER).setValue(WATERLOGGED, false)
@@ -66,11 +56,6 @@ public class GraveBlock extends Block implements EntityBlock, SimpleWaterloggedB
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(HALF, WATERLOGGED, APPEARANCE);
-    }
-
-    @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
-        return state.getValue(HALF) == DoubleBlockHalf.UPPER ? UPPER_SHAPE : LOWER_SHAPE;
     }
 
     @Override

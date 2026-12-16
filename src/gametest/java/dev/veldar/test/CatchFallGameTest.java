@@ -7,8 +7,6 @@ import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -17,7 +15,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
@@ -47,6 +44,8 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.DamageHooks;
 import dev.veldar.mana.DripService;
@@ -83,8 +82,8 @@ public class CatchFallGameTest {
 
 	// The gold dust of the Звездопад (0xFFE7A0), whatever the packet counts
 	private static List<ClientboundLevelParticlesPacket> gold(List<Object> sent) {
-		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle() instanceof DustParticleOptions dust
-			&& Math.abs(dust.getColor().x() - 1.0F) < 0.01F && Math.abs(dust.getColor().y() - 0.9059F) < 0.01F && Math.abs(dust.getColor().z() - 0.6275F) < 0.01F).toList();
+		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle() instanceof Mote dust && dust.shape() == Mote.Shape.FACET
+			&& dust.rgb() == 0xFFE7A0).toList();
 	}
 
 	private static int particles(List<ClientboundLevelParticlesPacket> packets) {
@@ -92,7 +91,7 @@ public class CatchFallGameTest {
 	}
 
 	private static List<ClientboundLevelParticlesPacket> sparks(List<Object> sent) {
-		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle().getType() == ParticleTypes.END_ROD).toList();
+		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle().equals(Mote.GLINT)).toList();
 	}
 
 	// The N of the sign «Падучих: N» in the player's row as the server told it, 0 when the sign is not there
@@ -225,9 +224,9 @@ public class CatchFallGameTest {
 					helper.assertValueEqual(s.signs.sign(w, SignIds.CATCH_FALL), new Sign(SignIds.CATCH_FALL, 0, 0, 1), Component.literal(what + ": no ring on it"));
 					helper.assertTrue(client.overlays().stream().noneMatch(line -> line.contains("Падучих")), what + ": and no line on the action bar: " + client.overlays());
 					helper.assertTrue(!gold(client.log).isEmpty(), what + ": gold dust");
-					helper.assertTrue(TestUtil.Connected.only(client.log, ClientboundLevelParticlesPacket.class).stream().anyMatch(p -> p.particle().getType() == ParticleTypes.FLASH),
+					helper.assertTrue(TestUtil.Connected.only(client.log, ClientboundLevelParticlesPacket.class).stream().anyMatch(p -> p.particle().getType() == Mote.Shape.SEAL.type()),
 						what + ": a flash");
-					List<ClientboundSoundPacket> smash = sounds(client.log, c.big() ? SoundEvents.MACE_SMASH_GROUND_HEAVY : SoundEvents.MACE_SMASH_GROUND);
+					List<ClientboundSoundPacket> smash = sounds(client.log, c.big() ? VeldarSound.STAR_CRASH.event() : VeldarSound.STAR_LAND.event());
 					helper.assertValueEqual(smash.size(), 1, Component.literal(what + ": one landing sound, the heavy one from 10"));
 					volumes.add(smash.getFirst().getVolume());
 				}
@@ -266,7 +265,7 @@ public class CatchFallGameTest {
 						helper.assertValueEqual(ManaService.centi(w), 300, Component.literal(what + ": left on the line"));
 					} else {
 						helper.assertValueEqual(ManaService.centi(w), e.ether(), Component.literal(what + ": nothing taken"));
-						helper.assertTrue(sounds(client.log, SoundEvents.MACE_SMASH_GROUND).isEmpty() && sounds(client.log, SoundEvents.MACE_SMASH_GROUND_HEAVY).isEmpty(),
+						helper.assertTrue(sounds(client.log, VeldarSound.STAR_LAND.event()).isEmpty() && sounds(client.log, VeldarSound.STAR_CRASH.event()).isEmpty(),
 							what + ": no landing sound");
 					}
 					if (e.height() >= 5.0) {
@@ -544,7 +543,7 @@ public class CatchFallGameTest {
 				helper.assertValueEqual(ManaService.centi(stranger), strangerEther, Component.literal("nor did he"));
 				helper.assertTrue(client.overlays().isEmpty(), "no line: " + client.overlays());
 				helper.assertTrue(stranger.getActiveEffects().isEmpty(), "no vanilla effect");
-				helper.assertValueEqual(sounds(client.log, SoundEvents.AMETHYST_BLOCK_CHIME).size(), 2, Component.literal("the amethyst chime at each throw"));
+				helper.assertValueEqual(sounds(client.log, VeldarSound.STAR_BOUNCE.event()).size(), 2, Component.literal("the amethyst chime at each throw"));
 			}
 		}, "starfall");
 		helper.succeed();
@@ -572,7 +571,7 @@ public class CatchFallGameTest {
 					helper.assertTrue(!client.thrown.isEmpty(), what + ": thrown");
 					near(helper, client.thrown.getFirst().y, FallScene.speedFor(height), EPS, what + ": the speed");
 					helper.assertTrue(client.thrown.getFirst().y <= 1.1 + EPS, what + ": never above 1.1");
-					pitches.add(sounds(client.log, SoundEvents.AMETHYST_BLOCK_CHIME).getFirst().getPitch());
+					pitches.add(sounds(client.log, VeldarSound.STAR_BOUNCE.event()).getFirst().getPitch());
 				}
 			}, "starfall");
 		}

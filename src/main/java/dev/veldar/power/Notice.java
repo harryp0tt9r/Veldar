@@ -5,16 +5,20 @@ import org.jspecify.annotations.Nullable;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
+import dev.veldar.sign.Feedback;
 import dev.veldar.text.Cues;
 import dev.veldar.text.Cues.Cue;
-import dev.veldar.text.Texts;
 
-/**
- * What the player is told after a power fired or refused: a cue (a sound to him alone, Cues) or, for the few lines a
- * sound cannot carry, a text without the prefix «[Наследие]», which whoever sends it adds once. Action bar lines of one Z
- * press are merged by the dispatcher into one line joined by « · »; chat lines go out separately.
- */
-public record Notice(@Nullable Component text, Channel channel, @Nullable Cue cue) {
+/** Text is kept for diagnostic reports only. Players receive cues and signs. */
+public record Notice(@Nullable Component text, Channel channel, @Nullable Cue cue, @Nullable Feedback feedback) {
+	public Notice(@Nullable Component text, Channel channel, @Nullable Cue cue) {
+		this(text, channel, cue, null);
+	}
+
+	public static Notice sign(Feedback feedback) {
+		return new Notice(null, Channel.ACTION_BAR, null, feedback);
+	}
+
 	public enum Channel {
 		ACTION_BAR,
 		CHAT
@@ -35,11 +39,7 @@ public record Notice(@Nullable Component text, Channel channel, @Nullable Cue cu
 
 	public void send(ServerPlayer player) {
 		if (cue != null) Cues.play(player, cue);
-		if (text == null) return;
-		if (channel == Channel.ACTION_BAR) {
-			player.sendOverlayMessage(Texts.prefixed(text));
-		} else {
-			player.sendSystemMessage(Texts.prefixed(text));
-		}
+		if (feedback != null) feedback.show(player);
+		else if (text != null) Feedback.REFUSED.show(player);
 	}
 }

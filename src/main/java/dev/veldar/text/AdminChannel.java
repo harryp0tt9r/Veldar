@@ -14,10 +14,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import dev.veldar.Veldar;
-import dev.veldar.VeldarPermissions;
 
 /**
- * Messages for the people who run the server: chat to every online admin (OP or veldar.admin) and the log as [Veldar].
+ * Audit events go to the server log. Explicit commands answer their own source.
  * Reports of things that keep happening (void rescues) go through sendThrottled.
  */
 public final class AdminChannel {
@@ -36,12 +35,8 @@ public final class AdminChannel {
 		send(server, message, null);
 	}
 
-	// As send, but not to except: the admin the command's reply already reached (VeldarCommands.report)
+	// Keep the existing signature for audit callers that pass the command source.
 	public static void send(MinecraftServer server, Component message, @Nullable ServerPlayer except) {
-		Component line = Texts.prefixed(message);
-		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			if (player != except && VeldarPermissions.isAdmin(player)) player.sendSystemMessage(line);
-		}
 		String text = message.getString();
 		Veldar.LOGGER.info("[Veldar] {}", text);
 		synchronized (RECENT) {

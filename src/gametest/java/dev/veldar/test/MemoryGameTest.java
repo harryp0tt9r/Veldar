@@ -104,7 +104,7 @@ public class MemoryGameTest {
 				List<Object> sent = holder.sent();
 				helper.assertValueEqual(actionBar(sent), List.of(), Component.literal("no text line on a rise"));
 				helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).isEmpty(), "no chat line at all");
-				helper.assertValueEqual(sounds(sent), List.of("minecraft:block.amethyst_block.resonate 0.8 0.9"), Component.literal("the resonance"));
+				helper.assertValueEqual(sounds(sent), List.of("veldar:memory.rise 0.8 0.9"), Component.literal("the resonance"));
 				helper.assertValueEqual(sounds(near.sent()), List.of(), Component.literal("heard by the holder only"));
 			}, "great_serpent");
 		} finally {

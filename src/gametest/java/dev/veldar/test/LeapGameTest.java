@@ -18,7 +18,6 @@ import net.minecraft.network.protocol.game.ServerboundClientTickEndPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -29,6 +28,7 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
@@ -202,7 +202,7 @@ public class LeapGameTest {
 			s.helper.assertTrue(impulse.distanceTo(new Vec3(0, 1, 2.345)) < 0.002, "ground launch uses horizontal yaw, a friction allowance and fixed lift");
 			s.helper.assertTrue(sent.stream().anyMatch(ClientboundLevelParticlesPacket.class::isInstance), "gold takeoff arc");
 			s.helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-				.anyMatch(packet -> packet.getSound().value().equals(SoundEvents.BREEZE_JUMP)), "takeoff rush");
+				.anyMatch(packet -> packet.getSound().value().equals(VeldarSound.STAR_LEAP.event())), "takeoff rush");
 			eq(s, press(player), Outcome.ON_COOLDOWN, "immediate duplicate press cannot replace the flight");
 			for (int i = 0; i < 10; i++) tick(s);
 			move(s, 0.1, 0.0, true);

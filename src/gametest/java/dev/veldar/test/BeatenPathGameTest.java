@@ -23,7 +23,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -55,6 +54,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.combat.CombatClock;
@@ -1656,8 +1656,8 @@ public class BeatenPathGameTest {
 	// ----- Sparks
 
 	private static List<ClientboundLevelParticlesPacket> sparks(List<Object> sent) {
-		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle() instanceof DustParticleOptions dust
-			&& Math.abs(dust.getColor().x() - 0.749F) < 0.01F && Math.abs(dust.getColor().y() - 0.949F) < 0.01F && Math.abs(dust.getColor().z() - 0.9176F) < 0.01F).toList();
+		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle() instanceof Mote dust && dust.shape() == Mote.Shape.FEATHER
+			&& dust.rgb() == 0xBFF2EA).toList();
 	}
 
 	/**

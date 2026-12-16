@@ -9,7 +9,6 @@ import java.util.function.ToLongFunction;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -19,7 +18,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageSources;
@@ -47,6 +45,8 @@ import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.DamageHooks;
@@ -270,12 +270,11 @@ public class BerserkGameTest {
 			s.press();
 			List<Object> sent = s.owner.sent();
 			List<ClientboundLevelParticlesPacket> ring = TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream()
-				.filter(packet -> packet.particle() instanceof DustParticleOptions dust && Math.abs(dust.getColor().x() - 0x7A / 255.0F) < 0.01F
-					&& Math.abs(dust.getColor().y() - 0x5C / 255.0F) < 0.01F && Math.abs(dust.getColor().z() - 0x34 / 255.0F) < 0.01F)
+				.filter(packet -> packet.particle() instanceof Mote dust && dust.shape() == Mote.Shape.CINDER && dust.rgb() == 0x7A5C34)
 				.toList();
 			helper.assertValueEqual(ring.size(), 24, Component.literal("a ring of 24 points of resin"));
 			List<ClientboundSoundPacket> roars = TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-				.filter(packet -> packet.getSound().value().location().equals(SoundEvents.RAVAGER_ROAR.location())).toList();
+				.filter(packet -> packet.getSound().value().location().equals(VeldarSound.RESIN_ROAR.id())).toList();
 			helper.assertValueEqual(roars.size(), 1, Component.literal("one roar"));
 			helper.assertTrue(roars.getFirst().getPitch() > 1.0F, "high");
 		});

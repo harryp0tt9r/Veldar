@@ -4,9 +4,9 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.veldar.fx.Mote;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockGetter;
@@ -64,7 +64,7 @@ public final class FoundryBlock extends CraftingStationBlock {
 	@Override
 	public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
 		if (!state.getValue(LIT) || random.nextInt(8) != 0) return;
-		level.addParticle(ParticleTypes.SMOKE, pos.getX() + 0.5, pos.getY() + 1,
+		level.addParticle(Mote.HAZE, pos.getX() + 0.5, pos.getY() + 1,
 			pos.getZ() + 0.5, 0, 0.04, 0);
 	}
 

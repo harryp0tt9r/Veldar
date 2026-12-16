@@ -14,8 +14,6 @@ import java.util.function.ToLongFunction;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -43,6 +41,7 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.chase.Chase;
 import dev.veldar.combat.CanAffect;
@@ -649,9 +648,8 @@ public class PatrolGameTest {
 	// ----- The tell
 
 	private static List<ClientboundLevelParticlesPacket> moon(List<Object> sent) {
-		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle() instanceof DustParticleOptions dust
-			&& Math.abs(dust.getColor().x() - 0xB9 / 255.0F) < 0.01F && Math.abs(dust.getColor().y() - 0xC6 / 255.0F) < 0.01F
-			&& Math.abs(dust.getColor().z() - 0xF2 / 255.0F) < 0.01F).toList();
+		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle() instanceof Mote dust && dust.shape() == Mote.Shape.FEATHER
+			&& dust.rgb() == 0xB9C6F2).toList();
 	}
 
 	/**

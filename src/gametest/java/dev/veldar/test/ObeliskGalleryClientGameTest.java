@@ -62,6 +62,9 @@ public final class ObeliskGalleryClientGameTest implements FabricClientGameTest 
 				BlockPos row = origin.east(36);
 				light(world, 6000);
 				capture(context, world, row, all, 0, all.length, "void_obelisks_day");
+				for (int i = 0; i < all.length; i++) {
+					capture(context, world, row.east(i * SPACING), all, i, 1, "void_detail_" + all[i].getSerializedName());
+				}
 				light(world, 18000);
 				capture(context, world, row, all, 0, all.length, "void_obelisks_night");
 				light(world, 6000);
@@ -126,6 +129,7 @@ public final class ObeliskGalleryClientGameTest implements FabricClientGameTest 
 		shot(context, world, meadow, ACTIVE, "obelisk_meadow_day");
 		light(world, 18000);
 		shot(context, world, meadow, ACTIVE, "obelisk_meadow_night");
+		forestRow(context, world, meadow);
 
 		BlockPos slab = meadow.east(46).above(13);
 		world.getServer().runOnServer(server -> {
@@ -177,6 +181,34 @@ public final class ObeliskGalleryClientGameTest implements FabricClientGameTest 
 		point(world, slab.east(4), 1.05, 9.8, .9);
 		for (int i = 0; i < stages.length; i++) waitForStage(context, slab.east(i * 2), stages[i]);
 		shot(context, world, slab, REST, "obelisk_lifecycle");
+	}
+
+	private static void forestRow(ClientGameTestContext context, TestSingleplayerContext world, BlockPos meadow) {
+		var forms = GraveAppearance.VOID_FORMS;
+		var start = meadow.west(5);
+		world.getServer().runOnServer(server -> {
+			var level = world.getConnection().getServerPlayer().level();
+			level.removeBlock(meadow.above(), false);
+			level.removeBlock(meadow, false);
+			for (int x = -9; x <= 9; x += 3) {
+				tree(level, meadow.offset(x, 0, -6), 4 + Math.floorMod(x, 4));
+			}
+			for (int i = 0; i < forms.size(); i++) {
+				var lower = start.east(i * SPACING);
+				level.setBlockAndUpdate(lower.below(), taintedTurf());
+				setColumn(level, lower, forms.get(i));
+			}
+		});
+		point(world, meadow, .35, 11.3, .76);
+		for (int i = 0; i < forms.size(); i++) {
+			var lower = start.east(i * SPACING);
+			stage(world, lower, BLOOM);
+			waitForStage(context, lower, BLOOM);
+		}
+		light(world, 6000);
+		screenshot(context, world, "void_forest_row_day");
+		light(world, 13500);
+		screenshot(context, world, "void_forest_row_dusk");
 	}
 
 	private static int meadowHeight(int x, int z) {
@@ -246,7 +278,7 @@ public final class ObeliskGalleryClientGameTest implements FabricClientGameTest 
 	private static void capture(ClientGameTestContext context, TestSingleplayerContext world,
 			BlockPos start, GraveAppearance[] appearances, int first, int count, String name) {
 		int span = (count - 1) * SPACING;
-		double distance = count == 1 ? 4.9 : count == 8 ? 16.0 : count == 6 ? 13.2 : 8.0;
+		double distance = count == 1 ? 4.9 : count == 8 ? 16.0 : count == 6 ? 11.4 : 8.0;
 		double offset = count == 1 ? 1.6 : distance * .11;
 		world.getServer().runOnServer(server -> {
 			var level = world.getConnection().getServerPlayer().level();
@@ -332,11 +364,16 @@ public final class ObeliskGalleryClientGameTest implements FabricClientGameTest 
 				tree(level, start.offset(4 + Math.floorMod(i * 5, 10), 0, z - 1), 4 + (i + 1) % 2);
 			}
 			for (int i = 0; i < 3; i++) tree(level, start.offset((i - 1) * 7 - 1, 0, -23), 5);
+			tree(level, start.offset(1, 0, -19), 6);
+			tree(level, start.offset(-2, 0, -16), 5);
 			setColumn(level, start.offset(2, 0, -5), GraveAppearance.FRAGMENTS);
 			view(world.getConnection().getServerPlayer(), start, new Vec3(0, 3.5, 9.7), new Vec3(0, 1.4, -8));
 		});
 		stage(world, start.offset(2, 0, -5), BLOOM);
 		shot(context, world, start.offset(2, 0, -5), BLOOM, "void_forest_transition");
+		world.getServer().runOnServer(server -> view(world.getConnection().getServerPlayer(), start,
+			new Vec3(1, .85, 4.6), new Vec3(1.35, .95, -5)));
+		screenshot(context, world, "void_forest_path");
 	}
 
 	private static void reviewStages(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start) {
@@ -347,9 +384,11 @@ public final class ObeliskGalleryClientGameTest implements FabricClientGameTest 
 			}
 			for (int i = 0; i < 3; i++) {
 				BlockPos center = start.east((i - 1) * 5);
-				for (int z = -1; z <= 1; z++) {
+				// Give the trunk and the fern the same stage, including the far row behind the tree.
+				for (int z = -2; z <= 1; z++) {
 					for (int x = -1; x <= 1; x++) {
-						if (i == 2 || i == 1 && Math.abs(x) + Math.abs(z) <= 1 || x == 0 && z == 0) {
+						int distance = Math.abs(x) + Math.min(Math.abs(z), Math.abs(z + 1));
+						if (i == 2 || distance <= i) {
 							level.setBlock(center.offset(x, -1, z), taintedTurf(), Block.UPDATE_CLIENTS);
 						}
 					}
@@ -366,17 +405,18 @@ public final class ObeliskGalleryClientGameTest implements FabricClientGameTest 
 			var expected = BlackenedGround.VisualStage.values()[i];
 			context.waitFor(mc -> BlackenedGround.isBlackened(mc.level.getBlockState(center.below()))
 				&& BlackenedGround.visualStage(mc.level, center.below()) == expected
+				&& BlackenedGround.visualStage(mc.level, center.north().below()) == expected
 				&& mc.level.getBlockState(center).is(Blocks.FERN), 100);
 		}
 		screenshot(context, world, "void_three_stages");
-		// Five individual views with the same camera and light.
+		// Individual views with the same camera and light.
 		BlockPos exhibits = start.south(35);
 		world.getServer().runOnServer(server -> {
 			ServerLevel level = world.getConnection().getServerPlayer().level();
-			for (BlockPos pos : BlockPos.betweenClosed(exhibits.offset(-7, -2, -4), exhibits.offset(32, -2, 8))) {
+			for (BlockPos pos : BlockPos.betweenClosed(exhibits.offset(-7, -2, -4), exhibits.offset(39, -2, 8))) {
 				level.setBlock(pos, Blocks.CONCRETE.gray().defaultBlockState(), Block.UPDATE_CLIENTS);
 			}
-			for (int i = 0; i < 5; i++) {
+			for (int i = 0; i < 6; i++) {
 				BlockPos stand = exhibits.east(i * 7);
 				for (BlockPos pos : BlockPos.betweenClosed(stand.offset(-1, -1, -1), stand.offset(1, -1, 1))) {
 					level.setBlockAndUpdate(pos, taintedTurf());
@@ -384,14 +424,15 @@ public final class ObeliskGalleryClientGameTest implements FabricClientGameTest 
 			}
 			BlockState[] blocks = { Blocks.OAK_LOG.defaultBlockState(),
 				Blocks.BIRCH_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true),
-				taintedTurf(), VeldarBlocks.BLACKENED_EARTH.defaultBlockState(), Blocks.FERN.defaultBlockState() };
+				taintedTurf(), VeldarBlocks.BLACKENED_EARTH.defaultBlockState(), Blocks.FERN.defaultBlockState(),
+				VeldarBlocks.BLACKENED_STONE.defaultBlockState() };
 			for (int i = 0; i < blocks.length; i++) {
 				BlockPos stand = exhibits.east(i * 7);
 				level.setBlockAndUpdate(stand, blocks[i]);
 				if (i == 0) level.setBlockAndUpdate(stand.above(), Blocks.SPRUCE_LOG.defaultBlockState());
 			}
 		});
-		String[] names = { "log", "leaves", "turf", "soil", "plant" };
+		String[] names = { "log", "leaves", "turf", "soil", "plant", "rock" };
 		for (int i = 0; i < names.length; i++) {
 			BlockPos stand = exhibits.east(i * 7);
 			world.getServer().runOnServer(server -> view(world.getConnection().getServerPlayer(), stand,

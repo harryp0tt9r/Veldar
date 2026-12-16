@@ -12,14 +12,11 @@ import java.util.function.ToIntFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -32,6 +29,8 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.LoadoutService;
@@ -49,8 +48,8 @@ public final class Bulwark {
 	private static final int RECENT_ATTACK_TICKS = 600;
 	private static final int CHAIN_PERIOD = 4;
 	private static final double CHAIN_SPACING = 0.62;
-	private static final DustParticleOptions DARK_LINK = new DustParticleOptions(HeavyHit.DUST_COLOR, 0.95F);
-	private static final DustParticleOptions LIGHT_LINK = new DustParticleOptions(0xD57C58, 0.85F);
+	private static final Mote DARK_LINK = Mote.Shape.LINK.of(HeavyHit.DUST_COLOR, 0.95F);
+	private static final Mote LIGHT_LINK = Mote.Shape.LINK.of(0xD57C58, 0.85F);
 	private static final Map<ServerPlayer, Window> OUTGOING = new HashMap<>();
 	private static final Map<ServerPlayer, LinkedHashSet<Window>> INCOMING = new HashMap<>();
 	private static final Map<HitPair, Integer> RECENT_ATTACKS = new HashMap<>();
@@ -134,7 +133,7 @@ public final class Bulwark {
 			INCOMING.computeIfAbsent(ally, id -> new LinkedHashSet<>()).add(window);
 			chain(window, ally, 0);
 		}
-		window.level.playSound(null, owner.getX(), owner.getY(), owner.getZ(), SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 0.8F, 0.75F);
+		window.level.playSound(null, owner.getX(), owner.getY(), owner.getZ(), VeldarSound.IRON_RAISE.event(), SoundSource.PLAYERS, 0.8F, 0.75F);
 		return EffectResult.success();
 	}
 
@@ -151,7 +150,7 @@ public final class Bulwark {
 		if (absorbed <= 0) return amount;
 		window.remaining -= absorbed;
 		Vec3 at = chest(owner);
-		window.level.playSound(null, at.x, at.y, at.z, SoundEvents.IRON_HIT, SoundSource.PLAYERS, 0.9F, 1.4F);
+		window.level.playSound(null, at.x, at.y, at.z, VeldarSound.IRON_ABSORB.event(), SoundSource.PLAYERS, 0.9F, 1.4F);
 		window.level.sendParticles(LIGHT_LINK, at.x, at.y, at.z, 12, 0.38, 0.25, 0.38, 0);
 		afterSpend(window);
 		return amount - absorbed;
@@ -164,8 +163,8 @@ public final class Bulwark {
 	private static void afterSpend(Window window) {
 		if (window.remaining <= 0) {
 			Vec3 at = chest(window.owner);
-			window.level.playSound(null, at.x, at.y, at.z, SoundEvents.IRON_BREAK, SoundSource.PLAYERS, 1.0F, 0.95F);
-			window.level.sendParticles(ParticleTypes.POOF, at.x, at.y, at.z, 10, 0.35, 0.3, 0.35, 0.08);
+			window.level.playSound(null, at.x, at.y, at.z, VeldarSound.IRON_EXHAUST.event(), SoundSource.PLAYERS, 1.0F, 0.95F);
+			window.level.sendParticles(Mote.HAZE, at.x, at.y, at.z, 10, 0.35, 0.3, 0.35, 0.08);
 			end(window);
 		} else if (!valid(window, now(window.level.getServer()))) {
 			end(window);
@@ -278,7 +277,7 @@ public final class Bulwark {
 		if (!accepted || !oath.accepted()) return false;
 		if (explosion != null && explosion.target == ally && explosion.source == original) explosion.intercepted = true;
 		Vec3 hit = ally.position().lerp(window.owner.position(), 0.5);
-		window.level.playSound(null, hit.x, hit.y + 0.9, hit.z, SoundEvents.CHAIN_HIT, SoundSource.PLAYERS, 1.15F, 1.3F);
+		window.level.playSound(null, hit.x, hit.y + 0.9, hit.z, VeldarSound.IRON_TRANSFER.event(), SoundSource.PLAYERS, 1.15F, 1.3F);
 		sparks(window.level, ally);
 		sparks(window.level, window.owner);
 		if (window.remaining > 0 && !valid(window, now(window.level.getServer()))) end(window);
@@ -338,7 +337,7 @@ public final class Bulwark {
 		if (windows != null && windows.remove(window) && windows.isEmpty()) INCOMING.remove(ally);
 		ServerPlayer at = ally.level() == window.level ? ally : window.owner;
 		if (at.level() == window.level) {
-			window.level.playSound(null, at.getX(), at.getY(), at.getZ(), SoundEvents.CHAIN_BREAK, SoundSource.PLAYERS, 0.8F, 1.55F);
+			window.level.playSound(null, at.getX(), at.getY(), at.getZ(), VeldarSound.IRON_SNAP.event(), SoundSource.PLAYERS, 0.8F, 1.55F);
 		}
 	}
 
@@ -371,7 +370,7 @@ public final class Bulwark {
 		for (int index = 1; index < links; index++) {
 			double t = (double) index / links;
 			Vec3 point = from.lerp(to, t).add(0, -0.75 * t * (1 - t), 0);
-			DustParticleOptions dust = (index + age / CHAIN_PERIOD) % 2 == 0 ? DARK_LINK : LIGHT_LINK;
+			Mote dust = (index + age / CHAIN_PERIOD) % 2 == 0 ? DARK_LINK : LIGHT_LINK;
 			window.level.sendParticles(dust, point.x, point.y, point.z, 1, 0.02, 0.02, 0.02, 0);
 		}
 	}
@@ -382,6 +381,6 @@ public final class Bulwark {
 
 	private static void sparks(ServerLevel level, ServerPlayer player) {
 		Vec3 at = chest(player);
-		level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z, 7, 0.2, 0.16, 0.2, 0.12);
+		level.sendParticles(Mote.ARC, at.x, at.y, at.z, 7, 0.2, 0.16, 0.2, 0.12);
 	}
 }

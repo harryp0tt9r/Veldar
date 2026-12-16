@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
@@ -14,17 +15,11 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import net.minecraft.core.UUIDUtil;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ColorParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
@@ -36,6 +31,8 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.ArtifactSchema;
@@ -47,10 +44,10 @@ import dev.veldar.data.VeldarAttachments;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.KeyPressHandler;
-import dev.veldar.power.Notice;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.text.Cues;
-import dev.veldar.text.Texts;
+import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignService;
 
 public final class Recall {
 	public static final Identifier POWER = Veldar.id("recall");
@@ -148,8 +145,8 @@ public final class Recall {
 		List<Identifier> missing = staged.stream().filter(id -> !RecallSource.onRecipient(player, id, registry.entry(id).instance(), registry)).toList();
 		if (missing.isEmpty()) return refuse(player, "held");
 		int remaining = remaining(player);
-		if (remaining > 0) return refuse(player, "cooldown", Texts.duration(remaining));
-		if (!canPay(player)) return refuse(player, "ether", ManaService.centi(player) / 100);
+		if (remaining > 0) return refuse(player, "cooldown");
+		if (!canPay(player)) return refuse(player, "ether");
 		List<Integer> slots = destinations(player);
 		if (slots.isEmpty()) return refuse(player, "full");
 
@@ -390,20 +387,27 @@ public final class Recall {
 		}
 	}
 
-	private static boolean refuse(ServerPlayer player, String reason, Object... args) {
-		Notice.actionBar(Component.translatable("veldar.recall." + reason, args)).send(player);
+	private static boolean refuse(ServerPlayer player, String reason) {
+		SignService.set(player, POWER.withSuffix(reason.equals("cooldown") ? "_wait" : "_refused"), 30, 30, Sign.NO_NUMBER);
 		Cues.play(player, reason.equals("ether") ? Cues.Cue.NOT_ENOUGH : Cues.Cue.REFUSE);
 		return false;
 	}
 
 	private static void success(ServerPlayer player, List<RecallJournal.Move> moves) {
 		player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
-		Component names = ComponentUtils.formatList(moves, Component.literal(" · "), move -> Artifacts.label(move.stack()));
-		Notice.actionBar(Component.translatable("veldar.recall.success", names)).send(player);
-		for (RecallJournal.Move move : moves) showTransfer(player, move);
+		SignService.set(player, POWER.withSuffix("_success"), 30, 30, moves.size() > 1 ? moves.size() : Sign.NO_NUMBER);
+		// Several masters can share a grave. Keep each colour but sound each endpoint once.
+		var endpoints = new LinkedHashSet<Vec3>();
+		endpoints.add(player.position());
+		for (RecallJournal.Move move : moves) {
+			var source = RecallSource.visualPosition(move.source());
+			endpoints.add(source);
+			showTransfer(player, move, source);
+		}
+		for (Vec3 at : endpoints) soundTransfer(player.level(), at);
 	}
 
-	private static void showTransfer(ServerPlayer player, RecallJournal.Move move) {
+	private static void showTransfer(ServerPlayer player, RecallJournal.Move move, Vec3 source) {
 		int color = switch (move.master().getPath()) {
 			case "lodestar" -> 0xB57BFF;
 			case "earth_rumble" -> 0x5C6B7A;
@@ -417,23 +421,25 @@ public final class Recall {
 		};
 		ServerLevel level = player.level();
 		Vec3 destination = player.position();
-		Vec3 source = RecallSource.visualPosition(move.source());
 		flash(level, destination, color);
 		flash(level, source, color);
-		level.sendParticles(ColorParticleOption.create(ParticleTypes.FLASH, color), destination.x, destination.y + 0.6, destination.z, 1, 0, 0, 0, 0);
+		level.sendParticles(Mote.Shape.SEAL.of(color, 1F), destination.x, destination.y + 0.6, destination.z, 1, 0, 0, 0, 0);
 		move.source().holder().ifPresent(holder -> {
 			ServerPlayer previous = level.getServer().getPlayerList().getPlayer(holder);
 			if (previous != null && previous != player) {
-				Notice.actionBar(Component.translatable("veldar.recall.holder", Artifacts.label(move.stack()))).send(previous);
+				SignService.set(previous, POWER.withSuffix("_holder"), 30, 30, Sign.NO_NUMBER);
 			}
 		});
 	}
 
-	private static void flash(ServerLevel level, Vec3 at, int color) {
-		level.playSound(null, at.x, at.y, at.z, SoundEvents.TRIDENT_RETURN, SoundSource.PLAYERS, 1.5F, 1.2F);
+	private static void soundTransfer(ServerLevel level, Vec3 at) {
+		level.playSound(null, at.x, at.y, at.z, VeldarSound.RECALL_CALL.event(), SoundSource.PLAYERS, 1.5F, 1.2F);
 		THUNDER.add(new Thunder(level, at, level.getServer().getTickCount() + 2));
-		level.sendParticles(ParticleTypes.ELECTRIC_SPARK, at.x, at.y + 1, at.z, 12, 0.3, 0.6, 0.3, 0.05);
-		DustParticleOptions dust = new DustParticleOptions(color, 1.2F);
+	}
+
+	private static void flash(ServerLevel level, Vec3 at, int color) {
+		level.sendParticles(Mote.ARC, at.x, at.y + 1, at.z, 12, 0.3, 0.6, 0.3, 0.05);
+		Mote dust = Mote.Shape.FACET.of(color, 1.2F);
 		for (int i = 0; i < 12; i++) {
 			double angle = i * Math.PI / 6;
 			level.sendParticles(dust, at.x + Math.cos(angle), at.y + 0.1, at.z + Math.sin(angle), 1, 0, 0, 0, 0);
@@ -444,7 +450,7 @@ public final class Recall {
 		THUNDER.removeIf(sound -> {
 			if (server.getTickCount() < sound.tick()) return false;
 			Vec3 at = sound.point();
-			sound.level().playSound(null, at.x, at.y, at.z, SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 1.5F, 1.2F);
+			sound.level().playSound(null, at.x, at.y, at.z, VeldarSound.RECALL_RETURN.event(), SoundSource.PLAYERS, 1.5F, 1.2F);
 			return true;
 		});
 	}

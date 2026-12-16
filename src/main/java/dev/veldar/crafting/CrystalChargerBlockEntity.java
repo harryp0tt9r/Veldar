@@ -19,6 +19,8 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
 import dev.veldar.Veldar;
+import dev.veldar.fx.Mote;
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.mana.ManaService;
 
@@ -40,6 +42,7 @@ public final class CrystalChargerBlockEntity extends BlockEntity {
 		item = held.consumeAndReturn(1, player);
 		remainingTicks = settings.chargeTicks();
 		update();
+		accent(VeldarSound.STATION_INSERT, crystalColor, 4);
 		return true;
 	}
 
@@ -51,9 +54,11 @@ public final class CrystalChargerBlockEntity extends BlockEntity {
 	ItemStack take() {
 		ItemStack taken = item;
 		if (taken.isEmpty()) return taken;
+		int color = crystalColor;
 		item = ItemStack.EMPTY;
 		remainingTicks = 0;
 		update();
+		accent(VeldarSound.STATION_TAKE, color, 3);
 		return taken;
 	}
 
@@ -67,9 +72,17 @@ public final class CrystalChargerBlockEntity extends BlockEntity {
 		if (remainingTicks == 0) {
 			item.set(VeldarComponents.CRYSTAL_CHARGED, Unit.INSTANCE);
 			update();
+			accent(VeldarSound.STATION_CHARGED, crystalColor, 10);
 		} else {
 			setChanged();
 		}
+	}
+
+	private void accent(VeldarSound cue, int color, int count) {
+		if (!(level instanceof ServerLevel server)) return;
+		var cap = server.getBlockState(worldPosition.above());
+		boolean full = cap.is(getBlockState().getBlock()) && cap.getValue(CrystalChargerBlock.HALF) == DoubleBlockHalf.UPPER;
+		StationEffects.play(server, worldPosition, full ? 1 : .735, cue, Mote.Shape.STAR.of(color, .82F), count);
 	}
 
 	private void update() {

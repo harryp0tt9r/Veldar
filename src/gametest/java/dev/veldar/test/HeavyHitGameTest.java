@@ -2,14 +2,12 @@ package dev.veldar.test;
 
 import java.util.List;
 
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -27,6 +25,8 @@ import net.minecraft.world.level.GameType;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.combat.DamageHooks;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.DripService;
@@ -99,11 +99,11 @@ public class HeavyHitGameTest {
 				helper.assertTrue(CooldownService.ready(w, HEAVY_HIT), "no cooldown of its own");
 				List<Object> sent = s.wearer.sent();
 				List<ClientboundLevelParticlesPacket> dust = TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream()
-					.filter(p -> p.particle() instanceof DustParticleOptions).toList();
+					.filter(p -> p.particle() instanceof Mote mote && mote.shape() == Mote.Shape.LINK).toList();
 				helper.assertTrue(!dust.isEmpty() && dust.stream().allMatch(p -> Math.abs(p.x() - w.getX()) < 1.0E-6 && p.y() > w.getY() && p.y() < w.getY() + 1.8),
 					"rust-red dust on the chest: " + dust.size());
 				List<ClientboundSoundPacket> chain = TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-					.filter(p -> p.getSound().value().location().equals(SoundEvents.CHAIN_HIT.location())).toList();
+					.filter(p -> p.getSound().value().location().equals(VeldarSound.IRON_STRIKE.id())).toList();
 				helper.assertValueEqual(chain.size(), 1, Component.literal("one clink"));
 				helper.assertValueEqual(chain.getFirst().getVolume(), 0.5F, Component.literal("quiet: about 8 blocks"));
 				helper.assertTrue(w.getActiveEffects().isEmpty(), "no vanilla effect");
@@ -134,7 +134,7 @@ public class HeavyHitGameTest {
 
 	private static long chains(List<Object> sent) {
 		return TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-			.filter(p -> p.getSound().value().location().equals(SoundEvents.CHAIN_HIT.location())).count();
+			.filter(p -> p.getSound().value().location().equals(VeldarSound.IRON_STRIKE.id())).count();
 	}
 
 	// The cut is at most 3: a blow of 20 does 17; a blow of 12 is the point where a quarter is 3

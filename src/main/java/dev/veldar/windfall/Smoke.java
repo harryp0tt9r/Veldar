@@ -3,8 +3,6 @@ package dev.veldar.windfall;
 import java.util.Comparator;
 import java.util.List;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,6 +20,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.mixin.MeleeAttackGoalAccessor;
@@ -37,7 +36,7 @@ import dev.veldar.text.Cues.Cue;
 /** Дымокур, the second stage of Бурелом. Delays an active attack goal without stopping it. */
 public final class Smoke {
 	public static final Identifier POWER = Veldar.id("smoke");
-	private static final DustParticleOptions DUST = new DustParticleOptions(Berserk.RESIN, 1.35F);
+	private static final Mote DUST = Mote.Shape.CINDER.of(Berserk.RESIN, 1.35F);
 
 	private Smoke() {
 	}
@@ -69,7 +68,7 @@ public final class Smoke {
 		for (Mob mob : nearby) {
 			if (!interrupt(mob, pause, ready)) continue;
 			Vec3 at = mob.getBoundingBox().getCenter();
-			player.level().sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y, at.z, 8, 0.22, 0.28, 0.22, 0.02);
+			player.level().sendParticles(Mote.SMOKE, at.x, at.y, at.z, 8, 0.22, 0.28, 0.22, 0.02);
 			if (++interrupted == limit) break;
 		}
 		if (interrupted == 0) return EffectResult.refused(Notice.cue(Cue.REFUSE));
@@ -122,7 +121,7 @@ public final class Smoke {
 				Vec3 at = start.add(direction.scale(radius * step / 3));
 				if (!unobstructed(player, start, at)) break;
 				level.sendParticles(DUST, at.x, at.y, at.z, 2, 0.13, 0.22, 0.13, 0);
-				level.sendParticles(ParticleTypes.SMOKE, at.x, at.y + 0.18, at.z, 2, 0.12, 0.16, 0.12, 0.008);
+				level.sendParticles(Mote.HAZE, at.x, at.y + 0.18, at.z, 2, 0.12, 0.16, 0.12, 0.008);
 			}
 		}
 	}

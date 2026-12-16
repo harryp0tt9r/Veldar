@@ -766,7 +766,7 @@ public class MemoryHooksGameTest {
 				helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).stream().noneMatch(ClientboundSystemChatPacket::overlay),
 					"no action bar line");
 				helper.assertValueEqual(TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-					.map(packet -> packet.getSound().value().location().toString()).filter(id -> id.contains("amethyst_block.resonate")).count(), 1L,
+					.map(packet -> packet.getSound().value().location().toString()).filter(id -> id.equals("veldar:memory.rise")).count(), 1L,
 					Component.literal("the resonance"));
 			} finally {
 				MemoryHooks.release(c.player().getUUID());

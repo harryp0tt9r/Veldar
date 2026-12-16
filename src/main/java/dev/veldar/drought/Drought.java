@@ -13,8 +13,6 @@ import java.util.function.ToLongFunction;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.Holder;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -39,6 +37,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.combat.DamageHooks;
@@ -412,7 +411,7 @@ public final class Drought {
 	private static void witherDust(ServerLevel level, Mob mob, int count, float size) {
 		double width = mob.getBbWidth() * 0.6;
 		double height = mob.getBbHeight();
-		level.sendParticles(new DustParticleOptions(WITHERING_ASH, size),
+		level.sendParticles(Mote.Shape.ASH.of(WITHERING_ASH, size),
 			mob.getX(), mob.getY() + height * 0.65, mob.getZ(), count, width, height * 0.35, width, 0.0);
 	}
 
@@ -474,8 +473,8 @@ public final class Drought {
 			if (dry.withering != null) witherDust(level, mob, 14, 1.3F);
 			double width = mob.getBbWidth() * 0.45;
 			double height = mob.getBbHeight();
-			level.sendParticles(new DustParticleOptions(ASH, 0.9F), mob.getX(), mob.getY() + height * 0.85, mob.getZ(), 2 + dry.stacks * 2, width, height * 0.15, width, 0.0);
-			level.sendParticles(ParticleTypes.ASH, mob.getX(), mob.getY() + height * 0.9, mob.getZ(), dry.stacks, width, height * 0.1, width, 0.0);
+			level.sendParticles(Mote.Shape.ASH.of(ASH, 0.9F), mob.getX(), mob.getY() + height * 0.85, mob.getZ(), 2 + dry.stacks * 2, width, height * 0.15, width, 0.0);
+			level.sendParticles(Mote.FLAKE, mob.getX(), mob.getY() + height * 0.9, mob.getZ(), dry.stacks, width, height * 0.1, width, 0.0);
 		}
 	}
 
@@ -510,12 +509,12 @@ public final class Drought {
 		int room = rules.spreadPerTick() - spreadUsed;
 		Vec3 at = dying.position();
 		double radius = rules.spreadRadius();
-		level.sendParticles(new DustParticleOptions(ASH, 1.5F), at.x, at.y + dying.getBbHeight() * 0.5, at.z, 24, 0.4, dying.getBbHeight() * 0.3, 0.4, 0.0);
+		level.sendParticles(Mote.Shape.ASH.of(ASH, 1.5F), at.x, at.y + dying.getBbHeight() * 0.5, at.z, 24, 0.4, dying.getBbHeight() * 0.3, 0.4, 0.0);
 		if (room <= 0) return;
 		for (Mob receiver : ashTargets(level, dying, radius, CanAffect::enemy)) {
 			if (room <= 0) break;
 			lay(receiver, rules.spreadStacks(), owner);
-			level.sendParticles(new DustParticleOptions(ASH, 1.1F), receiver.getX(), receiver.getY() + receiver.getBbHeight() * 0.6, receiver.getZ(), 8, 0.3, 0.3, 0.3, 0.0);
+			level.sendParticles(Mote.Shape.ASH.of(ASH, 1.1F), receiver.getX(), receiver.getY() + receiver.getBbHeight() * 0.6, receiver.getZ(), 8, 0.3, 0.3, 0.3, 0.0);
 			spreadUsed++;
 			room--;
 		}

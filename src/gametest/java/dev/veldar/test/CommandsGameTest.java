@@ -146,7 +146,7 @@ public class CommandsGameTest {
 				List<ItemStack> given = stacksOf(a.player(), VeldarItems.GREAT_SERPENT);
 				helper.assertTrue(given.size() == 1 && Artifacts.data(given.getFirst()).instance().equals(entry.instance()),
 					"the genuine instance in the inventory: " + given);
-				helper.assertTrue(AdminChannel.recent().contains("Полоз: владелец - " + name + ", ступень 1."), "reported to admins and the log");
+				helper.assertTrue(AdminChannel.recent().contains("Полоз: владелец - " + name + ", ступень 1."), "reported to the log");
 
 				expectFailure(helper, server, console(server), "veldar give полоз " + name,
 					"Полоз: уже есть владелец - " + name + ". Выдать новую: /veldar give great_serpent " + name + " reissue");
@@ -1212,10 +1212,11 @@ public class CommandsGameTest {
 				server.getCommands().performPrefixedCommand(sender.createCommandSourceStack(), command);
 				heardOnce(helper, a, b, command, "[Наследие] " + name + ": владелец - " + y.name() + ", ступень 0.");
 				helper.assertTrue(Artifacts.data(other.getMainHandItem()).isOwner(y.id()), "the stack of the player it ran as");
-				// From the console every online admin hears it, the player it ran as included
+				// A console command leaves only the audit record for online players.
 				command = "execute as " + other.getUUID() + " run veldar stage hand 1";
 				server.getCommands().performPrefixedCommand(console(server), command);
-				heardOnce(helper, a, b, command, "[Наследие] " + name + ": ступень 1 «очнулась».");
+				helper.assertTrue(chats(a.sent()).isEmpty() && chats(b.sent()).isEmpty(), "no console audit in chat");
+				helper.assertValueEqual(AdminChannel.recent().getLast(), name + ": ступень 1 «очнулась».", Component.literal("console audit"));
 			}, "great_serpent");
 		} finally {
 			TestUtil.deop(server, a.player().nameAndId());
@@ -1226,10 +1227,10 @@ public class CommandsGameTest {
 		helper.succeed();
 	}
 
-	// Both admins got the line once since the last look, and the log has it last
+	// Only the command sender gets the reply, and the log has it last.
 	private static void heardOnce(GameTestHelper helper, TestUtil.Connected a, TestUtil.Connected b, String command, String line) {
 		helper.assertValueEqual(chats(a.sent()), List.of(line), Component.literal(command + ": the sender"));
-		helper.assertValueEqual(chats(b.sent()), List.of(line), Component.literal(command + ": the other admin"));
+		helper.assertValueEqual(chats(b.sent()), List.of(), Component.literal(command + ": the other admin"));
 		helper.assertValueEqual(AdminChannel.recent().getLast(), line.substring("[Наследие] ".length()), Component.literal(command + ": the log"));
 	}
 

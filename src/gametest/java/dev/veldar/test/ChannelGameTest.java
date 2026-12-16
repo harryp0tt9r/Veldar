@@ -9,9 +9,6 @@ import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.particles.ColorParticleOption;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -37,6 +34,7 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.artifact.Grant;
 import dev.veldar.channel.Channel;
 import dev.veldar.channel.ChannelBehaviour;
@@ -83,7 +81,7 @@ import dev.veldar.text.Cues.Cue;
 public class ChannelGameTest {
 	private static final Identifier HEARTH_PATH = ChannelScene.HEARTH_PATH;
 	// The colour of the star, as the dust packets carry it
-	private static final float AMETHYST_RED = 0xB5 / 255.0F;
+	private static final int AMETHYST_RGB = 0xB57BFF;
 
 	private static List<String> steps(DispatchReport report) {
 		return report.steps().stream().map(s -> s.power().getPath() + " " + s.outcome()).toList();
@@ -1157,15 +1155,15 @@ public class ChannelGameTest {
 			helper.assertValueEqual(s.channel().columnPasses(), 1, Component.literal("the column at tick 10"));
 			List<ClientboundLevelParticlesPacket> column = ChannelScene.particles(watcher.sent());
 			helper.assertTrue(column.stream().anyMatch(p -> dust(p, 1.6F)), "the observer sees the column");
-			helper.assertTrue(column.stream().allMatch(p -> p.particle() instanceof DustParticleOptions d && d.getScale() == 1.6F
-				|| p.particle() == ParticleTypes.END_ROD), "and nothing of the ring: " + column.stream().map(p -> p.particle().toString()).distinct().toList());
+			helper.assertTrue(column.stream().allMatch(p -> p.particle() instanceof Mote d && d.shape() == Mote.Shape.FACET && d.scale() == 1.6F
+				|| p.particle().equals(Mote.GLINT)), "and nothing of the ring: " + column.stream().map(p -> p.particle().toString()).distinct().toList());
 			double top = column.stream().filter(p -> dust(p, 1.6F)).mapToDouble(ClientboundLevelParticlesPacket::y).max().orElse(0);
 			double bottom = column.stream().filter(p -> dust(p, 1.6F)).mapToDouble(ClientboundLevelParticlesPacket::y).min().orElse(0);
 			helper.assertTrue(Math.abs(bottom - (s.hearth.getY() + 1.0)) < 1.0E-6, "it rises from the top of the Hearth: " + bottom);
 			helper.assertTrue(Math.abs(top - (s.hearth.getY() + 12.0)) < 1.0E-6, "12 blocks of it: " + top);
 			helper.assertTrue(column.stream().allMatch(p -> Math.abs(p.x() - (s.hearth.getX() + 0.5)) < 1.0E-6 && Math.abs(p.z() - (s.hearth.getZ() + 0.5)) < 1.0E-6),
 				"over the middle of the Hearth");
-			helper.assertTrue(column.stream().filter(p -> dust(p, 1.6F)).allMatch(p -> Math.abs(((DustParticleOptions) p.particle()).getColor().x() - AMETHYST_RED) < 0.01),
+			helper.assertTrue(column.stream().filter(p -> dust(p, 1.6F)).allMatch(p -> ((Mote) p.particle()).rgb() == AMETHYST_RGB),
 				"in the amethyst of the star");
 			s.ticks(3);
 			helper.assertValueEqual(s.channel().columnPasses(), 1, Component.literal("not drawn again before the fourth tick"));
@@ -1214,7 +1212,7 @@ public class ChannelGameTest {
 	}
 
 	private static boolean dust(ClientboundLevelParticlesPacket packet, float scale) {
-		return packet.particle() instanceof DustParticleOptions d && d.getScale() == scale;
+		return packet.particle() instanceof Mote d && d.shape() == Mote.Shape.FACET && d.scale() == scale;
 	}
 
 	/**
@@ -1235,13 +1233,13 @@ public class ChannelGameTest {
 			helper.assertTrue(rising.get(0).getPitch() < rising.get(1).getPitch() && rising.get(1).getPitch() < rising.get(2).getPitch(),
 				"the pitch rises: " + rising.stream().map(ClientboundSoundPacket::getPitch).toList());
 			helper.assertTrue(ChannelScene.sounds(theirs, "veldar:hearth.charge").isEmpty(), "the observer hears none of it");
-			List<Integer> sparks = ChannelScene.particles(mine).stream().filter(p -> p.particle() == ParticleTypes.END_ROD && Math.abs(p.xDist() - 0.45F) < 1.0E-4)
+			List<Integer> sparks = ChannelScene.particles(mine).stream().filter(p -> p.particle().equals(Mote.GLINT) && Math.abs(p.xDist() - 0.45F) < 1.0E-4)
 				.map(ClientboundLevelParticlesPacket::count).toList();
 			helper.assertTrue(sparks.size() >= 10, "sparks every fourth tick: " + sparks);
 			helper.assertValueEqual(sparks.getFirst(), 1, Component.literal("one at first"));
 			helper.assertValueEqual(sparks.getLast(), 5, Component.literal("five in the third second"));
 			helper.assertTrue(sparks.stream().distinct().toList().equals(List.of(1, 3, 5)), "more with every second: " + sparks);
-			helper.assertTrue(ChannelScene.particles(theirs).stream().noneMatch(p -> p.particle() == ParticleTypes.END_ROD && Math.abs(p.xDist() - 0.45F) < 1.0E-4),
+			helper.assertTrue(ChannelScene.particles(theirs).stream().noneMatch(p -> p.particle().equals(Mote.GLINT) && Math.abs(p.xDist() - 0.45F) < 1.0E-4),
 				"the sparks at his feet are his alone");
 			s.ticks(1);
 		}
@@ -1263,11 +1261,11 @@ public class ChannelGameTest {
 			s.ticks(1);
 			List<Object> heardByWatcher = watcher.sent();
 			List<ClientboundLevelParticlesPacket> flashes = ChannelScene.particles(heardByWatcher).stream()
-				.filter(p -> p.particle() instanceof ColorParticleOption o && o.getType() == ParticleTypes.FLASH).toList();
+				.filter(p -> p.particle() instanceof Mote o && o.shape() == Mote.Shape.SEAL).toList();
 			helper.assertValueEqual(flashes.size(), 2, Component.literal("a flash at each end"));
 			helper.assertTrue(flashes.stream().anyMatch(p -> Math.abs(p.x() - s.start.x) < 1.0E-6 && Math.abs(p.z() - s.start.z) < 1.0E-6), "where he left");
 			helper.assertTrue(flashes.stream().anyMatch(p -> Math.abs(p.x() - s.arrival.x) < 1.0E-6 && Math.abs(p.z() - s.arrival.z) < 1.0E-6), "where he arrives");
-			helper.assertTrue(flashes.stream().allMatch(p -> Math.abs(((ColorParticleOption) p.particle()).getRed() - AMETHYST_RED) < 0.01), "in the amethyst");
+			helper.assertTrue(flashes.stream().allMatch(p -> ((Mote) p.particle()).rgb() == AMETHYST_RGB), "in the amethyst");
 			helper.assertValueEqual(ChannelScene.sounds(heardByWatcher, "veldar:hearth.arrive").size(), 1, Component.literal("the observer hears the arrival"));
 			helper.assertValueEqual(ChannelScene.sounds(heardByWatcher, "veldar:hearth.depart").size(), 1, Component.literal("the observer hears the departure"));
 			List<Object> mine = s.drain();

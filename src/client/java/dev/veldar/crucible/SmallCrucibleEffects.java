@@ -100,7 +100,7 @@ final class SmallCrucibleEffects {
 			double cycle = (progress * 5 + dot / 3.0) % 1;
 			double angle = progress * 12 + dot * 2.40;
 			Vec3 at = new Vec3(0.5 + 0.15 * Math.cos(angle), WELL_SPARK_START_Y + 0.36 * cycle, 0.5 + 0.15 * Math.sin(angle));
-			square(pose, out, at, right, up, 0.018 + 0.006 * dot, dot == 0 ? MAGIC : SHADE,
+			facet(pose, out, at, right, up, 0.018 + 0.006 * dot, dot == 0 ? MAGIC : SHADE,
 				glow * ease(cycle * 4) * ease((1 - cycle) * 4));
 		}
 	}
@@ -121,7 +121,7 @@ final class SmallCrucibleEffects {
 			if (t <= 0 || t >= 1) continue;
 			Vec3 at = from.lerp(target, t).add(0, 0.17 * Math.sin(t * Math.PI), 0);
 			double fade = ease(t * 11) * ease((1 - t) * 16);
-			square(pose, out, at, right, up, 0.048 - dot * 0.004,
+			facet(pose, out, at, right, up, 0.048 - dot * 0.004,
 				dot == 0 ? ACCENT : dot % 2 == 0 ? MAGIC : SHADE, fade * (1 - dot * 0.10));
 		}
 	}
@@ -138,7 +138,7 @@ final class SmallCrucibleEffects {
 			double radius = 0.56 * distance;
 			Vec3 at = target.add(radius * Math.cos(orbit), -(dot % 2 == 0 ? 0.42 : 0.16) * distance,
 				radius * Math.sin(orbit));
-			square(pose, out, at, right, up, 0.036, dot % 3 == 0 ? ACCENT : MAGIC,
+			facet(pose, out, at, right, up, 0.036, dot % 3 == 0 ? ACCENT : MAGIC,
 				ease(time * 10) * ease((1 - time) * 13));
 		}
 	}
@@ -154,19 +154,19 @@ final class SmallCrucibleEffects {
 			double radius = spread * (0.50 + 0.11 * (dot % 3));
 			Vec3 at = target.add(radius * Math.cos(angle), spread * (0.12 + 0.18 * (dot % 3)),
 				radius * Math.sin(angle));
-			square(pose, out, at, right, up, 0.055 - spread * 0.029, dot % 2 == 0 ? ACCENT : MAGIC, opacity);
+			facet(pose, out, at, right, up, 0.055 - spread * 0.029, dot % 2 == 0 ? ACCENT : MAGIC, opacity);
 		}
 	}
 
-	private static void square(PoseStack.Pose pose, VertexConsumer out, Vec3 center, Vec3 right, Vec3 up,
+	private static void facet(PoseStack.Pose pose, VertexConsumer out, Vec3 center, Vec3 right, Vec3 up,
 			double radius, int rgb, double opacity) {
-		Vec3 x = right.scale(radius);
-		Vec3 y = up.scale(radius);
+		Vec3 x = right.scale(radius * .8);
+		Vec3 y = up.scale(radius * 1.32);
 		int color = ((int) Math.round(opacity * 255) << 24) | rgb;
-		vertex(pose, out, center.subtract(x).add(y), color);
-		vertex(pose, out, center.subtract(x).subtract(y), color);
-		vertex(pose, out, center.add(x).subtract(y), color);
-		vertex(pose, out, center.add(x).add(y), color);
+		vertex(pose, out, center.add(y), color);
+		vertex(pose, out, center.subtract(x), color);
+		vertex(pose, out, center.subtract(y), color);
+		vertex(pose, out, center.add(x), color);
 	}
 
 	private static void vertex(PoseStack.Pose pose, VertexConsumer out, Vec3 at, int color) {

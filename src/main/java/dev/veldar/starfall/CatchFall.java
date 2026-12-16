@@ -8,9 +8,6 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.ColorParticleOption;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.common.ClientboundPingPacket;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
@@ -33,6 +30,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.mana.DripService;
@@ -607,13 +605,13 @@ public final class CatchFall {
 			if (target.isAlive()) target.knockback(rules.ringKnockback(), -dx, -dz, source, damage);
 		}
 		// Gold dust round the ring on the ground, a flash, and the landing louder the higher the fall
-		DustParticleOptions dust = new DustParticleOptions(GOLD, 1.2F);
+		Mote dust = Mote.Shape.FACET.of(GOLD, 1.2F);
 		int points = Mth.clamp((int) Math.round(radius * 8.0), 8, 40);
 		for (int i = 0; i < points; i++) {
 			double angle = Math.PI * 2.0 * i / points;
 			level.sendParticles(dust, centre.x + Math.cos(angle) * radius, centre.y + 0.1, centre.z + Math.sin(angle) * radius, 2, 0.1, 0.02, 0.1, 0.0);
 		}
-		level.sendParticles(ColorParticleOption.create(ParticleTypes.FLASH, GOLD), centre.x, centre.y + 0.4, centre.z, 1, 0.0, 0.0, 0.0, 0.0);
+		level.sendParticles(Mote.Shape.SEAL.of(GOLD, 1F), centre.x, centre.y + 0.4, centre.z, 1, 0.0, 0.0, 0.0, 0.0);
 		float volume = (float) Mth.clamp(0.4 + 0.12 * height, 0.5, 3.0);
 		(height >= rules.landingBig() ? Ambience.CATCH_FALL_LAND_HEAVY : Ambience.CATCH_FALL_LAND).playAt(level, centre, volume, 1.0F);
 	}
@@ -660,15 +658,15 @@ public final class CatchFall {
 		}
 		double spread = rules().padRadius() * 0.45;
 		Vec3 at = mark.pos();
-		level.sendParticles(new DustParticleOptions(GOLD, big ? 1.3F : 1.0F), at.x, at.y + 0.5, at.z, dust, spread, 0.3, spread, 0.0);
-		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y + 0.3, at.z, sparks, 0.25, 0.1, 0.25, 0.02);
+		level.sendParticles(Mote.Shape.FACET.of(GOLD, big ? 1.3F : 1.0F), at.x, at.y + 0.5, at.z, dust, spread, 0.3, spread, 0.0);
+		level.sendParticles(Mote.GLINT, at.x, at.y + 0.3, at.z, sparks, 0.25, 0.1, 0.25, 0.02);
 	}
 
 	// The amethyst chime of a bounce: higher the higher the fall, and a burst of gold from the pad
 	private static void chime(ServerLevel level, Vec3 at, double height) {
 		float pitch = (float) Mth.clamp(0.8 + 0.04 * height, 0.8, 2.0);
 		Ambience.CATCH_FALL_CHIME.playAt(level, at, 1.0F, pitch);
-		level.sendParticles(new DustParticleOptions(GOLD, 1.2F), at.x, at.y + 0.3, at.z, 14, 0.4, 0.1, 0.4, 0.0);
-		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y + 0.3, at.z, 8, 0.3, 0.1, 0.3, 0.12);
+		level.sendParticles(Mote.Shape.FACET.of(GOLD, 1.2F), at.x, at.y + 0.3, at.z, 14, 0.4, 0.1, 0.4, 0.0);
+		level.sendParticles(Mote.GLINT, at.x, at.y + 0.3, at.z, 8, 0.3, 0.1, 0.3, 0.12);
 	}
 }

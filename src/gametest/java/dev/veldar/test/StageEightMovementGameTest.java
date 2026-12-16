@@ -19,6 +19,8 @@ import dev.veldar.channel.Flare;
 import dev.veldar.channel.PersonalAnchor;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.item.VeldarBlocks;
+import dev.veldar.data.HearthData;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
@@ -138,7 +140,7 @@ public class StageEightMovementGameTest {
 	public void soloFlareChecksAnAnchorAfterItsChunkUnloads(GameTestHelper helper) {
 		var level = helper.getLevel();
 		BlockPos anchor = new BlockPos(1_780_008, 210, 1_780_008);
-		level.setBlockAndUpdate(anchor, Blocks.RESPAWN_ANCHOR.defaultBlockState());
+		level.setBlockAndUpdate(anchor, VeldarBlocks.LAST_HEARTH.defaultBlockState());
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertFalse(level.hasChunkAt(anchor), "the anchor's chunk is still unloading"))
 			.thenExecute(() -> TestUtil.withMasters(helper, () -> {
@@ -150,12 +152,14 @@ public class StageEightMovementGameTest {
 					player.setItemSlot(EquipmentSlot.MAINHAND, lodestar);
 					helper.assertTrue(MasterService.promote(level.getServer(), PersonalAnchor.LODESTAR, PersonalAnchor.TUNING,
 						MasterService.PromoteSource.ADMIN, false).changed(), "the Lodestar has its anchor tuning");
+					HearthData.get(level.getServer()).register(new PersonalAnchor.Binding(player.getUUID(), GlobalPos.of(level.dimension(), anchor)));
 					lodestar.set(VeldarComponents.PERSONAL_ANCHOR, new PersonalAnchor.Binding(player.getUUID(), GlobalPos.of(level.dimension(), anchor)));
 					full(player);
 					CooldownService.start(PowerContext.of(player, lodestar, Powers.grant(lodestar, TestUtil.id("hearth_path")).orElseThrow()));
 					helper.assertTrue(press(player, PowerKey.H).fired().contains(Flare.POWER), "a tallied anchor guides even from outside its loaded area");
 					helper.assertTrue(SignService.has(player, Flare.POWER.withSuffix("_anchor")), "the wearer receives the bearing");
 				} finally {
+					HearthData.get(level.getServer()).forget(player.getUUID());
 					ManaTestUtil.done(player);
 				}
 			}, "lodestar"))
@@ -211,16 +215,20 @@ public class StageEightMovementGameTest {
 				helper.assertFalse(press(player, PowerKey.H).fired().contains(Flare.POWER), "no anchor for solo");
 				helper.assertTrue(MasterService.promote(player.level().getServer(), PersonalAnchor.LODESTAR, PersonalAnchor.TUNING,
 					MasterService.PromoteSource.ADMIN, false).changed(), "personal anchor tuning");
+				var data = HearthData.get(player.level().getServer());
+				data.register(new PersonalAnchor.Binding(player.getUUID(), GlobalPos.of(Level.NETHER, anchor)));
 				star.set(VeldarComponents.PERSONAL_ANCHOR, new PersonalAnchor.Binding(player.getUUID(), GlobalPos.of(Level.NETHER, anchor)));
 				helper.assertFalse(press(player, PowerKey.H).fired().contains(Flare.POWER), "wrong dimension");
+				data.register(new PersonalAnchor.Binding(player.getUUID(), GlobalPos.of(player.level().dimension(), anchor)));
 				star.set(VeldarComponents.PERSONAL_ANCHOR, new PersonalAnchor.Binding(player.getUUID(), GlobalPos.of(player.level().dimension(), anchor)));
 				helper.assertFalse(press(player, PowerKey.H).fired().contains(Flare.POWER), "broken anchor");
-				helper.getLevel().setBlockAndUpdate(anchor, Blocks.RESPAWN_ANCHOR.defaultBlockState());
+				helper.getLevel().setBlockAndUpdate(anchor, VeldarBlocks.LAST_HEARTH.defaultBlockState());
 				CooldownService.start(PowerContext.of(player, star, Powers.grant(star, TestUtil.id("hearth_path")).orElseThrow()));
 				helper.assertTrue(press(player, PowerKey.H).fired().contains(Flare.POWER), "separate from transfer");
 				helper.assertTrue(SignService.has(player, TestUtil.id("flare_anchor")), "direction sign");
 			} finally {
 				helper.getLevel().setBlockAndUpdate(anchor, Blocks.AIR.defaultBlockState());
+				HearthData.get(player.level().getServer()).forget(player.getUUID());
 				ManaTestUtil.done(player);
 			}
 		}, "lodestar");

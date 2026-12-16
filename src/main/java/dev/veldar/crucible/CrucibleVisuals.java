@@ -2,10 +2,10 @@ package dev.veldar.crucible;
 
 import java.util.Map;
 
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 
@@ -29,7 +29,7 @@ public final class CrucibleVisuals {
 
 	public static int sendOfferingBeams(CrucibleBlockEntity crucible, ServerLevel level) {
 		int beams = 0;
-		DustParticleOptions dust = new DustParticleOptions(masterColour(crucible), 0.45F);
+		Mote dust = Mote.Shape.FACET.of(masterColour(crucible), 0.45F);
 		for (CrucibleBlockEntity.PedestalAt at : crucible.pedestals(level)) {
 			if (at.pedestal().getItem().isEmpty()) continue;
 			double dx = at.direction().getStepX();
@@ -53,7 +53,7 @@ public final class CrucibleVisuals {
 
 	public static void sendRitePull(CrucibleBlockEntity crucible, ServerLevel level, net.minecraft.core.BlockPos pedestal,
 			int tick) {
-		DustParticleOptions dust = new DustParticleOptions(masterColour(crucible), 0.4F);
+		Mote dust = Mote.Shape.FACET.of(masterColour(crucible), 0.4F);
 		double progress = (tick % 5) / 4.0;
 		double x = pedestal.getX() + 0.5 + (crucible.getBlockPos().getX() - pedestal.getX()) * progress;
 		double z = pedestal.getZ() + 0.5 + (crucible.getBlockPos().getZ() - pedestal.getZ()) * progress;
@@ -63,7 +63,7 @@ public final class CrucibleVisuals {
 
 	public static void sendRiteEther(CrucibleBlockEntity crucible, ServerLevel level,
 			net.minecraft.server.level.ServerPlayer owner, int tick) {
-		DustParticleOptions dust = new DustParticleOptions(masterColour(crucible), 0.35F);
+		Mote dust = Mote.Shape.FACET.of(masterColour(crucible), 0.35F);
 		double progress = (tick % 10) / 9.0;
 		double x = owner.getX() + (crucible.getBlockPos().getX() + 0.5 - owner.getX()) * progress;
 		double y = owner.getEyeY() + (crucible.getBlockPos().getY() + 1.5 - owner.getEyeY()) * progress;
@@ -73,7 +73,7 @@ public final class CrucibleVisuals {
 
 	public static void sendRiteRise(CrucibleBlockEntity crucible, ServerLevel level, int tick) {
 		crucible.setRiteRise(tick);
-		DustParticleOptions dust = new DustParticleOptions(masterColour(crucible), 0.4F);
+		Mote dust = Mote.Shape.FACET.of(masterColour(crucible), 0.4F);
 		double angle = tick * Math.PI / 10.0;
 		level.sendParticles(dust, crucible.getBlockPos().getX() + 0.5 + Math.cos(angle) * 0.45,
 			crucible.getBlockPos().getY() + 1.4 + tick / 80.0,

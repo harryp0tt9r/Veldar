@@ -11,14 +11,11 @@ import java.util.function.ToLongFunction;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 
@@ -29,6 +26,8 @@ import eu.pb4.graves.GravesApi;
 import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveState;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
@@ -192,7 +191,7 @@ public final class ObeliskDrain {
 
 	// The real effect: to this player only (a packet to him, not a broadcast), cheap: one sound, one particle call
 	private static void playEffect(ServerPlayer player, Vec3 center) {
-		player.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.RESPAWN_ANCHOR_AMBIENT), SoundSource.AMBIENT,
+		player.connection.send(new ClientboundSoundPacket(VeldarSound.OBELISK_DRAIN.holder(), SoundSource.AMBIENT,
 			player.getX(), player.getY(), player.getZ(), 0.35F, 0.5F, player.getRandom().nextLong()));
 		if (!(player.level() instanceof ServerLevel level)) return;
 		Vec3 from = new Vec3(player.getX(), player.getY() + player.getBbHeight() * 0.7, player.getZ());
@@ -206,7 +205,7 @@ public final class ObeliskDrain {
 		for (int i = 1; i <= TRAIL_MOTES; i++) {
 			Vec3 at = from.add(step.scale(start + (length - start) * i / TRAIL_MOTES));
 			// Count 0: the offsets are the direction of travel, scaled by the speed
-			level.sendParticles(player, ParticleTypes.SOUL, false, true, at.x, at.y, at.z, 0, step.x, step.y, step.z, 0.08);
+			level.sendParticles(player, Mote.DRAIN, false, true, at.x, at.y, at.z, 0, step.x, step.y, step.z, 0.08);
 		}
 	}
 

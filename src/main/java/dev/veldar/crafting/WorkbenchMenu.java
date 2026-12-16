@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.recipebook.ServerPlaceRecipe;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -30,6 +31,8 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 
+import dev.veldar.fx.Mote;
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.mana.ManaService;
 
@@ -111,7 +114,21 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 		grid = new WorkbenchGrid(items);
 		magicInput = new WorkbenchRecipe.Input(items, true);
 
-		addSlot(new ResultSlot(owner, grid, resultSlots, 0, 102, 47));
+		addSlot(new ResultSlot(owner, grid, resultSlots, 0, 102, 47) {
+			private long lastKnock = Long.MIN_VALUE;
+
+			@Override
+			public void onTake(Player player, ItemStack stack) {
+				super.onTake(player, stack);
+				// Shift-crafting can take an entire stack through this slot in one tick.
+				if (!(player instanceof ServerPlayer actor) || workbench == null) return;
+				long now = actor.level().getGameTime();
+				if (now == lastKnock) return;
+				lastKnock = now;
+				actor.level().playSound(null, workbench.getBlockPos(), VeldarSound.STATION_WEAVE.event(),
+					SoundSource.BLOCKS, .52F, 1F);
+			}
+		});
 		for (int index = 0; index < grid.getContainerSize(); index++) {
 			int x = 28 + index % grid.getWidth() * 18;
 			int y = 28 + index / grid.getWidth() * 18;
@@ -346,6 +363,10 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 		if (toInventory) delivery.forEach(part -> part.slot().setByPlayer(part.stack()));
 		else setCarried(result.copyWithCount(carried.getCount() + result.getCount()));
 		refreshOffer(player, true);
+		if (offer.kind() == Kind.MAGIC && workbench != null) {
+			StationEffects.play(player.level(), workbench.getBlockPos(), 1.08, VeldarSound.STATION_WEAVE,
+				Mote.Shape.FACET.of(0x90dbcc, .88F), 8);
+		}
 		return result;
 	}
 

@@ -12,7 +12,6 @@ import org.jspecify.annotations.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -33,6 +32,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.net.StarRoadStepPayload;
@@ -53,8 +53,8 @@ public final class StarRoad implements PowerEffect {
 	private static final double REACH = 24;
 	private static final int FLIGHT_TICKS = 24;
 	private static final Set<Relative> KEEP_LOOK = Set.of(Relative.Y_ROT, Relative.X_ROT);
-	private static final DustParticleOptions GOLD = new DustParticleOptions(0xFFC04A, .62F);
-	private static final DustParticleOptions BRIGHT = new DustParticleOptions(0xFFF4CD, 1.05F);
+	private static final Mote GOLD = Mote.Shape.STAR.of(0xFFC04A, .62F);
+	private static final Mote BRIGHT = Mote.Shape.STAR.of(0xFFF4CD, 1.05F);
 	private static final Map<UUID, Preview> PREVIEWS = new HashMap<>();
 	private static final Map<UUID, Flight> FLIGHTS = new HashMap<>();
 
@@ -177,7 +177,7 @@ public final class StarRoad implements PowerEffect {
 		}
 	}
 
-	private static void mote(ServerPlayer player, DustParticleOptions dust, Vec3 at) {
+	private static void mote(ServerPlayer player, Mote dust, Vec3 at) {
 		player.level().sendParticles(player, dust, false, false, at.x, at.y, at.z, 1, 0, 0, 0, 0);
 	}
 

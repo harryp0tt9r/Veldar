@@ -4,8 +4,6 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -21,6 +19,7 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.power.Ambience;
@@ -35,7 +34,7 @@ import dev.veldar.text.Cues.Cue;
 public final class Thirst {
 	public static final Identifier POWER = Veldar.id("thirst");
 	static final ResourceKey<DamageType> DAMAGE = ResourceKey.create(Registries.DAMAGE_TYPE, POWER);
-	private static final DustParticleOptions ASH = new DustParticleOptions(Drought.ASH, 1.65F);
+	private static final Mote ASH = Mote.Shape.ASH.of(Drought.ASH, 1.65F);
 
 	private Thirst() {
 	}
@@ -107,6 +106,6 @@ public final class Thirst {
 
 	private static void puff(ServerLevel level, Vec3 at, int count) {
 		level.sendParticles(ASH, at.x, at.y, at.z, count, 0.36, 0.48, 0.36, 0);
-		level.sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 0.15, at.z, 7, 0.35, 0.35, 0.35, 0.015);
+		level.sendParticles(Mote.SMOKE, at.x, at.y + 0.15, at.z, 7, 0.35, 0.35, 0.35, 0.015);
 	}
 }

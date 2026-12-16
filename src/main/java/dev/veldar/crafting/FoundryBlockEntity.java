@@ -25,6 +25,8 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;
 
+import dev.veldar.fx.Mote;
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.protect.Protection;
 
 public final class FoundryBlockEntity extends BaseContainerBlockEntity implements ExtendedMenuProvider<BlockPos> {
@@ -96,6 +98,8 @@ public final class FoundryBlockEntity extends BaseContainerBlockEntity implement
 						if (counts != null) {
 							StationRecipe.consume(input, counts);
 							items.set(OUTPUT, result.copyWithCount(output.getCount() + result.getCount()));
+							StationEffects.play(level, worldPosition, 1.04, VeldarSound.STATION_FORGE,
+								Mote.Shape.SPARK.of(0xffa464, .82F), 7);
 						}
 						progress = 0;
 					}

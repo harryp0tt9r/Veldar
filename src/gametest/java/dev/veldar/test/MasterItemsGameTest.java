@@ -28,7 +28,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
@@ -64,7 +63,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
@@ -82,6 +80,7 @@ import net.fabricmc.fabric.api.item.v1.EnchantmentEvents;
 import net.fabricmc.fabric.api.util.TriState;
 import net.fabricmc.loader.api.FabricLoader;
 
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactGroup;
@@ -189,7 +188,7 @@ public class MasterItemsGameTest {
 				helper.assertValueEqual(equippable.assetId(), Optional.of(ResourceKey.create(EquipmentAssets.ROOT_ID, Veldar.id(e.path()))),
 					Component.literal(what + "equipment asset"));
 				helper.assertFalse(s.hasNonDefault(DataComponents.EQUIPPABLE), what + "equipment asset is the item default");
-				helper.assertTrue(equippable.equipSound().equals(SoundEvents.ARMOR_EQUIP_NETHERITE), what + "netherite equip sound");
+				helper.assertTrue(equippable.equipSound().equals(VeldarSound.GEAR_MASTER.holder()), what + "master equip sound");
 				helper.assertTrue(asset("equipment/" + e.path() + ".json"), what + "equipment asset file");
 			} else {
 				helper.assertTrue(equippable == null, what + "not equippable");
@@ -645,7 +644,7 @@ public class MasterItemsGameTest {
 		helper.assertTrue(VeldarBlocks.LAST_HEARTH.getExplosionResistance() >= 3_600_000F, "explosion resistance");
 		helper.assertValueEqual(state.getDestroySpeed(level, pos), 3.5F, Component.literal("hardness"));
 		helper.assertFalse(state.requiresCorrectToolForDrops(), "drops even when broken by hand");
-		helper.assertTrue(state.getSoundType() == SoundType.LODESTONE, "lodestone sounds");
+		helper.assertTrue(state.getSoundType() == VeldarSound.BASALT, "carved basalt sounds");
 		helper.assertTrue(state.is(BlockTags.MINEABLE_WITH_PICKAXE), "mineable with a pickaxe");
 		helper.assertTrue(state.is(BlockTags.WITHER_IMMUNE), "wither immune");
 		helper.assertTrue(state.is(BlockTags.DRAGON_IMMUNE), "dragon immune");

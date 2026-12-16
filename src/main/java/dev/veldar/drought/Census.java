@@ -8,13 +8,11 @@ import com.mojang.serialization.DataResult;
 
 import io.netty.buffer.ByteBuf;
 
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -24,6 +22,8 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.combat.HitSources;
@@ -45,7 +45,7 @@ public final class Census implements PowerEffect {
 	private static final int SPECIES_LIMIT = 48;
 	private static final int KILL_LIMIT = 9999;
 	private static final int TARGET_LIMIT = 8;
-	private static final DustParticleOptions ASH = new DustParticleOptions(Drought.ASH, 1.4F);
+	private static final Mote ASH = Mote.Shape.ASH.of(Drought.ASH, 1.4F);
 	public static final Codec<Map<Identifier, Integer>> CODEC = Codec.unboundedMap(Identifier.CODEC, Codec.intRange(1, KILL_LIMIT))
 		.validate(map -> map.size() <= SPECIES_LIMIT ? DataResult.success(Map.copyOf(map)) : DataResult.error(() -> "Too many census entries"));
 	public static final StreamCodec<ByteBuf, Map<Identifier, Integer>> STREAM_CODEC = ByteBufCodecs.fromCodec(CODEC);
@@ -110,7 +110,7 @@ public final class Census implements PowerEffect {
 		if (affected == 0) return EffectResult.refused();
 		Vec3 at = target.getBoundingBox().getCenter();
 		level.sendParticles(ASH, at.x, at.y, at.z, 28, .4, .5, .4, .01);
-		level.playSound(null, at.x, at.y, at.z, SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, .85F, .7F);
+		level.playSound(null, at.x, at.y, at.z, VeldarSound.DROUGHT_CENSUS.event(), SoundSource.PLAYERS, .85F, .7F);
 		SignService.set(player, APPLIED, 80, 80, affected);
 		return EffectResult.success();
 	}

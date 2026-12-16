@@ -4,7 +4,6 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -12,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.data.RuntimeState;
 import dev.veldar.data.VeldarAttachments;
@@ -84,7 +84,7 @@ public final class HeavyHit {
 	// Rust-red dust on the chest and a chain clink, quiet (heard within HEARD_RADIUS blocks only: a sound packet's own range is 16); no noise event
 	private static void spark(ServerPlayer player) {
 		ServerLevel level = player.level();
-		level.sendParticles(new DustParticleOptions(DUST_COLOR, 1.0F), player.getX(), player.getY(0.7), player.getZ(), 8, 0.25, 0.2, 0.25, 0.0);
+		level.sendParticles(Mote.Shape.LINK.of(DUST_COLOR, 1.0F), player.getX(), player.getY(0.7), player.getZ(), 8, 0.25, 0.2, 0.25, 0.0);
 		Ambience.HEAVY_HIT.playWithin(level, player.position(), HEARD_RADIUS);
 	}
 }

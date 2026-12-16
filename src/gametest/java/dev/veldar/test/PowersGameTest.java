@@ -23,6 +23,8 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.data.PowerToggles;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.fx.Mote;
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.GrantSource;
@@ -185,6 +187,24 @@ public class PowersGameTest {
 	// Every sound of the table exists in 26.3; playing to a player and at a point does not throw
 	@GameTest
 	public void ambienceResolves(GameTestHelper helper) {
+		for (VeldarSound sound : VeldarSound.values()) {
+			helper.assertTrue(Ambience.resolve(sound.id()).orElseThrow().value() == sound.event(), "registered " + sound.id());
+		}
+		for (Mote.Shape shape : Mote.Shape.values()) {
+			var expected = shape.of(0xb983fa, .65F);
+			var codec = shape.type().codec().codec();
+			var json = codec.encodeStart(JsonOps.INSTANCE, expected).getOrThrow();
+			helper.assertValueEqual(codec.parse(JsonOps.INSTANCE, json).getOrThrow(), expected, Component.literal("particle " + shape));
+			var buf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), TestUtil.regs(helper));
+			try {
+				var wire = shape.type().streamCodec();
+				wire.encode(buf, expected);
+				helper.assertValueEqual(wire.decode(buf), expected, Component.literal("particle wire " + shape));
+				helper.assertTrue(!buf.isReadable(), "complete particle payload " + shape);
+			} finally {
+				buf.release();
+			}
+		}
 		for (Ambience ambience : Ambience.values()) {
 			helper.assertFalse(ambience.sounds().isEmpty(), "sounds of " + ambience);
 			for (Ambience.Sound sound : ambience.sounds()) {
@@ -192,7 +212,7 @@ public class PowersGameTest {
 				helper.assertTrue(Ambience.resolve(sound.id()).isPresent(), "resolves " + sound.id());
 			}
 		}
-		helper.assertValueEqual(Ambience.MEMORY.sounds(), List.of(new Ambience.Sound(Identifier.withDefaultNamespace("block.amethyst_block.resonate"),
+		helper.assertValueEqual(Ambience.MEMORY.sounds(), List.of(new Ambience.Sound(Identifier.fromNamespaceAndPath("veldar", "memory.rise"),
 			0.8F, 0.9F)), Component.literal("memory sound"));
 		FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		Ambience.MEMORY.play(p);

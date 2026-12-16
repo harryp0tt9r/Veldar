@@ -10,7 +10,7 @@ Implementation notes for Claude and developers, split from [powers/lodestar.md](
 - Gifts (amethyst x16, Eye of Ender x3): their existence on 26.3 is to be checked against the jar before the code (not verified). Any gift is changed by a line in JSON.
 
 **К огню** (step 0.2.13 «Канал и К огню», 1.2 steps; size M, addition S; no art).
-- `ChannelService`, transfer to the Очаг, эфир 8 at the start of the channel and refund on interruption, ring and column made of particles (built: `channel/HearthPath`). The ring, sparks and rising sound go to the traveller only; the column and both flashes to everyone near (`level.sendParticles`).
+- `ChannelService`, transfer to the Очаг, эфир 8 at the start of the channel and refund on interruption, ring and column made of particles (built: `channel/HearthPath`). The ring, sparks and rising sound go to the traveller only; the column and expanding amethyst seals at both ends go to nearby players (`level.sendParticles`).
 - Damage interrupt: Fabric `AFTER_DAMAGE` `damageTaken` (after the shield, before armor and absorbers), item 2 of `CombatEvents.afterDamage`; kept before armor so that a hit on the Набат edge (after-armor amount zeroed) still interrupts.
 - Check: an interruption by damage refunds the эфир and does not start the cooldown; refusal in another world and while the combat clock runs; with tier 2 the cooldown is 135 s. Measure in the 0.2 game: whether эфир is enough for «К огню» (8 out of 10-18) and how often «К огню» is pressed per player-hour (watch list: above one use per 6 minutes, cooldown 180 to 240 s or Поводырь 30 to 45 XP, both in JSON). No nerf before the games.
 
@@ -19,14 +19,14 @@ Implementation notes for Claude and developers, split from [powers/lodestar.md](
 - Cut first if 0.3 grows: Поводырь moves to 0.4 (0.6 steps).
 - Check: not sneaking for 1.5 s or standing farther than 4 blocks - stays; not enough of the 30 points or of the 2 эфир - that companion stays; a hit on any participant breaks the channel without a cooldown; cancelling by releasing refunds the эфир.
 
-**Personal anchor** (Lodestar refinement, `veldar:lodestar_anchor`).
+**Destination picker** (G, introduced in protocol 10). The existing `veldar:lodestar_travel` packet carries the held artifact UUID and a route flag. The main-hand grant, cooldown, Ether, ownership, world, actual block and landing checks remain server-side. Both routes use `veldar:last_hearth`. The ordinary route supports guides and the second route is solo.
 
-- Sneak-use a vanilla respawn anchor with the owner's refined Lodestar in the main hand. Binding intercepts the anchor interaction before vanilla use and stores one world and block position independently of anchor charge and player respawn.
-- Shift+X selects the bound position for the existing «К огню» channel. The start and completion checks include the dimension, physical anchor, safe landing and combat clock. A normal X press or held use targets the Hearth and can invite companions.
-- Check a legacy pendant without a point, binding and replacing a point, relogging, a removed anchor, another dimension, an obstructed landing and a solo return sharing the Hearth cooldown.
+**Second Hearth** (stable refinement ID `veldar:lodestar_anchor`). The first Hearth retains the original world fields, compass and group travel. The optional `personal_hearths` list in HearthData stores one secondary position per owner. A refined original Lodestar in inventory enables placement of the same block and records the position on the pendant. The server checks this against the registered owner and position. Legacy respawn-anchor bindings cannot authorize travel or solo Flare. The vanilla Nether reserve rite is independent.
+
+**Names.** The client sends a bounded name, pendant UUID, slot and expected position in `veldar:hearth_name`. Only matching destinations may be labelled. The player's `hearth_names` attachment persists through death and synchronizes to its owner. An empty name resets the label. Update both sides together and back up the save before upgrading.
 
 **Сполох** (step 0.6.9 «Перекладные и Сполох»; size S-M; 1 icon).
-- H via the dispatcher; `level.playSound` with volume 12 and a horn variant from `GOAT_HORN_SOUND_VARIANTS`; `GameEvent` for the sculk; a column of particles. Arrow: a packet to those who heard «Сбор» with the direction and the duration, the client draws the icon at the crosshair.
+- H via the dispatcher; a personal `veldar:hearth.flare` sound packet with volume 12; `GameEvent` for the sculk; a column of particles. Arrow: a packet to those who heard «Сбор» with the direction and the duration, the client draws the icon at the crosshair.
 - The horn (256 blocks, once per 7 s) is verified against `data/minecraft/instrument/*_goat_horn.json`.
 - Listeners: only the 3 nearest react to Сполох, not farther than 64; the next reaction of the same mob comes no sooner than after 10 s.
 - Check: «Тревога» gives no arrow; those who heard it have no arrow while the combat clock runs; Сполох itself works for the guide while the combat clock runs.

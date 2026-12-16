@@ -1,17 +1,4 @@
 {
-	"ether.critical": {
-		"sounds": [
-			{
-				"name": "veldar:ether/critical",
-				"stream": true
-			}
-		]
-	},
-	"ether.void_entry": {
-		"sounds": [
-			"veldar:ether/void_entry"
-		]
-	},
 	"adder.bite": {
 		"sounds": [
 			"veldar:adder/bite"
@@ -34,6 +21,34 @@
 			"veldar:adder/timeout"
 		]
 	},
+	"basalt.break": {
+		"sounds": [
+			"veldar:basalt/break_1",
+			"veldar:basalt/break_2",
+			"veldar:basalt/break_3"
+		]
+	},
+	"basalt.place": {
+		"sounds": [
+			"veldar:basalt/place_1",
+			"veldar:basalt/place_2",
+			"veldar:basalt/place_3"
+		]
+	},
+	"basalt.step": {
+		"sounds": [
+			"veldar:basalt/step_1",
+			"veldar:basalt/step_2",
+			"veldar:basalt/step_3"
+		]
+	},
+	"basalt.tap": {
+		"sounds": [
+			"veldar:basalt/tap_1",
+			"veldar:basalt/tap_2",
+			"veldar:basalt/tap_3"
+		]
+	},
 	"bindweed.arrive": {
 		"sounds": [
 			"veldar:bindweed/arrive"
@@ -49,6 +64,177 @@
 			"veldar:bindweed/wall"
 		]
 	},
+	"bronze.break": {
+		"sounds": [
+			"veldar:bronze/break_1",
+			"veldar:bronze/break_2",
+			"veldar:bronze/break_3"
+		]
+	},
+	"bronze.place": {
+		"sounds": [
+			"veldar:bronze/place_1",
+			"veldar:bronze/place_2",
+			"veldar:bronze/place_3"
+		]
+	},
+	"bronze.step": {
+		"sounds": [
+			"veldar:bronze/step_1",
+			"veldar:bronze/step_2",
+			"veldar:bronze/step_3"
+		]
+	},
+	"bronze.tap": {
+		"sounds": [
+			"veldar:bronze/tap_1",
+			"veldar:bronze/tap_2",
+			"veldar:bronze/tap_3"
+		]
+	},
+	"chase.mark": {
+		"sounds": [
+			"veldar:chase/mark"
+		]
+	},
+	"chase.steer": {
+		"sounds": [
+			"veldar:chase/steer"
+		]
+	},
+	"crucible.draw": {
+		"sounds": [
+			"veldar:crucible/draw"
+		]
+	},
+	"crucible.fail": {
+		"sounds": [
+			"veldar:crucible/fail"
+		]
+	},
+	"crucible.finish": {
+		"sounds": [
+			"veldar:crucible/finish"
+		]
+	},
+	"crucible.focus": {
+		"sounds": [
+			"veldar:crucible/focus"
+		]
+	},
+	"crucible.ignite": {
+		"sounds": [
+			"veldar:crucible/ignite"
+		]
+	},
+	"crucible.offer": {
+		"sounds": [
+			"veldar:crucible/offer"
+		]
+	},
+	"crystal.break": {
+		"sounds": [
+			"veldar:crystal/break_1",
+			"veldar:crystal/break_2",
+			"veldar:crystal/break_3"
+		]
+	},
+	"crystal.place": {
+		"sounds": [
+			"veldar:crystal/place_1",
+			"veldar:crystal/place_2",
+			"veldar:crystal/place_3"
+		]
+	},
+	"crystal.step": {
+		"sounds": [
+			"veldar:crystal/step_1",
+			"veldar:crystal/step_2",
+			"veldar:crystal/step_3"
+		]
+	},
+	"crystal.tap": {
+		"sounds": [
+			"veldar:crystal/tap_1",
+			"veldar:crystal/tap_2",
+			"veldar:crystal/tap_3"
+		]
+	},
+	"cue.ack": {
+		"sounds": [
+			"veldar:cue/ack"
+		]
+	},
+	"cue.done": {
+		"sounds": [
+			"veldar:cue/done"
+		]
+	},
+	"cue.empty": {
+		"sounds": [
+			"veldar:cue/empty"
+		]
+	},
+	"cue.interrupt": {
+		"sounds": [
+			"veldar:cue/interrupt"
+		]
+	},
+	"cue.refuse": {
+		"sounds": [
+			"veldar:cue/refuse"
+		]
+	},
+	"drought.census": {
+		"sounds": [
+			"veldar:drought/census"
+		]
+	},
+	"drought.wheeze": {
+		"sounds": [
+			"veldar:drought/wheeze"
+		]
+	},
+	"ether.critical": {
+		"sounds": [
+			{
+				"name": "veldar:ether/critical",
+				"stream": true
+			}
+		]
+	},
+	"ether.drink": {
+		"sounds": [
+			"veldar:ether/drink_1",
+			"veldar:ether/drink_2",
+			"veldar:ether/drink_3"
+		]
+	},
+	"ether.shard": {
+		"sounds": [
+			"veldar:ether/shard"
+		]
+	},
+	"ether.void_entry": {
+		"sounds": [
+			"veldar:ether/void_entry"
+		]
+	},
+	"gear.master": {
+		"sounds": [
+			"veldar:gear/master"
+		]
+	},
+	"gear.veladium": {
+		"sounds": [
+			"veldar:gear/veladium"
+		]
+	},
+	"grave.candle": {
+		"sounds": [
+			"veldar:grave/candle"
+		]
+	},
 	"hearth.approach": {
 		"sounds": [
 			"veldar:hearth/approach"
@@ -57,6 +243,11 @@
 	"hearth.arrive": {
 		"sounds": [
 			"veldar:hearth/arrive"
+		]
+	},
+	"hearth.bind": {
+		"sounds": [
+			"veldar:hearth/bind"
 		]
 	},
 	"hearth.cancel": {
@@ -74,9 +265,243 @@
 			"veldar:hearth/depart"
 		]
 	},
+	"hearth.flare": {
+		"sounds": [
+			"veldar:hearth/flare"
+		]
+	},
+	"herb.break": {
+		"sounds": [
+			"veldar:herb/break_1",
+			"veldar:herb/break_2",
+			"veldar:herb/break_3"
+		]
+	},
+	"herb.place": {
+		"sounds": [
+			"veldar:herb/place_1",
+			"veldar:herb/place_2",
+			"veldar:herb/place_3"
+		]
+	},
+	"herb.step": {
+		"sounds": [
+			"veldar:herb/step_1",
+			"veldar:herb/step_2",
+			"veldar:herb/step_3"
+		]
+	},
+	"herb.tap": {
+		"sounds": [
+			"veldar:herb/tap_1",
+			"veldar:herb/tap_2",
+			"veldar:herb/tap_3"
+		]
+	},
+	"iron.absorb": {
+		"sounds": [
+			"veldar:iron/absorb_1",
+			"veldar:iron/absorb_2",
+			"veldar:iron/absorb_3"
+		]
+	},
+	"iron.exhaust": {
+		"sounds": [
+			"veldar:iron/exhaust"
+		]
+	},
+	"iron.raise": {
+		"sounds": [
+			"veldar:iron/raise"
+		]
+	},
+	"iron.rescue": {
+		"sounds": [
+			"veldar:iron/rescue"
+		]
+	},
+	"iron.snap": {
+		"sounds": [
+			"veldar:iron/snap"
+		]
+	},
+	"iron.strike": {
+		"sounds": [
+			"veldar:iron/strike_1",
+			"veldar:iron/strike_2",
+			"veldar:iron/strike_3"
+		]
+	},
+	"iron.surety": {
+		"sounds": [
+			"veldar:iron/surety"
+		]
+	},
+	"iron.tocsin": {
+		"sounds": [
+			"veldar:iron/tocsin"
+		]
+	},
+	"iron.transfer": {
+		"sounds": [
+			"veldar:iron/transfer"
+		]
+	},
+	"memory.rise": {
+		"sounds": [
+			"veldar:memory/rise"
+		]
+	},
+	"obelisk.drain": {
+		"sounds": [
+			"veldar:obelisk/drain"
+		]
+	},
 	"patrol.start": {
 		"sounds": [
 			"veldar:patrol/start"
+		]
+	},
+	"patrol.wicket": {
+		"sounds": [
+			"veldar:patrol/wicket"
+		]
+	},
+	"recall.call": {
+		"sounds": [
+			"veldar:recall/call"
+		]
+	},
+	"recall.return": {
+		"sounds": [
+			"veldar:recall/return"
+		]
+	},
+	"resin.release": {
+		"sounds": [
+			"veldar:resin/release"
+		]
+	},
+	"resin.roar": {
+		"sounds": [
+			"veldar:resin/roar"
+		]
+	},
+	"resin.sweep": {
+		"sounds": [
+			"veldar:resin/sweep"
+		]
+	},
+	"rite.finish": {
+		"sounds": [
+			"veldar:rite/finish"
+		]
+	},
+	"rite.start": {
+		"sounds": [
+			"veldar:rite/start"
+		]
+	},
+	"star.bounce": {
+		"sounds": [
+			"veldar:star/bounce"
+		]
+	},
+	"star.crash": {
+		"sounds": [
+			"veldar:star/crash"
+		]
+	},
+	"star.land": {
+		"sounds": [
+			"veldar:star/land"
+		]
+	},
+	"star.leap": {
+		"sounds": [
+			"veldar:star/leap"
+		]
+	},
+	"station.charged": {
+		"sounds": [
+			"veldar:station/charged"
+		]
+	},
+	"station.forge": {
+		"sounds": [
+			"veldar:station/forge"
+		]
+	},
+	"station.insert": {
+		"sounds": [
+			"veldar:station/insert"
+		]
+	},
+	"station.take": {
+		"sounds": [
+			"veldar:station/take"
+		]
+	},
+	"station.weave": {
+		"sounds": [
+			"veldar:station/weave_1",
+			"veldar:station/weave_2",
+			"veldar:station/weave_3"
+		]
+	},
+	"trench.column": {
+		"sounds": [
+			"veldar:trench/column_1",
+			"veldar:trench/column_2",
+			"veldar:trench/column_3"
+		]
+	},
+	"trench.press": {
+		"sounds": [
+			"veldar:trench/press"
+		]
+	},
+	"vein.drop": {
+		"sounds": [
+			"veldar:vein/drop"
+		]
+	},
+	"vein.note": {
+		"sounds": [
+			"veldar:vein/note"
+		]
+	},
+	"wind.waymarks": {
+		"sounds": [
+			"veldar:wind/waymarks"
+		]
+	},
+	"wood.break": {
+		"sounds": [
+			"veldar:wood/break_1",
+			"veldar:wood/break_2",
+			"veldar:wood/break_3"
+		]
+	},
+	"wood.place": {
+		"sounds": [
+			"veldar:wood/place_1",
+			"veldar:wood/place_2",
+			"veldar:wood/place_3"
+		]
+	},
+	"wood.step": {
+		"sounds": [
+			"veldar:wood/step_1",
+			"veldar:wood/step_2",
+			"veldar:wood/step_3"
+		]
+	},
+	"wood.tap": {
+		"sounds": [
+			"veldar:wood/tap_1",
+			"veldar:wood/tap_2",
+			"veldar:wood/tap_3"
 		]
 	}
 }

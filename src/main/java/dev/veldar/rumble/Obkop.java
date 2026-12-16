@@ -9,8 +9,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Block;
@@ -27,6 +25,8 @@ import eu.pb4.graves.GravesApi;
 import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveState;
 
+import dev.veldar.sign.Feedback;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.Columns;
@@ -47,7 +47,7 @@ public final class Obkop implements PowerEffect {
 	private static final int COLUMNS_PER_TICK_LIMIT = 12;
 	private static final List<Ring> JOBS = new ArrayList<>();
 	private static final List<Gap> GAPS = new ArrayList<>();
-	private static final DustParticleOptions DUST = new DustParticleOptions(Trench.SLATE, 1.0F);
+	private static final Mote DUST = Mote.Shape.CHIP.of(Trench.SLATE, 1.0F);
 
 	private record Check(Grave grave, Notice refusal) {
 	}
@@ -71,10 +71,10 @@ public final class Obkop implements PowerEffect {
 		ServerPlayer player = ctx.player();
 		int reach = Math.round(ctx.power().param("reach", 16));
 		Grave grave = nearest(player, reach);
-		if (grave == null) return new Check(null, tell("missing"));
-		if (grave.getState() == GraveState.MEMORIAL || grave.getPower() == 0) return new Check(grave, tell("memorial"));
-		if (grave.getState() != GraveState.ROOTED || !grave.isEngine()) return new Check(grave, tell("inactive", grave.getOwnerName()));
-		if (ObeliskCorruption.contained(player.level(), grave)) return new Check(grave, tell("contained"));
+		if (grave == null) return new Check(null, Notice.sign(Feedback.EMPTY));
+		if (grave.getState() == GraveState.MEMORIAL || grave.getPower() == 0) return new Check(grave, Notice.sign(Feedback.REFUSED));
+		if (grave.getState() != GraveState.ROOTED || !grave.isEngine()) return new Check(grave, Notice.sign(Feedback.REFUSED));
+		if (ObeliskCorruption.contained(player.level(), grave)) return new Check(grave, Notice.sign(Feedback.REFUSED));
 		return new Check(grave, null);
 	}
 
@@ -87,10 +87,6 @@ public final class Obkop implements PowerEffect {
 	private static Grave nearest(ServerPlayer player, int reach) {
 		return GravesApi.getGravesNear(player.level().dimension().identifier(), player.getX(), player.getY(), player.getZ(), reach)
 			.stream().min(Comparator.comparingDouble(candidate -> ObeliskCorruption.distanceSquared(candidate, player.position()))).orElse(null);
-	}
-
-	private static Notice tell(String line, Object... args) {
-		return Notice.actionBar(Component.translatable("veldar.obkop." + line, args));
 	}
 
 	@Override
@@ -191,7 +187,7 @@ public final class Obkop implements PowerEffect {
 			}
 			if (next < columns.size()) return false;
 			if (skipped > 0) {
-				tell("gaps", skipped).send(player);
+				Feedback.OBKOP_GAPS.show(player, skipped);
 				Cues.play(player, Cues.Cue.INTERRUPT);
 			}
 			return true;

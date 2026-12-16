@@ -10,7 +10,6 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -26,6 +25,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.BlockGuards;
@@ -191,6 +191,6 @@ public final class WideDig {
 
 	// A small spark of slate dust over the centre
 	private static void spark(ServerLevel level, BlockPos centre) {
-		level.sendParticles(new DustParticleOptions(Trench.SLATE, 0.9F), centre.getX() + 0.5, centre.getY() + 0.6, centre.getZ() + 0.5, 6, 0.3, 0.2, 0.3, 0.0);
+		level.sendParticles(Mote.Shape.CHIP.of(Trench.SLATE, 0.9F), centre.getX() + 0.5, centre.getY() + 0.6, centre.getZ() + 0.5, 6, 0.3, 0.2, 0.3, 0.0);
 	}
 }

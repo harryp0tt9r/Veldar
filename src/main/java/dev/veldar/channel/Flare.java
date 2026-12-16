@@ -10,27 +10,27 @@ import org.jspecify.annotations.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.CombatClock;
+import dev.veldar.item.VeldarBlocks;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerEffect;
@@ -47,9 +47,9 @@ public final class Flare implements PowerEffect {
 	private static final int REACH = 192;
 	private static final int DIRECTION_TICKS = 1200;
 	private static final int PILLAR_TICKS = 80;
-	private static final DustParticleOptions WHITE = new DustParticleOptions(0xFFFDF4, 1.65F);
-	private static final DustParticleOptions AMETHYST = new DustParticleOptions(0xB57BFF, 1.35F);
-	private static final DustParticleOptions MARKER = new DustParticleOptions(0xD1A6FF, .52F);
+	private static final Mote WHITE = Mote.Shape.FACET.of(0xFFFDF4, 1.65F);
+	private static final Mote AMETHYST = Mote.Shape.FACET.of(0xB57BFF, 1.35F);
+	private static final Mote MARKER = Mote.Shape.FACET.of(0xD1A6FF, .52F);
 	private static final Map<UUID, Direction> DIRECTIONS = new HashMap<>();
 	private static final Map<UUID, Pillar> PILLARS = new HashMap<>();
 
@@ -127,9 +127,9 @@ public final class Flare implements PowerEffect {
 	private static boolean validAnchor(ServerLevel level, GlobalPos anchor, boolean initialCheck) {
 		BlockPos pos = anchor.pos();
 		if (!level.dimension().equals(anchor.dimension()) || !level.isInWorldBounds(pos)) return false;
-		if (initialCheck) return level.getChunkAt(pos).getBlockState(pos).getBlock() instanceof RespawnAnchorBlock;
+		if (initialCheck) return level.getChunkAt(pos).getBlockState(pos).is(VeldarBlocks.LAST_HEARTH);
 		// The first press verified the block. Continue the bearing while that chunk sleeps.
-		return !level.hasChunkAt(pos) || level.getBlockState(pos).getBlock() instanceof RespawnAnchorBlock;
+		return !level.hasChunkAt(pos) || level.getBlockState(pos).is(VeldarBlocks.LAST_HEARTH);
 	}
 
 	private static void tick(MinecraftServer server) {
@@ -178,11 +178,11 @@ public final class Flare implements PowerEffect {
 	}
 
 	private static void note(ServerPlayer player, Vec3 origin, float pitch) {
-		player.connection.send(new ClientboundSoundPacket(SoundEvents.GOAT_HORN_SOUND_VARIANTS.getFirst(),
+		player.connection.send(new ClientboundSoundPacket(VeldarSound.HEARTH_FLARE.holder(),
 			SoundSource.PLAYERS, origin.x, origin.y, origin.z, 12, pitch, player.getRandom().nextLong()));
 	}
 
-	private static void pillar(ServerLevel level, Vec3 base, DustParticleOptions dust) {
+	private static void pillar(ServerLevel level, Vec3 base, Mote dust) {
 		for (int i = 0; i <= 16; i++) {
 			level.sendParticles(dust, true, false, base.x, base.y + i, base.z, 3, .12, .18, .12, 0);
 		}

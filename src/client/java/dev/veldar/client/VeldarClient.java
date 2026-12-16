@@ -31,11 +31,13 @@ import dev.veldar.net.VersionReplyPayload;
 public class VeldarClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
+		MoteParticle.register();
 		ArtifactTooltip.register();
 		MenuScreens.register(CraftingStations.FOUNDRY_MENU, FoundryScreen::new);
 		MenuScreens.register(CraftingStations.WORKBENCH_MENU, WorkbenchScreen::new);
 		InfusionTooltip.register();
 		VoidTerrainModels.register();
+		ObeliskRenderer.registerOutline();
 		// The baked obelisk owns the stone. Its renderer adds the brief Void effects.
 		BlockEntityRenderers.register(GraveBlockEntity.BLOCK_ENTITY_TYPE, context -> new ObeliskRenderer());
 		BlockEntityRenderers.register(CrucibleBlockEntities.CRUCIBLE, CrucibleRenderer::new);

@@ -8,8 +8,6 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -32,6 +30,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.power.Ambience;
@@ -159,9 +158,9 @@ public final class Wicket {
 
 	private static void tell(ServerPlayer target) {
 		ServerLevel level = target.level();
-		level.sendParticles(new DustParticleOptions(Patrol.MOON, 0.9F), target.getX(), target.getY() + 0.15, target.getZ(),
+		level.sendParticles(Mote.Shape.FEATHER.of(Patrol.MOON, 0.9F), target.getX(), target.getY() + 0.15, target.getZ(),
 			12, 0.45, 0.1, 0.45, 0.0);
-		level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, target.getX(), target.getY() + 0.8, target.getZ(),
+		level.sendParticles(Mote.SOUL, target.getX(), target.getY() + 0.8, target.getZ(),
 			2, 0.3, 0.4, 0.3, 0.0);
 	}
 

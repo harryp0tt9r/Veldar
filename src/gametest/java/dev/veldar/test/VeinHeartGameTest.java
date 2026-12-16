@@ -630,7 +630,7 @@ public class VeinHeartGameTest {
 		BlockPos last = row.getLast();
 		List<Float> pitches = new ArrayList<>();
 		for (ClientboundSoundPacket packet : TestUtil.Connected.only(sent, ClientboundSoundPacket.class)) {
-			boolean chime = packet.getSound().value().location().toString().equals("minecraft:block.note_block.chime");
+			boolean chime = packet.getSound().value().location().toString().equals("veldar:vein.note");
 			if (chime && packet.getX() > Math.min(first.getX(), last.getX()) - 3.0 && packet.getX() < Math.max(first.getX(), last.getX()) + 4.0
 					&& Math.abs(packet.getY() - (first.getY() + 0.5)) < 0.2 && Math.abs(packet.getZ() - (first.getZ() + 0.5)) < 3.0) {
 				pitches.add(packet.getPitch());
@@ -671,7 +671,7 @@ public class VeinHeartGameTest {
 						"a semitone between note " + (i - 1) + " and " + i + ": " + coalNotes);
 				}
 				List<ClientboundSoundPacket> drops = TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-					.filter(packet -> packet.getSound().value().location().toString().equals("minecraft:block.copper_bulb.turn_on")
+					.filter(packet -> packet.getSound().value().location().toString().equals("veldar:vein.drop")
 						&& Math.abs(packet.getX() - p.getX()) < 3.0 && Math.abs(packet.getZ() - p.getZ()) < 3.0 && Math.abs(packet.getY() - p.getY()) < 0.2).toList();
 				helper.assertValueEqual(drops.size(), 8, Component.literal("a quiet chime for each paid drop"));
 				helper.assertTrue(drops.stream().allMatch(packet -> packet.getVolume() == 0.5F), "at volume 0.5");
@@ -679,7 +679,7 @@ public class VeinHeartGameTest {
 				List<Object> farSent = far.sent();
 				helper.assertValueEqual(notes(farSent, coal).size(), 8, Component.literal("the player 12 blocks away hears the eight notes"));
 				long farChimes = TestUtil.Connected.only(farSent, ClientboundSoundPacket.class).stream()
-					.filter(packet -> packet.getSound().value().location().toString().equals("minecraft:block.copper_bulb.turn_on")
+					.filter(packet -> packet.getSound().value().location().toString().equals("veldar:vein.drop")
 						&& Math.abs(packet.getX() - p.getX()) < 3.0 && Math.abs(packet.getZ() - p.getZ()) < 3.0 && Math.abs(packet.getY() - p.getY()) < 0.2).count();
 				helper.assertValueEqual(farChimes, 0L, Component.literal("and none of the quiet chimes of the drops"));
 				helper.assertTrue(coalNotes.stream().allMatch(note -> note > 0.0F), "notes have a pitch");

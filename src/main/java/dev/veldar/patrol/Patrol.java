@@ -11,8 +11,6 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -30,6 +28,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.combat.CombatClock;
@@ -288,7 +287,7 @@ public final class Patrol {
 
 	// At the press: a ring of moon dust at the feet and the low small bell
 	private static void tellPress(ServerLevel level, ServerPlayer presser) {
-		DustParticleOptions dust = new DustParticleOptions(MOON, 1.0F);
+		Mote dust = Mote.Shape.FEATHER.of(MOON, 1.0F);
 		int points = 24;
 		for (int i = 0; i < points; i++) {
 			double angle = i * Math.PI * 2.0 / points;
@@ -300,7 +299,7 @@ public final class Patrol {
 	// Every second tick of the session: two moon sparks circle over the head, and now and then a bright one
 	private static void tellTick(ServerLevel level, ServerPlayer presser, long age) {
 		if (age % 2 != 0) return;
-		DustParticleOptions dust = new DustParticleOptions(MOON, 0.8F);
+		Mote dust = Mote.Shape.FEATHER.of(MOON, 0.8F);
 		double angle = age * 0.35;
 		double y = presser.getY() + presser.getBbHeight() + 0.3;
 		for (int i = 0; i < 2; i++) {
@@ -308,7 +307,7 @@ public final class Patrol {
 			level.sendParticles(dust, presser.getX() + Math.cos(a) * 0.45, y, presser.getZ() + Math.sin(a) * 0.45, 1, 0.0, 0.0, 0.0, 0.0);
 		}
 		if (age % 4 == 0) {
-			level.sendParticles(ParticleTypes.END_ROD, presser.getX() + Math.cos(angle) * 0.45, y + 0.1, presser.getZ() + Math.sin(angle) * 0.45, 1, 0.0, 0.0, 0.0, 0.0);
+			level.sendParticles(Mote.GLINT, presser.getX() + Math.cos(angle) * 0.45, y + 0.1, presser.getZ() + Math.sin(angle) * 0.45, 1, 0.0, 0.0, 0.0, 0.0);
 		}
 	}
 

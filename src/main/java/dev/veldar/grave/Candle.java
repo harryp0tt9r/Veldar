@@ -12,12 +12,10 @@ import eu.pb4.graves.GravesApi;
 import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveState;
 
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -28,6 +26,8 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.CanAffect;
@@ -52,7 +52,7 @@ public final class Candle implements PowerEffect {
 	private static final double THREAD_REACH = 160;
 	private static final double RADIUS = 8;
 	private static final double RADIUS_SQR = RADIUS * RADIUS;
-	private static final DustParticleOptions MOON = new DustParticleOptions(0xB9C6F2, 1.3F);
+	private static final Mote MOON = Mote.Shape.FEATHER.of(0xB9C6F2, 1.3F);
 	private static final LinkedHashMap<Long, Grave> RECENT = new LinkedHashMap<>();
 	private static final Map<Long, Circle> LIT = new LinkedHashMap<>();
 	private static final Map<Long, Long> FINISHED_THREADS = new LinkedHashMap<>();
@@ -123,7 +123,7 @@ public final class Candle implements PowerEffect {
 		Vec3 center = center(grave);
 		calm(level, center);
 		paint(level, center);
-		level.playSound(null, center.x, center.y, center.z, SoundEvents.BELL_BLOCK, SoundSource.PLAYERS, .7F, 1.25F);
+		level.playSound(null, center.x, center.y, center.z, VeldarSound.GRAVE_CANDLE.event(), SoundSource.PLAYERS, .7F, 1.25F);
 		refreshCircleSign(keeper);
 		ServerPlayer fallen = level.getServer().getPlayerList().getPlayer(grave.getOwnerId());
 		if (fallen != null && fallen != keeper && fallen.level() == level) {
@@ -285,7 +285,7 @@ public final class Candle implements PowerEffect {
 			double angle = i * Math.PI / 12;
 			level.sendParticles(MOON, at.x + RADIUS * Math.cos(angle), at.y, at.z + RADIUS * Math.sin(angle), 1, 0, .1, 0, 0);
 		}
-		level.sendParticles(net.minecraft.core.particles.ParticleTypes.SMALL_FLAME, at.x, at.y + 2, at.z, 4, .1, .1, .1, 0);
+		level.sendParticles(Mote.Shape.CINDER.of(0xffcf89, 1.2F), at.x, at.y + 2, at.z, 4, .1, .1, .1, 0);
 	}
 
 	private static void thread(ServerPlayer keeper, Vec3 at) {

@@ -12,10 +12,12 @@ back into its slots; an emptied obelisk is removed. The record of the stacks liv
 
 ## Obelisk and Return
 
+- All appearances now use the full lower and upper cells for both targeting and collision. Veldar outlines the intact pair as one 1×2×1 box. Decorative pieces do not extend it.
+
 - The main mod opts new death records into the corruption check. Records from older worlds without the engine flag load with the original expiry behavior.
 - The Recall adapter checks the recorded slot and moves one existing stack. Its withdrawal witness is saved in `GraveManager` alongside the remaining inventory and the removed obelisk's tombstone.
 - New graves choose one of six dark two-block models. The record stores its Appearance string and both block halves share the same selection.
-- Existing palettes keep all eight earlier appearances. A missing Appearance field defaults to base. The main mod still renders the original crown and light effects for those models.
+- Existing palettes keep all eight earlier appearances. A missing Appearance field defaults to base. These eight IDs resolve to the six rebuilt Void models without rewriting chunks. The client draws monochrome seals and retains the retractable crown on base.
 
 ## Removed (stripped)
 

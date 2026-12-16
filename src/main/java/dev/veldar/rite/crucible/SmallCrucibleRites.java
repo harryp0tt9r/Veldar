@@ -15,12 +15,12 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleLighting;
@@ -124,7 +124,7 @@ public final class SmallCrucibleRites {
 			if (index >= 0) pedestal.setSmallAnimation(new SmallCrucibleAnimation(start, recipe.duration(), offerings, index));
 		}
 		CrucibleLighting.set(level, center.pos(), true);
-		level.playSound(null, center.pos(), SoundEvents.AMETHYST_BLOCK_PLACE, SoundSource.BLOCKS, .55F, .72F);
+		level.playSound(null, center.pos(), VeldarSound.CRUCIBLE_IGNITE.event(), SoundSource.BLOCKS, .55F, .72F);
 		return true;
 	}
 
@@ -145,16 +145,16 @@ public final class SmallCrucibleRites {
 		if (!craft.absorbing && progress >= SmallCrucibleAnimation.ACTIVATION_END) {
 			craft.absorbing = true;
 			for (BlockPos pos : craft.offerings) CrucibleLighting.set(level, pos, true);
-			level.playSound(null, craft.center.pos(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, .35F, .9F);
+			level.playSound(null, craft.center.pos(), VeldarSound.CRUCIBLE_DRAW.event(), SoundSource.BLOCKS, .35F, .9F);
 		}
 		while (craft.absorbed < count && progress >= SmallCrucibleAnimation.offeringBoundary(craft.absorbed + 1, count)) {
 			BlockPos pos = craft.offerings.get(craft.absorbed++);
 			CrucibleLighting.set(level, pos, false);
-			level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.BLOCKS, .5F, .85F);
+			level.playSound(null, pos, VeldarSound.CRUCIBLE_OFFER.event(), SoundSource.BLOCKS, .5F, .85F);
 		}
 		if (!craft.concentrating && progress >= SmallCrucibleAnimation.ABSORPTION_END) {
 			craft.concentrating = true;
-			level.playSound(null, craft.center.pos(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, .28F, 1.15F);
+			level.playSound(null, craft.center.pos(), VeldarSound.CRUCIBLE_FOCUS.event(), SoundSource.BLOCKS, .28F, 1.15F);
 		}
 		return true;
 	}
@@ -243,7 +243,7 @@ public final class SmallCrucibleRites {
 			for (BlockPos pos : craft.offerings) CrucibleLighting.set(level, pos, false);
 			if (loadedEntity(level, craft.center.pos()) == craft.crucible) {
 				level.playSound(null, craft.center.pos(),
-					complete ? SoundEvents.AMETHYST_CLUSTER_BREAK : SoundEvents.AMETHYST_BLOCK_FALL,
+					complete ? VeldarSound.CRUCIBLE_FINISH.event() : VeldarSound.CRUCIBLE_FAIL.event(),
 					SoundSource.BLOCKS, complete ? .65F : .35F, complete ? 1.25F : .58F);
 			}
 		}

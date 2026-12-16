@@ -6,7 +6,14 @@ import java.util.stream.StreamSupport;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -20,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -32,9 +40,15 @@ import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
 import dev.veldar.channel.ChannelService;
+import dev.veldar.client.ClientSigns;
+import dev.veldar.client.LodestarScreen;
+import dev.veldar.client.SignRow;
+import dev.veldar.client.VeldarKeys;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.HearthData;
 import dev.veldar.hearth.HearthService;
+import dev.veldar.hearth.HearthNames;
+import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
@@ -80,7 +94,7 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		}
 		BlockPos departure = centre.east(15).north(6);
 		BlockPos hearth = departure.south(14);
-		BlockPos anchor = departure.east(8).south(3);
+		BlockPos anchor = departure.east(14).north(3);
 		try (TestSingleplayerContext world = save.open()) {
 			world.getConnection().waitForChunksRender();
 			context.waitFor(mc -> mc.level.getBlockState(darkened).is(VeldarBlocks.BLACKENED_EARTH), 80);
@@ -146,9 +160,21 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 	private static void recallFromObelisk(ClientGameTestContext context, TestSingleplayerContext world, BlockPos lower) {
 		UUID instance = dieWithShovel(context, world, lower);
 		clearScreenMessages(context);
-		context.getInput().lookAt(lower.above());
+		var column = new AABB(0, 0, 0, 1, 2, 1).move(lower);
+		for (var aim : java.util.List.of(lower, lower.above())) {
+			context.getInput().lookAt(aim);
+			context.waitFor(mc -> {
+				var outline = mc.gameRenderer.gameRenderState().levelRenderState.blockOutlineRenderState;
+				return mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(aim)
+					&& outline != null && outline.pos().equals(aim)
+					&& outline.shape().bounds().move(aim).equals(column);
+			}, 40);
+			shot(context, aim.equals(lower) ? "obelisk_hitbox_lower" : "obelisk_hitbox_upper");
+		}
 		context.getInput().pressKey(InputConstants.KEY_V);
 		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.EARTH_RUMBLE), 80);
+		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(entry -> entry.sign().id().equals(Veldar.id("recall_success"))
+			&& SignRow.spriteOf(entry.sign()).equals(Veldar.id("sign/bindweed_arrived"))), 20);
 		context.waitTicks(3);
 		shot(context, "stage7_recall_from_obelisk");
 		world.getServer().runOnServer(server -> {
@@ -269,31 +295,95 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 			player.level().setBlockAndUpdate(hearth, VeldarBlocks.LAST_HEARTH.defaultBlockState());
 			HearthData.get(server).set(GlobalPos.of(player.level().dimension(), hearth), Grant.of(player));
 			HearthService.refreshPointers(server);
-			player.level().setBlockAndUpdate(anchor, Blocks.RESPAWN_ANCHOR.defaultBlockState());
 			var lodestar = Masters.byId(Veldar.id("lodestar")).orElseThrow();
 			ItemStack pendant = MasterService.reissue(server, lodestar, player.nameAndId(), 2).stack();
 			check(MasterService.promote(server, lodestar.id(), Veldar.id("lodestar_anchor"), MasterService.PromoteSource.ADMIN, false)
 				.changed(), "the stage-II Lodestar can receive its anchor refinement");
 			player.setItemInHand(InteractionHand.MAIN_HAND, pendant);
 			ManaService.fill(player);
+			placePlayer(player, hearth.north(4).west(2));
+		});
+		context.waitFor(mc -> mc.player.blockPosition().equals(hearth.north(4).west(2))
+			&& mc.level.getBlockState(hearth).is(VeldarBlocks.LAST_HEARTH), 80);
+		context.getInput().lookAt(hearth);
+		context.waitTicks(5);
+		clearScreenMessages(context);
+		shot(context, "stage7_last_hearth");
+		context.getInput().pressKey(VeldarKeys.TRAVEL);
+		context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen, 30);
+		context.runOnClient(mc -> {
+			var buttons = mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast).toList();
+			check(buttons.stream().anyMatch(b -> b.active && b.getMessage().getString().equals(Component.translatable("veldar.lodestar.home").getString())),
+				"Hearth is available before binding");
+			check(buttons.stream().anyMatch(b -> !b.active && b.getMessage().getString().equals(Component.translatable("veldar.lodestar.solo").getString())),
+				"unbound anchor is unavailable");
+			mc.gui.screen().onClose();
+		});
+		world.getServer().runOnServer(server -> {
+			ServerPlayer player = world.getConnection().getServerPlayer();
+			check(!ChannelService.running(player), "closing the picker cancels without travelling");
+			player.level().setBlockAndUpdate(anchor, VeldarBlocks.LAST_HEARTH.defaultBlockState());
+			HearthService.light(player.level(), anchor, player);
+			check(player.getMainHandItem().has(VeldarComponents.PERSONAL_ANCHOR), "second Hearth auto-bound");
 			placePlayer(player, bindingView);
 		});
 		context.waitFor(mc -> mc.player.blockPosition().equals(bindingView) && mc.player.getMainHandItem().is(VeldarItems.LODESTAR)
-			&& mc.level.getBlockState(anchor).is(Blocks.RESPAWN_ANCHOR), 80);
+			&& mc.level.getBlockState(anchor).is(VeldarBlocks.LAST_HEARTH), 80);
 		context.getInput().lookAt(anchor);
 		context.getInput().holdKey(options -> options.keyShift);
 		try {
 			context.waitTicks(3);
 			context.getInput().pressKey(options -> options.keyUse);
 			context.waitFor(mc -> mc.player.getMainHandItem().has(VeldarComponents.PERSONAL_ANCHOR), 30);
-			shot(context, "stage7_personal_anchor_bound");
+			shot(context, "stage7_second_hearth_bound");
 		} finally {
 			context.getInput().releaseKey(options -> options.keyShift);
 		}
+		context.getInput().pressKey(VeldarKeys.TRAVEL);
+		context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen, 30);
+		rename(context, false, hearth, "Дом");
+		rename(context, true, anchor, "Лесная застава");
+		context.runOnClient(mc -> mc.gui.screen().onClose());
+	}
+
+	private static void rename(ClientGameTestContext context, boolean second, BlockPos block, String name) {
+		context.runOnClient(mc -> {
+			var screen = mc.gui.screen();
+			var button = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+				.filter(b -> b.active && b.getMessage().getString().equals(Component.translatable("veldar.lodestar.rename").getString()))
+				.skip(second ? 1 : 0).findFirst().orElseThrow();
+			check(screen.mouseClicked(new MouseButtonEvent(button.getX()+5, button.getY()+5,
+				new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false), "edit button");
+			check(screen.getFocused() instanceof EditBox box && box.visible, "typing goes straight to the name field");
+			name.codePoints().forEach(c -> check(screen.charTyped(new CharacterEvent(c)), "typed a name character"));
+		});
+		if (second) {
+			context.waitTicks(3);
+			shot(context, "stage7_rename_hearth");
+		}
+		context.runOnClient(mc -> {
+			var screen = mc.gui.screen();
+			if (second) {
+				check(screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0)), "Enter saves");
+				return;
+			}
+			var save = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+				.filter(b -> b.active && b.visible && b.getMessage().getString().equals(Component.translatable("veldar.lodestar.save").getString()))
+				.findFirst().orElseThrow();
+			check(screen.mouseClicked(new MouseButtonEvent(save.getX()+5, save.getY()+5,
+				new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false), "save button");
+		});
+		context.waitFor(mc -> mc.player.getAttachedOrElse(VeldarAttachments.HEARTH_NAMES, HearthNames.EMPTY)
+			.name(second, GlobalPos.of(mc.level.dimension(), block)).equals(name), 40);
 	}
 
 	private static void returnWithLodestar(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos hearth, BlockPos anchor) {
-		context.waitFor(mc -> mc.player.getMainHandItem().has(VeldarComponents.PERSONAL_ANCHOR), 60);
+		context.waitFor(mc -> {
+			var names = mc.player.getAttachedOrElse(VeldarAttachments.HEARTH_NAMES, HearthNames.EMPTY);
+			return mc.player.getMainHandItem().has(VeldarComponents.PERSONAL_ANCHOR)
+				&& names.name(false, GlobalPos.of(mc.level.dimension(), hearth)).equals("Дом")
+				&& names.name(true, GlobalPos.of(mc.level.dimension(), anchor)).equals("Лесная застава");
+		}, 60);
 		world.getServer().runOnServer(server -> placePlayer(world.getConnection().getServerPlayer(), start));
 		context.waitFor(mc -> mc.player.blockPosition().equals(start), 80);
 		context.getInput().lookAt(anchor);
@@ -307,8 +397,38 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		}
 		context.waitFor(mc -> mc.player.blockPosition().equals(anchor.above()), 100);
 		context.getInput().lookAt(anchor);
-		shot(context, "stage7_personal_anchor_arrival");
+		shot(context, "stage7_second_hearth_arrival");
+		menuTravel(context, world, hearth.north(5).west(2), hearth, false);
+		menuTravel(context, world, start, anchor, true);
 		guideCompanion(context, world, start, hearth);
+	}
+
+	private static void menuTravel(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos target, boolean personal) {
+		world.getServer().runOnServer(server -> {
+			ServerPlayer player = world.getConnection().getServerPlayer();
+			CooldownService.resetAll(player);
+			ManaService.fill(player);
+			placePlayer(player, start);
+		});
+		context.waitFor(mc -> mc.player.blockPosition().equals(start) && !mc.player.isShiftKeyDown(), 80);
+		context.getInput().lookAt(target);
+		context.getInput().pressKey(VeldarKeys.TRAVEL);
+		context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen, 30);
+		context.waitTicks(6);
+		world.getServer().runOnServer(server -> check(!ChannelService.running(world.getConnection().getServerPlayer()),
+			"opening the travel menu does not start a channel"));
+		if (!personal) shot(context, "stage7_lodestar_routes");
+		context.runOnClient(mc -> {
+			var screen = mc.gui.screen();
+			var label = Component.translatable(personal ? "veldar.lodestar.solo" : "veldar.lodestar.home");
+			Button choice = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+				.filter(b -> b.active && b.getMessage().getString().equals(label.getString())).findFirst().orElseThrow();
+			double x = choice.getX() + choice.getWidth() / 2.0;
+			double y = choice.getY() + choice.getHeight() / 2.0;
+			check(screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false),
+				"the selected destination accepted the click");
+		});
+		context.waitFor(mc -> mc.gui.screen() == null && mc.player.blockPosition().equals(target.above()), 100);
 	}
 
 	private static void guideCompanion(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos hearth) {
@@ -328,6 +448,7 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		try {
 			UUID guestId = companion.player().getUUID();
 			context.waitFor(mc -> mc.player.blockPosition().equals(start) && mc.level.getPlayerByUUID(guestId) != null, 80);
+			clearScreenMessages(context);
 			context.getInput().lookAt(guestStart.above());
 			context.getInput().pressKey(InputConstants.KEY_X);
 			context.waitTicks(4);
@@ -341,6 +462,9 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 			}, 25);
 			context.waitTicks(30);
 			shot(context, "stage7_guide_volunteer");
+			context.getInput().lookAt(hearth);
+			context.waitTicks(4);
+			shot(context, "stage7_hearth_beacon");
 			context.waitFor(mc -> mc.player.blockPosition().equals(hearth.above()), 90);
 			context.waitFor(mc -> {
 				var guest = mc.level.getPlayerByUUID(guestId);

@@ -8,10 +8,10 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.Veldar;
 
 public enum Svetets {
@@ -30,7 +30,7 @@ public enum Svetets {
 		var id = Veldar.id(crystal + "_svetets");
 		ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, id);
 		block = Registry.register(BuiltInRegistries.BLOCK, blockKey, new Block(BlockBehaviour.Properties.of()
-			.setId(blockKey).mapColor(mapColor).strength(0.5F).sound(SoundType.METAL).lightLevel(state -> 15)));
+			.setId(blockKey).mapColor(mapColor).strength(0.5F).sound(VeldarSound.BRONZE).lightLevel(state -> 15)));
 		ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, id);
 		item = Registry.register(BuiltInRegistries.ITEM, itemKey,
 			new BlockItem(block, new Item.Properties().setId(itemKey).useBlockDescriptionPrefix()));

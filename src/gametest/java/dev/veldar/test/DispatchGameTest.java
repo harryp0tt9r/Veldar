@@ -220,13 +220,13 @@ public class DispatchGameTest {
 				press(helper, p, PowerKey.X);
 				List<Object> off = connected.sent();
 				helper.assertValueEqual(overlays(off), List.of(), Component.literal("no line when off"));
-				helper.assertValueEqual(sounds(off), List.of("minecraft:block.candle.extinguish 0.8 1.0"),
+				helper.assertValueEqual(sounds(off), List.of("veldar:cue.interrupt 0.8 1.0"),
 					Component.literal("the puff of the INTERRUPT cue"));
 				helper.assertValueEqual(chats(off), List.of(), Component.literal("no chat"));
 				press(helper, p, PowerKey.X);
 				List<Object> on = connected.sent();
 				helper.assertValueEqual(overlays(on), List.of(), Component.literal("no line when on"));
-				helper.assertValueEqual(sounds(on), List.of("minecraft:block.note_block.hat 0.5 1.2"),
+				helper.assertValueEqual(sounds(on), List.of("veldar:cue.ack 0.5 1.2"),
 					Component.literal("the tick of the ACK cue"));
 			}, "storm_petrel"));
 		} finally {
@@ -253,7 +253,7 @@ public class DispatchGameTest {
 				assertCues(helper, denied, "deny cue", Cue.REFUSE);
 				helper.assertValueEqual(overlays(sent), List.of(), Component.literal("no line on the action bar"));
 				helper.assertValueEqual(chats(sent), List.of(), Component.literal("no line in the chat"));
-				helper.assertValueEqual(sounds(sent), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("the refusal sounds for him"));
+				helper.assertValueEqual(sounds(sent), List.of("veldar:cue.refuse 0.8 0.6"), Component.literal("the refusal sounds for him"));
 				helper.assertValueEqual(CueLog.heard(p), List.of(Cue.REFUSE), Component.literal("heard"));
 				// The held master's own explanation comes before a worn stranger's piece refused in the walk
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", TestUtil.player()));
@@ -593,10 +593,13 @@ public class DispatchGameTest {
 				connected.sent();
 				DispatchReport report = press(helper, p, PowerKey.Z);
 				List<Object> sent = connected.sent();
-				helper.assertValueEqual(overlays(sent), List.of("[Наследие] Заслон встал."), Component.literal("one action bar line"));
+				helper.assertValueEqual(overlays(sent), List.of(), Component.literal("no action bar line"));
+				helper.assertValueEqual(report.line(), "[Наследие] Заслон встал.", Component.literal("action trace"));
+				helper.assertTrue(SignService.has(p, dev.veldar.sign.Feedback.DONE.id), "success sign");
 				helper.assertValueEqual(report.cues(), List.of(Cue.REFUSE), Component.literal("the cooling Калитка is a cue, not a part of the line"));
-				helper.assertValueEqual(sounds(sent), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("and it reaches the player"));
-				helper.assertValueEqual(chats(sent), List.of("[Наследие] Вешки встали вдоль дороги."), Component.literal("the chat notice apart"));
+				helper.assertValueEqual(sounds(sent), List.of("veldar:cue.refuse 0.8 0.6"), Component.literal("and it reaches the player"));
+				helper.assertValueEqual(chats(sent), List.of(), Component.literal("no chat"));
+				helper.assertValueEqual(report.chat().stream().map(Component::getString).toList(), List.of("[Наследие] Вешки встали вдоль дороги."), Component.literal("chat trace"));
 				helper.assertValueEqual(report.fired(), List.of(BULWARK, WAYMARKS), Component.literal("fired"));
 				CooldownService.resetAll(p);
 			}, "iron_heart", "night_hag", "storm_petrel"));
@@ -761,23 +764,23 @@ public class DispatchGameTest {
 
 				a.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", TestUtil.player(), 2));
 				admin.sent();
-				press(helper, a, PowerKey.X);
+				DispatchReport firstPress = press(helper, a, PowerKey.X);
 				List<Object> first = admin.sent();
 				String name = a.getPlainTextName();
 				helper.assertValueEqual(overlays(first), List.of(), Component.literal("no line for the deny"));
-				helper.assertValueEqual(sounds(first), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("the deny sounds"));
-				helper.assertValueEqual(chats(first), List.of("[Наследие] Допустить себя: /veldar allow windfall " + name
+				helper.assertValueEqual(sounds(first), List.of("veldar:cue.refuse 0.8 0.6"), Component.literal("the deny sounds"));
+				helper.assertTrue(chats(first).isEmpty(), "no automatic hint in chat");
+				helper.assertValueEqual(firstPress.chat().stream().map(Component::getString).toList(), List.of("[Наследие] Допустить себя: /veldar allow windfall " + name
 					+ ", ко всем сразу: /veldar allow all " + name), Component.literal("hint"));
-				// A click puts each command into the chat box, and both are commands of the tree (A61)
-				Component hint = TestUtil.Connected.only(first, ClientboundSystemChatPacket.class).stream().filter(packet -> !packet.overlay())
-					.findFirst().orElseThrow().content();
+				// The diagnostic hint still holds valid commands.
+				Component hint = firstPress.chat().getFirst();
 				List<String> clicks = TestUtil.clickCommands(hint);
 				helper.assertValueEqual(clicks, List.of("/veldar allow windfall " + name, "/veldar allow all " + name),
 					Component.literal("hint clicks"));
 				for (String click : clicks) helper.assertTrue(TestUtil.parses(server, server.createCommandSourceStack(), click), click + " parses");
-				press(helper, a, PowerKey.X);
+				helper.assertTrue(press(helper, a, PowerKey.X).chat().isEmpty(), "diagnostic hint is throttled");
 				List<Object> second = admin.sent();
-				helper.assertValueEqual(sounds(second), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("deny again"));
+				helper.assertValueEqual(sounds(second), List.of("veldar:cue.refuse 0.8 0.6"), Component.literal("deny again"));
 				helper.assertValueEqual(chats(second), List.of(), Component.literal("no second hint within ten seconds"));
 
 				ServerPlayer b = other.player();
@@ -785,12 +788,13 @@ public class DispatchGameTest {
 				other.sent();
 				press(helper, b, PowerKey.X);
 				List<Object> plain = other.sent();
-				helper.assertValueEqual(sounds(plain), List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("deny for a player artifact"));
+				helper.assertValueEqual(sounds(plain), List.of("veldar:cue.refuse 0.8 0.6"), Component.literal("deny for a player artifact"));
 				helper.assertValueEqual(overlays(plain), List.of(), Component.literal("and no line"));
 				helper.assertValueEqual(chats(plain), List.of(), Component.literal("no hint for a player"));
 				TestUtil.op(server, b.nameAndId(), LevelBasedPermissionSet.GAMEMASTER);
-				press(helper, b, PowerKey.X);
-				helper.assertValueEqual(chats(other.sent()), List.of("[Наследие] Допустить себя: /veldar allow hand " + b.getPlainTextName()),
+				DispatchReport handHint = press(helper, b, PowerKey.X);
+				helper.assertTrue(chats(other.sent()).isEmpty(), "no hand hint in chat");
+				helper.assertValueEqual(handHint.chat().stream().map(Component::getString).toList(), List.of("[Наследие] Допустить себя: /veldar allow hand " + b.getPlainTextName()),
 					Component.literal("hand hint"));
 			}, "great_serpent", "windfall");
 		} finally {

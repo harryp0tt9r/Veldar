@@ -6,8 +6,9 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
+import dev.veldar.sign.Feedback;
 import dev.veldar.Veldar;
-import dev.veldar.text.Texts;
+import dev.veldar.sign.SignService;
 
 /** Server-side cold penalties; the payload's zone remains visible even when the reserve protects a novice from them. */
 public final class ChillService {
@@ -30,10 +31,7 @@ public final class ChillService {
 	public static void pass(ServerPlayer player, ManaRuntime runtime, long now) {
 		int zone = ManaRules.coldZone(ManaService.centi(player), ManaService.maxCenti(player));
 		ManaStats.coldSecond(player.getUUID(), zone, dev.veldar.combat.CombatClock.inCombat(player));
-		if (zone != ManaRules.ZONE_WARM && runtime.coldZone == ManaRules.ZONE_WARM && !runtime.lowNotice) {
-			player.sendSystemMessage(Texts.notice(Texts.MANA_LOW));
-			runtime.lowNotice = true;
-		}
+		// The synced zone already supplies the cold sign on the client.
 		reconcile(player, runtime, now);
 		double strength = penaltiesSuppressed(player, runtime, now) ? 0.0 : ManaRules.coldStrength(player);
 		if (strength > 0.0 && zone != ManaRules.ZONE_WARM) {
@@ -65,7 +63,8 @@ public final class ChillService {
 		}
 		if (open != runtime.secondWind) {
 			runtime.secondWind = open;
-			if (open && notify) player.sendSystemMessage(Texts.notice(Texts.SECOND_WIND_OPEN));
+			if (open && notify) Feedback.SECOND_WIND.show(player);
+			if (!open) SignService.remove(player, Feedback.SECOND_WIND.id);
 		}
 	}
 

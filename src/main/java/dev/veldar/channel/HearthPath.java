@@ -6,10 +6,6 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.particles.ColorParticleOption;
-import net.minecraft.network.chat.Component;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -17,16 +13,19 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Relative;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.phys.Vec3;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.hearth.HearthStatus;
+import dev.veldar.item.VeldarBlocks;
 import dev.veldar.memory.MemoryHooks;
+import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignService;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.KeyPressHandler;
@@ -62,9 +61,9 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	// The column is drawn again every this many ticks while it stands; a dust particle lives about a second
 	public static final int COLUMN_PERIOD = 4;
 
-	private static final DustParticleOptions RING = new DustParticleOptions(AMETHYST, 1.2F);
-	private static final DustParticleOptions COLUMN = new DustParticleOptions(AMETHYST, 1.6F);
-	private static final DustParticleOptions BURST = new DustParticleOptions(AMETHYST, 1.3F);
+	private static final Mote RING = Mote.Shape.FACET.of(AMETHYST, 1.2F);
+	private static final Mote COLUMN = Mote.Shape.FACET.of(AMETHYST, 1.6F);
+	private static final Mote BURST = Mote.Shape.STAR.of(AMETHYST, 1.3F);
 	private static final double RING_RADIUS = 0.9;
 	private static final int RING_POINTS = 8;
 	// How far the ring turns in a tick, radians
@@ -129,7 +128,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		}
 		if (personal(ctx)) {
 			PersonalAnchor.Binding point = PersonalAnchor.selected(player, ctx.stack());
-			if (point == null) return EffectResult.refused(Notice.actionBar(Component.translatable("veldar.anchor.unbound")));
+			if (point == null) return EffectResult.refused(Notice.cue(Cue.REFUSE));
 			if (!checkAnchor(player, point).ok()) return EffectResult.refused(anchorUnavailable());
 			return EffectResult.PROCEED;
 		}
@@ -147,7 +146,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	}
 
 	private static boolean personal(PowerContext ctx) {
-		return !ctx.held() && ctx.player().isShiftKeyDown();
+		return ctx.alternate();
 	}
 
 	private static boolean guides(ServerPlayer player, ItemStack stack) {
@@ -156,7 +155,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	}
 
 	private static Notice anchorUnavailable() {
-		return Notice.actionBar(Component.translatable("veldar.anchor.unavailable"));
+		return Notice.cue(Cue.REFUSE);
 	}
 
 	// ----- The channel
@@ -169,7 +168,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	@Override
 	public void started(Channel channel) {
 		Ambience.HEARTH_PATH_CHANNEL.play(channel.player(), 1.0F, risen(0));
-		if (anchor != null) Notice.actionBar(Component.translatable("veldar.anchor.heading", anchor.label())).send(channel.player());
+		SignService.set(channel.player(), POWER, channel.duration(), channel.duration(), Sign.NO_NUMBER);
 		if (party != null) party.started(channel);
 	}
 
@@ -199,12 +198,12 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		}
 		// More sparks with every second of the channel
 		if (age % 4 == 0) {
-			level.sendParticles(player, ParticleTypes.END_ROD, false, false, player.getX(), player.getY() + 0.2, player.getZ(), 1 + 2 * second, 0.45,
+			level.sendParticles(player, Mote.GLINT, false, false, player.getX(), player.getY() + 0.2, player.getZ(), 1 + 2 * second, 0.45,
 				0.1, 0.45, 0.02);
 		}
 		if (age % 20 == 0) Ambience.HEARTH_PATH_CHANNEL.play(player, 1.0F, risen(second));
 		// Not at the tick of the arrival: the traveller is gone then and the column with him
-		if (anchor == null && age < channel.duration() && age >= rules.columnAt() && (age - rules.columnAt()) % COLUMN_PERIOD == 0) column(channel, rules);
+		if (age < channel.duration() && age >= rules.columnAt() && (age - rules.columnAt()) % COLUMN_PERIOD == 0) column(channel, rules);
 	}
 
 	// The pitch of the second-th second: a little higher each time
@@ -213,9 +212,9 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	}
 
 	// The light column over the lit Hearth (its point is read without loading a chunk; the Hearth of another world is not drawn here)
-	private static void column(Channel channel, HearthPathRules rules) {
+	private void column(Channel channel, HearthPathRules rules) {
 		ServerLevel level = channel.level();
-		GlobalPos point = HearthService.point(level.getServer()).orElse(null);
+		GlobalPos point = anchor == null ? HearthService.point(level.getServer()).orElse(null) : anchor.point();
 		if (point == null || !point.dimension().equals(level.dimension())) return;
 		BlockPos hearth = point.pos();
 		double x = hearth.getX() + 0.5;
@@ -223,7 +222,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		for (int h = 0; h < rules.columnHeight(); h++) {
 			double y = hearth.getY() + 1.0 + h;
 			level.sendParticles(COLUMN, x, y, z, 3, 0.12, 0.3, 0.12, 0.0);
-			if (h % 3 == 0) level.sendParticles(ParticleTypes.END_ROD, x, y, z, 1, 0.05, 0.2, 0.05, 0.0);
+			if (h % 3 == 0) level.sendParticles(Mote.GLINT, x, y, z, 1, 0.05, 0.2, 0.05, 0.0);
 		}
 		channel.noteColumn(point);
 	}
@@ -236,7 +235,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	@Override
 	public @Nullable String recheck(Channel channel) {
 		Target target = check(channel.player());
-		if (!target.ok() && anchor != null) anchorUnavailable().send(channel.player());
+		if (!target.ok()) SignService.set(channel.player(), POWER.withSuffix("_refused"), 30, 30, Sign.NO_NUMBER);
 		return target.ok() ? null : Objects.requireNonNull(target.refusal()).name();
 	}
 
@@ -263,6 +262,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 
 	@Override
 	public void ended(Channel channel) {
+		SignService.remove(channel.player(), POWER);
 		if (party != null) party.ended(channel);
 	}
 
@@ -277,14 +277,15 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		flash(level, at);
 		Ambience.HEARTH_PATH.playAt(level, at);
 		// A journey made: the Путеводная Звезда remembers it
+		SignService.set(player, Veldar.id("hearth_arrived"), 30, 30, Sign.NO_NUMBER);
 		MemoryHooks.journey(player);
 	}
 
 	// An amethyst flash and a burst of dust and sparks, seen by everyone near the point
 	static void flash(ServerLevel level, Vec3 at) {
-		level.sendParticles(ColorParticleOption.create(ParticleTypes.FLASH, AMETHYST), at.x, at.y + 0.5, at.z, 1, 0.0, 0.0, 0.0, 0.0);
+		level.sendParticles(Mote.Shape.SEAL.of(AMETHYST, 1F), at.x, at.y + 0.5, at.z, 1, 0.0, 0.0, 0.0, 0.0);
 		level.sendParticles(BURST, at.x, at.y + 0.6, at.z, 24, 0.5, 0.6, 0.5, 0.0);
-		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y + 0.5, at.z, 10, 0.3, 0.6, 0.3, 0.1);
+		level.sendParticles(Mote.GLINT, at.x, at.y + 0.5, at.z, 10, 0.3, 0.6, 0.3, 0.1);
 	}
 
 	// ----- What stands in the way
@@ -304,7 +305,7 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		GlobalPos point = anchor.point();
 		if (!point.dimension().equals(level.dimension())) return Target.refused(Block.OTHER_WORLD);
 		if (!level.isInWorldBounds(point.pos())
-			|| !(level.getChunkAt(point.pos()).getBlockState(point.pos()).getBlock() instanceof RespawnAnchorBlock)) {
+			|| !level.getChunkAt(point.pos()).getBlockState(point.pos()).is(VeldarBlocks.LAST_HEARTH)) {
 			return Target.refused(Block.MISSING);
 		}
 		BlockPos feet = point.pos().above();

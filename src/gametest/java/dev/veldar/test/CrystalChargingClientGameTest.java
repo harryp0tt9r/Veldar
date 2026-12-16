@@ -2,11 +2,12 @@ package dev.veldar.test;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
@@ -30,6 +31,16 @@ public final class CrystalChargingClientGameTest implements FabricClientGameTest
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
+		boolean hidden = context.computeOnClient(mc -> mc.gui.hud.isHidden());
+		if (!hidden) context.runOnClient(mc -> mc.gui.hud.toggle());
+		try {
+			testCharger(context);
+		} finally {
+			if (!hidden) context.runOnClient(mc -> mc.gui.hud.toggle());
+		}
+	}
+
+	private static void testCharger(ClientGameTestContext context) {
 		TestWorldSave save;
 		BlockPos station;
 		int savedRemaining;
@@ -40,7 +51,8 @@ public final class CrystalChargingClientGameTest implements FabricClientGameTest
 				var player = world.getConnection().getServerPlayer();
 				player.setGameMode(GameType.SURVIVAL);
 				ManaService.fill(player);
-				BlockPos pos = player.blockPosition().south(3);
+				BlockPos pos = player.blockPosition().south(2);
+				player.teleportTo(pos.getX() + 1.5, pos.getY(), pos.getZ() - 1.5);
 				player.level().setBlockAndUpdate(pos, VeldarBlocks.CRYSTAL_CHARGER.defaultBlockState());
 				player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.CUT_AMBER));
 				CrystalChargingGameTest.use(player, pos);
@@ -48,7 +60,7 @@ public final class CrystalChargingClientGameTest implements FabricClientGameTest
 				return pos;
 			});
 			waitForAppearance(context, station, AMBER_COLOR, true, 60);
-			context.getInput().lookAt(0, 10);
+			context.getInput().lookAt(26.565F, 14);
 			context.waitFor(mc -> {
 				var upper = mc.level.getBlockState(station.above());
 				return upper.is(VeldarBlocks.CRYSTAL_CHARGER) && upper.getValue(CrystalChargerBlock.HALF) == DoubleBlockHalf.UPPER;
@@ -57,6 +69,8 @@ public final class CrystalChargingClientGameTest implements FabricClientGameTest
 			context.waitTicks(4);
 			context.takeScreenshot("crystal_charger_amber_active");
 			waitForAppearance(context, station, AMBER_COLOR, false, 180);
+			context.waitTicks(3);
+			context.takeScreenshot("crystal_charger_amber_ready");
 			world.getServer().runOnServer(server -> {
 				var player = world.getConnection().getServerPlayer();
 				CrystalChargingGameTest.use(player, station);
@@ -109,7 +123,35 @@ public final class CrystalChargingClientGameTest implements FabricClientGameTest
 				level.destroyBlock(station, true);
 				assertDrop(level, station, VeldarItems.CUT_JACINTH, false);
 			});
+			// Frame the row beyond the item drops and break particles from the previous station.
+			checkLanternColors(context, world, station.south(10));
 		}
+	}
+
+	private static void checkLanternColors(ClientGameTestContext context, TestSingleplayerContext world, BlockPos center) {
+		Item[] cuts = {VeldarItems.CUT_JACINTH, VeldarItems.CUT_AMBER, VeldarItems.CUT_SERPENTINE,
+			VeldarItems.CUT_ROCK_CRYSTAL, VeldarItems.CUT_MORION};
+		int[] colors = {0xe16e6a, AMBER_COLOR, 0xa2bb68, 0xa9d7ea, MORION_COLOR};
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "time set midnight");
+			player.teleportTo(center.getX() + .5, center.getY(), center.getZ() - 4.5);
+			for (int i = 0; i < cuts.length; i++) {
+				BlockPos pos = center.east((i - 2) * 2);
+				player.level().setBlockAndUpdate(pos, VeldarBlocks.CRYSTAL_CHARGER.defaultBlockState());
+				ManaService.fill(player);
+				player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(cuts[i]));
+				CrystalChargingGameTest.use(player, pos);
+			}
+		});
+		for (int i = 0; i < colors.length; i++) {
+			waitForAppearance(context, center.east((i - 2) * 2), colors[i], true, 60);
+		}
+		context.getInput().lookAt(0, 7);
+		world.getConnection().waitForChunksRender();
+		context.waitTicks(5);
+		context.takeScreenshot("crystal_charger_five_colors");
+		CrystalGallery.verify(context, world, center, cuts);
 	}
 
 	private static void waitForAppearance(ClientGameTestContext context, BlockPos pos, int color, boolean lit, int ticks) {

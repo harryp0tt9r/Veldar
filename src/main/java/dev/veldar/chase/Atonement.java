@@ -7,7 +7,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -29,6 +28,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
@@ -52,7 +52,7 @@ public final class Atonement {
 	private static final double RADIUS = 3;
 	private static final double PROTECTED_RANGE = 8;
 	private static final int DEFLECTION_LIMIT = 4;
-	private static final DustParticleOptions GREEN = new DustParticleOptions(0x8DBB8F, 1.45F);
+	private static final Mote GREEN = Mote.Shape.THORN.of(0x8DBB8F, 1.45F);
 	private static final AttachmentType<Shot> SHOT = AttachmentRegistry.create(Veldar.id("atonement_shot"));
 	private static final AttachmentType<Boolean> DEFLECTED = AttachmentRegistry.create(Veldar.id("atonement_deflected"));
 	private static final Map<UUID, Field> FIELDS = new HashMap<>();

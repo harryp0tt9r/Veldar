@@ -265,9 +265,10 @@ public final class ClientBindweed {
 	private static void drawSpark(PoseStack.Pose pose, VertexConsumer out, Vec3 at, Vec3 right, Vec3 up, int rgb, double brightness) {
 		int core = color(rgb, brightness);
 		int halo = color(rgb, brightness * 0.32);
-		Vec3 previous = right;
+		Vec3 previous = right.scale(.8);
 		for (int side = 1; side <= GLOW_SIDES; side++) {
-			Vec3 next = radial(right, up, side * Math.TAU / GLOW_SIDES);
+			Vec3 next = radial(right.scale(.8), up.scale(1.35), side * Math.TAU / GLOW_SIDES)
+				.scale(side % 2 == 0 ? 1 : .46);
 			Vec3 innerStart = at.add(previous.scale(0.35));
 			Vec3 innerEnd = at.add(next.scale(0.35));
 			// A fan of feathered sectors gives each spark a soft core and a transparent rim.

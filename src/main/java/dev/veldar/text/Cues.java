@@ -10,6 +10,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.power.Ambience;
 
@@ -24,16 +25,16 @@ public final class Cues {
 
 	public enum Cue {
 		// A refusal: the power does not answer, a guard or a zone says no (a low dull bass note)
-		REFUSE(Ambience.sound("block.note_block.bass", 0.8F, 0.6F)),
+		REFUSE(Ambience.sound(VeldarSound.CUE_REFUSE, 0.8F, 0.6F)),
 		// Not enough Ether, a passive under its line (a dull click, higher than the bass)
-		NOT_ENOUGH(Ambience.sound("block.dispenser.fail", 0.7F, 1.0F)),
+		NOT_ENOUGH(Ambience.sound(VeldarSound.CUE_EMPTY, 0.7F, 1.0F)),
 		// A channel, a rite or a cut that ended before its end (a puff, as of a candle put out)
-		INTERRUPT(Ambience.sound("block.candle.extinguish", 0.8F, 1.0F)),
+		INTERRUPT(Ambience.sound(VeldarSound.CUE_INTERRUPT, 0.8F, 1.0F)),
 		HEARTH_CANCEL(Ambience.HEARTH_CANCEL.sounds().getFirst()),
 		// Something was finished or told to the player, soft chime
-		DONE(Ambience.sound("block.amethyst_block.chime", 0.6F, 1.2F)),
+		DONE(Ambience.sound(VeldarSound.CUE_DONE, 0.6F, 1.2F)),
 		// Something was noted, quiet tick
-		ACK(Ambience.sound("block.note_block.hat", 0.5F, 1.2F));
+		ACK(Ambience.sound(VeldarSound.CUE_ACK, 0.5F, 1.2F));
 
 		private final Ambience.Sound sound;
 

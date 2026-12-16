@@ -40,7 +40,9 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.ClientSuggestionProvider;
-import net.minecraft.client.particle.DustParticle;
+import dev.veldar.client.MoteParticle;
+import dev.veldar.fx.Mote;
+import dev.veldar.fx.VeldarSound;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.ParticleGroup;
 import net.minecraft.client.player.FirstPersonHandsAndItems;
@@ -287,6 +289,18 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
 			save = singleplayer.getWorldSave();
 			singleplayer.getConnection().waitForChunksRender();
+			context.runOnClient(mc -> {
+				for (VeldarSound sound : VeldarSound.values()) {
+					var clips = mc.getSoundManager().getSoundEvent(sound.id());
+					check(clips != null && clips.getWeight() > 0, "missing sound " + sound.id());
+				}
+				for (Mote.Shape shape : Mote.Shape.values()) {
+					var point = mc.player.position();
+					var mote = mc.particleEngine.createParticle(shape.of(0x9abdd9, 1F), point.x, point.y, point.z, 0, 0, 0);
+					check(mote instanceof MoteParticle, "missing particle provider " + shape);
+					mote.remove();
+				}
+			});
 			context.takeScreenshot("veldar-world");
 			powerTableSync(context, singleplayer);
 			before = framedSword(context, singleplayer);
@@ -1205,7 +1219,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			int dust = 0;
 			for (Object group : ((Map<?, ?>) groups.get(mc.particleEngine)).values()) {
 				for (Object particle : (Queue<?>) queue.get(group)) {
-					if (particle instanceof DustParticle) dust++;
+					if (particle instanceof MoteParticle) dust++;
 				}
 			}
 			return dust;

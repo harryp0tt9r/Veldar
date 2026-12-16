@@ -6,8 +6,6 @@ import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -16,6 +14,7 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.scheduler.VeldarScheduler;
 
 /**
@@ -84,9 +83,9 @@ public final class LightPillar {
 		double y = base.y + 0.4 + age * CLIMB;
 		for (int i = 0; i < COLORS.length; i++) {
 			double angle = Math.PI * 2.0 * i / COLORS.length + age * 0.2;
-			level.sendParticles(new DustParticleOptions(COLORS[i], 1.4F), base.x + Math.cos(angle) * RADIUS, y, base.z + Math.sin(angle) * RADIUS,
+			level.sendParticles(Mote.Shape.FACET.of(COLORS[i], 1.4F), base.x + Math.cos(angle) * RADIUS, y, base.z + Math.sin(angle) * RADIUS,
 				2, 0.04, 0.12, 0.04, 0.0);
 		}
-		level.sendParticles(ParticleTypes.END_ROD, base.x, y, base.z, 1, 0.1, 0.1, 0.1, 0.01);
+		level.sendParticles(Mote.GLINT, base.x, y, base.z, 1, 0.1, 0.1, 0.1, 0.01);
 	}
 }

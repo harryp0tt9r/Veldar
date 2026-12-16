@@ -9,6 +9,7 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -35,9 +36,15 @@ import dev.veldar.data.HearthData;
 import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarItems;
+import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
+import dev.veldar.net.LodestarTravelPayload;
+import dev.veldar.net.HearthNamePayload;
+import dev.veldar.hearth.HearthNames;
+import dev.veldar.sign.SignService;
 import dev.veldar.power.AbilityPreferencesService;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerGrant;
@@ -77,7 +84,10 @@ public final class GuideGameTest {
 				ServerPlayer standing = scene.c.player();
 				guide.giveExperiencePoints(50);
 				int before = ManaService.centi(guide);
+				scene.leader.sent();
+				scene.a.sent();
 				scene.press();
+				helper.assertTrue(SignService.has(volunteer, TestUtil.id("hearth_invite")), "invitation icon");
 				volunteer.setShiftKeyDown(true);
 				left.setShiftKeyDown(true);
 
@@ -94,6 +104,12 @@ public final class GuideGameTest {
 				helper.assertValueEqual(ManaService.centi(guide), before - 1000, Component.literal("one base trip and one companion"));
 				helper.assertTrue(CooldownService.remainingTicks(guide, HearthPath.POWER) > 0, "the baseline cooldown starts once");
 				helper.assertTrue(CooldownService.ready(volunteer, HearthPath.POWER), "the passenger receives no cooldown");
+				helper.assertTrue(SignService.has(guide, TestUtil.id("hearth_arrived"))
+					&& SignService.has(volunteer, TestUtil.id("hearth_arrived")), "arrival icons");
+				for (var client : List.of(scene.leader, scene.a)) {
+					helper.assertTrue(TestUtil.Connected.only(client.sent(), ClientboundSystemChatPacket.class).isEmpty(),
+						"no travel text in chat or above the hotbar");
+				}
 			}
 		}, "lodestar");
 		helper.succeed();
@@ -158,10 +174,16 @@ public final class GuideGameTest {
 				helper.assertTrue(MasterService.promote(level.getServer(), PersonalAnchor.LODESTAR, PersonalAnchor.TUNING,
 					MasterService.PromoteSource.ADMIN, false).changed(), "the stage-II tuning is available");
 
+				var ignored = UseBlockCallback.EVENT.invoker().interact(guide, level, InteractionHand.MAIN_HAND,
+					new BlockHitResult(Vec3.atCenterOf(anchor), Direction.UP, anchor, false));
+				helper.assertTrue(ignored == InteractionResult.PASS && !guide.getMainHandItem().has(VeldarComponents.PERSONAL_ANCHOR),
+					"a vanilla respawn anchor never binds a travel destination");
+				helper.assertValueEqual(level.getBlockState(anchor).getValue(RespawnAnchorBlock.CHARGE), 1, Component.literal("charge intact"));
+				level.setBlockAndUpdate(anchor, VeldarBlocks.LAST_HEARTH.defaultBlockState());
+				scene.data.register(new PersonalAnchor.Binding(guide.getUUID(), GlobalPos.of(level.dimension(), anchor)));
 				InteractionResult bound = UseBlockCallback.EVENT.invoker().interact(guide, level, InteractionHand.MAIN_HAND,
 					new BlockHitResult(Vec3.atCenterOf(anchor), Direction.UP, anchor, false));
-				helper.assertValueEqual(bound, InteractionResult.SUCCESS, Component.literal("sneak-use binds before vanilla interaction"));
-				helper.assertValueEqual(level.getBlockState(anchor).getValue(RespawnAnchorBlock.CHARGE), 1, Component.literal("charge intact"));
+				helper.assertValueEqual(bound, InteractionResult.SUCCESS, Component.literal("sneak-use binds the second Hearth"));
 				var dynamic = level.registryAccess().createSerializationContext(NbtOps.INSTANCE);
 				ItemStack back = ItemStack.CODEC.parse(dynamic, ItemStack.CODEC.encodeStart(dynamic, guide.getMainHandItem()).getOrThrow()).getOrThrow();
 				helper.assertValueEqual(back.get(VeldarComponents.PERSONAL_ANCHOR).point(), GlobalPos.of(level.dimension(), anchor),
@@ -209,13 +231,15 @@ public final class GuideGameTest {
 					MasterService.PromoteSource.ADMIN, false).changed(), "tuning");
 				guide.setShiftKeyDown(true);
 				var stack = guide.getMainHandItem();
+				scene.data.register(new PersonalAnchor.Binding(guide.getUUID(), GlobalPos.of(Level.NETHER, anchor)));
 				stack.set(VeldarComponents.PERSONAL_ANCHOR,
 					new PersonalAnchor.Binding(guide.getUUID(), GlobalPos.of(Level.NETHER, anchor)));
 				int before = ManaService.centi(guide);
 				scene.press();
 				helper.assertFalse(ChannelService.running(guide), "a foreign world never starts the channel");
 
-				level.setBlockAndUpdate(anchor, Blocks.RESPAWN_ANCHOR.defaultBlockState());
+				level.setBlockAndUpdate(anchor, VeldarBlocks.LAST_HEARTH.defaultBlockState());
+				scene.data.register(new PersonalAnchor.Binding(guide.getUUID(), GlobalPos.of(level.dimension(), anchor)));
 				UseBlockCallback.EVENT.invoker().interact(guide, level, InteractionHand.MAIN_HAND,
 					new BlockHitResult(Vec3.atCenterOf(anchor), Direction.UP, anchor, false));
 				level.setBlockAndUpdate(anchor.above(), Blocks.LAVA.defaultBlockState());
@@ -229,6 +253,76 @@ public final class GuideGameTest {
 				helper.assertFalse(ChannelService.running(guide), "removing the anchor interrupts arrival");
 				helper.assertTrue(CooldownService.ready(guide, HearthPath.POWER), "unavailable arrivals have no cooldown");
 				helper.assertValueEqual(ManaService.centi(guide), before, Component.literal("attempts leave the current Ether intact"));
+			}
+		}, "lodestar");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void travelMenuVerifiesTheStarAndKeepsTheHearthAsDefault(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Travel scene = new Travel(helper)) {
+				ServerPlayer guide = scene.guide;
+				var id = Artifacts.data(guide.getMainHandItem()).instance();
+				var request = new LodestarTravelPayload(id, true);
+				helper.assertValueEqual(TestUtil.streamRoundTrip(LodestarTravelPayload.STREAM_CODEC, request), request,
+					Component.literal("menu route survives the wire"));
+				int before = ManaService.centi(guide);
+				helper.assertTrue(KeyPressHandler.travel(guide, java.util.UUID.randomUUID(), false) == null, "stale menu");
+				KeyPressHandler.travel(guide, id, true);
+				helper.assertFalse(ChannelService.running(guide), "no personal route without a binding");
+				helper.assertValueEqual(ManaService.centi(guide), before, Component.literal("refusals spend nothing"));
+				guide.setShiftKeyDown(true);
+				KeyPressHandler.travel(guide, id, false);
+				helper.assertTrue(ChannelService.running(guide), "explicit Hearth selection ignores crouching");
+				ticks(guide, 50);
+				helper.assertTrue(guide.blockPosition().equals(scene.hearth.above()), "arrived over the lit Hearth");
+				helper.assertValueEqual(ManaService.centi(guide), before - 800, Component.literal("normal price"));
+				guide.setShiftKeyDown(false);
+				ManaService.fill(guide);
+				scene.press();
+				helper.assertFalse(ChannelService.running(guide), "menu and X share a cooldown");
+			}
+		}, "lodestar");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void secondHearthUsesTheSameItemAndOnlyItsKeeperCanMoveIt(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Travel scene = new Travel(helper)) {
+				var player = scene.guide;
+				var level = player.level();
+				var star = player.getMainHandItem();
+				var id = Artifacts.data(star).instance();
+				helper.assertTrue(MasterService.promote(level.getServer(), PersonalAnchor.LODESTAR, PersonalAnchor.TUNING,
+					MasterService.PromoteSource.ADMIN, false).changed(), "second Hearth tuning");
+				var pos = scene.hearth.east(3).above();
+				var second = GlobalPos.of(level.dimension(), pos);
+				var main = GlobalPos.of(level.dimension(), scene.hearth);
+				player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.LAST_HEARTH));
+				player.setItemInHand(InteractionHand.OFF_HAND, star);
+				var hit = new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.UP, pos.below(), false);
+				var result = player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+				helper.assertTrue(result.consumesAction() && player.getMainHandItem().isEmpty()
+					&& level.getBlockState(pos).is(VeldarBlocks.LAST_HEARTH), "second Hearth placed with the same item");
+				helper.assertTrue(star.get(VeldarComponents.PERSONAL_ANCHOR).point().equals(second), "automatic binding");
+				helper.assertTrue(HearthService.point(level.getServer()).orElseThrow().equals(main), "home stays put");
+				helper.assertTrue(HearthService.refusesPlacement(level, player), "no third slot");
+				helper.assertFalse(HearthService.mayBreak(level, pos, scene.a.player()), "another player cannot break it");
+				player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+				player.setItemInHand(InteractionHand.MAIN_HAND, star);
+				var request = new HearthNamePayload(id, true, second, "Застава");
+				HearthNames.rename(player, TestUtil.streamRoundTrip(HearthNamePayload.STREAM_CODEC, request));
+				HearthNames.rename(player, new HearthNamePayload(id, true, main, "Подмена"));
+				HearthNames.rename(player, new HearthNamePayload(id, true, second, "§cИмя"));
+				helper.assertTrue(player.getAttachedOrElse(VeldarAttachments.HEARTH_NAMES, HearthNames.EMPTY)
+					.name(true, second).equals("Застава"), "only a valid name for this point was accepted");
+				helper.assertTrue(scene.a.player().getAttachedOrElse(VeldarAttachments.HEARTH_NAMES, HearthNames.EMPTY)
+					.name(true, second).isEmpty(), "names are private");
+				helper.assertTrue(player.gameMode.destroyBlock(pos), "owner can take back the second Hearth");
+				helper.assertTrue(scene.data.personal(player.getUUID()).isEmpty() && !star.has(VeldarComponents.PERSONAL_ANCHOR)
+					&& scene.data.point().orElseThrow().equals(main), "only the second destination is removed");
 			}
 		}, "lodestar");
 		helper.succeed();
@@ -282,6 +376,7 @@ public final class GuideGameTest {
 		@Override
 		public void close() {
 			ChannelService.end(guide, ChannelService.Reason.CANCEL, false);
+			data.forget(guide.getUUID());
 			data.restore(oldPoint, oldKeeper);
 			a.leave();
 			b.leave();

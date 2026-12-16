@@ -1,5 +1,7 @@
 package dev.veldar.test;
 
+import dev.veldar.sign.Feedback;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -311,17 +313,21 @@ public class ChillGameTest {
 	public void secondWindOpeningIsToldOnce(GameTestHelper helper) {
 		TestUtil.Connected connected = TestUtil.connect(helper);
 		connected.player().setGameMode(GameType.SURVIVAL);
-		try {
-			ChillTestUtil.credits(connected.player(), 49);
+		try (SignTestUtil.Rig signs = new SignTestUtil.Rig()) {
+			ServerPlayer player = connected.player();
+			ChillTestUtil.credits(player, 49);
 			connected.sent();
-			ChillTestUtil.credits(connected.player(), 49, 1);
-			helper.assertValueEqual(secondWindMessages(connected.sent()), 1, Component.literal("one opening message"));
-			ManaService.reserveChanged(connected.player());
-			ManaService.pass(connected.player());
-			helper.assertValueEqual(secondWindMessages(connected.sent()), 0, Component.literal("no duplicate while open"));
-			ChillTestUtil.credits(connected.player(), 49);
-			ChillTestUtil.credits(connected.player(), 49, 1);
-			helper.assertValueEqual(secondWindMessages(connected.sent()), 1, Component.literal("one message after a real close and reopen"));
+			ChillTestUtil.credits(player, 49, 1);
+			helper.assertTrue(signs.sign(player, Feedback.SECOND_WIND.id) != null, "opening sign");
+			signs.clear();
+			ManaService.reserveChanged(player);
+			ManaService.pass(player);
+			helper.assertTrue(signs.to(player).isEmpty(), "no duplicate while open");
+			ChillTestUtil.credits(player, 49);
+			helper.assertTrue(signs.sign(player, Feedback.SECOND_WIND.id) == null, "the sign closes");
+			ChillTestUtil.credits(player, 49, 1);
+			helper.assertTrue(signs.sign(player, Feedback.SECOND_WIND.id) != null, "a new sign on reopen");
+			helper.assertTrue(TestUtil.Connected.only(connected.sent(), ClientboundSystemChatPacket.class).isEmpty(), "no automatic text");
 		} finally {
 			connected.leave();
 		}
@@ -447,11 +453,6 @@ public class ChillGameTest {
 		helper.assertValueEqual(ManaState.CODEC.encodeStart(JsonOps.INSTANCE, old).getOrThrow().toString(), "{\"centi\":50}",
 			Component.literal("no transient cold fields are persisted"));
 		helper.succeed();
-	}
-
-	private static int secondWindMessages(List<Object> sent) {
-		return (int) TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).stream()
-			.filter(packet -> packet.content().getString().contains("Второе дыхание")).count();
 	}
 
 	private static void assertAmounts(GameTestHelper helper, ServerPlayer player, double movement, double attack, double breaking, String what) {

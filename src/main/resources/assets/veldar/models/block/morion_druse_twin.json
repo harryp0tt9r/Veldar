@@ -1,0 +1,130 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "mineral": "veldar:block/morion_druse_twin",
+    "particle": "#mineral"
+  },
+  "elements": [
+    {
+      "name": "Stone fragment",
+      "from": [3.9, 0, 5.3],
+      "to": [10.1, 0.78, 11.2],
+      "faces": {
+        "up": {"uv": [12, 0, 16, 6], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Stone fragment",
+      "from": [6.25, 0, 4.5],
+      "to": [12.35, 1.05, 10.1],
+      "faces": {
+        "up": {"uv": [12, 8, 16, 14], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Stone fragment",
+      "from": [3.25, 0, 6.8],
+      "to": [6, 0.68, 9.25],
+      "faces": {
+        "up": {"uv": [12, 0, 16, 6], "texture": "#mineral"},
+        "north": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "east": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "south": {"uv": [12, 5, 16, 8], "texture": "#mineral"},
+        "west": {"uv": [12, 5, 16, 8], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Кристалл 1",
+      "from": [5.188, 0.58, 7.313],
+      "to": [8.412, 5.8, 9.787],
+      "rotation": {
+        "origin": [6.8, 0.58, 8.55],
+        "axis": "y",
+        "angle": -22.5
+      },
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Кристалл 2",
+      "from": [8.316, 0.58, 6.498],
+      "to": [11.384, 5.35, 9.102],
+      "rotation": {
+        "origin": [9.85, 0.58, 7.8],
+        "axis": "y",
+        "angle": 22.5
+      },
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Кристалл 3",
+      "from": [6.37, 0.58, 4.22],
+      "to": [9.23, 3.1, 7.08],
+      "rotation": {
+        "origin": [7.8, 0.58, 5.65],
+        "axis": "y",
+        "angle": -22.5
+      },
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      }
+    },
+    {
+      "name": "Кристалл 4",
+      "from": [3.92, 0.58, 5.36],
+      "to": [6.08, 1.816, 7.04],
+      "faces": {
+        "north": {"uv": [0, 0, 4, 8], "texture": "#mineral"},
+        "east": {"uv": [4, 0, 8, 8], "texture": "#mineral"},
+        "south": {"uv": [0, 8, 4, 16], "texture": "#mineral"},
+        "west": {"uv": [4, 8, 8, 16], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      },
+      "rotation": {
+        "origin": [5, 0.58, 6.2],
+        "axis": "y",
+        "angle": 22.5
+      }
+    },
+    {
+      "name": "Кристалл 4 • скос",
+      "from": [4.138, 1.816, 5.578],
+      "to": [5.862, 2.25, 6.822],
+      "faces": {
+        "north": {"uv": [8, 0, 12, 4], "texture": "#mineral"},
+        "east": {"uv": [8, 3, 12, 7], "texture": "#mineral"},
+        "south": {"uv": [8, 1, 12, 5], "texture": "#mineral"},
+        "west": {"uv": [8, 2, 12, 6], "texture": "#mineral"},
+        "up": {"uv": [8, 0, 12, 4], "texture": "#mineral"}
+      },
+      "rotation": {
+        "origin": [5, 0.58, 6.2],
+        "axis": "y",
+        "angle": 22.5
+      }
+    }
+  ]
+}

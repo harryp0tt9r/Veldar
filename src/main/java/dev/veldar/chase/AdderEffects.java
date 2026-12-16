@@ -1,11 +1,11 @@
 package dev.veldar.chase;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.power.Ambience;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
 
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,7 +16,7 @@ import net.minecraft.world.phys.Vec3;
 public final class AdderEffects {
 	private static final int FEEDBACK_TICKS = 40;
 	private static final int CRAWL_SOUND_PERIOD = 22;
-	private static final DustParticleOptions COIL = new DustParticleOptions(0x9DE655, 1.05F);
+	private static final Mote COIL = Mote.Shape.THORN.of(0x9DE655, 1.05F);
 
 	private AdderEffects() {
 	}
@@ -75,7 +75,7 @@ public final class AdderEffects {
 		Ambience.ADDER_BITE.playAt(level, feet.add(0, height * 0.5, 0));
 	}
 
-	private static void dot(ServerLevel level, DustParticleOptions dust, Vec3 at) {
+	private static void dot(ServerLevel level, Mote dust, Vec3 at) {
 		level.sendParticles(dust, at.x, at.y, at.z, 1, 0, 0, 0, 0);
 	}
 }

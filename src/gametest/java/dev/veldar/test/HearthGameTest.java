@@ -134,7 +134,7 @@ public class HearthGameTest {
 				helper.assertTrue(place(helper, player, B).consumesAction(), "the second player lights it where none burns");
 				List<Object> sent = b.sent();
 				helper.assertValueEqual(chats(sent), List.of(), Component.literal("no line: the bind sound is the confirmation"));
-				helper.assertTrue(sounds(sent).contains("minecraft:block.respawn_anchor.set_spawn 0.7 1.0"), "the bind sound: " + sounds(sent));
+				helper.assertTrue(sounds(sent).contains("veldar:hearth.bind 0.7 1.0"), "the bind sound: " + sounds(sent));
 				helper.assertValueEqual(HearthService.point(server), Optional.of(point(helper, B)), Component.literal("new point"));
 				helper.assertValueEqual(HearthService.keeper(server), Optional.of(Grant.of(player)), Component.literal("new keeper"));
 			});
@@ -175,7 +175,7 @@ public class HearthGameTest {
 					"the item stays: " + player.getMainHandItem());
 				List<Object> sent = b.sent();
 				helper.assertValueEqual(chats(sent), List.of(), Component.literal("no line: the refusal is a sound"));
-				helper.assertTrue(sounds(sent).contains("minecraft:block.note_block.bass 0.8 0.6"), "the REFUSE cue: " + sounds(sent));
+				helper.assertTrue(sounds(sent).contains("veldar:cue.refuse 0.8 0.6"), "the REFUSE cue: " + sounds(sent));
 				helper.assertFalse(TestUtil.Connected.only(sent, ClientboundContainerSetContentPacket.class).isEmpty(), "slots sent again");
 
 				admin.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.LAST_HEARTH));
@@ -268,7 +268,7 @@ public class HearthGameTest {
 				helper.assertTrue(player.getMainHandItem().is(VeldarItems.LAST_HEARTH), "the item stays: " + player.getMainHandItem());
 				List<Object> refusedSent = b.sent();
 				helper.assertValueEqual(chats(refusedSent), List.of(), Component.literal("no line: the refusal is a sound"));
-				helper.assertTrue(sounds(refusedSent).contains("minecraft:block.note_block.bass 0.8 0.6"), "the REFUSE cue: " + sounds(refusedSent));
+				helper.assertTrue(sounds(refusedSent).contains("veldar:cue.refuse 0.8 0.6"), "the REFUSE cue: " + sounds(refusedSent));
 				helper.assertValueEqual(HearthService.status(server), new HearthStatus.Valid(point), Component.literal("the nether one burns on"));
 			});
 		} finally {

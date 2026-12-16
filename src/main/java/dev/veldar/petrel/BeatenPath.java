@@ -9,7 +9,6 @@ import java.util.function.ToLongFunction;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -27,6 +26,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
@@ -91,7 +91,7 @@ public final class BeatenPath {
 	private static final int SPARKS = 6;
 	// A step longer than this between two looks (5 ticks: even a sprint under Speed II makes about 3 blocks) is no walking
 	private static final int JUMP_BLOCKS = 8;
-	private static final DustParticleOptions SPARK = new DustParticleOptions(DUST, 1.0F);
+	private static final Mote SPARK = Mote.Shape.FEATHER.of(DUST, 1.0F);
 
 	/** What is known of one wearer: where he stood, the bonus now and where it is heading. Server memory only. */
 	private static final class Walker {

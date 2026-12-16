@@ -8,11 +8,11 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.AmethystClusterBlock;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.Veldar;
 import dev.veldar.item.EtherConsumableItem;
 
@@ -31,7 +31,7 @@ public enum CrystalKind {
 		ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, Veldar.id(name + "_druse"));
 		druse = Registry.register(BuiltInRegistries.BLOCK, blockKey, new AmethystClusterBlock(7, 3,
 			BlockBehaviour.Properties.of().setId(blockKey).mapColor(mapColor).strength(1.5F)
-				.sound(SoundType.AMETHYST_CLUSTER).noOcclusion().lightLevel(state -> 4)
+				.sound(VeldarSound.CRYSTAL).noOcclusion().lightLevel(state -> 4)
 				.pushReaction(PushReaction.POPPED).postProcess((state, level, pos) -> pos)));
 		ResourceKey<Item> druseKey = ResourceKey.create(Registries.ITEM, blockKey.identifier());
 		druseItem = Registry.register(BuiltInRegistries.ITEM, druseKey,

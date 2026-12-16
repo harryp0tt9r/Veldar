@@ -17,6 +17,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import dev.veldar.sign.Feedback;
 import dev.veldar.Veldar;
 import dev.veldar.VeldarPermissions;
 import dev.veldar.access.AccessResult;
@@ -115,6 +116,13 @@ public final class PowerDispatcher {
 		return press.finish();
 	}
 
+	// A menu choice targets only the main-hand Lodestar grant, independent of X preferences.
+	static DispatchReport travel(ServerPlayer player, boolean personal) {
+		Press press = new Press(player, PowerKey.X, false, personal);
+		press.held(LoadoutService.rebuild(player), HearthPath.POWER);
+		return press.finish();
+	}
+
 	public static boolean holds(ServerPlayer player, PowerCondition condition) {
 		return switch (condition) {
 			case EMPTY_MAIN_HAND -> player.getMainHandItem().isEmpty();
@@ -153,6 +161,7 @@ public final class PowerDispatcher {
 		private final PowerKey key;
 		// The press is the held use key, not a key (0.2.13)
 		private final boolean useKey;
+		private final boolean alternate;
 		private final List<Step> steps = new ArrayList<>();
 		// Action bar texts without the prefix (the few lines a sound cannot carry): one for X, the parts of the merged line for Z
 		private final List<Component> line = new ArrayList<>();
@@ -166,6 +175,11 @@ public final class PowerDispatcher {
 		private boolean signShown;
 
 		Press(ServerPlayer player, PowerKey key, boolean useKey) {
+			this(player, key, useKey, !useKey && player.isShiftKeyDown());
+		}
+
+		Press(ServerPlayer player, PowerKey key, boolean useKey, boolean alternate) {
+			this.alternate = alternate;
 			this.player = player;
 			this.key = key;
 			this.useKey = useKey;
@@ -299,7 +313,7 @@ public final class PowerDispatcher {
 			if (stage < entry.grant().minStage() || !LoadoutService.tuningAvailable(stack, entry.grant(), registry)) {
 				return new Gate(Outcome.STAGE, stack, access, null);
 			}
-			PowerContext ctx = new PowerContext(player, stack, entry.slot(), entry.power(), entry.grant(), key, useKey);
+			PowerContext ctx = new PowerContext(player, stack, entry.slot(), entry.power(), entry.grant(), key, useKey, alternate);
 			return switch (entry.power().kind()) {
 				case TOGGLE -> {
 					if (entry.power().skill() && (key != PowerKey.H || useKey || !player.isShiftKeyDown())) yield skipped(stack);
@@ -418,6 +432,13 @@ public final class PowerDispatcher {
 
 		// The gate's notice: a refusal is a cue, anything else says what its notice says
 		private void say(Identifier power, Gate gate) {
+			if (power.equals(HearthPath.POWER)) {
+				showPressSign(power, gate.outcome());
+				if (gate.outcome() == Outcome.DENIED) {
+					cue(Cue.REFUSE);
+					return;
+				}
+			}
 			if (showsPressSign(power)) {
 				showPressSign(power, gate.outcome());
 				if (gate.outcome() == Outcome.DENIED) denied(gate.stack(), false);
@@ -435,8 +456,13 @@ public final class PowerDispatcher {
 					Notice notice = gate.notice();
 					if (notice == null) return;
 					if (notice.cue() != null) cue(notice.cue());
+					if (notice.feedback() != null) {
+						notice.feedback().show(player);
+						signShown = true;
+					}
 					Component text = notice.text();
 					if (text == null) return;
+					(gate.refused() ? Feedback.REFUSED : Feedback.DONE).show(player);
 					if (notice.channel() == Notice.Channel.ACTION_BAR) {
 						line.add(text);
 					} else {
@@ -510,10 +536,11 @@ public final class PowerDispatcher {
 			Component hint = master != null
 				? Component.translatable(Texts.DENY_HINT, Texts.cmd(Texts.CMD_ALLOW, master.getPath(), name), Texts.cmd(Texts.CMD_ALLOW, Texts.TARGET_ALL, name))
 				: Component.translatable(Texts.DENY_HINT_HAND, Texts.cmd(Texts.CMD_ALLOW, Texts.TARGET_HAND, name));
+			Feedback.REFUSED.show(player);
 			chat.add(Texts.prefixed(hint.copy().withStyle(ChatFormatting.GRAY)));
 		}
 
-		// Sends what the walk collected: one action bar line, then the chat lines, then the cues
+		// Keep legacy diagnostics inside the report. Only signs and cues reach the player.
 		DispatchReport finish() {
 			Optional<Component> sent = Optional.empty();
 			if (!line.isEmpty()) {
@@ -523,10 +550,9 @@ public final class PowerDispatcher {
 					body.append(line.get(i));
 				}
 				MutableComponent prefixed = Texts.prefixed(body);
-				player.sendOverlayMessage(prefixed);
 				sent = Optional.of(prefixed);
 			}
-			for (Component message : chat) player.sendSystemMessage(message);
+			for (Component message : chat) Veldar.LOGGER.debug("{}", message.getString());
 			for (Cue played : cues) Cues.play(player, played);
 			return new DispatchReport(key, steps, sent, chat, cues);
 		}

@@ -1,13 +1,17 @@
 package dev.veldar.power;
 
+import java.util.UUID;
+
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.data.RuntimeState;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.serpent.Bindweed;
 
 /**
@@ -35,6 +39,19 @@ public final class KeyPressHandler {
 		if (!state.admitPress(player.level().getServer().getTickCount(), WINDOW, MAX_PRESSES)
 			&& (key != PowerKey.X || !Bindweed.active(player))) return null;
 		DispatchReport report = PowerDispatcher.dispatch(player, key, LoadoutService.get(player));
+		state.setLastReport(report);
+		return report;
+	}
+
+	// The travel screen is another way to press the Lodestar, with the same shared input budget.
+	public static @Nullable DispatchReport travel(ServerPlayer player, UUID instance, boolean personal) {
+		if (player.isSpectator() || !player.isAlive()) return null;
+		RuntimeState state = VeldarAttachments.runtime(player);
+		if (!state.admitPress(player.level().getServer().getTickCount(), WINDOW, MAX_PRESSES)) return null;
+		var star = player.getMainHandItem();
+		var data = Artifacts.data(star);
+		if (!star.is(VeldarItems.LODESTAR) || data == null || !instance.equals(data.instance())) return null;
+		DispatchReport report = PowerDispatcher.travel(player, personal);
 		state.setLastReport(report);
 		return report;
 	}

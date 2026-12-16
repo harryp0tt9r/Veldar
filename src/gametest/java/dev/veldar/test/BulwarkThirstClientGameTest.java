@@ -13,7 +13,6 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
@@ -33,6 +32,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.Veldar;
 import dev.veldar.client.ClientSigns;
 import dev.veldar.client.SignRow;
@@ -127,7 +127,7 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 			player.hurtServer(player.level(), player.damageSources().fall(), 10);
 			check(player.getHealth() == 16, "solo fall hit took four of ten");
 		});
-		context.waitFor(mc -> reserve() == 6 && heard.contains(SoundEvents.IRON_HIT.location())
+		context.waitFor(mc -> reserve() == 6 && heard.contains(VeldarSound.IRON_ABSORB.id())
 			&& particles(mc.particleEngine.countParticles()) >= 8, 30);
 		shot(context, "bulwark_solo_fall");
 		singleplayer.getServer().runOnServer(server -> {
@@ -137,7 +137,7 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 			CooldownService.resetAll(player);
 			ManaService.fill(player);
 		});
-		heard.remove(SoundEvents.CHAIN_PLACE.location());
+		heard.remove(VeldarSound.IRON_RAISE.id());
 	}
 
 	private static void bulwark(ClientGameTestContext context, TestSingleplayerContext singleplayer, BlockPos origin, Set<Identifier> heard) {
@@ -163,7 +163,7 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 			});
 			context.getInput().lookAt(origin.south(4).east(3).above());
 			context.getInput().pressKey(VeldarKeys.ARMOR);
-			context.waitFor(mc -> heard.contains(SoundEvents.CHAIN_PLACE.location()) && reserve() == 12 && particles(mc.particleEngine.countParticles()) >= 8, 40);
+			context.waitFor(mc -> heard.contains(VeldarSound.IRON_RAISE.id()) && reserve() == 12 && particles(mc.particleEngine.countParticles()) >= 8, 40);
 			shot(context, "bulwark_linked");
 			float transferred = singleplayer.getServer().computeOnServer(server -> {
 				ServerPlayer wearer = singleplayer.getConnection().getServerPlayer();
@@ -175,7 +175,7 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 				check(ally.getHealth() == allyHealth && share > 0 && share <= 2, "one share was transferred through the wearer's armor");
 				return share;
 			});
-			context.waitFor(mc -> heard.contains(SoundEvents.CHAIN_HIT.location()) && reserve() == Math.ceil(12 - transferred), 30);
+			context.waitFor(mc -> heard.contains(VeldarSound.IRON_TRANSFER.id()) && reserve() == Math.ceil(12 - transferred), 30);
 			shot(context, "bulwark_intercept");
 			singleplayer.getServer().runOnServer(server -> {
 				ServerPlayer wearer = singleplayer.getConnection().getServerPlayer();
@@ -198,8 +198,8 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 				ally.hurtServer(ally.level(), ally.damageSources().mobAttack(scene.attacker()), 4);
 				check(ally.getHealth() < allyHealth && Math.abs(wearer.getHealth() - wounded) < 0.0001F, "the next hit stayed on the ally");
 			});
-			context.waitFor(mc -> reserve() == 0 && heard.contains(SoundEvents.IRON_BREAK.location())
-				&& heard.contains(SoundEvents.CHAIN_BREAK.location()), 30);
+			context.waitFor(mc -> reserve() == 0 && heard.contains(VeldarSound.IRON_EXHAUST.id())
+				&& heard.contains(VeldarSound.IRON_SNAP.id()), 30);
 			shot(context, "bulwark_shared_exhausted");
 		} finally {
 			singleplayer.getServer().runOnServer(server -> {
@@ -236,9 +236,9 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 		context.getInput().lookAt(origin.south(3).above());
 		context.waitTicks(4);
 		shot(context, "thirst_dried");
-		heard.remove(SoundEvents.WITHER_SKELETON_AMBIENT.location());
+		heard.remove(VeldarSound.DROUGHT_WHEEZE.id());
 		context.getInput().pressKey(VeldarKeys.ABILITY);
-		context.waitFor(mc -> heard.contains(SoundEvents.WITHER_SKELETON_AMBIENT.location())
+		context.waitFor(mc -> heard.contains(VeldarSound.DROUGHT_WHEEZE.id())
 			&& scale((LivingEntity) mc.level.getEntity(id)) > 0.99
 			&& particles(mc.particleEngine.countParticles()) >= 8, 40);
 		shot(context, "thirst_burst");
@@ -264,7 +264,7 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.WINDFALL), 40);
 		context.getInput().lookAt(origin.south(2).above());
 		context.getInput().pressKey(VeldarKeys.ABILITY);
-		context.waitFor(mc -> heard.contains(SoundEvents.RAVAGER_ROAR.location()), 30);
+		context.waitFor(mc -> heard.contains(VeldarSound.RESIN_ROAR.id()), 30);
 
 		int id = singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
@@ -281,7 +281,7 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 		});
 		context.waitFor(mc -> mc.level.getEntity(id) instanceof Skeleton archer && archer.isUsingItem(), 60);
 		context.getInput().pressKey(VeldarKeys.THIRD);
-		context.waitFor(mc -> heard.contains(SoundEvents.PLAYER_ATTACK_SWEEP.location())
+		context.waitFor(mc -> heard.contains(VeldarSound.RESIN_SWEEP.id())
 			&& particles(mc.particleEngine.countParticles()) >= 20, 35);
 		shot(context, "smoke_sweep");
 		context.getInput().pressKey(options -> options.keyAttack);

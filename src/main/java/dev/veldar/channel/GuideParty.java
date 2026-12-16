@@ -7,21 +7,18 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Relative;
 import net.minecraft.world.phys.Vec3;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.mana.ManaService;
-import dev.veldar.power.Notice;
 import dev.veldar.power.Powers;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
@@ -36,7 +33,7 @@ final class GuideParty {
 	private static final int ADDED_TICKS = 10;
 	private static final int MAX_TICKS = 80;
 	private static final int ETHER = 200;
-	private static final DustParticleOptions DUST = new DustParticleOptions(HearthPath.AMETHYST, 1.15F);
+	private static final Mote DUST = Mote.Shape.FACET.of(HearthPath.AMETHYST, 1.15F);
 	private static final Map<UUID, Channel> TRAVELLERS = new HashMap<>();
 
 	private static final class Candidate {
@@ -63,7 +60,7 @@ final class GuideParty {
 		for (ServerPlayer other : channel.level().players()) {
 			if (!eligible(channel, other, guide.position(), INVITE_RADIUS)) continue;
 			invited.add(new Candidate(other));
-			Notice.actionBar(Component.translatable("veldar.guide.invitation", guide.getDisplayName())).send(other);
+			SignService.set(other, Veldar.id("hearth_invite"), baseDuration, baseDuration, Sign.NO_NUMBER);
 		}
 		invited.sort(Comparator.comparingDouble(candidate -> candidate.player.distanceToSqr(guide)));
 	}
@@ -91,13 +88,13 @@ final class GuideParty {
 				|| TRAVELLERS.putIfAbsent(other.getUUID(), channel) != null) continue;
 			companions.add(other);
 			changed = true;
+			SignService.remove(other, Veldar.id("hearth_invite"));
 			SignService.set(other, SignIds.GUIDE_FOLLOWING, MAX_TICKS, MAX_TICKS - channel.age() + 1, Sign.NO_NUMBER);
 		}
 		if (changed) {
 			channel.setDuration(Math.max(baseDuration, Math.min(MAX_TICKS, baseDuration + companions.size() * ADDED_TICKS)));
-			Component message = companions.isEmpty() ? Component.translatable("veldar.guide.solo")
-				: Component.translatable("veldar.guide.leading", names(companions));
-			Notice.actionBar(message).send(guide);
+			SignService.set(guide, HearthPath.POWER, channel.duration(), channel.duration() - channel.age(),
+				companions.isEmpty() ? Sign.NO_NUMBER : companions.size());
 		}
 		if (channel.age() % 4 == 0) {
 			for (ServerPlayer other : companions) {
@@ -127,6 +124,7 @@ final class GuideParty {
 	}
 
 	void ended(Channel channel) {
+		for (Candidate candidate : invited) SignService.remove(candidate.player, Veldar.id("hearth_invite"));
 		for (ServerPlayer companion : companions) release(channel, companion);
 		companions.clear();
 	}
@@ -139,7 +137,6 @@ final class GuideParty {
 		ServerPlayer guide = channel.player();
 		ServerLevel level = channel.level();
 		int xp = Powers.def(POWER).map(power -> Math.max(0, Math.round(power.param("xp", 30)))).orElse(30);
-		List<ServerPlayer> travelled = new ArrayList<>();
 		List<BlockPos> reserved = new ArrayList<>();
 		for (ServerPlayer companion : companions) {
 			if (!companion.isShiftKeyDown() || TRAVELLERS.get(companion.getUUID()) != channel
@@ -155,10 +152,9 @@ final class GuideParty {
 			guide.giveExperiencePoints(-xp);
 			companion.resetFallDistance();
 			HearthPath.flash(level, companion.position());
-			travelled.add(companion);
+			SignService.set(companion, Veldar.id("hearth_arrived"), 30, 30, Sign.NO_NUMBER);
 			reserved.add(target);
 		}
-		if (!travelled.isEmpty()) Notice.chat(Component.translatable("veldar.guide.carried", names(travelled))).send(guide);
 	}
 
 	private static BlockPos safeRingCell(ServerLevel level, BlockPos hearth, ServerPlayer companion, List<BlockPos> reserved) {
@@ -189,9 +185,5 @@ final class GuideParty {
 			: level <= 31 ? (5 * level * level - 81 * level + 720) / 2
 				: (9 * level * level - 325 * level + 4440) / 2;
 		return stored + Math.round(player.experienceProgress * player.getXpNeededForNextLevel());
-	}
-
-	private static String names(List<ServerPlayer> players) {
-		return players.stream().map(ServerPlayer::getPlainTextName).collect(Collectors.joining(", "));
 	}
 }

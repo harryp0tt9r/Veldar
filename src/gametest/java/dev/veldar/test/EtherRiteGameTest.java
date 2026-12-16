@@ -1,5 +1,8 @@
 package dev.veldar.test;
 
+import dev.veldar.sign.Feedback;
+import dev.veldar.sign.SignService;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -12,8 +15,6 @@ import com.google.gson.JsonParser;
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -24,7 +25,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -48,6 +48,8 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Notch;
 import dev.veldar.crystal.CrystalKind;
@@ -331,7 +333,7 @@ public class EtherRiteGameTest {
 			List<Object> started = c.sent();
 			helper.assertTrue(chats(started).isEmpty(), "no start line");
 			helper.assertTrue(TestUtil.Connected.only(started, ClientboundSoundPacket.class).stream()
-				.anyMatch(packet -> packet.getSound().value().location().equals(SoundEvents.AMETHYST_BLOCK_CHIME.location())), "the chime is the start");
+				.anyMatch(packet -> packet.getSound().value().location().equals(VeldarSound.RITE_START.id())), "the chime is the start");
 			helper.assertFalse(done(p), "nothing is given yet");
 			helper.assertValueEqual(ManaRules.reserve(p), 10, Component.literal("the reserve is the birth reserve"));
 		}
@@ -354,40 +356,35 @@ public class EtherRiteGameTest {
 
 	// ----- The refusals
 
-	/** A wrong structure: the plan in 4 lines and the first part missing named; the same line does not repeat within two seconds. */
+	/** A wrong structure marks the missing part and corner at most once in two seconds. */
 	@GameTest
 	public void aWrongStructureShowsThePlanAndNamesTheFirstMissingPart(GameTestHelper helper) {
-		try (Scene s = new Scene(helper, true)) {
+		try (Scene s = new Scene(helper, true); SignTestUtil.Rig signs = new SignTestUtil.Rig(server -> s.now)) {
 			TestUtil.Connected c = s.player();
 			ServerPlayer p = c.player();
 			s.put(s.corner(1, 2), Blocks.AIR.defaultBlockState());
 			helper.assertTrue(s.click(p) == InteractionResult.SUCCESS, "the click is eaten");
 			helper.assertFalse(RiteService.holding(p), "no hold");
-			helper.assertValueEqual(chats(c.sent()), List.of(
-				"[Наследие] Обряд пробуждения: нужно строение «кострище».",
-				"  В центре горящий костёр.",
-				"  По углам поля 5 на 5 четыре столба высотой 2 из булыжника или каменных кирпичей.",
-				"  На каждом столбе свеча любого цвета.",
-				"  Не хватает свечи на столбе: юго-восточный угол."), Component.literal("the plan and the first part missing"));
-			helper.assertTrue(s.click(p) == InteractionResult.SUCCESS && chats(c.sent()).isEmpty(), "a held right click does not repeat the plan");
+			helper.assertValueEqual(signs.sign(p, Feedback.RITE_TOPPER.id).number(), 2, Component.literal("the second candle"));
+			signs.clear();
+			helper.assertTrue(s.click(p) == InteractionResult.SUCCESS && signs.to(p).isEmpty(), "holding does not repeat the sign");
 			s.now += 39;
 			s.click(p);
-			helper.assertTrue(chats(c.sent()).isEmpty(), "not at 39 ticks");
+			helper.assertTrue(signs.to(p).isEmpty(), "not at 39 ticks");
 			s.now += 1;
 			s.click(p);
-			helper.assertValueEqual(chats(c.sent()).size(), 5, Component.literal("at 40 ticks the plan is said again"));
-
-			// Each kind of part has its own line, and a lone campfire says the same plan
+			helper.assertValueEqual(signs.sign(p, Feedback.RITE_TOPPER.id).number(), 2, Component.literal("again at 40 ticks"));
 			s.put(s.corner(1, 2), Blocks.CANDLE.defaultBlockState());
 			s.put(s.corner(3, 1), Blocks.AIR.defaultBlockState());
 			s.now += 40;
 			s.click(p);
-			helper.assertTrue(chats(c.sent()).getLast().equals("  Не хватает столба высотой 2 из камня: северо-западный угол."), "a pillar: " + chats(c.sent()));
+			helper.assertValueEqual(signs.sign(p, Feedback.RITE_PILLAR.id).number(), 4, Component.literal("the fourth pillar"));
 			s.put(s.corner(3, 1), Blocks.COBBLESTONE.defaultBlockState());
 			s.put(s.centre, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, false));
 			s.now += 40;
 			s.click(p);
-			helper.assertTrue(chats(c.sent()).getLast().equals("  Не хватает горящего костра в центре."), "the fire: " + chats(c.sent()));
+			helper.assertTrue(signs.sign(p, Feedback.RITE_CENTRE.id) != null, "the centre fire");
+			helper.assertTrue(TestUtil.Connected.only(c.sent(), ClientboundSystemChatPacket.class).isEmpty(), "no structure messages");
 		}
 		helper.succeed();
 	}
@@ -396,12 +393,12 @@ public class EtherRiteGameTest {
 
 	/**
 	 * 200 ticks of the hold, the first 199 give nothing; the 200th sets the flag, the reserve goes from 10 to 18, the Ether stays
-	 * what it was (the new depth is empty), the client is told the new reserve, the chat says «резерв 18», the countdown comes
-	 * every second on the action bar, a light pillar and a sound mark it.
+	 * what it was (the new depth is empty), the client is told the new reserve, the completion sign says 18, the countdown comes
+	 * every second on the sign, a light pillar and a sound mark it.
 	 */
 	@GameTest
 	public void twoHundredTicksGiveEightAndLeaveTheEtherAlone(GameTestHelper helper) {
-		try (Scene s = new Scene(helper, true); ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
+		try (Scene s = new Scene(helper, true); ManaTestUtil.Rig rig = new ManaTestUtil.Rig(); SignTestUtil.Rig signs = new SignTestUtil.Rig(server -> s.now)) {
 			TestUtil.Connected c = s.player();
 			ServerPlayer p = c.player();
 			ManaService.set(p, 500);
@@ -411,8 +408,8 @@ public class EtherRiteGameTest {
 			s.tick(199);
 			helper.assertTrue(RiteService.holding(p) && !done(p), "199 ticks: still holding, nothing given");
 			helper.assertValueEqual(ManaRules.reserve(p), 10, Component.literal("the reserve is the same"));
-			List<String> countdown = overlays(c.sent());
-			helper.assertTrue(countdown.contains("[Наследие] Обряд пробуждения: ещё 1 с"), "the action bar counts the seconds: " + countdown);
+			helper.assertTrue(overlays(c.sent()).isEmpty(), "no action bar");
+			helper.assertValueEqual(signs.sign(p, Feedback.RITE.id).number(), 1, Component.literal("one second left"));
 			helper.assertValueEqual(rig.payloads().size(), 0, Component.literal("no payload yet"));
 
 			s.tick(1);
@@ -424,11 +421,13 @@ public class EtherRiteGameTest {
 			ManaPayload told = rig.payloads().getLast();
 			helper.assertTrue(told.centi() == 500 && told.maxCenti() == 1800 && !told.spent(), "the client is told the new reserve and the same Ether: " + told);
 			List<Object> sent = c.sent();
-			helper.assertTrue(chats(sent).isEmpty(), "no chat line: the beacon is the end");
+			helper.assertTrue(chats(sent).isEmpty() && overlays(sent).isEmpty(), "no text when done");
+			helper.assertTrue(signs.sign(p, Feedback.RITE.id) == null, "the countdown ends");
+			helper.assertValueEqual(signs.sign(p, Feedback.DONE.id).number(), 18, Component.literal("the new reserve"));
 			helper.assertTrue(CueLog.heard(p).isEmpty(), "and no cue");
 			helper.assertValueEqual(LightPillar.active(), 1, Component.literal("a light pillar is lit"));
 			helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-				.anyMatch(packet -> packet.getSound().value().location().equals(SoundEvents.BEACON_ACTIVATE.location())), "and a sound");
+				.anyMatch(packet -> packet.getSound().value().location().equals(VeldarSound.RITE_FINISH.id())), "and a sound");
 			// It does not count again after the hold
 			s.tick(60);
 			helper.assertValueEqual(ManaRules.reserve(p), 18, Component.literal("nothing more came"));
@@ -717,7 +716,7 @@ public class EtherRiteGameTest {
 			s.put(s.corner(1, 2), Blocks.AIR.defaultBlockState());
 			s.now += RiteService.LINE_WINDOW;
 			s.click(p);
-			helper.assertValueEqual(chats(c.sent()).size(), 5, Component.literal("the plan, not the cue about the place"));
+			helper.assertTrue(chats(c.sent()).isEmpty() && SignService.has(p, Feedback.RITE_TOPPER.id), "the missing candle sign");
 			helper.assertTrue(CueLog.heard(p).isEmpty(), "no cue with the plan");
 			s.put(s.corner(1, 2), Blocks.CANDLE.defaultBlockState());
 			// The edge of the field is inside: two blocks from the campfire along an axis, and the far corner column
@@ -759,10 +758,10 @@ public class EtherRiteGameTest {
 			else if (lastHeld[0] >= 0) gone[0] = true;
 			List<Object> sent = c.sent();
 			if (TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-				.anyMatch(packet -> packet.getSound().value().location().equals(SoundEvents.BEACON_ACTIVATE.location()))) beacons[0]++;
+				.anyMatch(packet -> packet.getSound().value().location().equals(VeldarSound.RITE_FINISH.id()))) beacons[0]++;
 			for (ClientboundLevelParticlesPacket packet : TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class)) {
 				// The pillar's own: dust of the crystals' colours and white sparks over the campfire (other tests' particles may reach the player)
-				boolean ours = packet.particle() instanceof DustParticleOptions || packet.particle().getType() == ParticleTypes.END_ROD;
+				boolean ours = packet.particle() instanceof Mote mote && mote.shape() == Mote.Shape.FACET || packet.particle().equals(Mote.GLINT);
 				if (!ours || Math.hypot(packet.x() - (s.centre.getX() + 0.5), packet.z() - (s.centre.getZ() + 0.5)) >= 1.0) continue;
 				particles[0]++;
 				if (firstParticle[0] < 0) firstParticle[0] = helper.getTick();
@@ -855,10 +854,9 @@ public class EtherRiteGameTest {
 					LightPillar.pass(s.server);
 					all.addAll(TestUtil.Connected.only(c.sent(), ClientboundLevelParticlesPacket.class));
 				}
-				List<Integer> colours = all.stream().filter(packet -> packet.particle() instanceof DustParticleOptions).map(packet -> ((DustParticleOptions) packet.particle()).getColor())
-					.map(color -> ((int) (color.x() * 255.0F + 0.5F) << 16) | ((int) (color.y() * 255.0F + 0.5F) << 8) | (int) (color.z() * 255.0F + 0.5F)).distinct().sorted().toList();
+				List<Integer> colours = all.stream().filter(packet -> packet.particle() instanceof Mote mote && mote.shape() == Mote.Shape.FACET).map(packet -> ((Mote) packet.particle()).rgb()).distinct().sorted().toList();
 				helper.assertValueEqual(colours, java.util.Arrays.stream(LightPillar.COLORS).boxed().sorted().toList(), Component.literal("the five colours of the crystals"));
-				helper.assertTrue(all.stream().anyMatch(packet -> packet.particle().getType() == ParticleTypes.END_ROD), "white sparks");
+				helper.assertTrue(all.stream().anyMatch(packet -> packet.particle().equals(Mote.GLINT)), "white sparks");
 				double top = all.stream().mapToDouble(ClientboundLevelParticlesPacket::y).max().orElse(0.0);
 				double bottom = all.stream().mapToDouble(ClientboundLevelParticlesPacket::y).min().orElse(0.0);
 				helper.assertTrue(bottom < s.centre.getY() + 1.0 && top > s.centre.getY() + 20.0, "it climbs from the fire to a column: " + bottom + " to " + top);

@@ -16,6 +16,7 @@ import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.level.Level;
 
 import dev.veldar.channel.HearthPath;
+import dev.veldar.channel.PersonalAnchor;
 import dev.veldar.hearth.HearthService;
 
 /**
@@ -34,7 +35,10 @@ public class LodestarItem extends Item {
 
 	@Override
 	public void inventoryTick(ItemStack stack, ServerLevel level, Entity holder, @Nullable EquipmentSlot slot) {
-		if (holder instanceof ServerPlayer) HearthService.aim(stack, level.getServer());
+		if (holder instanceof ServerPlayer player) {
+			HearthService.aim(stack, level.getServer());
+			PersonalAnchor.refresh(player, stack);
+		}
 	}
 
 	@Override

@@ -9,7 +9,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,6 +19,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.sign.Feedback;
 import dev.veldar.Veldar;
 import dev.veldar.access.AccessService;
 import dev.veldar.artifact.ArtifactData;
@@ -68,17 +68,7 @@ public final class Tunnel implements PowerEffect {
 	}
 
 	private enum Message {
-		READY("ready"), TARGET("target"), BUSY("busy"), BLOCKED("blocked"), ETHER("ether"), DONE("done");
-
-		private final String suffix;
-
-		Message(String suffix) {
-			this.suffix = suffix;
-		}
-
-		Notice notice(Object... args) {
-			return Notice.actionBar(Component.translatable("veldar.tunnel." + suffix, args));
-		}
+		TARGET, BLOCKED, ETHER, DONE
 	}
 
 	private Tunnel() {
@@ -124,7 +114,7 @@ public final class Tunnel implements PowerEffect {
 		var found = new Discovery(level, instance, endpoint, requested, level.getGameTime() + READY_TICKS);
 		if (!holds(player, found) || !oreAvailable(player, found)) return;
 		READY.put(player, found);
-		Message.READY.notice(Component.keybind("key.sneak"), Component.keybind("key.veldar.ability")).send(player);
+		// Bindweed shows its wall sign and distance on this same tick.
 	}
 
 	@Override
@@ -135,13 +125,13 @@ public final class Tunnel implements PowerEffect {
 	@Override
 	public EffectResult apply(PowerContext context) {
 		ServerPlayer player = context.player();
-		if (!BlockBreaker.jobsOf(player).isEmpty()) return EffectResult.refused(Message.BUSY.notice());
+		if (!BlockBreaker.jobsOf(player).isEmpty()) return EffectResult.refused(Notice.sign(Feedback.WAIT));
 		Discovery found = READY.get(player);
 		if (found == null || found.expires() <= player.level().getGameTime() || !holds(player, found)
 			|| !oreAvailable(player, found) || Bindweed.endpointDistance(player, found.endpoint()) > 3.0
-			|| !Bindweed.seesFace(player, found.endpoint())) return EffectResult.refused(Message.TARGET.notice());
+			|| !Bindweed.seesFace(player, found.endpoint())) return EffectResult.refused(Notice.sign(Feedback.REFUSED));
 		BlockPos start = player.blockPosition();
-		if (!PathCrawler.standable(player.level(), start)) return EffectResult.refused(Message.TARGET.notice());
+		if (!PathCrawler.standable(player.level(), start)) return EffectResult.refused(Notice.sign(Feedback.REFUSED));
 
 		READY.remove(player);
 		Work work = new Work(context, found, start);
@@ -295,7 +285,14 @@ public final class Tunnel implements PowerEffect {
 		@Override
 		public void ended(BlockBreaker.Job job, BlockBreaker.End how) {
 			WORK.remove(job.player(), new Active(job, this));
-			if (how != BlockBreaker.End.GONE) (result == null ? Message.BLOCKED : result).notice().send(job.player());
+			if (how != BlockBreaker.End.GONE) {
+				Feedback feedback = switch (result == null ? Message.BLOCKED : result) {
+					case DONE -> Feedback.DONE;
+					case ETHER -> Feedback.EMPTY;
+					case BLOCKED, TARGET -> Feedback.STOPPED;
+				};
+				feedback.show(job.player());
+			}
 		}
 	}
 }

@@ -8,7 +8,6 @@ import java.util.function.ToLongFunction;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -18,7 +17,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -44,6 +42,8 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.chase.Chase;
 import dev.veldar.chase.ChaseSteer;
 import dev.veldar.combat.DamageHooks;
@@ -281,7 +281,7 @@ public class ChaseGameTest {
 
 	private static List<ClientboundSoundPacket> pops(List<Object> sent) {
 		return TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-			.filter(packet -> packet.getSound().value().location().equals(SoundEvents.MUD_BREAK.location())).toList();
+			.filter(packet -> packet.getSound().value().location().equals(VeldarSound.CHASE_MARK.id())).toList();
 	}
 
 	/** One След per mob: a new marking hit makes the 12 s again from then, and the mob is still one След. */
@@ -956,9 +956,8 @@ public class ChaseGameTest {
 	}
 
 	private static List<ClientboundLevelParticlesPacket> swamp(List<Object> sent) {
-		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle() instanceof DustParticleOptions dust
-			&& Math.abs(dust.getColor().x() - 0x6F / 255.0F) < 0.01F && Math.abs(dust.getColor().y() - 0xA1 / 255.0F) < 0.01F
-			&& Math.abs(dust.getColor().z() - 0x4B / 255.0F) < 0.01F).toList();
+		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle() instanceof Mote dust && dust.shape() == Mote.Shape.THORN
+			&& dust.rgb() == 0x6FA14B).toList();
 	}
 
 	/** A paid turn is a spark of swamp dust at the arrow and a faint hiss heard 8 blocks; a shot with no turn makes neither. */
@@ -974,7 +973,7 @@ public class ChaseGameTest {
 			helper.assertValueEqual(sparks.size(), 1, Component.literal("one spark"));
 			near(helper, sparks.getFirst().x(), arrow.getX(), 0.01, "at the arrow");
 			List<ClientboundSoundPacket> hisses = TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-				.filter(packet -> packet.getSound().value().location().equals(SoundEvents.FIRE_EXTINGUISH.location())).toList();
+				.filter(packet -> packet.getSound().value().location().equals(VeldarSound.CHASE_STEER.id())).toList();
 			helper.assertValueEqual(hisses.size(), 1, Component.literal("one hiss"));
 			near(helper, hisses.getFirst().getVolume() * 16.0, 8.0, 1.0, "audible about 8 blocks");
 			arrow.discard();
@@ -986,7 +985,7 @@ public class ChaseGameTest {
 			List<Object> quiet = s.owner.sent();
 			helper.assertTrue(swamp(quiet).isEmpty(), "no spark");
 			helper.assertTrue(TestUtil.Connected.only(quiet, ClientboundSoundPacket.class).stream()
-				.noneMatch(packet -> packet.getSound().value().location().equals(SoundEvents.FIRE_EXTINGUISH.location())), "no hiss");
+				.noneMatch(packet -> packet.getSound().value().location().equals(VeldarSound.CHASE_STEER.id())), "no hiss");
 			plain.discard();
 		});
 		helper.succeed();

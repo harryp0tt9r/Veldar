@@ -5,7 +5,9 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import org.joml.Vector3f;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -14,135 +16,158 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-import eu.pb4.graves.grave.GraveState;
 import eu.pb4.graves.registry.GraveAppearance;
-import eu.pb4.graves.registry.GraveBlockEntity;
 
-/** Adds intermittent cold pixels and inward-moving debris to the baked, two-block stone. */
 final class VoidObeliskDetails {
-	private static final Identifier MOTE_TEXTURE = Identifier.fromNamespaceAndPath("veldar_graves", "textures/block/void/mote.png");
-	private static final int INK = 0xFF151819;
-	private static final int ASH = 0xFF4C5651;
-	private static final int RIM = 0xFF626D67;
-	private static final int ACCENT = 0xFFA5AEA7;
+	private static final RenderType INK = RenderTypes.entityTranslucentEmissive(texture("shroud"));
+	private static final RenderType KNOT = RenderTypes.entityTranslucentEmissive(texture("knot"));
+	private static final RenderType EDGE = RenderTypes.entityTranslucentEmissive(texture("wake"));
+	private static final RenderType DUST = RenderTypes.entityCutout(texture("mote"));
+	private static final RenderType FLAKE = RenderTypes.entityTranslucentEmissive(
+		Identifier.fromNamespaceAndPath("veldar", "textures/particle/ink.png"));
+	private static final Vec3 EAST = new Vec3(1, 0, 0);
+	private static final Vec3 UP = new Vec3(0, 1, 0);
 
-	static final class State {
-		private long seed;
-		private double ticks;
-		private Vec3 accent;
-		private Vec3 rune;
-		private int motes;
-		private boolean eroding;
-		private int pulse;
+	// UV order and contact planes of the six seals in tools/gen_obelisk_art.py, in model pixels.
+	enum Seal {
+		ROOT(19, 4.5, 8, 11), CROWN(17, 4, 9, 14), WATCHER(19, 4.5, 8, 10),
+		VORTEX(19, 2, 10, 10), ECLIPSE(18, .25, 7, 7), CUTS(17, 5, 9, 11);
+
+		final Vec3 front;
+		final Vec3 back;
+		final Vec3 horizontal;
+		final Vec3 vertical;
+		final float u;
+		final float v;
+		final float width;
+		final float height;
+
+		Seal(double y, double depth, int width, int height) {
+			front = new Vec3(.5, y / 16, .5 + (depth + .08) / 16);
+			back = new Vec3(.5, y / 16, 1 - front.z);
+			horizontal = EAST.scale(width / 32.0);
+			vertical = UP.scale(height / 32.0);
+			this.width = width / 64F;
+			this.height = height / 32F;
+			u = (ordinal() % 4) * .25F;
+			v = (ordinal() / 4) * .5F;
+		}
 	}
 
-	static void extract(GraveBlockEntity entity, State state, float partialTicks, Vec3 cameraPos, GraveAppearance form) {
-		var pos = entity.getBlockPos();
-		long time = entity.getLevel().getGameTime();
-		state.seed = pos.asLong();
-		state.ticks = time + (double) partialTicks;
-		GraveState life = entity.getGraveState();
-		int power = entity.getPower();
-		boolean near = pos.distToCenterSqr(cameraPos.x, cameraPos.y, cameraPos.z) <= 18 * 18;
-		state.motes = !near || power <= 0 ? 0 : switch (life) {
-			case FRESH -> 2;
-			case ROOTED -> power >= 67 ? 5 : power >= 34 ? 3 : 1;
-			default -> 0;
-		};
-		state.eroding = near && life == GraveState.ROOTED && power >= 67;
-		state.accent = accent(form);
-		state.rune = rune(form);
-		long window = Math.floorDiv(time, 47);
-		int pattern = mix(state.seed ^ window);
-		int onset = 6 + Math.floorMod(pattern, 27);
-		int age = Math.floorMod(time, 47) - onset;
-		int length = 3 + Math.floorMod(pattern >>> 8, 4);
-		state.pulse = !near || life == GraveState.MEMORIAL || power <= 0 || age < 0 || age >= length
-			? 0 : age == 1 && life != GraveState.OPEN ? ACCENT : RIM;
-	}
-
-	private static Vec3 accent(GraveAppearance form) {
+	// Keep legacy palettes intact. Their blockstate variants resolve to these same six shapes.
+	static Seal seal(GraveAppearance form) {
 		return switch (form) {
-			case ROOT_CAGE -> pixels(8, 28.8, 12.02);
-			case SPLIT_CROWN -> pixels(7.5, 22, 12.02);
-			case FRAGMENTS -> pixels(14.5, 21, 7.02);
-			case WINDOW -> pixels(7.5, 19.5, 12.02);
-			case SLABS -> pixels(6.5, 31, 9.02);
-			default -> pixels(7, 26.5, 12.02);
+			case ROOT_CAGE, OVERGROWN -> Seal.ROOT;
+			case SPLIT_CROWN, BLOOD, SPLIT -> Seal.CROWN;
+			case BOUNDARY, BASE, DRY -> Seal.WATCHER;
+			case FRAGMENTS, DEEP -> Seal.VORTEX;
+			case WINDOW, SWAMP -> Seal.ECLIPSE;
+			case SLABS, STONE -> Seal.CUTS;
 		};
 	}
 
-	private static Vec3 rune(GraveAppearance form) {
-		return switch (form) {
-			case ROOT_CAGE -> pixels(8, 24, 13.02);
-			case SPLIT_CROWN -> pixels(8, 11.5, 13.02);
-			case FRAGMENTS -> pixels(7, 22, 13.02);
-			case WINDOW -> pixels(8, 9.5, 14.02);
-			case SLABS -> pixels(10, 19.5, 14.02);
-			default -> pixels(8, 23, 12.02);
-		};
+	private static Identifier texture(String name) {
+		return Identifier.fromNamespaceAndPath("veldar_graves", "textures/block/void/" + name + ".png");
 	}
 
-	private static Vec3 pixels(double x, double y, double z) {
-		return new Vec3(x / 16, y / 16, z / 16);
-	}
-
-	static void submit(State state, int light, PoseStack stack, SubmitNodeCollector collector, CameraRenderState camera) {
-		if (state.motes == 0 && state.pulse == 0) return;
+	static void submit(ObeliskRenderer.State state, PoseStack stack, SubmitNodeCollector collector, CameraRenderState camera) {
+		Seal seal = state.seal;
+		double time = state.ticks;
+		float strength = state.strength;
+		boolean near = state.nearby;
+		boolean floor = state.floor;
+		if (strength > 0) {
+			double breath = .5 + .5 * Math.sin(time * Math.TAU / 94);
+			int edge = tint(Math.sqrt(strength) * (.82 + .18 * breath));
+			if (floor) {
+				collector.submitCustomGeometry(stack, INK, (pose, out) -> {
+					double radius = .83 + .15 * strength - .06 * breath;
+					quad(pose, out, new Vec3(.5, .004, .5), new Vec3(radius, 0, 0), new Vec3(0, 0, -radius),
+						tint(strength), 0, 0, 1, 1);
+				});
+			}
+			if (near) {
+				// Taper the three hooks as the seal inhales. The soot under the base has its own plane.
+				collector.submitCustomGeometry(stack, KNOT, (pose, out) -> {
+					double angle = time * .021;
+					double radius = .40 + .18 * strength - .06 * breath;
+					double x = Math.cos(angle) * radius;
+					double y = Math.sin(angle) * radius;
+					Vec3 right = new Vec3(x, y, 0);
+					Vec3 up = new Vec3(-y, x, 0);
+					int ink = tint(strength * (.86 + .14 * breath));
+					quad(pose, out, seal.front.add(0, 0, -.002), right, up, ink, 0, 0, 1, 1);
+					quad(pose, out, seal.back.add(0, 0, .002), right.reverse(), up, ink, 0, 0, 1, 1);
+				});
+			}
+			collector.submitCustomGeometry(stack, EDGE, (pose, out) -> {
+				quad(pose, out, seal.front, seal.horizontal, seal.vertical, edge, seal.u, seal.v, seal.width, seal.height);
+				quad(pose, out, seal.back, seal.horizontal.reverse(), seal.vertical, edge, seal.u, seal.v, seal.width, seal.height);
+			});
+		}
+		if (!state.legacyCrown && (!near || strength == 0)) return;
 		Vec3 right = new Vec3(new Vector3f(1, 0, 0).rotate(camera.orientation));
 		Vec3 up = new Vec3(new Vector3f(0, 1, 0).rotate(camera.orientation));
-		Vec3 accent = state.accent;
-		Vec3 rune = state.rune;
-		int pulse = state.pulse;
-		int motes = state.motes;
-		boolean eroding = state.eroding;
-		double time = state.ticks;
+		boolean crown = state.legacyCrown;
+		boolean raised = state.raisedCrown();
 		long seed = state.seed;
-
-		collector.submitCustomGeometry(stack, RenderTypes.entityCutout(MOTE_TEXTURE), (pose, out) -> {
-			if (pulse != 0) {
-				pixel(pose, out, accent, new Vec3(.023, 0, 0), new Vec3(0, .020, 0), pulse, LightCoordsUtil.FULL_BRIGHT);
-				pixel(pose, out, rune, new Vec3(.016, 0, 0), new Vec3(0, .016, 0), RIM, LightCoordsUtil.FULL_BRIGHT);
-			}
-			for (int i = 0; i < motes; i++) {
-				double clock = time + 11 * i + Math.floorMod(seed, 53);
-				double period = 31 + i * 7;
-				double travel = (clock % period) / period;
-				int sample = mix(seed ^ (long) (clock / period) ^ (101L * i));
-				double angle = Math.TAU * Math.floorMod(sample, 256) / 256;
-				double radius = .62 + Math.floorMod(sample >> 8, 12) / 28.0;
-				Vec3 start = new Vec3(.5 + Math.cos(angle) * radius, .25 + Math.floorMod(sample >> 16, 16) / 16.0,
-					.5 + Math.sin(angle) * radius);
-				Vec3 at = start.lerp(accent, travel);
-				double size = (i % 3 == 0 ? .023 : .015) * (1 - .65 * travel);
-				pixel(pose, out, at, right.scale(size), up.scale(size), i % 3 == 0 ? ASH : INK, light);
-			}
-			if (eroding) {
-				double age = (time + Math.floorMod(seed, 67)) % 67;
-				if (age < 14) {
-					Vec3 start = new Vec3(.72, .10, 1.02);
-					Vec3 at = start.add(age * .018, age * .022, age * .014);
-					pixel(pose, out, at, right.scale(.024), up.scale(.024), ASH, light);
-				}
+		if (crown) {
+			collector.submitCustomGeometry(stack, DUST, (pose, out) -> {
+				// Pre-appearance obelisks still retract their crown under a ceiling.
+				double y = raised ? 2.12 + .02 * Math.sin(time * .07) : 1.9;
+				Vec3 at = new Vec3(.5, y, .5);
+				Vec3 x = EAST.scale(.09375);
+				Vec3 z = new Vec3(0, 0, .09375);
+				Vec3 h = UP.scale(.09375);
+				quad(pose, out, at.add(z), x, h, 0xff34343a, 0, 0, 1, 1);
+				quad(pose, out, at.subtract(z), x.reverse(), h, 0xff34343a, 0, 0, 1, 1);
+				quad(pose, out, at.add(x), z.reverse(), h, 0xff24242b, 0, 0, 1, 1);
+				quad(pose, out, at.subtract(x), z, h, 0xff24242b, 0, 0, 1, 1);
+				quad(pose, out, at.add(h), x, z.reverse(), 0xff58585e, 0, 0, 1, 1);
+				quad(pose, out, at.subtract(h), x, z, 0xff121218, 0, 0, 1, 1);
+			});
+		}
+		if (!near || strength == 0) return;
+		int count = switch (Minecraft.getInstance().options.particles().get()) {
+			case ALL -> 2 + Math.round(5 * strength);
+			case DECREASED -> 1 + Math.round(2 * strength);
+			case MINIMAL -> 0;
+		};
+		if (count == 0) return;
+		collector.submitCustomGeometry(stack, FLAKE, (pose, out) -> {
+			for (int i = 0; i < count; i++) {
+				int sample = Mth.murmurHash3Mixer(Long.hashCode(seed) + 101 * i);
+				double travel = ((time + Math.floorMod(sample, 97)) % 71) / 71;
+				double angle = Math.TAU * Math.floorMod(sample >> 8, 256) / 256 + travel * 2.9;
+				double radius = (1 - travel * travel) * (.66 + .24 * strength);
+				double height = (Math.floorMod(sample >> 16, 32) - 16) / 16.0;
+				Vec3 target = (i & 1) == 0 ? seal.front : seal.back;
+				Vec3 at = target.add(Math.cos(angle) * radius, height * (1 - travel), Math.sin(angle) * radius);
+				double size = (.043 + .026 * strength) * Math.sin(travel * Math.PI);
+				Vec3 across = right.scale(Math.cos(angle)).add(up.scale(Math.sin(angle)));
+				Vec3 along = up.scale(Math.cos(angle)).subtract(right.scale(Math.sin(angle)));
+				quad(pose, out, at, across.scale(size), along.scale(size * 1.35),
+					i % 5 == 0 ? 0xff9881ae : 0xff191320, 0, 0, 1, 1);
 			}
 		});
 	}
 
-	private static int mix(long seed) {
-		return Mth.murmurHash3Mixer(Long.hashCode(seed));
+	private static int tint(double alpha) {
+		return ((int) Math.round(alpha * 255) << 24) | 0xffffff;
 	}
 
-	private static void pixel(PoseStack.Pose pose, VertexConsumer out, Vec3 at, Vec3 right, Vec3 up, int color, int light) {
+	private static void quad(PoseStack.Pose pose, VertexConsumer out, Vec3 centre, Vec3 right, Vec3 up,
+			int color, float u, float v, float w, float h) {
 		Vec3 normal = right.cross(up).normalize();
-		vertex(pose, out, at.subtract(right).subtract(up), normal, color, light);
-		vertex(pose, out, at.add(right).subtract(up), normal, color, light);
-		vertex(pose, out, at.add(right).add(up), normal, color, light);
-		vertex(pose, out, at.subtract(right).add(up), normal, color, light);
+		vertex(pose, out, centre.subtract(right).subtract(up), normal, color, u, v+h);
+		vertex(pose, out, centre.add(right).subtract(up), normal, color, u+w, v+h);
+		vertex(pose, out, centre.add(right).add(up), normal, color, u+w, v);
+		vertex(pose, out, centre.subtract(right).add(up), normal, color, u, v);
 	}
 
-	private static void vertex(PoseStack.Pose pose, VertexConsumer out, Vec3 p, Vec3 normal, int color, int light) {
-		out.addVertex(pose, (float) p.x, (float) p.y, (float) p.z).setColor(color).setUv(.5F, .5F)
-			.setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+	private static void vertex(PoseStack.Pose pose, VertexConsumer out, Vec3 p, Vec3 normal, int color, float u, float v) {
+		out.addVertex(pose, (float) p.x, (float) p.y, (float) p.z).setColor(color).setUv(u, v)
+			.setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT)
 			.setNormal(pose, (float) normal.x, (float) normal.y, (float) normal.z);
 	}
 }

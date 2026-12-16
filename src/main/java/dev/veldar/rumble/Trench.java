@@ -9,7 +9,6 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
@@ -294,7 +294,7 @@ public final class Trench implements PowerEffect {
 
 	// Slate dust over the columns' tops and the crumble of rooted dirt, heard about 16 blocks
 	private static void columnEffect(ServerLevel level, BlockPos line, int top, Direction right, int width) {
-		DustParticleOptions dust = new DustParticleOptions(SLATE, 1.1F);
+		Mote dust = Mote.Shape.CHIP.of(SLATE, 1.1F);
 		for (int k = 0; k < width; k++) {
 			double x = line.getX() + right.getStepX() * k + 0.5;
 			double z = line.getZ() + right.getStepZ() * k + 0.5;
@@ -306,7 +306,7 @@ public final class Trench implements PowerEffect {
 	// A ring of slate dust at the feet and the heavier crumble, heard about 24 blocks
 	private static void pressEffect(ServerPlayer player) {
 		ServerLevel level = player.level();
-		DustParticleOptions dust = new DustParticleOptions(SLATE, 1.2F);
+		Mote dust = Mote.Shape.CHIP.of(SLATE, 1.2F);
 		int points = 16;
 		for (int i = 0; i < points; i++) {
 			double angle = Math.PI * 2.0 * i / points;

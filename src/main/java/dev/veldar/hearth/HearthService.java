@@ -32,6 +32,7 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import dev.veldar.Veldar;
 import dev.veldar.VeldarPermissions;
 import dev.veldar.artifact.Grant;
+import dev.veldar.channel.PersonalAnchor;
 import dev.veldar.data.HearthData;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
@@ -42,8 +43,8 @@ import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
 
 /**
- * Последний Очаг (§10, A54): one lit Hearth per server. Anyone holding the item lights it where none burns (status None
- * or Missing); while one is Valid a placement elsewhere is refused. Only its keeper or an admin puts it out: the break
+ * Последний Очаг (§10, A54): one common Hearth per server. Anyone holding the item lights it where none burns (status None
+ * or Missing); the owner of a refined Lodestar can also place a personal Hearth. Only its keeper or an admin puts it out: the break
  * gate runs in a phase ahead of every default listener (VLD-027), so nothing else sees a refused break. Putting it out
  * forgets the point and the keeper; a creative breaker or block drops turned off still leave the one item (FT-C15).
  * Explosions, pistons, withers and the dragon are kept off by the block's properties and tags, the nether portals the
@@ -86,8 +87,10 @@ public final class HearthService {
 	 */
 	public static HearthStatus status(MinecraftServer server) {
 		Optional<GlobalPos> kept = point(server);
-		if (kept.isEmpty()) return HearthStatus.NONE;
-		GlobalPos point = kept.get();
+		return kept.isEmpty() ? HearthStatus.NONE : status(server, kept.get());
+	}
+
+	public static HearthStatus status(MinecraftServer server, GlobalPos point) {
 		ServerLevel level = server.getLevel(point.dimension());
 		if (level == null || !level.isInWorldBounds(point.pos())) return new HearthStatus.Missing(point);
 		boolean there = level.getChunkAt(point.pos()).getBlockState(point.pos()).is(VeldarBlocks.LAST_HEARTH);
@@ -113,10 +116,19 @@ public final class HearthService {
 		return true;
 	}
 
-	/**
-	 * The placement gate (HearthBlockItem.place, server side): while a Hearth is Valid, a second one is refused with the REFUSE cue. The client predicted the placement and took the item from its slot, so the
-	 * player's slots are sent again.
-	 */
+	// The second Hearth uses the same item. No other stack can replace the common destination.
+	private static ItemStack secondStar(ServerLevel level, @Nullable Player player) {
+		if (!(player instanceof ServerPlayer owner)) return ItemStack.EMPTY;
+		var existing = HearthData.get(level.getServer()).personal(owner.getUUID());
+		if (existing.isPresent() && status(level.getServer(), existing.get().point()) instanceof HearthStatus.Valid) return ItemStack.EMPTY;
+		var inventory = owner.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++) {
+			var stack = inventory.getItem(i);
+			if (stack.is(VeldarItems.LODESTAR) && PersonalAnchor.available(owner, stack)) return stack;
+		}
+		return ItemStack.EMPTY;
+	}
+
 	public static boolean refusesPlacement(ServerLevel level, @Nullable Player player) {
 		// Not in the End: the dragon respawn and the exit podium remove blocks there without any event (assumption 17.10)
 		if (level.dimension() == Level.END) {
@@ -126,7 +138,7 @@ public final class HearthService {
 			}
 			return true;
 		}
-		if (!(status(level.getServer()) instanceof HearthStatus.Valid(GlobalPos burning))) return false;
+		if (!(status(level.getServer()) instanceof HearthStatus.Valid) || !secondStar(level, player).isEmpty()) return false;
 		if (player instanceof ServerPlayer serverPlayer) {
 			Cues.play(serverPlayer, Cue.REFUSE);
 			serverPlayer.containerMenu.sendAllDataToRemote();
@@ -151,9 +163,16 @@ public final class HearthService {
 			return;
 		}
 		if (status(server) instanceof HearthStatus.Valid(GlobalPos burning) && !burning.equals(point)) {
-			Veldar.LOGGER.warn("[Veldar] второй Последний Очаг не разожжён, первый горит: {}", where(burning).getString());
+			ItemStack star = secondStar(level, player);
+			if (star.isEmpty()) return;
+			var binding = new PersonalAnchor.Binding(player.getUUID(), point);
+			HearthData.get(server).register(binding);
+			PersonalAnchor.bind((ServerPlayer) player, star, binding);
+			Ambience.HEARTH_BIND.playAt(level, Vec3.atCenterOf(pos));
 			return;
 		}
+		// A replaced, previously missing personal block may now be the common one.
+		HearthData.get(server).at(point).ifPresent(b -> HearthData.get(server).forget(b.owner()));
 		Grant keeper = Grant.of(player);
 		bind(server, point, keeper);
 		Ambience.HEARTH_BIND.playAt(level, Vec3.atCenterOf(pos));
@@ -164,7 +183,9 @@ public final class HearthService {
 	// Who may break a Hearth block: the lit one its keeper or an admin, any other (unlit) one an admin only
 	public static boolean mayBreak(ServerLevel level, BlockPos pos, Player player) {
 		boolean keeper = isPoint(level, pos) && keeper(level.getServer()).map(k -> k.id().equals(player.getUUID())).orElse(false);
-		return keeper || player instanceof ServerPlayer serverPlayer && VeldarPermissions.isAdmin(serverPlayer);
+		return keeper || HearthData.get(level.getServer()).personal(player.getUUID())
+			.filter(b -> b.point().equals(GlobalPos.of(level.dimension(), pos))).isPresent()
+			|| player instanceof ServerPlayer serverPlayer && VeldarPermissions.isAdmin(serverPlayer);
 	}
 
 	// BEFORE, phase GATE: a Hearth block stays unless one who may break it does; any other block passes
@@ -195,6 +216,11 @@ public final class HearthService {
 			AdminChannel.send(server, Component.translatable(Texts.ADMIN_HEARTH_OUT, where(GlobalPos.of(serverLevel.dimension(), pos)),
 				Texts.player(Grant.of(player))), serverPlayer);
 		}
+		HearthData.get(server).at(GlobalPos.of(level.dimension(), pos)).ifPresent(binding -> {
+			HearthData.get(server).forget(binding.owner());
+			ServerPlayer owner = server.getPlayerList().getPlayer(binding.owner());
+			if (owner != null) PersonalAnchor.refreshInventory(owner);
+		});
 		if (player.preventsBlockDrops() || !serverLevel.getGameRules().get(GameRules.BLOCK_DROPS)) {
 			ItemEntity item = new ItemEntity(serverLevel, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, new ItemStack(VeldarItems.LAST_HEARTH));
 			item.setDefaultPickUpDelay();

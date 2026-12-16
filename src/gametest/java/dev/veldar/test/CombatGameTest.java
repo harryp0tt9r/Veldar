@@ -819,7 +819,7 @@ public class CombatGameTest {
 					helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).isEmpty(), "no line, no chat");
 					List<String> sounds = TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
 						.map(packet -> packet.getSound().value().location() + " " + packet.getVolume() + " " + packet.getPitch()).toList();
-					helper.assertValueEqual(sounds, List.of("minecraft:block.note_block.bass 0.8 0.6"), Component.literal("one low note"));
+					helper.assertValueEqual(sounds, List.of("veldar:cue.refuse 0.8 0.6"), Component.literal("one low note"));
 					p.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
 				}, "starfall"));
 			} finally {

@@ -17,13 +17,13 @@ import net.minecraft.util.Mth;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 
-import dev.veldar.Veldar;
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.mana.ManaRules;
 
 /** A single local bed for all cold zones, with a separate accent on entry into the void. */
 final class EtherColdAudio {
-	private static final SoundEvent TONE = SoundEvent.createVariableRangeEvent(Veldar.id("ether.critical"));
-	private static final SoundEvent VOID_ENTRY = SoundEvent.createVariableRangeEvent(Veldar.id("ether.void_entry"));
+	private static final SoundEvent TONE = VeldarSound.ETHER_CRITICAL.event();
+	private static final SoundEvent VOID_ENTRY = VeldarSound.ETHER_VOID_ENTRY.event();
 	private static final int REARM_TICKS = 32;
 	private static final int RETRY_TICKS = 20;
 	private static @Nullable Session session;

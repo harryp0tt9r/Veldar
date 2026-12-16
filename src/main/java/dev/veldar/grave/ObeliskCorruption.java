@@ -13,7 +13,6 @@ import java.util.WeakHashMap;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,6 +36,7 @@ import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveState;
 import eu.pb4.graves.registry.GraveBlockEntity;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.block.Columns;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.hearth.HearthStatus;
@@ -578,7 +578,7 @@ public final class ObeliskCorruption {
 
 	private static void wither(ServerLevel level, BlockPos flower) {
 		level.setBlock(flower, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-		level.sendParticles(ParticleTypes.WHITE_ASH, flower.getX() + 0.5, flower.getY() + 0.5, flower.getZ() + 0.5, 12, 0.2, 0.25, 0.2, 0.01);
+		level.sendParticles(Mote.Shape.ASH.of(0xc7e3d6, 1.1F), flower.getX() + 0.5, flower.getY() + 0.5, flower.getZ() + 0.5, 12, 0.2, 0.25, 0.2, 0.01);
 	}
 
 	public static void cleanse(ServerLevel level, Grave grave) {

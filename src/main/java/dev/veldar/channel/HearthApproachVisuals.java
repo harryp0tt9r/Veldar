@@ -1,7 +1,8 @@
 package dev.veldar.channel;
 
 import java.util.Collection;
-import java.util.Objects;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -25,7 +26,7 @@ import dev.veldar.power.Ambience;
 /** The model follows the union of live columns. Rendering only touches chunks already present. */
 public final class HearthApproachVisuals {
 	private static final int EXPIRY_CHECK = 40;
-	private static @Nullable GlobalPos shown;
+	private static final Set<GlobalPos> SHOWN = new HashSet<>();
 
 	private HearthApproachVisuals() {
 	}
@@ -35,13 +36,14 @@ public final class HearthApproachVisuals {
 			MinecraftServer server = level.getServer();
 			if (server.overworld() == null) return;
 			GlobalPos point = HearthService.point(server).orElse(null);
-			if (point != null && isInChunk(level, chunk, point) && !Objects.equals(shown, point)) clearSavedGlow(chunk, point.pos());
+			if (point != null && isInChunk(level, chunk, point) && !SHOWN.contains(point)) clearSavedGlow(chunk, point.pos());
 		});
 		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> {
-			GlobalPos point = shown;
-			if (point == null || !isInChunk(level, chunk, point)) return;
-			clearSavedGlow(chunk, point.pos());
-			shown = null;
+			SHOWN.removeIf(point -> {
+				if (!isInChunk(level, chunk, point)) return false;
+				clearSavedGlow(chunk, point.pos());
+				return true;
+			});
 		});
 	}
 
@@ -59,28 +61,29 @@ public final class HearthApproachVisuals {
 	}
 
 	static void update(MinecraftServer server, Collection<Channel> running) {
-		if (shown == null && running.isEmpty()) return;
-		GlobalPos next = null;
+		if (SHOWN.isEmpty() && running.isEmpty()) return;
+		Set<GlobalPos> next = new HashSet<>();
 		for (Channel channel : running) {
 			GlobalPos target = channel.columnTarget();
-			if (target != null && HearthService.point(server).filter(target::equals).isPresent()) {
-				next = target;
-				break;
-			}
+			if (target != null && (HearthService.point(server).filter(target::equals).isPresent()
+					|| dev.veldar.data.HearthData.get(server).personal(channel.player().getUUID())
+						.filter(b -> b.point().equals(target)).isPresent())) next.add(target);
 		}
-		if (Objects.equals(shown, next)) return;
-
-		if (shown != null) set(server, shown, false);
-		shown = next != null && set(server, next, true) ? next : null;
+		SHOWN.removeIf(point -> {
+			if (next.contains(point)) return false;
+			set(server, point, false);
+			return true;
+		});
+		for (GlobalPos point : next) if (!SHOWN.contains(point) && set(server, point, true)) SHOWN.add(point);
 	}
 
 	static void reset() {
-		shown = null;
+		SHOWN.clear();
 	}
 
 	public static void expire(ServerLevel level, BlockPos pos, BlockState state) {
 		GlobalPos point = GlobalPos.of(level.dimension(), pos);
-		if (!point.equals(shown) || !HearthService.isPoint(level, pos)) {
+		if (!SHOWN.contains(point)) {
 			level.setBlock(pos, state.setValue(HearthBlock.APPROACHING, false), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
 		} else {
 			level.scheduleTick(pos, state.getBlock(), EXPIRY_CHECK);

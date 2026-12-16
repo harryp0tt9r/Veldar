@@ -45,6 +45,7 @@ import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryHooks;
 import dev.veldar.net.VeldarNetworking;
+import dev.veldar.fx.Mote;
 import dev.veldar.power.Ambience;
 import dev.veldar.net.VersionCheck;
 import dev.veldar.petrel.BeatenPath;
@@ -89,6 +90,8 @@ public class Veldar implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		Ambience.registerSounds();
+		Mote.register();
 		VeldarComponents.init();
 		VeldarBlocks.init();
 		VeldarItems.init();
@@ -103,7 +106,6 @@ public class Veldar implements ModInitializer {
 		Protection.init();
 		VeldarAttachments.init();
 		// Payload types before any receiver, then the version handshake on them
-		Ambience.registerSounds();
 		VeldarNetworking.init();
 		VersionCheck.init();
 		// JOIN: names and the registry view first, then the sweep (listeners run in registration order)

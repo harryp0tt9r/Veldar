@@ -29,7 +29,10 @@ import dev.veldar.client.ClientStarRoad;
 import dev.veldar.client.VeldarKeys;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.data.HearthData;
+import dev.veldar.channel.PersonalAnchor;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.reserve.ReserveSources;
@@ -219,7 +222,8 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 			give(world, VeldarItems.LODESTAR, "lodestar", EquipmentSlot.MAINHAND);
 			check(TestUtil.command(server, server.createCommandSourceStack(), "veldar tune lodestar veldar:lodestar_anchor").succeeded(),
 				"the operator grant enables the stage-II anchor refinement for the scenario");
-			player.level().setBlockAndUpdate(anchor, Blocks.RESPAWN_ANCHOR.defaultBlockState());
+			player.level().setBlockAndUpdate(anchor, VeldarBlocks.LAST_HEARTH.defaultBlockState());
+			HearthData.get(server).register(new PersonalAnchor.Binding(player.getUUID(), net.minecraft.core.GlobalPos.of(player.level().dimension(), anchor)));
 			ManaService.fill(player);
 		});
 		stand(context, world, anchor.north(2));
@@ -239,7 +243,7 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(VeldarKeys.THIRD);
 		awaitCooldown(context, world, "flare");
 		context.waitTicks(18);
-		shot(context, "stage8a_flare_to_personal_anchor");
+		shot(context, "stage8a_flare_to_second_hearth");
 		world.getServer().runOnServer(server -> {
 			var player = world.getConnection().getServerPlayer();
 			check(player.blockPosition().equals(start)

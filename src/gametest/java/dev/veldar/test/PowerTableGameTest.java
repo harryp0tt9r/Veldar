@@ -555,9 +555,10 @@ public class PowerTableGameTest {
 				&& extra.strength().equals(Optional.of("x")) && extra.silentInCombat() && extra.kind() == PowerKind.PASSIVE, "a pack may add a power: " + extra);
 			helper.assertValueEqual(table.revision(), saved.revision() + 1, Component.literal("revision"));
 			helper.assertTrue(PowerTables.server() == table, "published");
-			// The admin hears the count, the player nothing
+			// The error count belongs in the audit log only.
 			List<String> told = chats(admin.sent());
-			helper.assertValueEqual(told, List.of("[Наследие] Реестр сил: ошибок - 5, подробности в журнале."), Component.literal("admin notice"));
+			helper.assertValueEqual(told, List.of(), Component.literal("no automatic admin chat"));
+			helper.assertValueEqual(dev.veldar.text.AdminChannel.recent().getLast(), "Реестр сил: ошибок - 5, подробности в журнале.", Component.literal("audit"));
 			helper.assertValueEqual(chats(player.sent()), List.of(), Component.literal("the player is not told"));
 		} finally {
 			restore(saved);

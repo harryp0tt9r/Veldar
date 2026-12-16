@@ -8,8 +8,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.ToLongFunction;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -19,7 +17,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -48,6 +45,8 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.combat.DamageHooks;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
@@ -1050,7 +1049,7 @@ public class DroughtGameTest {
 			helper.assertValueEqual(ManaService.centi(s.player()), ether - 40, Component.literal("and it pays the drop"));
 			// A puff of ash at the dying mob
 			List<ClientboundLevelParticlesPacket> puffs = TestUtil.Connected.only(s.owner.sent(), ClientboundLevelParticlesPacket.class).stream()
-				.filter(packet -> packet.particle() instanceof DustParticleOptions).toList();
+				.filter(packet -> packet.particle() instanceof Mote mote && mote.shape() == Mote.Shape.ASH).toList();
 			helper.assertFalse(puffs.isEmpty(), "dust was thrown");
 		});
 		helper.succeed();
@@ -1233,13 +1232,10 @@ public class DroughtGameTest {
 
 	// ----- What the player sees and hears
 
-	private static final float R = 0xB4 / 255.0F;
-	private static final float G = 0xB0 / 255.0F;
-	private static final float B = 0xA4 / 255.0F;
 
 	private static List<ClientboundLevelParticlesPacket> ash(List<Object> sent) {
-		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle() instanceof DustParticleOptions dust
-			&& Math.abs(dust.getColor().x() - R) < 0.01F && Math.abs(dust.getColor().y() - G) < 0.01F && Math.abs(dust.getColor().z() - B) < 0.01F).toList();
+		return TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle() instanceof Mote dust && dust.shape() == Mote.Shape.ASH
+			&& dust.rgb() == 0xB4B0A4).toList();
 	}
 
 	/** Ash dust 0xB4B0A4 falls from a mob with stacks every ten ticks, thicker with each stack; a mob without stacks sheds nothing. */
@@ -1260,7 +1256,7 @@ public class DroughtGameTest {
 				helper.assertValueEqual(dust.getFirst().count(), 2 + 2 * stacks, Component.literal(stacks + " stacks: thicker with each"));
 				helper.assertTrue(Math.abs(dust.getFirst().x() - z.getX()) < 1.0E-6 && dust.getFirst().y() > z.getY() && dust.getFirst().y() < z.getY() + z.getBbHeight() + 0.01,
 					"over the zombie, at its body");
-				long flecks = TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle().getType() == ParticleTypes.ASH).count();
+				long flecks = TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream().filter(packet -> packet.particle().equals(Mote.FLAKE)).count();
 				helper.assertValueEqual(flecks, 1L, Component.literal("and the flecks of ash"));
 			}
 		});
@@ -1269,7 +1265,7 @@ public class DroughtGameTest {
 
 	private static List<ClientboundSoundPacket> wheezes(List<Object> sent) {
 		return TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-			.filter(packet -> packet.getSound().value().location().equals(SoundEvents.WITHER_SKELETON_AMBIENT.location())).toList();
+			.filter(packet -> packet.getSound().value().location().equals(VeldarSound.DROUGHT_WHEEZE.id())).toList();
 	}
 
 	/** The wither skeleton's wheeze, quiet, sounds when a hit makes the third stack, and only then. */

@@ -13,7 +13,6 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -29,6 +28,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.BlockGuards;
@@ -271,7 +271,7 @@ public final class VeinHeart {
 
 		// The dust along the way from the last block to this one, and a burst on it
 		private void snake(Vec3 here) {
-			DustParticleOptions dust = new DustParticleOptions(PATINA, 1.0F);
+			Mote dust = Mote.Shape.STAR.of(PATINA, 1.0F);
 			double length = previous.distanceTo(here);
 			int points = Math.min(24, Math.max(2, (int) Math.ceil(length * 3.0)));
 			double start = length > 8.0 ? 1.0 - 8.0 / length : 0.0;
@@ -284,7 +284,7 @@ public final class VeinHeart {
 
 		// A paid drop: a spark and a soft chime for the players within 8 blocks
 		private void quiet() {
-			level.sendParticles(new DustParticleOptions(PATINA, 0.8F), player.getX(), player.getY(0.7), player.getZ(), 3, 0.2, 0.2, 0.2, 0.0);
+			level.sendParticles(Mote.Shape.STAR.of(PATINA, 0.8F), player.getX(), player.getY(0.7), player.getZ(), 3, 0.2, 0.2, 0.2, 0.0);
 			Ambience.VEIN_DROP.playWithin(level, player.position(), QUIET_RADIUS);
 		}
 	}

@@ -17,8 +17,6 @@ import org.apache.commons.io.FileUtils;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -35,7 +33,6 @@ import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.metadata.pack.PackFormat;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
@@ -63,6 +60,8 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.patrol.Wicket;
@@ -513,13 +512,13 @@ public class WicketGameTest {
 			s.press();
 			List<Object> sent = watcher.sent();
 			long dust = TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream()
-				.filter(packet -> packet.particle() instanceof DustParticleOptions).count();
+				.filter(packet -> packet.particle() instanceof Mote mote && mote.shape() == Mote.Shape.FEATHER).count();
 			long souls = TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream()
-				.filter(packet -> packet.particle().getType() == ParticleTypes.SOUL_FIRE_FLAME).count();
+				.filter(packet -> packet.particle().equals(Mote.SOUL)).count();
 			helper.assertValueEqual(dust, 1L, Component.literal("one safe moon-dust packet"));
 			helper.assertValueEqual(souls, 1L, Component.literal("one soul-fire packet"));
 			List<ClientboundSoundPacket> creaks = TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
-				.filter(packet -> packet.getSound().value() == SoundEvents.CREAKING_HEART_IDLE).toList();
+				.filter(packet -> packet.getSound().value() == VeldarSound.PATROL_WICKET.event()).toList();
 			helper.assertValueEqual(creaks.size(), 1, Component.literal("the creak at the target"));
 			watcher.sent();
 			s.advance(9);

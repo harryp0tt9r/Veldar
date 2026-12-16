@@ -1,5 +1,6 @@
 package dev.veldar.test;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -12,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.AABB;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -63,6 +65,20 @@ public class ObeliskModuleGameTest {
 					helper.assertTrue(NbtUtils.readBlockState(BuiltInRegistries.BLOCK, NbtUtils.writeBlockState(state)) == state,
 						"palette keeps " + state);
 				}
+			}
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void allObelisksFillExactlyTwoCellsForHitsAndCollision(GameTestHelper helper) {
+		var lower = helper.absolutePos(new BlockPos(1, 1, 1));
+		var unit = new AABB(0, 0, 0, 1, 1, 1);
+		for (var state : GravesRegistry.GRAVE_BLOCK.getStateDefinition().getPossibleStates()) {
+			var pos = state.getValue(GraveBlock.HALF) == DoubleBlockHalf.UPPER ? lower.above() : lower;
+			helper.assertTrue(GraveBlock.lowerPos(state, pos).equals(lower), "same target for both halves of " + state);
+			for (var shape : java.util.List.of(state.getShape(helper.getLevel(), pos), state.getCollisionShape(helper.getLevel(), pos))) {
+				helper.assertTrue(shape.toAabbs().equals(java.util.List.of(unit)), "one solid cell without steps or holes for " + state);
 			}
 		}
 		helper.succeed();

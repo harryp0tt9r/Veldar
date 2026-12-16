@@ -19,6 +19,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -53,6 +54,7 @@ import dev.veldar.crafting.FoundryBlockEntity;
 import dev.veldar.crafting.FoundryMenu;
 import dev.veldar.crafting.WorkbenchMenu;
 import dev.veldar.crystal.CrystalKind;
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
@@ -254,6 +256,30 @@ public final class CraftingStationsGameTest {
 		helper.succeed();
 	}
 
+	private static long knocks(TestUtil.Connected viewer) {
+		return TestUtil.Connected.only(viewer.sent(), ClientboundSoundPacket.class).stream()
+			.filter(packet -> packet.getSound().value() == VeldarSound.STATION_WEAVE.event()).count();
+	}
+
+	@GameTest
+	public void ordinaryBatchSoundsOnceAtTheWorkbench(GameTestHelper helper) {
+		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var connection = TestUtil.connect(helper);
+		try {
+			var player = connection.player();
+			var menu = openWorkbench(helper, player);
+			setVertical(menu, Items.BIRCH_PLANKS, 4);
+			menu.broadcastChanges();
+			helper.assertValueEqual(knocks(connection), 0L, "the preview is silent");
+			menu.clicked(RESULT, 0, ContainerInput.QUICK_MOVE, player);
+			helper.assertValueEqual(player.getInventory().countItem(Items.STICK), 16, "four ordinary recipes");
+			helper.assertValueEqual(knocks(connection), 1L, "one workbench sound for the whole batch");
+		} finally {
+			connection.leave();
+		}
+		helper.succeed();
+	}
+
 	@GameTest
 	public void workbenchChargesOnlyTheViewerTakingTheSharedResult(GameTestHelper helper) {
 		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
@@ -276,6 +302,7 @@ public final class CraftingStationsGameTest {
 			helper.assertValueEqual(one.maxEtherCenti(), ManaService.maxCenti(first.player()), "reserve synced from actual player");
 			one.clicked(MAGIC_RESULT, 0, ContainerInput.PICKUP, first.player());
 			helper.assertTrue(one.getCarried().isEmpty(), "insufficient Ether transfers nothing");
+			helper.assertValueEqual(knocks(first), 0L, "no crafting sound on failed payment");
 			helper.assertValueEqual(two.getSlot(CRYSTAL).getItem().getCount(), 2, "failed craft keeps shared shards");
 
 			ManaService.add(first.player(), 1);
@@ -289,6 +316,8 @@ public final class CraftingStationsGameTest {
 			helper.assertTrue(two.quickMoveStack(second.player(), MAGIC_RESULT).isEmpty(), "the other viewer cannot spend shared shards twice");
 			helper.assertTrue(two.getSlot(CRYSTAL).getItem().isEmpty(), "exactly two shards were consumed");
 			helper.assertValueEqual(ManaService.centi(second.player()), 500, "the other viewer never paid");
+			helper.assertValueEqual(knocks(first), 1L, "one sound on the successful magic craft");
+			helper.assertValueEqual(knocks(second), 1L, "a nearby viewer hears it once, with no duplicate from stale preview");
 		} finally {
 			second.leave();
 			first.leave();

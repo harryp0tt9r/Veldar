@@ -78,7 +78,9 @@ public class LangGameTest {
 		"veldar.crucible.ether", "veldar.crucible.pedestals", "veldar.crucible.reward", "veldar.crucible.busy",
 		"veldar.crucible.claim", "veldar.crucible.failed", "veldar.crucible.recall", "veldar.crucible.contract",
 		"veldar.notch.learned_hand", "veldar.crucible.north", "veldar.crucible.east", "veldar.crucible.south",
-		"veldar.crucible.west", "key.veldar.recall");
+		"veldar.crucible.west", "key.veldar.recall", "key.veldar.travel", "veldar.lodestar.hint",
+		"veldar.lodestar.title", "veldar.lodestar.cancel", "veldar.lodestar.home", "veldar.lodestar.solo",
+		"veldar.lodestar.hearth", "veldar.lodestar.anchor", "veldar.lodestar.unbound", "veldar.lodestar.unlit");
 
 	private static final List<String> CRUCIBLE_REFUSAL_KEYS = List.of(
 		"veldar.crucible.owner_only", "veldar.crucible.not_genuine", "veldar.crucible.wrong_stage",
@@ -293,6 +295,7 @@ public class LangGameTest {
 		keys.addAll(RiteTexts.KEYS);
 		keys.add(Notch.translationKey(Notch.AWAKENING));
 		for (Identifier sign : SignIds.ALL) keys.add(Sign.nameKey(sign));
+		for (dev.veldar.sign.Feedback feedback : dev.veldar.sign.Feedback.values()) keys.add(Sign.nameKey(feedback.id));
 		for (PowerDef def : Powers.all()) keys.add(PowerDef.nameKey(def.id()));
 		return keys;
 	}

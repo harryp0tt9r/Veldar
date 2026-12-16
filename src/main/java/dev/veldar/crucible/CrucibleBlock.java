@@ -3,7 +3,6 @@ package dev.veldar.crucible;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -23,6 +22,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import dev.veldar.sign.Feedback;
 import dev.veldar.VeldarPermissions;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.protect.Protection;
@@ -72,7 +72,7 @@ public final class CrucibleBlock extends BaseEntityBlock {
 		if (CrystalKind.isShard(held.getItem())) {
 			if (Protection.needsKeeping(held)) return InteractionResult.FAIL;
 			if (crucible.depositShards(player.getUUID(), held)) return InteractionResult.SUCCESS;
-			player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
+			Feedback.WAIT.show(player);
 			return InteractionResult.FAIL;
 		}
 		boolean ordinary = SmallCrucibleRecipe.isOrdinary(crucible.getItem());
@@ -91,7 +91,7 @@ public final class CrucibleBlock extends BaseEntityBlock {
 			if (CrucibleRiteService.isClaimed(crucible)) {
 				if (ordinary && !held.isEmpty()) return InteractionResult.CONSUME;
 				if (!CrucibleRiteService.isClaimedBySmallRite(crucible)) {
-					player.sendSystemMessage(Component.translatable("veldar.crucible.claim"));
+					Feedback.WAIT.show(player);
 				}
 				return InteractionResult.FAIL;
 			}

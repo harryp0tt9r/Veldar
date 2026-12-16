@@ -1,4 +1,6 @@
-# Базовый Обелиск Скверны
+# Базовый Обелиск Скверны · архив
+
+Эти кадры и файлы относятся к прежней модели. Текущие обелиски описаны в [обзоре Скверны](../void-review/README.md).
 
 Кадры «до» сняты с моделью из коммита `248a9e4`. В каждой паре камера, лесная сцена, время суток и сила обелиска совпадают. Все кадры сняты в Minecraft 26.3 без сторонних шейдеров.
 
@@ -17,10 +19,8 @@
 
 ## UV и текстуры
 
-- [Развёртка корпуса 64×32](../../veldar-graves/src/main/resources/assets/veldar_graves/textures/block/obelisk/base/shaft.png). Четыре панели 16×32 слева направо соответствуют северу, востоку, югу и западу. По высоте одна панель развёрнута сразу на обе секции. Углублённый шов использует тот же рисунок прожилки.
-- [Камень основания и короны](../../veldar-graves/src/main/resources/assets/veldar_graves/textures/block/obelisk/base/masonry.png) и [текстура кристалла](../../veldar-graves/src/main/resources/assets/veldar_graves/textures/block/obelisk/base/core.png).
-- [Карта свечения корпуса 64×128](../../veldar-graves/src/main/resources/assets/veldar_graves/textures/block/obelisk/base/glow.png). Полосы сверху вниз содержат разлом, движущееся ядро разлома, руну и отсвет на камне.
-- [Отдельная карта свечения кристалла](../../veldar-graves/src/main/resources/assets/veldar_graves/textures/block/obelisk/base/core_light.png) и [прожилки на почерневшей земле](../../veldar-graves/src/main/resources/assets/veldar_graves/textures/block/obelisk/base/ground.png).
-- [Нижняя модель с UV граней](../../veldar-graves/src/main/resources/assets/veldar_graves/models/block/obelisk/base_lower.json) и [верхняя модель с UV граней](../../veldar-graves/src/main/resources/assets/veldar_graves/models/block/obelisk/base_upper.json).
-
-`python3 -B tools/gen_obelisk_base.py` собирает ассет из исходных пиксельных рисунков. `./gradlew runClientGameTest` воспроизводит стенд и сохраняет кадры в `build/run/clientGameTest/screenshots/`.
+- [Развёртка корпуса 64×32](archive/textures/shaft.png). Четыре панели 16×32 слева направо соответствуют северу, востоку, югу и западу. По высоте одна панель развёрнута сразу на обе секции. Углублённый шов использует тот же рисунок прожилки.
+- [Камень основания и короны](archive/textures/masonry.png) и [текстура кристалла](archive/textures/core.png).
+- [Карта свечения корпуса 64×128](archive/textures/glow.png). Полосы сверху вниз содержат разлом, движущееся ядро разлома, руну и отсвет на камне.
+- [Отдельная карта свечения кристалла](archive/textures/core_light.png) и [прожилки на почерневшей земле](archive/textures/ground.png).
+- [Нижняя модель с UV граней](archive/models/base_lower.json) и [верхняя модель с UV граней](archive/models/base_upper.json).

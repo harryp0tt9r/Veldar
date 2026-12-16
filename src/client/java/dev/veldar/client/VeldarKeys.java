@@ -9,6 +9,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Options;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -41,6 +42,8 @@ public final class VeldarKeys {
 
 	public static final KeyMapping RECALL = new KeyMapping(Texts.KEY_RECALL, InputConstants.Type.KEYBOARD, InputConstants.KEY_V, CATEGORY);
 
+	public static final KeyMapping TRAVEL = new KeyMapping("key.veldar.travel", InputConstants.Type.KEYBOARD, InputConstants.KEY_G, CATEGORY);
+	private static final KeyEdge TRAVEL_EDGE = new KeyEdge();
 	private static final KeyEdge RECALL_EDGE = new KeyEdge();
 	private static final KeyEdge ABILITY_EDGE = new KeyEdge();
 	private static final KeyEdge ARMOR_EDGE = new KeyEdge();
@@ -57,6 +60,7 @@ public final class VeldarKeys {
 		KeyMappingHelper.registerKeyMapping(ARMOR);
 		KeyMappingHelper.registerKeyMapping(THIRD);
 		KeyMappingHelper.registerKeyMapping(RECALL);
+		KeyMappingHelper.registerKeyMapping(TRAVEL);
 		ClientTickEvents.END_CLIENT_TICK.register(VeldarKeys::tick);
 	}
 
@@ -67,6 +71,7 @@ public final class VeldarKeys {
 		poll(THIRD, THIRD_EDGE, PowerKey.H, open);
 		poll(RECALL, RECALL_EDGE, open && ClientPlayNetworking.canSend(RecallPressPayload.TYPE),
 			() -> ClientPlayNetworking.send(RecallPressPayload.INSTANCE));
+		if (pressed(TRAVEL, TRAVEL_EDGE) && open) LodestarScreen.open(minecraft);
 	}
 
 	private static void poll(KeyMapping mapping, KeyEdge edge, PowerKey key, boolean open) {
@@ -74,12 +79,16 @@ public final class VeldarKeys {
 	}
 
 	private static void poll(KeyMapping mapping, KeyEdge edge, boolean open, Runnable send) {
-		int clicks = 0;
-		while (mapping.consumeClick()) clicks++;
-		if (edge.update(held(mapping), clicks) && open) {
+		if (pressed(mapping, edge) && open) {
 			send.run();
 			sent++;
 		}
+	}
+
+	private static boolean pressed(KeyMapping mapping, KeyEdge edge) {
+		int clicks = 0;
+		while (mapping.consumeClick()) clicks++;
+		return edge.update(held(mapping), clicks);
 	}
 
 	// The bound key is down on the keyboard; a mapping bound to a mouse button (or to nothing) answers for itself
@@ -93,6 +102,18 @@ public final class VeldarKeys {
 		LocalPlayer player = minecraft.player;
 		return player != null && minecraft.getConnection() != null && minecraft.gui.screen() == null && !player.isSpectator()
 			&& ClientPlayNetworking.canSend(KeyPressPayload.TYPE);
+	}
+
+	// SDL reports the current layout (e.g. Ч for X). Label the default shortcuts consistently with the guide.
+	static Component keyLabel(KeyMapping mapping) {
+		var key = KeyMappingHelper.getBoundKeyOf(mapping);
+		if (key.getType() == InputConstants.Type.KEYBOARD) {
+			if (key.getValue() == InputConstants.KEY_LSHIFT) return Component.literal("Shift");
+			if (key.getValue() >= InputConstants.KEY_A && key.getValue() <= InputConstants.KEY_Z) {
+				return Component.literal(Character.toString('A' + key.getValue() - InputConstants.KEY_A));
+			}
+		}
+		return mapping.getTranslatedKeyMessage();
 	}
 
 	public static KeyMapping mapping(PowerKey key) {

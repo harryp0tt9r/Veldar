@@ -7,12 +7,10 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -27,6 +25,8 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.fx.Mote;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.combat.Bulwark;
@@ -49,7 +49,7 @@ public final class Surety implements PowerEffect {
 	private static final int DURATION = 6000;
 	private static final double REACH = 8;
 	private static final double RESCUE_REACH = 64;
-	private static final DustParticleOptions SEAL = new DustParticleOptions(0xC5694A, 1.25F);
+	private static final Mote SEAL = Mote.Shape.LINK.of(0xC5694A, 1.25F);
 	private static final Map<UUID, Vow> OWNERS = new HashMap<>();
 	private static final Map<UUID, Vow> WARDS = new HashMap<>();
 	private static final Map<UUID, Grace> GRACE = new HashMap<>();
@@ -160,7 +160,7 @@ public final class Surety implements PowerEffect {
 		int grace = grace(ward, source);
 		SignService.set(owner, SAVED, 60, 60, Sign.NO_NUMBER);
 		if (ward instanceof ServerPlayer player) SignService.set(player, SAVED, grace, grace, Sign.NO_NUMBER);
-		vow.level().playSound(null, ward.getX(), ward.getY(), ward.getZ(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, .7F, 1.2F);
+		vow.level().playSound(null, ward.getX(), ward.getY(), ward.getZ(), VeldarSound.IRON_SURETY.event(), SoundSource.PLAYERS, .7F, 1.2F);
 		seal(vow);
 		return true;
 	}

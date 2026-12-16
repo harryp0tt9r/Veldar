@@ -8,6 +8,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -28,7 +29,10 @@ import eu.pb4.graves.other.VanillaInventoryMask;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.mana.ManaService;
+import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignService;
 import dev.veldar.test.TestUtil;
 
 public final class RecallBatchGameTest {
@@ -69,11 +73,19 @@ public final class RecallBatchGameTest {
 				helper.assertTrue(grave.getItems().stream().filter(entry -> !entry.isEmpty()).count() == 1, "the third artifact stayed in the grave");
 				helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("one fee for the whole batch"));
 				helper.assertValueEqual(Recall.remaining(player), 2400, Component.literal("one cooldown"));
-				var success = TestUtil.Connected.only(connection.sent(), ClientboundSystemChatPacket.class).stream()
-					.filter(ClientboundSystemChatPacket::overlay).map(packet -> packet.content().getString()).filter(line -> line.contains("Призыв")).toList();
-				helper.assertTrue(success.size() == 1 && success.getFirst().contains(" · "), "both names appear in one action bar message");
+				var sent = connection.sent();
+				helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).isEmpty(), "no overlay or chat on recall");
+				var success = SignService.signs(player).stream().filter(sign -> sign.id().equals(Recall.POWER.withSuffix("_success"))).toList();
+				helper.assertValueEqual(success, List.of(new Sign(Recall.POWER.withSuffix("_success"), 30, 30, 2)),
+					Component.literal("one timed sign counts both returned originals"));
+				var calls = TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
+					.filter(packet -> packet.getSound().value() == VeldarSound.RECALL_CALL.event()).toList();
+				helper.assertTrue(calls.size() == 2 && calls.getFirst().getY() != calls.getLast().getY(),
+					"one call at the player and one at the grave for both originals");
 				helper.assertFalse(Recall.press(player), "repeated press cannot take a third item");
 				helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("no repeat charge"));
+				helper.assertTrue(TestUtil.Connected.only(connection.sent(), ClientboundSystemChatPacket.class).isEmpty(),
+					"no overlay or chat on refusal");
 			} finally {
 				connection.leave();
 			}

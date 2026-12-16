@@ -26,6 +26,7 @@ import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.Notches;
 import dev.veldar.artifact.Socket;
+import dev.veldar.channel.PersonalAnchor;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterHints;
@@ -100,6 +101,9 @@ public final class ArtifactTooltip {
 			body.forEach(lines);
 		}
 
+		if (Minecraft.getInstance().isSameThread() && data.master().filter(PersonalAnchor.LODESTAR::equals).isPresent()) {
+			lines.accept(Component.translatable("veldar.lodestar.hint", VeldarKeys.keyLabel(VeldarKeys.TRAVEL)).withStyle(ChatFormatting.GOLD));
+		}
 		var anchor = components.get(VeldarComponents.PERSONAL_ANCHOR);
 		var viewer = Minecraft.getInstance().player;
 		if (anchor != null && viewer != null && anchor.owner().equals(viewer.getUUID())) {
