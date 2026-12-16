@@ -726,6 +726,7 @@ public final class CraftingStationsGameTest {
 			checkSurface(helper, forge, 6, 0, 13);
 			checkSurface(helper, forge, -6, 0, 16);
 			checkSurface(helper, bench, 0, 0, 14);
+			checkSurface(helper, bench, 0, -1.5, 14.875);
 			checkSurface(helper, bench, 6, 4, 15.75);
 		}
 		helper.succeed();

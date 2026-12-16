@@ -34,7 +34,6 @@ import dev.veldar.artifact.Grant;
 import dev.veldar.channel.ChannelService;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.HearthData;
-import dev.veldar.grave.ObeliskRenderer;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
@@ -60,16 +59,20 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		TestWorldSave save;
 		BlockPos centre;
 		BlockPos darkened;
+		GraveAppearance savedAppearance;
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
 			world.getConnection().waitForChunksRender();
 			centre = prepareMeadow(world);
 			recallFromObelisk(context, world, centre);
+			savedAppearance = context.computeOnClient(mc -> mc.level.getBlockState(centre).getValue(GraveBlock.APPEARANCE));
 			save = world.getWorldSave();
 		}
 		try (TestSingleplayerContext world = save.open()) {
 			world.getConnection().waitForChunksRender();
+			context.waitFor(mc -> bothHalvesHaveAppearance(mc.level, centre, savedAppearance), 100);
 			world.getServer().runOnServer(server -> {
 				ServerPlayer player = world.getConnection().getServerPlayer();
+				check(graveOf(player).getAppearance() == savedAppearance, "the server record preserves the previously rendered silhouette");
 				check(Recall.remaining(player) > 0 && player.getInventory().getItem(4).is(VeldarItems.EARTH_RUMBLE),
 					"the successful recall and its cooldown survived relogging");
 			});
@@ -133,8 +136,10 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(options -> options.keyHotbarSlots[4]);
 		context.waitFor(mc -> mc.player.blockPosition().equals(view) && mc.player.getInventory().getSelectedSlot() == 4
 			&& mc.player.getMainHandItem().isEmpty() && mc.level.getBlockState(lower).is(GravesRegistry.GRAVE_BLOCK), 80);
-		check(context.computeOnClient(mc -> mc.level.getBlockState(lower).getValue(GraveBlock.APPEARANCE))
-			== GraveAppearance.BASE, "an ordinary death renders the base appearance");
+		var appearance = world.getServer().computeOnServer(server -> graveOf(world.getConnection().getServerPlayer()).getAppearance());
+		check(GraveAppearance.VOID_FORMS.contains(appearance), "an ordinary death chooses a Void appearance");
+		check(context.computeOnClient(mc -> bothHalvesHaveAppearance(mc.level, lower, appearance)),
+			"both client-model halves match the server record");
 		return instance;
 	}
 
@@ -170,11 +175,11 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		viewCorruption(context, world, lower, darkened);
 		clearScreenMessages(context);
 		shot(context, "stage7_blackened_earth");
-		crownFollowsCeiling(context, world, lower);
+		silhouetteFitsBelowCeiling(context, world, lower);
 		return darkened;
 	}
 
-	private static void crownFollowsCeiling(ClientGameTestContext context, TestSingleplayerContext world, BlockPos lower) {
+	private static void silhouetteFitsBelowCeiling(ClientGameTestContext context, TestSingleplayerContext world, BlockPos lower) {
 		BlockPos ceiling = lower.above(2);
 		context.waitFor(mc -> mc.level.getBlockEntity(lower) instanceof GraveBlockEntity grave
 			&& grave.getGraveState() == GraveState.ROOTED, 80);
@@ -185,7 +190,9 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 			player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(lower).add(0, 1.18, 0));
 		});
 		context.waitTicks(6);
-		check(raisedCrown(context, lower), "the two-block column has room for decorative peaks");
+		var appearance = context.computeOnClient(mc -> mc.level.getBlockState(lower).getValue(GraveBlock.APPEARANCE));
+		check(context.computeOnClient(mc -> bothHalvesHaveAppearance(mc.level, lower, appearance)),
+			"rooting the grave preserves the same appearance in both cells");
 		context.getInput().pressKey(InputConstants.KEY_F1);
 		try {
 			shot(context, "obelisk_040_rooted_open_air");
@@ -196,7 +203,8 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 			});
 			context.waitFor(mc -> mc.level.getBlockState(ceiling).is(Blocks.DEEPSLATE_TILES), 60);
 			world.getConnection().waitForChunksRender();
-			check(!raisedCrown(context, lower), "a low ceiling recesses the crown and the crystal");
+			check(context.computeOnClient(mc -> bothHalvesHaveAppearance(mc.level, lower, appearance)),
+				"the fixed-height shape stays the same under a low ceiling");
 			context.waitTicks(8);
 			shot(context, "obelisk_040_recessed_crown");
 			world.getServer().runOnServer(server -> {
@@ -208,15 +216,16 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 			context.getInput().pressKey(InputConstants.KEY_F1);
 		}
 		context.waitFor(mc -> mc.level.getBlockState(ceiling).isAir(), 60);
-		check(raisedCrown(context, lower), "removing the ceiling restores the tall crown");
+		check(context.computeOnClient(mc -> bothHalvesHaveAppearance(mc.level, lower, appearance)),
+			"removing the ceiling keeps the same shape");
 	}
 
-	private static boolean raisedCrown(ClientGameTestContext context, BlockPos lower) {
-		return context.computeOnClient(mc -> {
-			var entity = (GraveBlockEntity) mc.level.getBlockEntity(lower);
-			var state = (ObeliskRenderer.State) mc.getBlockEntityRenderDispatcher().tryExtractRenderState(entity, 0.0F, null, false);
-			return state.raisedCrown();
-		});
+	private static boolean bothHalvesHaveAppearance(net.minecraft.world.level.BlockGetter level, BlockPos lower, GraveAppearance appearance) {
+		for (BlockPos pos : java.util.List.of(lower, lower.above())) {
+			var state = level.getBlockState(pos);
+			if (!state.is(GravesRegistry.GRAVE_BLOCK) || state.getValue(GraveBlock.APPEARANCE) != appearance) return false;
+		}
+		return true;
 	}
 
 	private static void plantCleansingFlower(ClientGameTestContext context, TestSingleplayerContext world, BlockPos lower, BlockPos darkened) {

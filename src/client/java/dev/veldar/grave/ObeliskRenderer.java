@@ -23,6 +23,7 @@ import eu.pb4.graves.registry.GraveBlockEntity;
 public final class ObeliskRenderer implements BlockEntityRenderer<GraveBlockEntity, ObeliskRenderer.State> {
 	public static final class State extends BlockEntityRenderState {
 		private boolean raisedCrown;
+		final VoidObeliskDetails.State voidDetails = new VoidObeliskDetails.State();
 		GraveAppearance appearance;
 		int crownLight;
 		float magic;
@@ -52,6 +53,11 @@ public final class ObeliskRenderer implements BlockEntityRenderer<GraveBlockEnti
 		GraveState life = entity.getGraveState();
 		state.life = life;
 		state.appearance = entity.getBlockState().getValue(GraveBlock.APPEARANCE);
+		if (GraveAppearance.VOID_FORMS.contains(state.appearance)) {
+			state.raisedCrown = false;
+			VoidObeliskDetails.extract(entity, state.voidDetails, partialTicks, cameraPos, state.appearance);
+			return;
+		}
 		var level = entity.getLevel();
 		BlockPos lower = entity.getBlockPos();
 		BlockPos above = lower.above(2);
@@ -101,7 +107,9 @@ public final class ObeliskRenderer implements BlockEntityRenderer<GraveBlockEnti
 
 	@Override
 	public void submit(State state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
-		if (state.appearance == GraveAppearance.BASE) {
+		if (GraveAppearance.VOID_FORMS.contains(state.appearance)) {
+			VoidObeliskDetails.submit(state.voidDetails, state.lightCoords, poseStack, collector, camera);
+		} else if (state.appearance == GraveAppearance.BASE) {
 			BaseObeliskDetails.submit(state, poseStack, collector, camera);
 		} else {
 			ObeliskDetails.submit(state, poseStack, collector, camera);

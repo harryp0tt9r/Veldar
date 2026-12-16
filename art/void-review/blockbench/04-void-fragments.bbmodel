@@ -1,0 +1,1307 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "Фрагменты распада",
+  "model_identifier": "death_obelisk_fragments",
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
+  "elements": [
+    {
+      "name": "Замшелый цоколь",
+      "uuid": "2f0e8948-2dd1-5d02-9603-70c16b92de25",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        1,
+        0,
+        2
+      ],
+      "to": [
+        14,
+        2,
+        14
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1.5,
+            7.0,
+            14.5,
+            9.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1.5,
+            7.0,
+            14.5,
+            9.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            2.0,
+            7.0,
+            14.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            2.0,
+            7.0,
+            14.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1.5,
+            2.0,
+            14.5,
+            14.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1.5,
+            2.0,
+            14.5,
+            14.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Камень с разломом",
+      "uuid": "b0da63b3-f38f-51c8-935b-d247b78e28fd",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        2,
+        2,
+        3
+      ],
+      "to": [
+        12,
+        11,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.0,
+            3.5,
+            13.0,
+            12.5
+          ],
+          "texture": 2
+        },
+        "south": {
+          "uv": [
+            3.0,
+            3.5,
+            13.0,
+            12.5
+          ],
+          "texture": 2
+        },
+        "west": {
+          "uv": [
+            3.0,
+            3.5,
+            13.0,
+            12.5
+          ],
+          "texture": 2
+        },
+        "east": {
+          "uv": [
+            3.0,
+            3.5,
+            13.0,
+            12.5
+          ],
+          "texture": 2
+        },
+        "up": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 2
+        },
+        "down": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 2
+        }
+      }
+    },
+    {
+      "name": "Минеральный стык",
+      "uuid": "50d795a8-b46e-5c17-9958-b55bd3f8bb1d",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        3,
+        11,
+        4
+      ],
+      "to": [
+        11,
+        13,
+        12
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4.0,
+            7.0,
+            12.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            4.0,
+            7.0,
+            12.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4.0,
+            7.0,
+            12.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            4.0,
+            7.0,
+            12.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            4.0,
+            4.0,
+            12.0,
+            12.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            4.0,
+            4.0,
+            12.0,
+            12.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Камень с руной",
+      "uuid": "31d55b81-7348-5d65-a83a-53626dba063e",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        2,
+        13,
+        3
+      ],
+      "to": [
+        12,
+        23,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Шапка",
+      "uuid": "6c39dfbd-8f51-54b9-8cc2-26797eee5232",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        1,
+        23,
+        2
+      ],
+      "to": [
+        13,
+        26,
+        14
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2.0,
+            6.5,
+            14.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            2.0,
+            6.5,
+            14.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            2.0,
+            6.5,
+            14.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            2.0,
+            6.5,
+            14.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            2.0,
+            2.0,
+            14.0,
+            14.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            2.0,
+            2.0,
+            14.0,
+            14.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Ложе малого фрагмента",
+      "uuid": "a44d80fc-0baf-5ad8-a4fb-ea69b2a4fe83",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        12,
+        10,
+        9
+      ],
+      "to": [
+        14,
+        13,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.0,
+            6.5,
+            9.0,
+            9.5
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            7.0,
+            6.5,
+            9.0,
+            9.5
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            6.0,
+            6.5,
+            10.0,
+            9.5
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            6.0,
+            6.5,
+            10.0,
+            9.5
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            7.0,
+            6.0,
+            9.0,
+            10.0
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            7.0,
+            6.0,
+            9.0,
+            10.0
+          ],
+          "texture": 3
+        }
+      }
+    },
+    {
+      "name": "Малый фрагмент",
+      "uuid": "4df9254b-e154-531a-b359-335d31935766",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        13,
+        13,
+        9
+      ],
+      "to": [
+        15,
+        15,
+        12
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            6.5,
+            7.0,
+            9.5,
+            9.0
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            6.5,
+            7.0,
+            9.5,
+            9.0
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            7.0,
+            6.5,
+            9.0,
+            9.5
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            7.0,
+            6.5,
+            9.0,
+            9.5
+          ],
+          "texture": 3
+        }
+      }
+    },
+    {
+      "name": "Острие малого фрагмента",
+      "uuid": "034641a8-37b9-5da5-8603-3aa98f5a62e2",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        14,
+        15,
+        9
+      ],
+      "to": [
+        15,
+        16,
+        11
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.5,
+            7.5,
+            8.5,
+            8.5
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            7.5,
+            7.5,
+            8.5,
+            8.5
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            7.0,
+            7.5,
+            9.0,
+            8.5
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            7.0,
+            7.5,
+            9.0,
+            8.5
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            7.5,
+            7.0,
+            8.5,
+            9.0
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            7.5,
+            7.0,
+            8.5,
+            9.0
+          ],
+          "texture": 3
+        }
+      }
+    },
+    {
+      "name": "Ложе среднего фрагмента",
+      "uuid": "dc13943e-cd47-570c-99c4-56c26364d9d8",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        12,
+        16,
+        4
+      ],
+      "to": [
+        14,
+        18,
+        8
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            6.0,
+            7.0,
+            10.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            6.0,
+            7.0,
+            10.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            7.0,
+            6.0,
+            9.0,
+            10.0
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            7.0,
+            6.0,
+            9.0,
+            10.0
+          ],
+          "texture": 3
+        }
+      }
+    },
+    {
+      "name": "Средний фрагмент",
+      "uuid": "deadcad6-17bd-5726-8642-f505aaabd717",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        13,
+        18,
+        4
+      ],
+      "to": [
+        16,
+        22,
+        7
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.5,
+            6.0,
+            9.5,
+            10.0
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            6.5,
+            6.0,
+            9.5,
+            10.0
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            6.5,
+            6.0,
+            9.5,
+            10.0
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            6.5,
+            6.0,
+            9.5,
+            10.0
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            6.5,
+            6.5,
+            9.5,
+            9.5
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            6.5,
+            6.5,
+            9.5,
+            9.5
+          ],
+          "texture": 3
+        }
+      }
+    },
+    {
+      "name": "Острие среднего фрагмента",
+      "uuid": "09d64427-5b01-595d-947f-e14bf2f8825a",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        14,
+        22,
+        4
+      ],
+      "to": [
+        16,
+        24,
+        6
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        }
+      }
+    },
+    {
+      "name": "Верхняя минеральная жила",
+      "uuid": "aa81880b-f88f-5367-bc18-b6309ebabdf4",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        11,
+        22,
+        7
+      ],
+      "to": [
+        14,
+        25,
+        11
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.5,
+            6.5,
+            9.5,
+            9.5
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            6.5,
+            6.5,
+            9.5,
+            9.5
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            6.0,
+            6.5,
+            10.0,
+            9.5
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            6.0,
+            6.5,
+            10.0,
+            9.5
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            6.5,
+            6.0,
+            9.5,
+            10.0
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            6.5,
+            6.0,
+            9.5,
+            10.0
+          ],
+          "texture": 3
+        }
+      }
+    },
+    {
+      "name": "Грань большой лопасти",
+      "uuid": "a95282d9-b298-5e9e-9f63-c96fc4a8020a",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        12,
+        25,
+        6
+      ],
+      "to": [
+        15,
+        27,
+        11
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.5,
+            7.0,
+            9.5,
+            9.0
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            6.5,
+            7.0,
+            9.5,
+            9.0
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            5.5,
+            7.0,
+            10.5,
+            9.0
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            5.5,
+            7.0,
+            10.5,
+            9.0
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            6.5,
+            5.5,
+            9.5,
+            10.5
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            6.5,
+            5.5,
+            9.5,
+            10.5
+          ],
+          "texture": 3
+        }
+      }
+    },
+    {
+      "name": "Большая лопасть",
+      "uuid": "176c815c-5c55-5a31-8004-0aa5f1ff96a8",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        13,
+        27,
+        6
+      ],
+      "to": [
+        16,
+        30,
+        10
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.5,
+            6.5,
+            9.5,
+            9.5
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            6.5,
+            6.5,
+            9.5,
+            9.5
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            6.0,
+            6.5,
+            10.0,
+            9.5
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            6.0,
+            6.5,
+            10.0,
+            9.5
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            6.5,
+            6.0,
+            9.5,
+            10.0
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            6.5,
+            6.0,
+            9.5,
+            10.0
+          ],
+          "texture": 3
+        }
+      }
+    },
+    {
+      "name": "Острие большой лопасти",
+      "uuid": "3c63b872-24e4-5045-afa4-0666dff505e4",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        14,
+        30,
+        6
+      ],
+      "to": [
+        16,
+        32,
+        9
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            6.5,
+            7.0,
+            9.5,
+            9.0
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            6.5,
+            7.0,
+            9.5,
+            9.0
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            7.0,
+            6.5,
+            9.0,
+            9.5
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            7.0,
+            6.5,
+            9.0,
+            9.5
+          ],
+          "texture": 3
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Каменный корпус",
+      "uuid": "3816f2f8-3535-51dc-b93a-525080f864b2",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 0
+    },
+    {
+      "name": "Фрагменты распада",
+      "uuid": "9fda61fa-786e-54b2-a321-9eb1dc08069a",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 1
+    }
+  ],
+  "outliner": [
+    {
+      "uuid": "3816f2f8-3535-51dc-b93a-525080f864b2",
+      "isOpen": false,
+      "children": [
+        "2f0e8948-2dd1-5d02-9603-70c16b92de25",
+        "b0da63b3-f38f-51c8-935b-d247b78e28fd",
+        "50d795a8-b46e-5c17-9958-b55bd3f8bb1d",
+        "31d55b81-7348-5d65-a83a-53626dba063e",
+        "6c39dfbd-8f51-54b9-8cc2-26797eee5232"
+      ]
+    },
+    {
+      "uuid": "9fda61fa-786e-54b2-a321-9eb1dc08069a",
+      "isOpen": false,
+      "children": [
+        "a44d80fc-0baf-5ad8-a4fb-ea69b2a4fe83",
+        "4df9254b-e154-531a-b359-335d31935766",
+        "034641a8-37b9-5da5-8603-3aa98f5a62e2",
+        "dc13943e-cd47-570c-99c4-56c26364d9d8",
+        "deadcad6-17bd-5726-8642-f505aaabd717",
+        "09d64427-5b01-595d-947f-e14bf2f8825a",
+        "aa81880b-f88f-5367-bc18-b6309ebabdf4",
+        "a95282d9-b298-5e9e-9f63-c96fc4a8020a",
+        "176c815c-5c55-5a31-8004-0aa5f1ff96a8",
+        "3c63b872-24e4-5045-afa4-0666dff505e4"
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "name": "stone.png",
+      "id": "0",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "20f98cc7-8d11-5ded-ad85-fd3cee4adb00",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA3UlEQVR42qWSPwvCMBDFX0sW+yeUIIJapZOT+G3Eye9ecOhSiqSNaxwk5RouEfFNyZG8u/vdJdf7zXZdDwAwk4GZXvhFwn12yotsPlMzGl8YfMvwHIa4gZkMmxEAHm2LUkr2o3srYj0fmmauIKRks6utu1RKBRmEWosy8M24alL8oVFrJKtCWgqqUio6Ur8KUUqJUWuWNseAJgAA4QLUhGbxK8qLHNvtGgDQdT2S0/liQ4RD01lA/Lhm7INRa9aQtpj6Y6NGjk+lVHAn2D3YH+t57hQuZyJie+4T5/QGfvhrx4x/yOYAAAAASUVORK5CYII="
+    },
+    {
+      "name": "rune.png",
+      "id": "1",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "dd9e835f-8f27-5fe2-81ed-020eef5959c0",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABNklEQVR42pVSwUrDQBSchJySZglBhGqVHiRqKV5KodCDB79BPPmpHjwIhVBEkKKeAj2ktCWUzb5c40E2ZM1LxIGF3eXNvLezY90/PpRpugcAkCKQKvAfOJqs4fXcal8Xq98bAn91OGRZtwApYjsCwDpJ4AvBEnWtTaqAXhxu7+adE1rHJ4NSH4IwrEb9eF9hMptiuYgxmU2x3ezYp7EeaDIpwtV4hOj6AgDwtfps1NpdZEUKAPAav2G5iBGNLo3aXErYuZSNsThDOfhCwPGFQC5l5fbZcIh+/wgAsN3sQKrAOkkqH4IwNL9RX9RFnp9ekEvZMNHrufB6XtUgTfewovFN2RYeLaLJbJDaoquhnecESBXmL/yM6Bom5VIiCMNWU9kcnJ4PQKrAIcuMKHMiTlfOfzvO4RtzJ5/Cy2DEggAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "fault.png",
+      "id": "2",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "9219b279-0395-5596-85cb-0bb8fd8005ea",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABN0lEQVR42qWSsUvDQBjF34UsJmkMUYRKI+fiUpG49V8IZMkgTv6NXQqdOnToLIKooNBaC1lKKOldxsahfCEJd3HwwcF9x7373v3u2MPTY5mmWwCAFBJSFKjrZ7VCnER4eX6HSiaZSbZjVfP6YfX1ugz8U6YUUtmR4g+ur5RG2mtIUYBG2wwAYTjEfLbQJmAXl4OSCs/3YTsWPl7fOsEBwC7LjldQddUBJVMnxDiJtPdua5/nMPZ5XhWkzXKtNHi+36h7rgt24rgldZ7PFtWmkh2wWa7/ZGEGnGOXZZiMp+i5bgNQW7ZjwXZs9PvnAIA03YLd3N6VOsKnZ16V4uvzW51A93WJRZxEmIynDch0mBRF8xWOEa0KKpkDzhFwrk6gex6CSlxU3xgA2P1o1GAgpEAYDjvJ1/ULUKqYoiYdqIAAAAAASUVORK5CYII="
+    },
+    {
+      "name": "fragment.png",
+      "id": "3",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "b9cfd3b6-2e6c-5a15-85d2-ea73e3dd68c1",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAyklEQVR42q2TOwrCQBCGv4RtBS0UbAURQU8QArlJII2k8I6BkDOENGkFLRQ8QCxkwmbdXRP0hy32NY9vZoLsfOoAyqJC1+1yxaXlegVAnESEZVFRFhVxEjFGz8edtm5o6waAYHs8dHIphwCz+cJpQFfIj1KmZ91Tmmc9G5PJZr97R+CDpYMVcNYIpkjYiGPleuTyaCr0EXdVQZY3BQlRIrGBHhgQqibxbx2pfIRtjfPBwPZ5DMC+D6aWMc2zwX4wC7a89RR0Tn+bhRchNVJbIWloLwAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "core.png",
+      "id": "4",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "acc5e2f2-d260-50d8-b44f-2713caa5d41c",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAlklEQVR42mNMyk3/z8DAwHD4wFEGGHj9/BXD5w/vGYgBjKq6Ov+RBV4/f8XAwMBAtAEsyJqQAa+AIFGGMAqIiP1HFyTWdgYGBgYmSjQzMDAwMDKzsP5noAAwMVAIKDaAhRxNvAKC5LsAWbOopBhpBqBrtnWwJi0W0A1gYGBgYEEWxJcGkNXhjAVciiiORnwGE8wLhFwFAHkDKeX83GNVAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "bark.png",
+      "id": "5",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "d9c96b00-fe2f-5618-a140-fa52f6f05674",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABE0lEQVR42qWTwWvCMBTGP4vQrLZkEHvohMGKDCrZRdiY7O/fSfBUdIzhZLBFqBkUt+FOepBkiaau6O8U8sjH99770hjc99cAQMMAQXgGABBzCQUNA31+mgns4u1ejF/eEUUt1KUR0fM1z1KIRWkVkjaF6WyUT50CTZ6lyCfbIouZLihBswUXnliU1sMq+jx1O8CRJG0KGgZ/AixmkMV2+jxLnfYJ8XGZMCyX324HpoiL1eoXz68f1or/beHQBh6HuS1AiF+rf+WSxWw/SIO7G+STqV5tFWpzTTMws/mnNURXdA9Gudft4E3IyijLQkIW0sqNnkH59aM/Ux3rKgceTmRPoNftWEExrT/cchDi4/rqQtc2agBV8T1aoy0AAAAASUVORK5CYII="
+    }
+  ]
+}

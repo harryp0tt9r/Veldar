@@ -1,7 +1,10 @@
 {
-	"variants": {
-		"": {
-			"model": "veldar:block/blackened_earth"
-		}
-	}
+  "variants": {
+    "turf=false": {
+      "model": "veldar:block/blackened_earth"
+    },
+    "turf=true": {
+      "model": "veldar:block/blackened_turf"
+    }
+  }
 }

@@ -1,0 +1,995 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "Расколотая корона",
+  "model_identifier": "death_obelisk_split_crown",
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
+  "elements": [
+    {
+      "name": "Замшелый цоколь",
+      "uuid": "ec738c38-3629-5a61-88aa-e6c3e0146faa",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        2,
+        0,
+        2
+      ],
+      "to": [
+        14,
+        2,
+        14
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2.0,
+            7.0,
+            14.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            2.0,
+            7.0,
+            14.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            2.0,
+            7.0,
+            14.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            2.0,
+            7.0,
+            14.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            2.0,
+            2.0,
+            14.0,
+            14.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            2.0,
+            2.0,
+            14.0,
+            14.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Камень с руной",
+      "uuid": "109d3939-255a-539b-b47a-b2e4969cc88c",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        3,
+        2,
+        3
+      ],
+      "to": [
+        13,
+        12,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Перехват",
+      "uuid": "3168578b-c41a-5e93-854f-72ba060a413b",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        4,
+        12,
+        4
+      ],
+      "to": [
+        12,
+        13,
+        12
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4.0,
+            7.5,
+            12.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            4.0,
+            7.5,
+            12.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4.0,
+            7.5,
+            12.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            4.0,
+            7.5,
+            12.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            4.0,
+            4.0,
+            12.0,
+            12.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            4.0,
+            4.0,
+            12.0,
+            12.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Расколотый ствол",
+      "uuid": "ec18a5c6-fcac-5231-a85f-d5bee9a1fcb2",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        3,
+        13,
+        3
+      ],
+      "to": [
+        13,
+        21,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.0,
+            4.0,
+            13.0,
+            12.0
+          ],
+          "texture": 2
+        },
+        "south": {
+          "uv": [
+            3.0,
+            4.0,
+            13.0,
+            12.0
+          ],
+          "texture": 2
+        },
+        "west": {
+          "uv": [
+            3.0,
+            4.0,
+            13.0,
+            12.0
+          ],
+          "texture": 2
+        },
+        "east": {
+          "uv": [
+            3.0,
+            4.0,
+            13.0,
+            12.0
+          ],
+          "texture": 2
+        },
+        "up": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 2
+        },
+        "down": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 2
+        }
+      }
+    },
+    {
+      "name": "Левое плечо",
+      "uuid": "48c8dc75-f58f-5233-a0bd-6bd4e0819245",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        3,
+        21,
+        5
+      ],
+      "to": [
+        7,
+        23,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.0,
+            7.0,
+            10.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6.0,
+            7.0,
+            10.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4.0,
+            7.0,
+            12.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            4.0,
+            7.0,
+            12.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            6.0,
+            4.0,
+            10.0,
+            12.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6.0,
+            4.0,
+            10.0,
+            12.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Левый уступ",
+      "uuid": "48c18821-d86b-53d5-a172-e33bb4b36955",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        3,
+        23,
+        4
+      ],
+      "to": [
+        6,
+        25,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.5,
+            7.0,
+            9.5,
+            9.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6.5,
+            7.0,
+            9.5,
+            9.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            3.5,
+            7.0,
+            12.5,
+            9.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            3.5,
+            7.0,
+            12.5,
+            9.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            6.5,
+            3.5,
+            9.5,
+            12.5
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6.5,
+            3.5,
+            9.5,
+            12.5
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Левый зубец",
+      "uuid": "0b07a2a8-8d7a-554a-b9ba-c1b82abb48b5",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        3,
+        25,
+        5
+      ],
+      "to": [
+        5,
+        28,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.0,
+            6.5,
+            9.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            7.0,
+            6.5,
+            9.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4.0,
+            6.5,
+            12.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            4.0,
+            6.5,
+            12.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            7.0,
+            4.0,
+            9.0,
+            12.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            7.0,
+            4.0,
+            9.0,
+            12.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Правое плечо",
+      "uuid": "d1157e9f-ea1a-5cdb-a4d6-03d291b8fcf9",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        9,
+        21,
+        5
+      ],
+      "to": [
+        13,
+        24,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.0,
+            6.5,
+            10.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6.0,
+            6.5,
+            10.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4.0,
+            6.5,
+            12.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            4.0,
+            6.5,
+            12.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            6.0,
+            4.0,
+            10.0,
+            12.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6.0,
+            4.0,
+            10.0,
+            12.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Правый уступ",
+      "uuid": "22019d53-560b-5b26-abc4-c4d5751649f9",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        10,
+        24,
+        3
+      ],
+      "to": [
+        13,
+        27,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.5,
+            6.5,
+            9.5,
+            9.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6.5,
+            6.5,
+            9.5,
+            9.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            3.0,
+            6.5,
+            13.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            3.0,
+            6.5,
+            13.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            6.5,
+            3.0,
+            9.5,
+            13.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6.5,
+            3.0,
+            9.5,
+            13.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Правый зубец",
+      "uuid": "60d001ea-2c25-5b42-a579-a843eec39630",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        11,
+        27,
+        3
+      ],
+      "to": [
+        14,
+        32,
+        12
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.5,
+            5.5,
+            9.5,
+            10.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6.5,
+            5.5,
+            9.5,
+            10.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            3.5,
+            5.5,
+            12.5,
+            10.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            3.5,
+            5.5,
+            12.5,
+            10.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            6.5,
+            3.5,
+            9.5,
+            12.5
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6.5,
+            3.5,
+            9.5,
+            12.5
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Ядро в расколе",
+      "uuid": "87745e6f-8c20-5515-bbe3-1c1d688d6cf1",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        7,
+        21,
+        9
+      ],
+      "to": [
+        9,
+        23,
+        12
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 4
+        },
+        "south": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 4
+        },
+        "west": {
+          "uv": [
+            6.5,
+            7.0,
+            9.5,
+            9.0
+          ],
+          "texture": 4
+        },
+        "east": {
+          "uv": [
+            6.5,
+            7.0,
+            9.5,
+            9.0
+          ],
+          "texture": 4
+        },
+        "up": {
+          "uv": [
+            7.0,
+            6.5,
+            9.0,
+            9.5
+          ],
+          "texture": 4
+        },
+        "down": {
+          "uv": [
+            7.0,
+            6.5,
+            9.0,
+            9.5
+          ],
+          "texture": 4
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Каменный корпус",
+      "uuid": "4df6ef22-0f80-598e-9874-b5d626ca2f3d",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 0
+    },
+    {
+      "name": "Раскол и ядро",
+      "uuid": "919b04b6-d697-57fe-8371-a4aad21fe38b",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 1
+    }
+  ],
+  "outliner": [
+    {
+      "uuid": "4df6ef22-0f80-598e-9874-b5d626ca2f3d",
+      "isOpen": false,
+      "children": [
+        "ec738c38-3629-5a61-88aa-e6c3e0146faa",
+        "109d3939-255a-539b-b47a-b2e4969cc88c",
+        "3168578b-c41a-5e93-854f-72ba060a413b",
+        "ec18a5c6-fcac-5231-a85f-d5bee9a1fcb2"
+      ]
+    },
+    {
+      "uuid": "919b04b6-d697-57fe-8371-a4aad21fe38b",
+      "isOpen": false,
+      "children": [
+        "48c8dc75-f58f-5233-a0bd-6bd4e0819245",
+        "48c18821-d86b-53d5-a172-e33bb4b36955",
+        "0b07a2a8-8d7a-554a-b9ba-c1b82abb48b5",
+        "d1157e9f-ea1a-5cdb-a4d6-03d291b8fcf9",
+        "22019d53-560b-5b26-abc4-c4d5751649f9",
+        "60d001ea-2c25-5b42-a579-a843eec39630",
+        "87745e6f-8c20-5515-bbe3-1c1d688d6cf1"
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "name": "stone.png",
+      "id": "0",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "eebf25f9-bf81-5ff6-9167-37494c0433a9",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA3UlEQVR42qWSPwvCMBDFX0sW+yeUIIJapZOT+G3Eye9ecOhSiqSNaxwk5RouEfFNyZG8u/vdJdf7zXZdDwAwk4GZXvhFwn12yotsPlMzGl8YfMvwHIa4gZkMmxEAHm2LUkr2o3srYj0fmmauIKRks6utu1RKBRmEWosy8M24alL8oVFrJKtCWgqqUio6Ur8KUUqJUWuWNseAJgAA4QLUhGbxK8qLHNvtGgDQdT2S0/liQ4RD01lA/Lhm7INRa9aQtpj6Y6NGjk+lVHAn2D3YH+t57hQuZyJie+4T5/QGfvhrx4x/yOYAAAAASUVORK5CYII="
+    },
+    {
+      "name": "rune.png",
+      "id": "1",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "a0aec8a5-1908-5049-bdd0-2f12eabc6652",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABNklEQVR42pVSwUrDQBSchJySZglBhGqVHiRqKV5KodCDB79BPPmpHjwIhVBEkKKeAj2ktCWUzb5c40E2ZM1LxIGF3eXNvLezY90/PpRpugcAkCKQKvAfOJqs4fXcal8Xq98bAn91OGRZtwApYjsCwDpJ4AvBEnWtTaqAXhxu7+adE1rHJ4NSH4IwrEb9eF9hMptiuYgxmU2x3ezYp7EeaDIpwtV4hOj6AgDwtfps1NpdZEUKAPAav2G5iBGNLo3aXErYuZSNsThDOfhCwPGFQC5l5fbZcIh+/wgAsN3sQKrAOkkqH4IwNL9RX9RFnp9ekEvZMNHrufB6XtUgTfewovFN2RYeLaLJbJDaoquhnecESBXmL/yM6Bom5VIiCMNWU9kcnJ4PQKrAIcuMKHMiTlfOfzvO4RtzJ5/Cy2DEggAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "fault.png",
+      "id": "2",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "4d3c6e2d-181c-5236-af46-b52238cbec2f",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABN0lEQVR42qWSsUvDQBjF34UsJmkMUYRKI+fiUpG49V8IZMkgTv6NXQqdOnToLIKooNBaC1lKKOldxsahfCEJd3HwwcF9x7373v3u2MPTY5mmWwCAFBJSFKjrZ7VCnER4eX6HSiaZSbZjVfP6YfX1ugz8U6YUUtmR4g+ur5RG2mtIUYBG2wwAYTjEfLbQJmAXl4OSCs/3YTsWPl7fOsEBwC7LjldQddUBJVMnxDiJtPdua5/nMPZ5XhWkzXKtNHi+36h7rgt24rgldZ7PFtWmkh2wWa7/ZGEGnGOXZZiMp+i5bgNQW7ZjwXZs9PvnAIA03YLd3N6VOsKnZ16V4uvzW51A93WJRZxEmIynDch0mBRF8xWOEa0KKpkDzhFwrk6gex6CSlxU3xgA2P1o1GAgpEAYDjvJ1/ULUKqYoiYdqIAAAAAASUVORK5CYII="
+    },
+    {
+      "name": "fragment.png",
+      "id": "3",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "07d333ae-2c27-586c-a910-f438c58cb734",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAyklEQVR42q2TOwrCQBCGv4RtBS0UbAURQU8QArlJII2k8I6BkDOENGkFLRQ8QCxkwmbdXRP0hy32NY9vZoLsfOoAyqJC1+1yxaXlegVAnESEZVFRFhVxEjFGz8edtm5o6waAYHs8dHIphwCz+cJpQFfIj1KmZ91Tmmc9G5PJZr97R+CDpYMVcNYIpkjYiGPleuTyaCr0EXdVQZY3BQlRIrGBHhgQqibxbx2pfIRtjfPBwPZ5DMC+D6aWMc2zwX4wC7a89RR0Tn+bhRchNVJbIWloLwAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "core.png",
+      "id": "4",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "bb3e0f6d-08be-500d-a29b-bd00c62bc649",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAlklEQVR42mNMyk3/z8DAwHD4wFEGGHj9/BXD5w/vGYgBjKq6Ov+RBV4/f8XAwMBAtAEsyJqQAa+AIFGGMAqIiP1HFyTWdgYGBgYmSjQzMDAwMDKzsP5noAAwMVAIKDaAhRxNvAKC5LsAWbOopBhpBqBrtnWwJi0W0A1gYGBgYEEWxJcGkNXhjAVciiiORnwGE8wLhFwFAHkDKeX83GNVAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "bark.png",
+      "id": "5",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "9b6587e1-03a5-561f-80e5-d9cdbcb7625d",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABE0lEQVR42qWTwWvCMBTGP4vQrLZkEHvohMGKDCrZRdiY7O/fSfBUdIzhZLBFqBkUt+FOepBkiaau6O8U8sjH99770hjc99cAQMMAQXgGABBzCQUNA31+mgns4u1ejF/eEUUt1KUR0fM1z1KIRWkVkjaF6WyUT50CTZ6lyCfbIouZLihBswUXnliU1sMq+jx1O8CRJG0KGgZ/AixmkMV2+jxLnfYJ8XGZMCyX324HpoiL1eoXz68f1or/beHQBh6HuS1AiF+rf+WSxWw/SIO7G+STqV5tFWpzTTMws/mnNURXdA9Gudft4E3IyijLQkIW0sqNnkH59aM/Ux3rKgceTmRPoNftWEExrT/cchDi4/rqQtc2agBV8T1aoy0AAAAASUVORK5CYII="
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "veldar:block/void/soil_flecked",
+    "side": "veldar:block/void/turf_side_flecked",
+    "top": "veldar:block/void/turf_top_flecked"
+  }
+}

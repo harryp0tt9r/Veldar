@@ -1,6 +1,6 @@
 {
-	"parent": "minecraft:block/cube_all",
-	"textures": {
-		"all": "veldar:block/blackened_stone"
-	}
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "veldar:block/void/rock_flecked"
+  }
 }

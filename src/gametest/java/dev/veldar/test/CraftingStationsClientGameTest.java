@@ -386,6 +386,8 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 		for (int i = 0; i < kinds.length; i++) {
 			placeInSlot(context, kinds[i].shard(), WorkbenchMenu.CRYSTAL_START + i);
 		}
+		moveCursor(context, 15, 15);
+		screenshot(context, "workbench_five_sockets_menu");
 		closeMenu(context);
 		context.waitFor(mc -> {
 			if (!(mc.level.getBlockEntity(bench) instanceof WorkbenchBlockEntity table)) return false;
@@ -395,7 +397,7 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 		}, 60);
 		setHudHidden(context, true);
 		frameBlocks(context, world, bench, 0.98, 2.15, 0F, 26F);
-		screenshot(context, "crafting_044_five_shards_and_foundry");
+		screenshot(context, "crafting_amethyst_loaded_and_foundry");
 		setHudHidden(context, false);
 	}
 

@@ -1,0 +1,917 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "Межевой столб",
+  "model_identifier": "death_obelisk_boundary",
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
+  "elements": [
+    {
+      "name": "Нижняя ступень",
+      "uuid": "1c90a10b-b6c7-5acb-b4d3-9d8ed8e61ecd",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        4,
+        16
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            6.0,
+            16.0,
+            10.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0.0,
+            6.0,
+            16.0,
+            10.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0.0,
+            6.0,
+            16.0,
+            10.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0.0,
+            6.0,
+            16.0,
+            10.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Средняя ступень",
+      "uuid": "f07015e6-1eab-594f-a056-27584a6f262c",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        1,
+        4,
+        1
+      ],
+      "to": [
+        15,
+        7,
+        15
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1.0,
+            6.5,
+            15.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1.0,
+            6.5,
+            15.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1.0,
+            6.5,
+            15.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1.0,
+            6.5,
+            15.0,
+            9.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1.0,
+            1.0,
+            15.0,
+            15.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1.0,
+            1.0,
+            15.0,
+            15.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Верхняя ступень",
+      "uuid": "e68d8e39-20a6-55cf-992d-8d48c7d9e2cc",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        2,
+        7,
+        2
+      ],
+      "to": [
+        14,
+        12,
+        14
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2.0,
+            5.5,
+            14.0,
+            10.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            2.0,
+            5.5,
+            14.0,
+            10.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            2.0,
+            5.5,
+            14.0,
+            10.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            2.0,
+            5.5,
+            14.0,
+            10.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            2.0,
+            2.0,
+            14.0,
+            14.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            2.0,
+            2.0,
+            14.0,
+            14.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Широкая часть ствола",
+      "uuid": "02414f16-8d6a-541e-92ce-1f19a99631cd",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        3,
+        12,
+        3
+      ],
+      "to": [
+        13,
+        17,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.0,
+            5.5,
+            13.0,
+            10.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            3.0,
+            5.5,
+            13.0,
+            10.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            3.0,
+            5.5,
+            13.0,
+            10.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            3.0,
+            5.5,
+            13.0,
+            10.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Сужение с руной",
+      "uuid": "cc2eb77c-fb93-533a-bbb3-6ac23dac227d",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        4,
+        17,
+        4
+      ],
+      "to": [
+        12,
+        26,
+        12
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4.0,
+            3.5,
+            12.0,
+            12.5
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            4.0,
+            3.5,
+            12.0,
+            12.5
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            4.0,
+            3.5,
+            12.0,
+            12.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            4.0,
+            3.5,
+            12.0,
+            12.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            4.0,
+            4.0,
+            12.0,
+            12.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            4.0,
+            4.0,
+            12.0,
+            12.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Полоса истощения",
+      "uuid": "431bc8fb-1b9e-5465-b4e2-21a4993d4aa8",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        4,
+        26,
+        4
+      ],
+      "to": [
+        12,
+        27,
+        12
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4.0,
+            7.5,
+            12.0,
+            8.5
+          ],
+          "texture": 4
+        },
+        "south": {
+          "uv": [
+            4.0,
+            7.5,
+            12.0,
+            8.5
+          ],
+          "texture": 4
+        },
+        "west": {
+          "uv": [
+            4.0,
+            7.5,
+            12.0,
+            8.5
+          ],
+          "texture": 4
+        },
+        "east": {
+          "uv": [
+            4.0,
+            7.5,
+            12.0,
+            8.5
+          ],
+          "texture": 4
+        },
+        "up": {
+          "uv": [
+            4.0,
+            4.0,
+            12.0,
+            12.0
+          ],
+          "texture": 4
+        },
+        "down": {
+          "uv": [
+            4.0,
+            4.0,
+            12.0,
+            12.0
+          ],
+          "texture": 4
+        }
+      }
+    },
+    {
+      "name": "Плечо навершия",
+      "uuid": "3ab4da3c-f868-5137-a324-0983ce7ad86f",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        3,
+        27,
+        3
+      ],
+      "to": [
+        13,
+        28,
+        13
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.0,
+            7.5,
+            13.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            3.0,
+            7.5,
+            13.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            3.0,
+            7.5,
+            13.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            3.0,
+            7.5,
+            13.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Нижняя ступень ската",
+      "uuid": "8e5ef016-90d2-5d31-a983-7ab1fd5ea67e",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        5,
+        28,
+        5
+      ],
+      "to": [
+        11,
+        30,
+        11
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5.0,
+            7.0,
+            11.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            5.0,
+            7.0,
+            11.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            5.0,
+            7.0,
+            11.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            5.0,
+            7.0,
+            11.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            5.0,
+            5.0,
+            11.0,
+            11.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            5.0,
+            5.0,
+            11.0,
+            11.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Средняя ступень ската",
+      "uuid": "15d2d4ec-4f6c-516c-a174-7326a7e48f2d",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        6,
+        30,
+        6
+      ],
+      "to": [
+        10,
+        31,
+        10
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.0,
+            7.5,
+            10.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6.0,
+            7.5,
+            10.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            6.0,
+            7.5,
+            10.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            6.0,
+            7.5,
+            10.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            6.0,
+            6.0,
+            10.0,
+            10.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6.0,
+            6.0,
+            10.0,
+            10.0
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Макушка",
+      "uuid": "8d190980-2477-5928-90e4-fc8b5444fe86",
+      "type": "cube",
+      "box_uv": false,
+      "from": [
+        7,
+        31,
+        7
+      ],
+      "to": [
+        9,
+        32,
+        9
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.0,
+            7.5,
+            9.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            7.0,
+            7.5,
+            9.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            7.0,
+            7.5,
+            9.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            7.0,
+            7.5,
+            9.0,
+            8.5
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            7.0,
+            7.0,
+            9.0,
+            9.0
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Ступенчатое основание",
+      "uuid": "d6fb63e5-69de-5943-8f8b-f45716a02392",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 0
+    },
+    {
+      "name": "Монолит и навершие",
+      "uuid": "c4f8da8b-f994-5586-bc22-10705ea26967",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 1
+    }
+  ],
+  "outliner": [
+    {
+      "uuid": "d6fb63e5-69de-5943-8f8b-f45716a02392",
+      "isOpen": false,
+      "children": [
+        "1c90a10b-b6c7-5acb-b4d3-9d8ed8e61ecd",
+        "f07015e6-1eab-594f-a056-27584a6f262c",
+        "e68d8e39-20a6-55cf-992d-8d48c7d9e2cc"
+      ]
+    },
+    {
+      "uuid": "c4f8da8b-f994-5586-bc22-10705ea26967",
+      "isOpen": false,
+      "children": [
+        "02414f16-8d6a-541e-92ce-1f19a99631cd",
+        "cc2eb77c-fb93-533a-bbb3-6ac23dac227d",
+        "431bc8fb-1b9e-5465-b4e2-21a4993d4aa8",
+        "3ab4da3c-f868-5137-a324-0983ce7ad86f",
+        "8e5ef016-90d2-5d31-a983-7ab1fd5ea67e",
+        "15d2d4ec-4f6c-516c-a174-7326a7e48f2d",
+        "8d190980-2477-5928-90e4-fc8b5444fe86"
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "name": "stone.png",
+      "id": "0",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "e3e4d67f-d2c7-5f66-b059-a0f2b45c6571",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA3UlEQVR42qWSPwvCMBDFX0sW+yeUIIJapZOT+G3Eye9ecOhSiqSNaxwk5RouEfFNyZG8u/vdJdf7zXZdDwAwk4GZXvhFwn12yotsPlMzGl8YfMvwHIa4gZkMmxEAHm2LUkr2o3srYj0fmmauIKRks6utu1RKBRmEWosy8M24alL8oVFrJKtCWgqqUio6Ur8KUUqJUWuWNseAJgAA4QLUhGbxK8qLHNvtGgDQdT2S0/liQ4RD01lA/Lhm7INRa9aQtpj6Y6NGjk+lVHAn2D3YH+t57hQuZyJie+4T5/QGfvhrx4x/yOYAAAAASUVORK5CYII="
+    },
+    {
+      "name": "rune.png",
+      "id": "1",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "7bce1ceb-3126-52dd-9b16-074ac3fc006b",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABNklEQVR42pVSwUrDQBSchJySZglBhGqVHiRqKV5KodCDB79BPPmpHjwIhVBEkKKeAj2ktCWUzb5c40E2ZM1LxIGF3eXNvLezY90/PpRpugcAkCKQKvAfOJqs4fXcal8Xq98bAn91OGRZtwApYjsCwDpJ4AvBEnWtTaqAXhxu7+adE1rHJ4NSH4IwrEb9eF9hMptiuYgxmU2x3ezYp7EeaDIpwtV4hOj6AgDwtfps1NpdZEUKAPAav2G5iBGNLo3aXErYuZSNsThDOfhCwPGFQC5l5fbZcIh+/wgAsN3sQKrAOkkqH4IwNL9RX9RFnp9ekEvZMNHrufB6XtUgTfewovFN2RYeLaLJbJDaoquhnecESBXmL/yM6Bom5VIiCMNWU9kcnJ4PQKrAIcuMKHMiTlfOfzvO4RtzJ5/Cy2DEggAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "fault.png",
+      "id": "2",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "beafd17b-22b8-5b0d-9d5c-859a39e5573e",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABN0lEQVR42qWSsUvDQBjF34UsJmkMUYRKI+fiUpG49V8IZMkgTv6NXQqdOnToLIKooNBaC1lKKOldxsahfCEJd3HwwcF9x7373v3u2MPTY5mmWwCAFBJSFKjrZ7VCnER4eX6HSiaZSbZjVfP6YfX1ugz8U6YUUtmR4g+ur5RG2mtIUYBG2wwAYTjEfLbQJmAXl4OSCs/3YTsWPl7fOsEBwC7LjldQddUBJVMnxDiJtPdua5/nMPZ5XhWkzXKtNHi+36h7rgt24rgldZ7PFtWmkh2wWa7/ZGEGnGOXZZiMp+i5bgNQW7ZjwXZs9PvnAIA03YLd3N6VOsKnZ16V4uvzW51A93WJRZxEmIynDch0mBRF8xWOEa0KKpkDzhFwrk6gex6CSlxU3xgA2P1o1GAgpEAYDjvJ1/ULUKqYoiYdqIAAAAAASUVORK5CYII="
+    },
+    {
+      "name": "fragment.png",
+      "id": "3",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "217817f4-a6e3-570b-a732-cc73533994bf",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAyklEQVR42q2TOwrCQBCGv4RtBS0UbAURQU8QArlJII2k8I6BkDOENGkFLRQ8QCxkwmbdXRP0hy32NY9vZoLsfOoAyqJC1+1yxaXlegVAnESEZVFRFhVxEjFGz8edtm5o6waAYHs8dHIphwCz+cJpQFfIj1KmZ91Tmmc9G5PJZr97R+CDpYMVcNYIpkjYiGPleuTyaCr0EXdVQZY3BQlRIrGBHhgQqibxbx2pfIRtjfPBwPZ5DMC+D6aWMc2zwX4wC7a89RR0Tn+bhRchNVJbIWloLwAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "core.png",
+      "id": "4",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "5b5d6118-4e9e-5c65-8846-e00a8982bbc9",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAlklEQVR42mNMyk3/z8DAwHD4wFEGGHj9/BXD5w/vGYgBjKq6Ov+RBV4/f8XAwMBAtAEsyJqQAa+AIFGGMAqIiP1HFyTWdgYGBgYmSjQzMDAwMDKzsP5noAAwMVAIKDaAhRxNvAKC5LsAWbOopBhpBqBrtnWwJi0W0A1gYGBgYEEWxJcGkNXhjAVciiiORnwGE8wLhFwFAHkDKeX83GNVAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "bark.png",
+      "id": "5",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "mode": "bitmap",
+      "internal": true,
+      "visible": true,
+      "render_mode": "default",
+      "uuid": "ec681101-a562-5a0f-8aa1-8324ff7cf028",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABE0lEQVR42qWTwWvCMBTGP4vQrLZkEHvohMGKDCrZRdiY7O/fSfBUdIzhZLBFqBkUt+FOepBkiaau6O8U8sjH99770hjc99cAQMMAQXgGABBzCQUNA31+mgns4u1ejF/eEUUt1KUR0fM1z1KIRWkVkjaF6WyUT50CTZ6lyCfbIouZLihBswUXnliU1sMq+jx1O8CRJG0KGgZ/AixmkMV2+jxLnfYJ8XGZMCyX324HpoiL1eoXz68f1or/beHQBh6HuS1AiF+rf+WSxWw/SIO7G+STqV5tFWpzTTMws/mnNURXdA9Gudft4E3IyijLQkIW0sqNnkH59aM/Ux3rKgceTmRPoNftWEExrT/cchDi4/rqQtc2agBV8T1aoy0AAAAASUVORK5CYII="
+    }
+  ]
+}

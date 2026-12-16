@@ -416,6 +416,9 @@ def write_models():
             for waterlogged in ("false", "true"):
                 variants[f"appearance={material},half={half},waterlogged={waterlogged}"] = {
                     "model": f"veldar_graves:block/obelisk/{name}"}
+    for form in ("root_cage", "split_crown", "boundary", "fragments", "window", "slabs"):
+        for half in ("lower", "upper"):
+            variants[f"appearance={form},half={half}"] = {"model": f"veldar_graves:block/void/{form}_{half}"}
     (ASSETS / "blockstates/death_obelisk.json").write_text(
         '{"variants": {\n' + ",\n".join(f"  {json.dumps(key)}: {json.dumps(value)}"
                                         for key, value in variants.items()) + '\n}}\n')

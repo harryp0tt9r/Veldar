@@ -13,7 +13,8 @@
 		"FirstPersonHandsAndItemsMixin",
 		"StarRoadCameraMixin",
 		"StarRoadPositionMixin",
-		"GuiGraphicsExtractorMixin"
+		"GuiGraphicsExtractorMixin",
+		"VoidTerrainUpdateMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

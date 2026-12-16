@@ -14,6 +14,8 @@ import eu.pb4.graves.menu.GraveMenu;
 import eu.pb4.graves.other.GraveUtils;
 import eu.pb4.graves.other.Location;
 import eu.pb4.graves.other.VanillaInventoryMask;
+import eu.pb4.graves.registry.GraveAppearance;
+import eu.pb4.graves.registry.GraveBlock;
 import eu.pb4.graves.registry.GraveBlockEntity;
 import eu.pb4.graves.registry.GravesRegistry;
 import net.minecraft.core.BlockPos;
@@ -30,6 +32,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -65,6 +68,7 @@ public final class Grave {
     private boolean killerIsPlayer;
     private GraveState state = GraveState.FRESH;
     private int power = 100;
+    private GraveAppearance appearance = GraveAppearance.BASE;
     private boolean engine;
     private Location location = new Location(ServerLevel.OVERWORLD.identifier(), BlockPos.ZERO);
     private final List<PositionedItemStack> items = new ArrayList<>();
@@ -83,6 +87,7 @@ public final class Grave {
         grave.ownerName = player.getGameProfile().name();
         grave.creationTime = System.currentTimeMillis() / 1000;
         grave.gameCreationTime = gameTime;
+        grave.appearance = GraveAppearance.random(RandomSource.create());
         grave.xp = xp;
         grave.deathCause = deathCause;
         grave.killerIsPlayer = killerIsPlayer;
@@ -103,6 +108,7 @@ public final class Grave {
         nbt.putBoolean("KillerIsPlayer", this.killerIsPlayer);
         nbt.putString("State", this.state.name());
         nbt.putInt("Power", this.power);
+        nbt.putString("Appearance", this.appearance.getSerializedName());
         nbt.putBoolean("Engine", this.engine);
         this.location.writeData(nbt);
 
@@ -139,6 +145,7 @@ public final class Grave {
         grave.killerIsPlayer = nbt.getBooleanOr("KillerIsPlayer", false);
         grave.state = GraveState.parse(nbt.getStringOr("State", "FRESH"));
         grave.power = nbt.getIntOr("Power", 100);
+        grave.appearance = GraveAppearance.read(nbt.getStringOr("Appearance", "base"));
         grave.engine = nbt.getBooleanOr("Engine", false);
         grave.location = Location.readData(nbt);
 
@@ -164,6 +171,10 @@ public final class Grave {
 
     public GameProfile getProfile() {
         return new GameProfile(this.ownerId, this.ownerName);
+    }
+
+    public GraveAppearance getAppearance() {
+        return this.appearance;
     }
 
     public int getXp() {
@@ -504,7 +515,7 @@ public final class Grave {
         }
         boolean lowerWater = GraveUtils.holdsWater(level, lower);
         boolean upperWater = GraveUtils.holdsWater(level, lower.above());
-        BlockState base = GravesRegistry.GRAVE_BLOCK.defaultBlockState();
+        BlockState base = GravesRegistry.GRAVE_BLOCK.defaultBlockState().setValue(GraveBlock.APPEARANCE, this.appearance);
         level.setBlock(lower, base.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER)
                 .setValue(BlockStateProperties.WATERLOGGED, lowerWater), Block.UPDATE_ALL);
         level.setBlock(lower.above(), base.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER)

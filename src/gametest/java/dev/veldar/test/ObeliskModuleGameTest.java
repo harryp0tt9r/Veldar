@@ -9,6 +9,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
@@ -21,6 +22,7 @@ import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveManager;
 import eu.pb4.graves.grave.GraveState;
 import eu.pb4.graves.grave.PositionedItemStack;
+import eu.pb4.graves.registry.GraveAppearance;
 import eu.pb4.graves.registry.GraveBlock;
 import eu.pb4.graves.registry.GravesRegistry;
 
@@ -40,6 +42,29 @@ public class ObeliskModuleGameTest {
 			helper.assertTrue(module.findPath(file).isPresent(), "the module root holds " + file);
 		}
 		helper.assertTrue(module.getMetadata().getEnvironment().matches(EnvType.SERVER) && module.getMetadata().getEnvironment().matches(EnvType.CLIENT), "environment *");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void sixDeathFormsAndEightOriginalAppearancesRoundTrip(GameTestHelper helper) {
+		var random = RandomSource.create(20261216L);
+		var selected = java.util.EnumSet.noneOf(GraveAppearance.class);
+		for (int i = 0; i < 128; i++) selected.add(GraveAppearance.random(random));
+		helper.assertTrue(selected.equals(java.util.EnumSet.of(GraveAppearance.ROOT_CAGE, GraveAppearance.SPLIT_CROWN,
+			GraveAppearance.BOUNDARY, GraveAppearance.FRAGMENTS, GraveAppearance.WINDOW, GraveAppearance.SLABS)),
+			"only the six dark forms are selected for new deaths");
+		helper.assertTrue(GraveAppearance.values().length == 14, "all fourteen looks remain available");
+		for (var form : GraveAppearance.values()) {
+			helper.assertTrue(GraveAppearance.read(form.getSerializedName()) == form, "record keeps " + form);
+			for (var half : DoubleBlockHalf.values()) {
+				for (boolean wet : new boolean[] {false, true}) {
+					var state = GravesRegistry.GRAVE_BLOCK.defaultBlockState().setValue(GraveBlock.APPEARANCE, form)
+						.setValue(GraveBlock.HALF, half).setValue(GraveBlock.WATERLOGGED, wet);
+					helper.assertTrue(NbtUtils.readBlockState(BuiltInRegistries.BLOCK, NbtUtils.writeBlockState(state)) == state,
+						"palette keeps " + state);
+				}
+			}
+		}
 		helper.succeed();
 	}
 
@@ -85,6 +110,13 @@ public class ObeliskModuleGameTest {
 				helper.assertValueEqual(back.getLocation(), grave.getLocation(), Component.literal("location"));
 				helper.assertValueEqual(back.getState(), GraveState.FRESH, Component.literal("state"));
 				helper.assertValueEqual(back.getPower(), 100, Component.literal("power"));
+				helper.assertTrue(GraveAppearance.VOID_FORMS.contains(grave.getAppearance()), "ordinary deaths choose one of the six Void forms");
+				helper.assertValueEqual(back.getAppearance(), grave.getAppearance(), Component.literal("the exact silhouette survives the record round-trip"));
+				var lower = grave.getLocation().blockPos();
+				for (var half : java.util.List.of(lower, lower.above())) {
+					helper.assertValueEqual(p.level().getBlockState(half).getValue(GraveBlock.APPEARANCE), back.getAppearance(),
+						Component.literal("both chunk palette entries match the record"));
+				}
 				helper.assertTrue(back.isEngine(), "a newly created obelisk keeps its engine flag");
 				helper.assertFalse(back.isKillerPlayer(), "killer flag");
 				helper.assertValueEqual(back.getGameCreationTime(), grave.getGameCreationTime(), Component.literal("creation game time"));
@@ -100,10 +132,14 @@ public class ObeliskModuleGameTest {
 				CompoundTag oldSave = saved.copy();
 				for (var tag : oldSave.getListOrEmpty("Graves")) {
 					CompoundTag record = (CompoundTag) tag;
-					if (record.getLongOr("Id", -1) == grave.getId()) record.remove("Engine");
+					if (record.getLongOr("Id", -1) == grave.getId()) {
+						record.remove("Engine");
+						record.remove("Appearance");
+					}
 				}
 				Grave legacy = GraveManager.fromNbt(oldSave, server.registryAccess(), server.getFixerUpper()).getId(grave.getId());
 				helper.assertTrue(legacy != null && !legacy.isEngine(), "an older record with no engine flag loads as before");
+				helper.assertValueEqual(legacy.getAppearance(), GraveAppearance.BASE, Component.literal("a pre-Void record keeps its legacy appearance"));
 
 				// A record that cannot be decoded is kept verbatim, logged, and never served half-loaded
 				ListTag list = saved.getListOrEmpty("Graves");

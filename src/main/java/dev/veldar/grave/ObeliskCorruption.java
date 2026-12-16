@@ -190,7 +190,7 @@ public final class ObeliskCorruption {
 	}
 
 	public static boolean blackened(BlockState state) {
-		return state.is(VeldarBlocks.BLACKENED_EARTH) || state.is(VeldarBlocks.BLACKENED_STONE);
+		return BlackenedGround.isBlackened(state);
 	}
 
 	private static List<LevelChunk> chunksNear(Work work, BlockPos center, int radius) {

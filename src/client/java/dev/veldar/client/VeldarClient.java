@@ -14,12 +14,12 @@ import dev.veldar.Veldar;
 import dev.veldar.crafting.CraftingStations;
 import dev.veldar.crafting.CrystalChargerRenderer;
 import dev.veldar.crafting.FoundryScreen;
-import dev.veldar.crafting.WorkbenchRenderer;
 import dev.veldar.crafting.WorkbenchScreen;
 import dev.veldar.crucible.CrucibleBlockEntities;
 import dev.veldar.crucible.CrucibleRenderer;
 import dev.veldar.crucible.PedestalRenderer;
 import dev.veldar.grave.ObeliskRenderer;
+import dev.veldar.grave.VoidTerrainModels;
 import dev.veldar.hud.HudConfig;
 import dev.veldar.net.ConsumableRefusalPayload;
 import dev.veldar.net.MasterViewPayload;
@@ -35,12 +35,12 @@ public class VeldarClient implements ClientModInitializer {
 		MenuScreens.register(CraftingStations.FOUNDRY_MENU, FoundryScreen::new);
 		MenuScreens.register(CraftingStations.WORKBENCH_MENU, WorkbenchScreen::new);
 		InfusionTooltip.register();
-		// The name and the cause carved on the death obelisk (the block entity of the module veldar-graves); the block is its own model
+		VoidTerrainModels.register();
+		// The baked obelisk owns the stone. Its renderer adds the brief Void effects.
 		BlockEntityRenderers.register(GraveBlockEntity.BLOCK_ENTITY_TYPE, context -> new ObeliskRenderer());
 		BlockEntityRenderers.register(CrucibleBlockEntities.CRUCIBLE, CrucibleRenderer::new);
 		BlockEntityRenderers.register(CrucibleBlockEntities.PEDESTAL, PedestalRenderer::new);
 		BlockEntityRenderers.register(CraftingStations.CHARGER_ENTITY, context -> new CrystalChargerRenderer());
-		BlockEntityRenderers.register(CraftingStations.WORKBENCH_ENTITY, context -> new WorkbenchRenderer());
 		// The registry view: replaced on every payload, dropped with the connection
 		ClientPlayNetworking.registerGlobalReceiver(MasterViewPayload.TYPE, (payload, context) -> ClientMasterView.set(payload));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientMasterView.clear());

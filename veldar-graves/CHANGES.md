@@ -14,7 +14,8 @@ back into its slots; an emptied obelisk is removed. The record of the stacks liv
 
 - The main mod opts new death records into the corruption check. Records from older worlds without the engine flag load with the original expiry behavior.
 - The Recall adapter checks the recorded slot and moves one existing stack. Its withdrawal witness is saved in `GraveManager` alongside the remaining inventory and the removed obelisk's tombstone.
-- New stone models and matching collision shapes fit the existing two-cell column. The main mod adds a decorative crown when the cell above is clear and uses existing display data for the rune and corruption effects.
+- New graves choose one of six dark two-block models. The record stores its Appearance string and both block halves share the same selection.
+- Existing palettes keep all eight earlier appearances. A missing Appearance field defaults to base. The main mod still renders the original crown and light effects for those models.
 
 ## Removed (stripped)
 
