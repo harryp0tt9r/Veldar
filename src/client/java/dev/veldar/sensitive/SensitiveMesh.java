@@ -365,51 +365,63 @@ final class SensitiveMesh {
 	}
 
 	private static void crawler(PartDefinition root) {
-		var body = new SensitiveMesh().box(IRON, 0, -2, 0, 10, 5, 11)
-			.box(SLATE, 0, .7f, 0, 11, 1.4f, 12)
-			.box(GLOW, 0, -4.6f, 0, 5, 3, 5)
-			.box(GLOW, 0, -5.5f, 0, 2.4f, 2, 2.4f)
-			.at(root, "body", 0, 18, 0);
+		var body = new SensitiveMesh().box(IRON, 0, -1.45f, 0, 10, 4.45f, 11)
+			.box(SLATE, 0, -.35f, 0, 11, 1.4f, 12)
+			.box(DARK, 0, 2.92f, .3f, 7.6f, .78f, 8)
+			.box(PLATE, 0, -1.85f, 0, 7, .75f, 7)
+			.at(root, "body", 0, 17.55f, 0);
+		// The heart rises from its socket only after the two inner lips clear it.
+		var heart = new SensitiveMesh().box(VOID, 0, -2.7f, 0, 5.3f, 4, 5.3f)
+			.box(GLOW, 0, -3.55f, 0, 4.5f, 1.35f, 4.5f)
+			.box(GLOW, 0, -4.15f, 0, 2.6f, .9f, 2.6f)
+			.at(body, "heart", 0, 0, 0);
 		for (int s : SIDES) {
-			var shell = new SensitiveMesh().box(PLATE, -2.9f*s, -6, 0, 4.7f, 2.5f, 11)
-				.box(STEEL, -3.5f*s, -6.5f, -.5f, 3.3f, 1, 8)
-				.box(HIDE, -.9f*s, -5.3f, 0, 2.5f, 1.7f, 10)
-				.box(STEEL, -.05f*s, -4.4f, -.4f, 2.25f, 2, 6)
-				.box(SLATE, -.5f*s, -4, 0, 3, 4, 12)
-				.box(PLATE, -2.5f*s, -4.7f, -5.8f, 4.7f, 4, 2)
-				.box(STEEL, -3.5f*s, -5.4f, -5.8f, 2.5f, 1.2f, 2.3f)
-				.box(SLATE, -4.1f*s, -3, -6.6f, 1.3f, 3.4f, 1.2f)
-				.box(PLATE, -2.5f*s, -4.7f, 5.8f, 4.7f, 4, 2)
-				.box(GLOW, -3*s, -6.65f, -1, .65f, .4f, 4)
-				.box(GLOW, -3*s, -3.8f, -6.9f, .7f, 1.7f, .4f)
-				.at(body, "shell" + s, 5.4f*s, 0, 0);
+			new SensitiveMesh().box(IRON, 0, -1.1f, 0, 2.2f, 2.35f, 7.75f)
+				.at(body, "hinge" + s, 5.38f*s, -1.48f, 0);
+			new SensitiveMesh().box(GLOW, 1.1f*s, -2.95f, 0, .53f, 3.1f, 5.58f)
+				.box(GLOW, 2.64f*s, -2.85f, 0, .28f, 2.85f, .67f)
+				.at(heart, "vein" + s, 0, 0, 0);
+			// Keep the bottom edge near the hinge. Long skirts sweep through
+			// the opposite valve and the knees as the plates swing upwards.
+			var shell = new SensitiveMesh().box(PLATE, -2.85f*s, -4.95f, 0, 5.45f, 1.95f, 11)
+				.box(STEEL, -3.65f*s, -5.52f, -.5f, 3.35f, 1, 8)
+				.box(HIDE, -.9f*s, -4.55f, 0, 2.5f, 1.7f, 10)
+				.box(STEEL, -.05f*s, -3.7f, -.4f, 2.25f, 2, 6)
+				.box(SLATE, -.5f*s, -3.95f, 0, 2.6f, 4.25f, 11.7f)
+				.box(PLATE, -2.78f*s, -4.1f, -5.8f, 5.1f, 4, 2)
+				.box(STEEL, -3.5f*s, -4.65f, -5.8f, 2.5f, 1.2f, 2.3f)
+				.box(SLATE, -4.3f*s, -3, -6.6f, 1.8f, 3.25f, 1.2f)
+				.box(PLATE, -2.78f*s, -4.1f, 5.8f, 5.1f, 4, 2)
+				.box(GLOW, -3*s, -5.65f, -1, .48f, .4f, 4)
+				.box(GLOW, -4.2f*s, -2.8f, -7.22f, .54f, 1.7f, .32f)
+				.at(body, "shell" + s, 5.7f*s, -1.55f, 0);
 			var jaw = new SensitiveMesh().box(IRON, 0, -.7f, 0, 4.5f, 1.45f, 1.7f)
 				.box(GLOW, 0, .66f, -.75f, 3, .5f, .45f)
-				.at(shell, "blight1", -s*2.7f, -3.5f, -7, 0, -s*.47f);
+				.at(shell, "blight1", -s*2.7f, -2.32f, -7.35f, 0, -s*.47f);
 			if (s == -1) spur(4.8f).at(jaw, "hook", -1.4f, 0, 1, -.43f, -.58f);
-			var ridge = new SensitiveMesh().box(SLATE, 0, -.8f, 0, 3.4f, 2.8f, 7)
+			var ridge = new SensitiveMesh().box(SLATE, 0, -.8f, 0, 3.4f, 2.8f, 6.64f)
 				.box(GLOW, .4f*s, -.93f, 0, .6f, .28f, 4.5f)
-				.at(shell, "blight2", -s*1.7f, -5.2f, 0, 0, s*.29f);
+				.at(shell, "blight2", -s*1.7f, -5.45f, 0, 0, s*.29f);
 			spur(s == 1 ? 6.6f : 5.2f).at(ridge, "spine", 0, .5f, 1.5f, -.63f, s*.34f);
 			spur(4.5f).at(ridge, "barb", s, .58f, -1.2f, -.22f, s*.76f);
 			for (int i = -1; i <= 1; i++) {
 				var knee = new SensitiveMesh().box(IRON, s*2, -1, 0, 5, 2.2f, 2)
 					.box(PLATE, s*4, -1.5f, 0, 2.5f, 3, 2.5f)
-					.at(body, "knee" + s + "_" + i, s*4, 1, i*4, 0, -.26f*s);
-				new SensitiveMesh().box(DARK, 0, 0, 0, 1.6f, 6.9f, 1.9f)
-					.box(STEEL, 0, -.4f, 0, 2.1f, 3.6f, 2.4f)
-					.box(HIDE, .3f*s, -.8f, 0, 2.2f, 1.4f, 2.7f)
-					.at(knee, "foot", s*4, 0, 0, 0, -.22f*s);
+					.at(body, "knee" + s + "_" + i, s*4, 1.65f, i*4, 0, 0);
+				new SensitiveMesh().box(DARK, 0, 0, 0, 1.6f, 4.9f, 1.9f)
+					.box(STEEL, 0, -.4f, 0, 2.1f, 3.2f, 2.4f)
+					.box(HIDE, .38f*s, -.8f, 0, 2.2f, 1.4f, 2.7f)
+					.at(knee, "foot", s*4, 0, 0, 0, -.42f*s);
 			}
 		}
-		var mouth = new SensitiveMesh().box(VOID, 0, 0, 0, 7.5f, 2.4f, 2.6f)
+		var mouth = new SensitiveMesh().box(VOID, 0, 0, 0, 6.2f, 2.4f, 2.05f)
 			.box(GLOW, 0, .64f, -1.4f, 4.8f, .6f, .4f)
-			.at(body, "blight2", 0, -.1f, -5.95f);
+			.at(body, "blight2", 0, -.1f, -6.43f);
 		for (int s : SIDES) {
 			new SensitiveMesh().box(SLATE, 0, -.7f, 0, 1.7f, 2, 3.4f)
 				.box(IRON, -.4f*s, .3f, -2.1f, 1.25f, 2.6f, 2)
 				.box(VOID, -.7f*s, 2.5f, -2.5f, .8f, 1.25f, 1)
-				.at(mouth, "mandible" + s, 3*s, .6f, -.4f, -.16f, s*.33f);
+				.at(mouth, "mandible" + s, 2.65f*s, .6f, -.68f, -.16f, s*.33f);
 		}
 	}
 }

@@ -50,6 +50,7 @@ public enum VeldarSound {
 	ETHER_SHARD("ether.shard"),
 	ETHER_VOID_ENTRY("ether.void_entry"),
 	FACELESS_KNOCK("faceless.knock"),
+	CRAWLER_OPEN("crawler.open"),
 	GEAR_MASTER("gear.master"),
 	GEAR_VELADIUM("gear.veladium"),
 	GRAVE_CANDLE("grave.candle"),

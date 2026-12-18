@@ -33,7 +33,7 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 		float speed = Math.min(1, state.walkAnimationSpeed);
 		float step = (float)Math.cos(state.walkAnimationPos * .68f) * speed;
 		if (kind == SensitiveKind.CRAWLER) {
-			crawl(step, windup(elapsed, SensitiveMob.REACTION_DURATION - SensitiveMob.JUMP_TICK));
+			crawl(state, step, speed);
 			return;
 		}
 
@@ -128,15 +128,29 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 		}
 	}
 
-	private void crawl(float step, float open) {
-		body.y += .8f*open;
+	private void crawl(SensitiveRenderer.State state, float step, float speed) {
+		float ticks = state.crawlerTicks;
+		float launch = ticks - SensitiveMob.CRAWLER_LAUNCH_TICK;
+		float open = smooth((ticks - 1)/9) * smooth((SensitiveMob.REACTION_DURATION - ticks)/10);
+		float brace = smooth((launch + 10)/7) * smooth(-launch/2);
+		float leap = state.crawlerAirborne ? smooth(launch/2) * smooth((14 - launch)/4) : 0;
+		float settle = state.crawlerAirborne ? 0 : smooth(launch/3) * smooth((18 - launch)/6);
+		float crouch = brace + .55f*settle;
+		body.y += .7f*crouch - .4f*leap;
+		body.getChild("heart").y -= 2.3f*smooth((open - .35f)/.65f);
+
+		// Alternate two tripods. Move feet forward (-Z) on the lifted half-cycle.
+		float walk = 1 - smooth(ticks/4)*smooth((32 - ticks)/4);
+		float lift = (float)Math.sin(state.walkAnimationPos*.68f)*speed*walk;
 		for (int s = -1; s <= 1; s += 2) {
-			body.getChild("shell" + s).zRot += s*1.16f*open;
+			body.getChild("shell" + s).zRot += s*1.08f*open;
 			for (int i = -1; i <= 1; i++) {
 				var knee = body.getChild("knee" + s + "_" + i);
-				float stride = step*s*(i == 0 ? -1 : 1);
-				knee.yRot = -.54f*s*i + stride*.3f;
-				knee.zRot -= s*(Math.max(0, stride)*.32f + open*.15f);
+				int tripod = s*(i == 0 ? -1 : 1);
+				float raise = Math.max(0, -lift*tripod);
+				knee.yRot = s*(-.54f*i + step*walk*tripod*.22f - .18f*i*leap);
+				knee.y -= .28f*crouch + .47f*raise + .45f*leap;
+				knee.getChild("foot").zRot -= s*(.23f*crouch + .19f*raise + .41f*leap);
 			}
 		}
 	}

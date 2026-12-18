@@ -44,7 +44,7 @@ public class SensitiveMob extends PathfinderMob {
 	private static final EntityDataAccessor<Integer> KNOCK = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
 	static final int KNOCK_DURATION = 14;
 	static final int REACTION_DURATION = 40;
-	static final int JUMP_TICK = 24;
+	static final int CRAWLER_LAUNCH_TICK = 16;
 	static final int WAVE_TICK = 20;
 	private static final int INVESTIGATION_DURATION = 60;
 	private static final double WAVE_RANGE_SQUARED = 36;
@@ -55,6 +55,7 @@ public class SensitiveMob extends PathfinderMob {
 	private boolean strongPulse;
 	private long pulseUntil;
 	private long pulseRevision;
+	private boolean crawlerInFlight;
 
 	SensitiveMob(EntityType<? extends SensitiveMob> type, Level level, SensitiveKind kind) {
 		super(type, level);
@@ -89,6 +90,12 @@ public class SensitiveMob extends PathfinderMob {
 		return entityData.get(REACTION);
 	}
 
+	/** Elapsed attack phase, shared by the shell animation and the leap. Zero is idle. */
+	public int crawlerAttackTicks() {
+		int remaining = reactionTicks();
+		return kind == SensitiveKind.CRAWLER && remaining > 0 ? REACTION_DURATION + 1 - remaining : 0;
+	}
+
 	public int knockTicks() {
 		return entityData.get(KNOCK);
 	}
@@ -119,6 +126,7 @@ public class SensitiveMob extends PathfinderMob {
 
 	void hear(Vec3 origin, UUID caster, boolean strong) {
 		boolean reacting = reactionTicks() > 0 && pulseOrigin != null;
+		if (reacting && crawlerAttackTicks() >= CRAWLER_LAUNCH_TICK) return;
 		if (reacting && !strong && strongPulse) return;
 		// Preserve a windup if a second caster sends a pulse of the same strength from farther away.
 		if (reacting && strong == strongPulse && distanceToSqr(pulseOrigin) <= distanceToSqr(origin)) return;
@@ -128,18 +136,32 @@ public class SensitiveMob extends PathfinderMob {
 		pulseUntil = level().getGameTime() + REACTION_DURATION;
 		pulseRevision++;
 		entityData.set(REACTION, REACTION_DURATION);
+		if (kind == SensitiveKind.CRAWLER) playSound(VeldarSound.CRAWLER_OPEN.event(), 0.85F, 1);
 	}
 
 	@Override
 	public void tick() {
+		Vec3 before = kind == SensitiveKind.CRAWLER ? position() : null;
 		super.tick();
 		if (!(level() instanceof ServerLevel level)) return;
 		int ticks = remainingReaction(level);
 		entityData.set(REACTION, ticks);
+		if (!isAlive() || ticks == 0) crawlerInFlight = false;
+		if (crawlerInFlight && before != null) checkCrawlerContact(level, before);
 		if (ticks == 0 && (kind != SensitiveKind.FACELESS || !withinInvestigationWindow())) {
 			pulseOrigin = null;
 			pulseCaster = null;
 		}
+	}
+
+	private void checkCrawlerContact(ServerLevel level, Vec3 before) {
+		ServerPlayer caster = attackableCaster(level);
+		if (caster != null && position().subtract(before).horizontalDistanceSqr() > 1.0E-6
+				&& getBoundingBox().intersects(caster.getBoundingBox())) {
+			doHurtTarget(level, caster);
+			crawlerInFlight = false;
+		}
+		if (onGround() || horizontalCollision) crawlerInFlight = false;
 	}
 
 	private int remainingReaction(Level level) {
@@ -251,13 +273,14 @@ public class SensitiveMob extends PathfinderMob {
 					}
 				}
 				case CRAWLER -> {
-					if (ticks == JUMP_TICK) {
+					int elapsed = REACTION_DURATION + 1 - ticks;
+					if (elapsed <= CRAWLER_LAUNCH_TICK) holdAndFace(pulseOrigin, 25);
+					if (elapsed == CRAWLER_LAUNCH_TICK && onGround()) {
 						ServerPlayer caster = attackableCaster(level);
 						if (caster != null) setTarget(caster);
-						if (onGround()) {
-							Vec3 direction = pulseOrigin.subtract(position()).multiply(1, 0, 1).normalize();
-							setDeltaMovement(direction.scale(0.65).add(0, 0.42, 0));
-						}
+						Vec3 direction = pulseOrigin.subtract(position()).multiply(1, 0, 1).normalize();
+						setDeltaMovement(direction.scale(0.65).add(0, 0.42, 0));
+						crawlerInFlight = true;
 					}
 				}
 				case FOLDER -> {

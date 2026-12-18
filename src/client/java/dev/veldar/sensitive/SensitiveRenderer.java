@@ -32,6 +32,8 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		boolean trader;
 		int infection;
 		float reaction;
+		float crawlerTicks;
+		boolean crawlerAirborne;
 		float knock;
 		float swing;
 		float flash;
@@ -98,12 +100,19 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		state.trader = mob.trader();
 		state.infection = infection(mob.getUUID());
 		state.reaction = Math.max(0, mob.reactionTicks() - partialTick);
+		int attack = mob.crawlerAttackTicks();
+		state.crawlerTicks = attack == 0 ? 0 : attack + partialTick;
+		state.crawlerAirborne = attack >= SensitiveMob.CRAWLER_LAUNCH_TICK && !mob.onGround();
 		state.swing = mob.getSwingAnimation(partialTick);
 		state.knock = Math.max(0, mob.knockTicks() - partialTick);
-		if (mob.kind() == SensitiveKind.FACELESS && state.knock > 0 && state.reaction == 0) {
-			// A stationary mob's body can lag behind the server-facing yaw for both taps.
+		if (attack > 0 || (mob.kind() == SensitiveKind.FACELESS && state.knock > 0 && state.reaction == 0)) {
+			// A stationary mob's body can lag behind the server-facing yaw during a tell.
 			state.bodyRot = mob.getYRot(partialTick);
 			state.yRot = Mth.wrapDegrees(mob.getViewYRot(partialTick) - state.bodyRot);
+		}
+		if (mob.kind() == SensitiveKind.CRAWLER) {
+			state.flash = Math.clamp(Math.min(state.crawlerTicks/10, (SensitiveMob.REACTION_DURATION - state.crawlerTicks)/10), 0, 1);
+			return;
 		}
 		float elapsed = SensitiveMob.REACTION_DURATION - state.reaction;
 		state.flash = Math.clamp(Math.min(elapsed / 2, (14 - elapsed) / 12), 0, 1);

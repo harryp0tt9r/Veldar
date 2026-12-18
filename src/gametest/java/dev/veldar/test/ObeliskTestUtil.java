@@ -98,7 +98,7 @@ public final class ObeliskTestUtil {
 		return make(level, owner, lower, level.getServer().overworld().getGameTime(), stacks);
 	}
 
-	static Grave make(ServerLevel level, ServerPlayer owner, BlockPos lower, long gameTime, ItemStack... stacks) {
+	public static Grave make(ServerLevel level, ServerPlayer owner, BlockPos lower, long gameTime, ItemStack... stacks) {
 		Grave grave = record(level, owner, lower, gameTime, stacks);
 		if (!grave.placeBlocks(level)) throw new IllegalStateException("the obelisk's blocks were not placed at " + lower);
 		return grave;

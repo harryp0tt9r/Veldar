@@ -4,6 +4,11 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import dev.veldar.fx.VeldarSound;
+import dev.veldar.sensitive.CrawlerPose;
+import net.minecraft.client.sounds.SoundEventListener;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.veldar.sensitive.SensitiveKind;
@@ -55,6 +60,7 @@ public final class SensitiveGalleryClientGameTest implements FabricClientGameTes
 			try {
 				camera(context, world, base.east(18), 0, 10.5, 2.15);
 				shot(context, "sensitive_gate");
+				for (int variant = 0; variant < 3; variant++) crawler(context, world, base.east(26), variant);
 				for (int stage = 0; stage <= 2; stage++) {
 					int variant = stage;
 					String prefix = List.of("sensitive_", "tainted_", "warped_").get(stage);
@@ -97,6 +103,72 @@ public final class SensitiveGalleryClientGameTest implements FabricClientGameTes
 				context.getInput().pressKey(InputConstants.KEY_F1);
 				context.runOnClient(mc -> mc.options.fov().set(fov));
 			}
+		}
+	}
+
+	private static void crawler(ClientGameTestContext context, TestSingleplayerContext world, BlockPos pos, int stage) {
+		String prefix = "crawler_" + stage + "_";
+		var mob = world.getServer().computeOnServer(server -> {
+			var level = world.getConnection().getServerPlayer().level();
+			var crawler = stand(level, pos.above(4), SensitiveKind.CRAWLER, 1, stage);
+			crawler.setNoGravity(true);
+			return crawler;
+		});
+		int id = mob.getId();
+		camera(context, world, pos.above(4), .3, .7, .4, -2.6);
+		shot(context, prefix + "below");
+		camera(context, world, pos.above(4), .3, .7, .4, 2.6);
+		shot(context, prefix + "above");
+		world.getServer().runOnServer(server -> {
+			mob.setNoGravity(false);
+			mob.snapTo(Vec3.atBottomCenterOf(pos), 0, 0);
+		});
+		camera(context, world, pos, 2.7, .2, .43);
+		shot(context, prefix + "side");
+		camera(context, world, pos, 1.3, 2.45, .45);
+		shot(context, prefix + "closed");
+		context.runOnClient(mc -> CrawlerPose.checkWalk(mc, (SensitiveMob) mc.level.getEntity(id)));
+		var closed = context.computeOnClient(mc -> CrawlerPose.read(mc, (SensitiveMob) mc.level.getEntity(id)));
+		var heard = new AtomicInteger();
+		SoundEventListener listener = (sound, data, range) -> {
+			if (VeldarSound.CRAWLER_OPEN.id().equals(sound.getIdentifier())) heard.incrementAndGet();
+		};
+		context.runOnClient(mc -> mc.getSoundManager().addListener(listener));
+		try {
+			world.getServer().runOnServer(server -> {
+				var player = world.getConnection().getServerPlayer();
+				mob.setNoAi(false);
+				SensitivePulses.emit(player.level(), Vec3.atBottomCenterOf(pos.south(4)), player.getUUID(), true);
+			});
+			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerAttackTicks() >= 4, 30);
+			shot(context, prefix + "opening");
+			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerAttackTicks() >= 11, 15);
+			context.runOnClient(mc -> {
+				var c = (SensitiveMob) mc.level.getEntity(id);
+				var open = CrawlerPose.read(mc, c);
+				if (heard.get() != 1 || c.crawlerAttackTicks() >= 16 || open.left() >= closed.left() - .7f
+						|| open.right() <= closed.right() + .7f || open.heart() >= closed.heart() - 1 || open.body() <= closed.body()) {
+					throw new AssertionError("warning " + heard + " at " + c.crawlerAttackTicks() + " " + closed + " -> " + open);
+				}
+			});
+			shot(context, prefix + "open");
+			aim(world, pos.south(1), -4.4, 2.3, 1.1, .45);
+			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.getY() > pos.getY() + .42
+				&& c.getZ() > pos.getZ() + .95 && CrawlerPose.read(mc, c).body() < closed.body(), 20);
+			shot(context, prefix + "jump");
+			aim(world, pos.south(3), -4, 1.6, .65, .55);
+			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.onGround()
+				&& c.crawlerAttackTicks() >= 22, 25);
+			shot(context, prefix + "landing");
+			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerAttackTicks() == 0, 45);
+			context.runOnClient(mc -> {
+				var rest = CrawlerPose.read(mc, (SensitiveMob) mc.level.getEntity(id));
+				if (Math.abs(rest.left() - closed.left()) + Math.abs(rest.right() - closed.right()) > .05f)
+					throw new AssertionError("shell did not close " + rest);
+			});
+		} finally {
+			context.runOnClient(mc -> mc.getSoundManager().removeListener(listener));
+			world.getServer().runOnServer(server -> mob.discard());
 		}
 	}
 
@@ -153,15 +225,25 @@ public final class SensitiveGalleryClientGameTest implements FabricClientGameTes
 
 	private static void camera(ClientGameTestContext context, TestSingleplayerContext world, BlockPos center,
 			double x, double z, double height) {
+		camera(context, world, center, x, z, height, .55);
+	}
+
+	private static void camera(ClientGameTestContext context, TestSingleplayerContext world, BlockPos center,
+			double x, double z, double height, double elevation) {
+		aim(world, center, x, z, height, elevation);
+		world.getConnection().waitForChunksRender();
+		context.waitTicks(15);
+	}
+
+	private static void aim(TestSingleplayerContext world, BlockPos center, double x, double z,
+			double height, double elevation) {
 		world.getServer().runOnServer(server -> {
 			var player = world.getConnection().getServerPlayer();
 			var target = Vec3.atBottomCenterOf(center).add(0, height, 0);
-			var feet = target.add(x, .55 - player.getEyeHeight(), z);
+			var feet = target.add(x, elevation - player.getEyeHeight(), z);
 			player.teleportTo(feet.x, feet.y, feet.z);
 			player.lookAt(EntityAnchorArgument.Anchor.EYES, target);
 		});
-		world.getConnection().waitForChunksRender();
-		context.waitTicks(15);
 	}
 
 	private static void shot(ClientGameTestContext context, String name) {

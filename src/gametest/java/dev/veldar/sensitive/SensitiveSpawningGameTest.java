@@ -1,25 +1,39 @@
 package dev.veldar.sensitive;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.mojang.serialization.JsonOps;
 
 import dev.veldar.artifact.Grant;
 import dev.veldar.data.HearthData;
+import dev.veldar.grave.ObeliskCorruption;
+import dev.veldar.test.ObeliskTestUtil;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.test.TestUtil;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import eu.pb4.graves.grave.GraveManager;
+import eu.pb4.graves.grave.GraveState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.Vec3;
 
@@ -103,6 +117,124 @@ public final class SensitiveSpawningGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(maxTicks = 120, padding = 64)
+	public void crawlerUsesCaveSurfaceNightAndActiveObelisk(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1)).above(12);
+		BlockPos cave = origin.south(8);
+		BlockPos obelisk = origin.west(48);
+		BlockPos outside = origin.east();
+		BlockPos soil = obelisk.east().below();
+		Map<BlockPos, BlockState> originalBlocks = new LinkedHashMap<>();
+		var connection = TestUtil.connect(level, Vec3.atBottomCenterOf(origin).add(0, 0, -30), "CrawlerHabitat");
+		var player = connection.player();
+		var chunk = ChunkPos.containing(obelisk);
+		var chunks = level.getChunkSource();
+		Runnable cleanup = () -> {
+			try {
+				// Leaving destroys every grave owned by this test connection, including a failed placement.
+				connection.leave();
+			} finally {
+				try {
+					if (originalBlocks.containsKey(soil)) ObeliskCorruption.forgetGround(level, soil);
+					originalBlocks.forEach(level::setBlockAndUpdate);
+				} finally {
+					chunks.removeTicketWithRadius(TicketType.FORCED, chunk, 1);
+				}
+			}
+		};
+		boolean scheduled = false;
+		try {
+			chunks.addTicketWithRadius(TicketType.FORCED, chunk, 1);
+			player.setGameMode(GameType.SURVIVAL);
+			for (BlockPos pos : List.of(origin, outside, origin.north(30))) {
+				placeFixtureBlock(level, originalBlocks, pos.below(), Blocks.STONE.defaultBlockState());
+			}
+			for (BlockPos pos : BlockPos.betweenClosed(cave.offset(-2, -1, -2), cave.offset(2, 2, 2))) {
+				if (pos.getY() == cave.getY() - 1 || pos.getY() == cave.getY() + 2
+					|| Math.abs(pos.getX() - cave.getX()) == 2 || Math.abs(pos.getZ() - cave.getZ()) == 2) {
+					placeFixtureBlock(level, originalBlocks, pos, Blocks.STONE.defaultBlockState());
+				}
+			}
+			placeFixtureBlock(level, originalBlocks, soil, Blocks.ROOTED_DIRT.defaultBlockState());
+			originalBlocks.put(obelisk, level.getBlockState(obelisk));
+			originalBlocks.put(obelisk.above(), level.getBlockState(obelisk.above()));
+			var grave = ObeliskTestUtil.make(level, player, obelisk, level.getGameTime() - 36_000, new ItemStack(Items.APPLE));
+			grave.enableEngine();
+			helper.assertTrue(GraveManager.INSTANCE.checkFresh(server, grave) && grave.getState() == GraveState.ROOTED,
+				"the obelisk roots before it has blackened any ground");
+			assertCrawlerSite(helper, origin, player, 6_000, false, "daylight surface without powered ground");
+			assertCrawlerSite(helper, origin, player, 18_000, true, "nighttime surface");
+
+			helper.startSequence().thenIdle(60).thenExecute(() -> {
+				try {
+					helper.assertTrue(level.getBrightness(LightLayer.SKY, cave) < 8, "cave lighting settled");
+					helper.assertTrue(level.getBlockState(soil).is(VeldarBlocks.BLACKENED_EARTH), "the obelisk blackened nearby soil");
+					assertCrawlerSite(helper, cave, player, 6_000, true, "dark cave during daylight");
+					assertCrawlerSite(helper, origin, player, 6_000, true, "48 blocks from an active obelisk");
+					assertCrawlerSite(helper, outside, player, 6_000, false, "49 blocks from an active obelisk");
+					ObeliskCorruption.cleanse(level, grave);
+					assertCrawlerSite(helper, origin, player, 6_000, false, "48 blocks from a cleansed obelisk");
+				} finally {
+					cleanup.run();
+				}
+			}).thenSucceed();
+			scheduled = true;
+		} finally {
+			if (!scheduled) cleanup.run();
+		}
+	}
+
+	private static void placeFixtureBlock(ServerLevel level, Map<BlockPos, BlockState> originals, BlockPos pos, BlockState state) {
+		originals.putIfAbsent(pos.immutable(), level.getBlockState(pos));
+		level.setBlockAndUpdate(pos, state);
+	}
+
+	private static void assertCrawlerSite(GameTestHelper helper, BlockPos pos, ServerPlayer player,
+										  long time, boolean expected, String condition) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		var clocks = server.clockManager();
+		var clock = level.dimensionType().defaultClock().orElseThrow();
+		long savedTime = clocks.getInstance(clock).totalTicks();
+		var rules = level.getGameRules();
+		boolean monsters = rules.get(GameRules.SPAWN_MONSTERS);
+		boolean mobSpawning = rules.get(GameRules.SPAWN_MOBS);
+		var difficulty = level.getDifficulty();
+		var hearth = HearthData.get(server);
+		var oldPoint = hearth.point();
+		var oldKeeper = hearth.keeper();
+		var feet = Vec3.atBottomCenterOf(pos);
+		try {
+			clocks.setTotalTicks(clock, time);
+			level.updateSkyBrightness();
+			server.setDifficulty(Difficulty.NORMAL, true);
+			rules.set(GameRules.SPAWN_MONSTERS, true, server);
+			rules.set(GameRules.SPAWN_MOBS, true, server);
+			hearth.clear();
+			for (int distance : new int[] {23, 24, 56, 57}) {
+				player.snapTo(feet.add(0, 0, -distance));
+				var mob = SensitiveSpawning.tryAt(level, pos, player, List.of(player), List.of(), 0.02, 0.25);
+				try {
+					boolean inRange = distance >= 24 && distance <= 56;
+					helper.assertTrue(expected && inRange ? mob != null && mob.kind() == SensitiveKind.CRAWLER : mob == null,
+						condition + " at player distance " + distance);
+				} finally {
+					if (mob != null) mob.discard();
+				}
+			}
+		} finally {
+			player.snapTo(feet.add(0, 0, -30));
+			hearth.restore(oldPoint, oldKeeper);
+			rules.set(GameRules.SPAWN_MONSTERS, monsters, server);
+			rules.set(GameRules.SPAWN_MOBS, mobSpawning, server);
+			server.setDifficulty(difficulty, true);
+			clocks.setTotalTicks(clock, savedTime);
+			level.updateSkyBrightness();
+		}
+	}
+
 	@GameTest
 	public void worldSlotsSurviveUnloadAndRestart(GameTestHelper helper) {
 		var data = new SensitivePopulation();
@@ -171,17 +303,20 @@ public final class SensitiveSpawningGameTest {
 
 	@GameTest
 	public void speciesUseSeparateHabitatRules(GameTestHelper helper) {
-		var ordinary = new SensitiveHabitat(false, false, false, false, false, false, false, 0);
-		var ruins = new SensitiveHabitat(true, true, true, true, false, false, false, 0);
-		var cave = new SensitiveHabitat(false, false, false, false, false, true, false, 0);
-		var atNight = new SensitiveHabitat(false, false, false, false, false, false, true, 0);
-		var rooted = new SensitiveHabitat(false, false, false, false, false, false, false, 42);
+		var ordinary = new SensitiveHabitat(false, false, false, false, false, false, false, true, 0);
+		var ruins = new SensitiveHabitat(true, true, true, true, false, false, false, true, 0);
+		var cave = new SensitiveHabitat(false, false, false, false, false, true, false, false, 0);
+		var atNight = new SensitiveHabitat(false, false, false, false, false, false, true, true, 0);
+		var coveredAtNight = new SensitiveHabitat(false, false, false, false, false, false, true, false, 0);
+		var rooted = new SensitiveHabitat(false, false, false, false, false, false, false, true, 42);
 		helper.assertTrue(ordinary.baseChance(SensitiveKind.FACELESS) > 0
 			&& ruins.baseChance(SensitiveKind.FACELESS) > ordinary.baseChance(SensitiveKind.FACELESS), "Faceless favor settlement ruins");
 		helper.assertTrue(ruins.baseChance(SensitiveKind.WATCHMAN) > 0 && ordinary.baseChance(SensitiveKind.WATCHMAN) == 0,
 			"Watchmen require military ruins");
 		helper.assertTrue(cave.baseChance(SensitiveKind.CRAWLER) > atNight.baseChance(SensitiveKind.CRAWLER)
 			&& atNight.baseChance(SensitiveKind.CRAWLER) > 0 && rooted.baseChance(SensitiveKind.CRAWLER) > 0, "Crawlers can use three habitats");
+		helper.assertTrue(coveredAtNight.baseChance(SensitiveKind.CRAWLER) == 0,
+			"a roofed site that is too bright to be a cave is not nighttime surface");
 		helper.assertTrue(ruins.baseChance(SensitiveKind.FOLDER) > 0 && rooted.baseChance(SensitiveKind.FOLDER) > 0
 			&& ordinary.baseChance(SensitiveKind.FOLDER) == 0, "Folders require magic ruins or an active root");
 		helper.assertTrue(ordinary.baseChance(SensitiveKind.LOST) == 0 && ruins.baseChance(SensitiveKind.LOST) > 0,

@@ -11,7 +11,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.Structure;
 
 record SensitiveHabitat(boolean settlementRuin, boolean militaryRuin, boolean magicalRuin, boolean abandonedHome,
-						boolean road, boolean cave, boolean night, int obeliskPower) {
+						boolean road, boolean cave, boolean night, boolean openSky, int obeliskPower) {
 	private static final TagKey<Structure> SETTLEMENT_RUINS = structureTag("settlement_ruins");
 	private static final TagKey<Structure> MILITARY_RUINS = structureTag("military_ruins");
 	private static final TagKey<Structure> MAGICAL_RUINS = structureTag("magical_ruins");
@@ -51,14 +51,14 @@ record SensitiveHabitat(boolean settlementRuin, boolean militaryRuin, boolean ma
 			}
 		}
 		return new SensitiveHabitat(settlement, military, magical, home, chunk.getBlockState(pos.below()).is(ROADS),
-			cave, level.isDarkOutside(), obeliskPower);
+			cave, level.isDarkOutside(), level.canSeeSky(pos), obeliskPower);
 	}
 
 	double baseChance(SensitiveKind kind) {
 		return switch (kind) {
 			case FACELESS -> settlementRuin ? 0.24 : 0.012;
 			case WATCHMAN -> militaryRuin ? 0.18 : 0;
-			case CRAWLER -> cave ? 0.14 : (night || obeliskPower > 0 ? 0.05 : 0);
+			case CRAWLER -> cave ? 0.14 : ((night && openSky) || obeliskPower > 0 ? 0.05 : 0);
 			case FOLDER -> magicalRuin || obeliskPower > 0 ? 0.12 : 0;
 			case LOST -> road || abandonedHome ? 0.12 : 0;
 		};

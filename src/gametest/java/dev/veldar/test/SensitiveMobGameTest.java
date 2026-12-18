@@ -236,6 +236,155 @@ public final class SensitiveMobGameTest {
 		});
 	}
 
+	@GameTest(maxTicks = 70, padding = 20)
+	public void crawlerHitsCasterInOneBlockWideCave(GameTestHelper helper) {
+		crawlerArena(helper);
+		for (int x = 0; x < 8; x++) {
+			for (int y = 1; y <= 2; y++) {
+				helper.setBlock(new BlockPos(x, y, 2), Blocks.STONE);
+				helper.setBlock(new BlockPos(x, y, 4), Blocks.STONE);
+			}
+		}
+
+		var connection = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(connection::leave);
+		ServerPlayer caster = connection.player();
+		place(helper, caster, new Vec3(5.5, 1, 3.5));
+		SensitiveMob crawler = spawn(helper, SensitiveKind.CRAWLER, new Vec3(2.5, 1, 3.5));
+		Vec3 start = crawler.position();
+		float health = caster.getHealth();
+		double width = crawler.getBbWidth();
+		double height = crawler.getBbHeight();
+
+		helper.runAfterDelay(2, () -> TestUtil.withMasters(helper, () -> {
+			prepare(helper, caster, new Vec3(5.5, 1, 3.5));
+			press(helper, caster, PowerKey.X, Outcome.FIRED);
+		}, "windfall"));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() > 0, "shell starts to open"))
+			.thenExecuteFor(10, () -> {
+				helper.assertTrue(crawler.distanceToSqr(start) < 0.01 && caster.getHealth() == health,
+					"the warning holds the Crawler in place before damage");
+				helper.assertTrue(crawler.getBbWidth() == width && crawler.getBbHeight() == height,
+					"opening the shell does not change the collision box");
+			})
+			.thenWaitUntil(() -> helper.assertTrue(crawler.getY() > start.y + 0.3 && crawler.distanceToSqr(start) > 0.25,
+				"the Crawler leaves the cave floor and moves toward the pulse"))
+			.thenWaitUntil(() -> helper.assertTrue(caster.getHealth() < health, "the leap hits the caster"))
+			.thenExecute(() -> {
+				var hit = caster.getLastDamageSource();
+				helper.assertTrue(crawler.crawlerAttackTicks() > 0 && hit != null && hit.getEntity() == crawler,
+					"damage during the attack comes from the lunging Crawler");
+				crawler.discard();
+			}).thenSucceed();
+	}
+
+	@GameTest(maxTicks = 70, padding = 20)
+	public void crawlerMissesCasterAfterSidestepAndIgnoresFartherCaster(GameTestHelper helper) {
+		crawlerArena(helper);
+		var connection = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(connection::leave);
+		helper.runBeforeTestEnd(second::leave);
+		ServerPlayer caster = connection.player();
+		ServerPlayer other = second.player();
+		place(helper, caster, new Vec3(1.5, 1, 3.5));
+		place(helper, other, new Vec3(7.5, 1, 3.5));
+		SensitiveMob crawler = spawn(helper, SensitiveKind.CRAWLER, new Vec3(4.25, 1, 3.5));
+		Vec3 start = crawler.position();
+		Vec3 origin = caster.position();
+		Vec3 direction = origin.subtract(start).normalize();
+		float health = caster.getHealth();
+		float otherHealth = other.getHealth();
+
+		helper.runAfterDelay(2, () -> {
+			SensitivePulses.committed(caster, helper.getLevel(), origin, 10);
+			SensitivePulses.committed(other, helper.getLevel(), other.position(), 10);
+		});
+		helper.runAfterDelay(10, () -> place(helper, caster, new Vec3(1.5, 1, 5.5)));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(crawler.position().subtract(start).dot(direction) > 1.5,
+				"the Crawler leaps toward the original, nearer pulse on its opposite side"))
+			.thenExecuteFor(18, () -> {
+				helper.assertTrue(caster.getHealth() == health && other.getHealth() == otherHealth,
+					"the leap misses the sidestepping caster and does not attack the second player");
+			})
+			.thenExecute(crawler::discard)
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 70, padding = 20)
+	public void crawlerHitsLowCeilingAndStopsAtWall(GameTestHelper helper) {
+		crawlerArena(helper);
+		for (int x = 2; x <= 3; x++) {
+			helper.setBlock(new BlockPos(x, 2, 3), Blocks.STONE);
+		}
+		helper.setBlock(new BlockPos(4, 1, 3), Blocks.STONE);
+		helper.setBlock(new BlockPos(4, 2, 3), Blocks.STONE);
+
+		var connection = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(connection::leave);
+		ServerPlayer caster = connection.player();
+		place(helper, caster, new Vec3(5.5, 1, 3.5));
+		SensitiveMob crawler = spawn(helper, SensitiveKind.CRAWLER, new Vec3(2.5, 1, 3.5));
+		Vec3 start = crawler.position();
+		Vec3 towardWall = helper.absoluteVec(new Vec3(4, 1, 3.5)).subtract(start).normalize();
+		float health = caster.getHealth();
+
+		helper.runAfterDelay(2, () -> SensitivePulses.committed(caster, helper.getLevel(), caster.position(), 10));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(crawler.position().subtract(start).dot(towardWall) > 0.3,
+				"the Crawler moves into the low passage"))
+			.thenExecuteFor(15, () -> {
+				var offset = crawler.position().subtract(start);
+				helper.assertTrue(offset.y <= 0.251 && offset.dot(towardWall) <= 1.5 - crawler.getBbWidth() / 2 + 0.001,
+					"collision clips the leap against the ceiling and wall");
+				helper.assertTrue(caster.getHealth() == health, "the leap causes no damage through a wall");
+			})
+			.thenExecute(crawler::discard)
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 70, padding = 20)
+	public void crawlerCanBeHurtClosedAndCannotHitAfterDyingInFlight(GameTestHelper helper) {
+		crawlerArena(helper);
+		var connection = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(connection::leave);
+		ServerPlayer caster = connection.player();
+		place(helper, caster, new Vec3(6.5, 1, 3.5));
+		var level = helper.getLevel();
+		SensitiveMob crawler = spawn(helper, SensitiveKind.CRAWLER, new Vec3(2.5, 1, 3.5));
+		float crawlerHealth = crawler.getHealth();
+		float casterHealth = caster.getHealth();
+		double floorY = crawler.getY();
+		helper.assertTrue(crawler.crawlerAttackTicks() == 0
+			&& crawler.hurtServer(level, level.damageSources().generic(), 1)
+			&& crawler.getHealth() < crawlerHealth, "the closed shell can take a hit");
+
+		helper.runAfterDelay(2, () -> SensitivePulses.committed(caster, level, caster.position(), 10));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(crawler.getY() > floorY + 0.3
+				&& crawler.crawlerAttackTicks() > 0, "the Crawler is airborne before contact"))
+			.thenExecute(() -> {
+				var velocity = crawler.getDeltaMovement();
+				var ahead = crawler.position().add(velocity.multiply(1, 0, 1).normalize().scale(0.9));
+				caster.setPos(ahead.x, floorY, ahead.z);
+				helper.assertTrue(caster.getHealth() == casterHealth && !crawler.getBoundingBox().intersects(caster.getBoundingBox()),
+					"the Crawler has not made contact");
+				helper.assertTrue(crawler.hurtServer(level, level.damageSources().genericKill(), 100) && !crawler.isAlive(),
+					"the Crawler dies in flight");
+				crawler.setDeltaMovement(velocity);
+			})
+			.thenExecuteFor(8, () -> helper.assertTrue(caster.getHealth() == casterHealth, "a dead Crawler cannot hit"))
+			.thenSucceed();
+	}
+
+	private static void crawlerArena(GameTestHelper helper) {
+		for (BlockPos floor : BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(7, 0, 6))) {
+			helper.setBlock(floor, Blocks.STONE);
+		}
+	}
+
 	private static void prepare(GameTestHelper helper, ServerPlayer player, Vec3 position) {
 		place(helper, player, position);
 		player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", player.nameAndId(), 2));
