@@ -7,7 +7,9 @@
 	"entrypoints": {
 		"main": ["dev.veldar.test.CrystalShardFixtures"],
 		"fabric-gametest": [
+			"dev.veldar.sensitive.SensitiveSpawningGameTest",
 			"dev.veldar.test.VeldarGameTest",
+			"dev.veldar.test.SensitiveMobGameTest",
 			"dev.veldar.test.ComponentsGameTest",
 			"dev.veldar.test.PersistenceGameTest",
 			"dev.veldar.test.FrameGameTest",
@@ -27,6 +29,7 @@
 			"dev.veldar.test.MemoryGameTest",
 			"dev.veldar.test.MemoryHooksGameTest",
 			"dev.veldar.test.ManaStatsGameTest",
+			"dev.veldar.test.EtherReturnGameTest",
 			"dev.veldar.test.ChillGameTest",
 			"dev.veldar.test.DispatchGameTest",
 			"dev.veldar.test.AbilityPreferencesGameTest",
@@ -109,6 +112,7 @@
 			"dev.veldar.starfall.StarRoadChunkGameTest"
 		],
 		"fabric-client-gametest": [
+			"dev.veldar.test.SensitiveGalleryClientGameTest",
 			"dev.veldar.test.CraftingStationsClientGameTest",
 			"dev.veldar.test.EtherConsumableClientGameTest",
 			"dev.veldar.test.CrystalChargingClientGameTest",

@@ -12,6 +12,7 @@ import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -33,6 +34,7 @@ import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerPreferences.Choice;
 import dev.veldar.rumble.Contour;
+import dev.veldar.sensitive.SensitiveKind;
 
 @SuppressWarnings("UnstableApiUsage")
 public class StageEightContourGameTest {
@@ -57,9 +59,17 @@ public class StageEightContourGameTest {
 			KeyPressHandler.handle(player, PowerKey.H);
 			helper.assertTrue(BlockBreaker.jobsOf(player).isEmpty(), "an unacknowledged contour changes nothing");
 
-			player.setShiftKeyDown(true);
-			KeyPressHandler.handle(player, PowerKey.H);
-			player.setShiftKeyDown(false);
+			var witness = SensitiveKind.LOST.type().create(level, EntitySpawnReason.COMMAND);
+			witness.snapTo(player.position().add(0, 2, 0));
+			level.addFreshEntity(witness);
+			try {
+				player.setShiftKeyDown(true);
+				KeyPressHandler.handle(player, PowerKey.H);
+				helper.assertTrue(witness.reactionTicks() == 0, "canceling a live Contour preview emits no pulse");
+			} finally {
+				player.setShiftKeyDown(false);
+				witness.discard();
+			}
 			ContourPreviewPayload preview = scene.preview(helper);
 			helper.assertFalse(old.preview().equals(preview.preview()), "canceling and reopening issues a fresh preview ID");
 

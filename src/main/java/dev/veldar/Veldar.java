@@ -8,6 +8,9 @@ import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import dev.veldar.sensitive.SensitiveKind;
+import dev.veldar.sensitive.SensitiveSpawning;
+import dev.veldar.sensitive.EtherReturn;
 import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
 import dev.veldar.channel.ChannelService;
@@ -105,6 +108,9 @@ public class Veldar implements ModInitializer {
 		VeldarCreativeTab.init();
 		Protection.init();
 		VeldarAttachments.init();
+		SensitiveKind.register();
+		SensitiveSpawning.register();
+		EtherReturn.register();
 		// Payload types before any receiver, then the version handshake on them
 		VeldarNetworking.init();
 		VersionCheck.init();

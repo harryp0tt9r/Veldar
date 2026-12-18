@@ -67,6 +67,10 @@ public final class VeldarItems {
 	public static final Item PEDESTAL = Registry.register(BuiltInRegistries.ITEM, PEDESTAL_KEY,
 		new net.minecraft.world.item.BlockItem(VeldarBlocks.PEDESTAL, new Item.Properties().setId(PEDESTAL_KEY).useBlockDescriptionPrefix()));
 
+	public static final Item RISEN_ASH = register("risen_ash", Item::new, new Item.Properties());
+	public static final Item SENSITIVE_THREAD = register("sensitive_thread", Item::new, new Item.Properties());
+	public static final Item CHIME = register("chime", Item::new, new Item.Properties());
+	public static final Item TEAR = register("tear", Item::new, new Item.Properties());
 	public static final Item CRYSTAL_POWDER = register("crystal_powder", Item::new, new Item.Properties());
 	public static final Item SMALL_FOUNDRY = craftingStation("small_foundry", VeldarBlocks.SMALL_FOUNDRY);
 	public static final Item MAGICAL_WORKBENCH = craftingStation("magical_workbench", VeldarBlocks.MAGICAL_WORKBENCH);

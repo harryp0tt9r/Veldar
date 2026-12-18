@@ -1,0 +1,93 @@
+package dev.veldar.sensitive;
+
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.geom.ModelPart;
+
+/** Same articulated mesh in both passes. The server owns the turn, jump and wave timing. */
+final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
+	private final SensitiveKind kind;
+	private final ModelPart body;
+
+	SensitiveModel(SensitiveKind kind) {
+		super(SensitiveMesh.bake(kind));
+		this.kind = kind;
+		body = root.getChild("body");
+	}
+
+	@Override
+	public void setupAnim(SensitiveRenderer.State state) {
+		super.setupAnim(state);
+		float elapsed = SensitiveMob.REACTION_DURATION - state.reaction;
+		float speed = Math.min(1, state.walkAnimationSpeed);
+		float step = (float)Math.cos(state.walkAnimationPos * .68f) * speed;
+		if (kind == SensitiveKind.CRAWLER) {
+			crawl(step, windup(elapsed, SensitiveMob.REACTION_DURATION - SensitiveMob.JUMP_TICK));
+			return;
+		}
+
+		float look = (float)Math.toRadians(state.yRot);
+		var head = body.getChild("head");
+		head.yRot = look;
+		head.xRot += (float)Math.toRadians(state.xRot);
+		if (kind == SensitiveKind.FACELESS) {
+			body.getChild("trader").visible = state.trader;
+			body.getChild("smith").visible = !state.trader;
+			if (state.reaction > 0) step = 0;
+		}
+		if (kind == SensitiveKind.FOLDER) unfold(windup(elapsed, SensitiveMob.REACTION_DURATION - SensitiveMob.WAVE_TICK));
+		if (kind == SensitiveKind.LOST || kind == SensitiveKind.FOLDER) {
+			body.getChild("cape").xRot += Math.abs(step) * .24f;
+		}
+		for (int s = -1; s <= 1; s += 2) {
+			root.getChild("leg" + s).xRot += step*s*.72f;
+			var arm = body.getChild("arm" + s);
+			if (kind == SensitiveKind.LOST && s == 1) {
+				arm.xRot -= step*.14f;
+				arm.getChild("hand").getChild("lamp").xRot += step*.24f + .05f*(float)Math.sin(state.ageInTicks*.13f);
+			} else {
+				arm.xRot -= step*s*.55f;
+			}
+			if (kind == SensitiveKind.WATCHMAN) {
+				var plate = body.getChild("plate" + s);
+				float lift = windup(elapsed, 10);
+				plate.zRot += s*.4f*lift;
+				plate.yRot = look*lift;
+				plate.xRot += .28f*lift;
+			}
+		}
+	}
+
+	private static float windup(float elapsed, int release) {
+		return Math.clamp(Math.min(elapsed / (release * .65f), (release + 8 - elapsed) / 8), 0, 1);
+	}
+
+	private void unfold(float open) {
+		var seal = body.getChild("seal");
+		seal.visible = open < .95f;
+		seal.xScale = seal.yScale = 1 - open;
+		var core = body.getChild("core");
+		core.visible = open > .1f;
+		core.z -= 2.6f*open;
+		core.xScale = core.yScale = core.zScale = open;
+		for (int i = 0; i < 5; i++) {
+			var pivot = body.getChild("pivot" + i);
+			pivot.zRot += open*.32f;
+			var petal = pivot.getChild("petal");
+			petal.y += open*1.5f;
+			petal.xRot -= open*1.32f;
+		}
+	}
+
+	private void crawl(float step, float open) {
+		body.y += .8f*open;
+		for (int s = -1; s <= 1; s += 2) {
+			body.getChild("shell" + s).zRot += s*1.16f*open;
+			for (int i = -1; i <= 1; i++) {
+				var knee = body.getChild("knee" + s + "_" + i);
+				float stride = step*s*(i == 0 ? -1 : 1);
+				knee.yRot = -.54f*s*i + stride*.3f;
+				knee.zRot -= s*(Math.max(0, stride)*.32f + open*.15f);
+			}
+		}
+	}
+}

@@ -222,6 +222,19 @@ public final class ObeliskCorruption {
 		return cells(work(level), grave).size();
 	}
 
+	/** Strongest powered source still associated with blackened ground in loaded chunks. */
+	public static int activePowerNear(ServerLevel level, Vec3 point, double radius) {
+		if (!enabled(ObeliskCorruptionData.get(level.getServer()))) return 0;
+		int power = 0;
+		for (Grave grave : GravesApi.getGravesNear(level.dimension().identifier(), point.x, point.y, point.z, radius)) {
+			if (!grave.isEngine() || grave.isRemoved() || grave.getState() != GraveState.ROOTED
+				|| grave.getPower() <= power || distanceSquared(grave, point) > radius * radius
+				|| !ticking(level, grave.getLocation().blockPos()) || blackenedCount(level, grave) == 0) continue;
+			power = grave.getPower();
+		}
+		return power;
+	}
+
 	public static int furthest(ServerLevel level, Grave grave) {
 		BlockPos base = grave.getLocation().blockPos();
 		return cells(work(level), grave).stream().mapToInt(cell ->

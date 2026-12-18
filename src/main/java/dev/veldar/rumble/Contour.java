@@ -35,6 +35,7 @@ import dev.veldar.block.Columns;
 import dev.veldar.block.PlacedBlocks;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.sensitive.SensitivePulses;
 import dev.veldar.item.VeldarTags;
 import dev.veldar.mana.ManaService;
 import dev.veldar.net.ContourPreviewPayload;
@@ -220,6 +221,7 @@ public final class Contour implements PowerEffect {
 					if (how != BlockBreaker.End.GONE) SignService.set(player, POWER.withSuffix("_refused"), 40, 40, Sign.NO_NUMBER);
 				} else {
 					CooldownService.start(ctx);
+					SensitivePulses.committed(player, preview.level, Vec3.atCenterOf(preview.anchor), cost);
 					SignService.set(player, DONE, 50, 50, changed);
 				}
 			}

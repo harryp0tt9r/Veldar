@@ -31,6 +31,7 @@ import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.Columns;
 import dev.veldar.block.PlacedBlocks;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.sensitive.SensitivePulses;
 import dev.veldar.item.VeldarTags;
 import dev.veldar.mana.ManaService;
 import dev.veldar.path.PathCrawler;
@@ -132,6 +133,7 @@ public final class VeinWindow implements PowerEffect {
 				opened = true;
 				forget(player);
 				CooldownService.start(ctx);
+				SensitivePulses.committed(player, job.level(), Vec3.atCenterOf(target.pos()), cost);
 				SignService.set(player, OPENED, 45, 45, Sign.NO_NUMBER);
 			}
 

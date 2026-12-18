@@ -8,9 +8,11 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -21,6 +23,7 @@ import dev.veldar.Veldar;
 import dev.veldar.access.AccessResult;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.sensitive.SensitivePulses;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.LoadoutEntry;
@@ -267,6 +270,8 @@ public final class ChannelService {
 		}
 		ItemStack stack = player.getItemBySlot(entry.slot().equipmentSlot());
 		String refusal;
+		ServerLevel originLevel = player.level();
+		Vec3 origin = player.position();
 		boolean carried = false;
 		try {
 			refusal = refusalAtCompletion(player, entry);
@@ -289,6 +294,7 @@ public final class ChannelService {
 		}
 		// The live stack: its memory tier now cuts the cooldown, not the tier of the press
 		CooldownService.start(new PowerContext(player, stack, entry.slot(), entry.power(), entry.grant(), entry.grant().key(), started.held()));
+		SensitivePulses.committed(player, originLevel, origin, channel.charged() / 100);
 		try {
 			channel.behaviour().arrived(channel);
 		} finally {

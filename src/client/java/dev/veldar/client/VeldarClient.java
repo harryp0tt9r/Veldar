@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import eu.pb4.graves.registry.GraveBlockEntity;
 
 import dev.veldar.Veldar;
+import dev.veldar.sensitive.SensitiveRenderer;
 import dev.veldar.crafting.CraftingStations;
 import dev.veldar.crafting.CrystalChargerRenderer;
 import dev.veldar.crafting.FoundryScreen;
@@ -32,6 +33,7 @@ public class VeldarClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		MoteParticle.register();
+		SensitiveRenderer.register();
 		ArtifactTooltip.register();
 		MenuScreens.register(CraftingStations.FOUNDRY_MENU, FoundryScreen::new);
 		MenuScreens.register(CraftingStations.WORKBENCH_MENU, WorkbenchScreen::new);

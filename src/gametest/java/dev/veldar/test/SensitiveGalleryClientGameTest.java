@@ -1,0 +1,136 @@
+package dev.veldar.test;
+
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.veldar.sensitive.SensitiveKind;
+import dev.veldar.sensitive.SensitiveMob;
+import dev.veldar.sensitive.SensitivePulses;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+
+@SuppressWarnings("UnstableApiUsage")
+public final class SensitiveGalleryClientGameTest implements FabricClientGameTest {
+	@Override
+	public void runTest(ClientGameTestContext context) {
+		try (var world = context.worldBuilder().create()) {
+			world.getConnection().waitForChunksRender();
+			List<SensitiveMob> row = new ArrayList<>();
+			var base = world.getServer().computeOnServer(server -> {
+				var player = world.getConnection().getServerPlayer();
+				player.setGameMode(GameType.SPECTATOR);
+				var source = server.createCommandSourceStack().withSuppressedOutput();
+				server.getCommands().performPrefixedCommand(source, "time set 6000");
+				server.getCommands().performPrefixedCommand(source, "weather clear");
+				var origin = player.blockPosition().above(26);
+				var level = player.level();
+				for (var pos : BlockPos.betweenClosed(origin.offset(-12, -1, -4), origin.offset(29, -1, 12))) {
+					level.setBlockAndUpdate(pos, Blocks.CONCRETE.gray().defaultBlockState());
+				}
+				for (var pos : BlockPos.betweenClosed(origin.offset(-12, 0, -4), origin.offset(29, 8, -4))) {
+					level.setBlockAndUpdate(pos, Blocks.CONCRETE.lightGray().defaultBlockState());
+				}
+				stage(level, origin, row);
+				return origin;
+			});
+			int fov = context.computeOnClient(mc -> mc.options.fov().get());
+			context.runOnClient(mc -> mc.options.fov().set(35));
+			context.getInput().pressKey(InputConstants.KEY_F1);
+			try {
+				camera(context, world, base.east(18), 0, 10.5, 2.15);
+				shot(context, "sensitive_gate");
+				camera(context, world, base.west(4), .9, 3.75, 1.0);
+				shot(context, "sensitive_faceless");
+				camera(context, world, base, 0, 9.6, 1.4);
+				shot(context, "sensitive_day");
+				world.getServer().runOnServer(server -> {
+					var player = world.getConnection().getServerPlayer();
+					row.forEach(mob -> mob.setNoAi(false));
+					SensitivePulses.emit(player.level(), Vec3.atBottomCenterOf(base.south(8)), player.getUUID(), true);
+				});
+				context.waitTicks(11);
+				world.getServer().runOnServer(server -> row.forEach(mob -> mob.setNoAi(true)));
+				context.waitTicks(4);
+				shot(context, "sensitive_reaction");
+				world.getServer().runOnServer(server -> server.getCommands().performPrefixedCommand(
+					server.createCommandSourceStack().withSuppressedOutput(), "time set 18000"));
+				context.waitTicks(30);
+				shot(context, "sensitive_night");
+			} finally {
+				context.getInput().pressKey(InputConstants.KEY_F1);
+				context.runOnClient(mc -> mc.options.fov().set(fov));
+			}
+		}
+	}
+
+	private static void stage(ServerLevel level, BlockPos base, List<SensitiveMob> row) {
+		var kinds = List.of(SensitiveKind.FACELESS, SensitiveKind.FACELESS, SensitiveKind.WATCHMAN,
+			SensitiveKind.CRAWLER, SensitiveKind.FOLDER, SensitiveKind.LOST);
+		for (int i = 0; i < kinds.size(); i++) {
+			var mob = stand(level, base.east(i*2 - 5), kinds.get(i), 1);
+			mob.setTrader(i == 1);
+			row.add(mob);
+		}
+
+		// Same player-sized mannequin in each opening. Only the second guard has a test-only scale.
+		for (int h = 3; h <= 4; h++) {
+			var center = base.east(h == 3 ? 15 : 20);
+			for (int x = -2; x <= 3; x++) {
+				for (int y = 0; y <= h; y++) {
+					if (x == -2 || x == 3 || y == h) {
+						level.setBlockAndUpdate(center.offset(x, y, 0), Blocks.STONE_BRICKS.defaultBlockState());
+					}
+				}
+			}
+			var player = EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND);
+			player.snapTo(Vec3.atBottomCenterOf(center.west()), 0, 0);
+			level.addFreshEntity(player);
+			stand(level, center.east(), SensitiveKind.WATCHMAN, h == 3 ? 1 : 3.9 / 2.7);
+		}
+	}
+
+	private static SensitiveMob stand(ServerLevel level, BlockPos pos, SensitiveKind kind, double scale) {
+		var mob = kind.type().create(level, EntitySpawnReason.COMMAND);
+		mob.snapTo(Vec3.atBottomCenterOf(pos), 0, 0);
+		mob.setYHeadRot(0);
+		mob.setYBodyRot(0);
+		mob.getAttribute(Attributes.SCALE).setBaseValue(scale);
+		mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+		mob.setNoAi(true);
+		mob.setPersistenceRequired();
+		level.addFreshEntity(mob);
+		return mob;
+	}
+
+	private static void camera(ClientGameTestContext context, TestSingleplayerContext world, BlockPos center,
+			double x, double z, double height) {
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			var target = Vec3.atBottomCenterOf(center).add(0, height, 0);
+			var feet = target.add(x, .55 - player.getEyeHeight(), z);
+			player.teleportTo(feet.x, feet.y, feet.z);
+			player.lookAt(EntityAnchorArgument.Anchor.EYES, target);
+		});
+		world.getConnection().waitForChunksRender();
+		context.waitTicks(15);
+	}
+
+	private static void shot(ClientGameTestContext context, String name) {
+		if (!Files.isRegularFile(context.takeScreenshot(TestScreenshotOptions.of(name).withSize(1600, 900)))) {
+			throw new AssertionError("missing screenshot " + name);
+		}
+	}
+}

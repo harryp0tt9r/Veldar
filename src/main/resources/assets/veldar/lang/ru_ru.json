@@ -1,4 +1,13 @@
 {
+	"item.veldar.risen_ash": "Зола вставшего",
+	"item.veldar.sensitive_thread": "Чуткая нить",
+	"item.veldar.chime": "Звон",
+	"item.veldar.tear": "Слеза",
+	"entity.veldar.sensitive_faceless": "Пустолицый",
+	"entity.veldar.sensitive_watchman": "Дозорный",
+	"entity.veldar.sensitive_crawler": "Ползун",
+	"entity.veldar.sensitive_folder": "Складень",
+	"entity.veldar.sensitive_lost": "Заблудший",
 	"veldar.tooltip.master": "Вещь мастера · %s",
 	"veldar.tooltip.artifact": "Артефакт",
 	"veldar.tooltip.owner": "Владелец: %s",

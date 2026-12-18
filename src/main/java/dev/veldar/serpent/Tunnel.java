@@ -29,6 +29,7 @@ import dev.veldar.block.Columns;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaService;
+import dev.veldar.sensitive.SensitivePulses;
 import dev.veldar.path.PathCrawler;
 import dev.veldar.power.EffectResult;
 import dev.veldar.power.LoadoutEntry;
@@ -184,6 +185,7 @@ public final class Tunnel implements PowerEffect {
 		private @Nullable Message result;
 		private int usedNodes;
 		private int paid;
+		private boolean opened;
 
 		Work(PowerContext context, Discovery found, BlockPos start) {
 			this.context = context;
@@ -270,6 +272,10 @@ public final class Tunnel implements PowerEffect {
 
 		@Override
 		public void broken(BlockBreaker.Job job, BlockBreaker.Target target) {
+			if (!opened) {
+				opened = true;
+				SensitivePulses.committed(job.player(), job.level(), Vec3.atCenterOf(target.pos()), paid / 100);
+			}
 			paid = 0;
 			pending = null;
 		}

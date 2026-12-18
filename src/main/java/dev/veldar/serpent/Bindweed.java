@@ -29,6 +29,7 @@ import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.sensitive.SensitivePulses;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.mana.ManaHooks;
@@ -251,6 +252,7 @@ public final class Bindweed {
 		SignService.set(player, SignIds.BINDWEED, LIFETIME, LIFETIME, blocks(oreDistance(player, target)));
 		Ambience.BINDWEED_START.play(player);
 		created.visual.publish(player.position(), 0, LIFETIME, 0);
+		SensitivePulses.committed(ctx, searchCost / 100);
 		return EffectResult.pending();
 	}
 

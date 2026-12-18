@@ -13,6 +13,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
@@ -121,7 +122,11 @@ public final class ObeliskCorruptionGameTest {
 					Component.literal("the soil retains its sound"));
 				helper.assertValueEqual(level.getBlockState(stone).getSoundType(), Blocks.TUFF.defaultBlockState().getSoundType(),
 					Component.literal("the stone retains its sound"));
+				helper.assertTrue(ObeliskCorruption.activePowerNear(level, Vec3.atCenterOf(first), 4) == 100,
+					"a powered source with blackened ground can attract Sensitive mobs");
 				ObeliskCorruption.cleanse(level, a);
+				helper.assertTrue(ObeliskCorruption.activePowerNear(level, Vec3.atCenterOf(first), 4) == 0,
+					"a cleansed source stops attracting Sensitive mobs immediately");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(level.getBlockState(earth).is(Blocks.ROOTED_DIRT), "the first source restores only its record"))
 			.thenExecute(() -> {

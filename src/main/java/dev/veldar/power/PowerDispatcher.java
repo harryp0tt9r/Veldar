@@ -11,6 +11,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
@@ -38,6 +39,7 @@ import dev.veldar.master.Masters;
 import dev.veldar.power.DispatchReport.Outcome;
 import dev.veldar.power.DispatchReport.Step;
 import dev.veldar.serpent.Bindweed;
+import dev.veldar.sensitive.SensitivePulses;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues;
@@ -347,17 +349,26 @@ public final class PowerDispatcher {
 				}
 				return new Gate(Outcome.ON_COOLDOWN, ctx.stack(), access, Notice.cue(Cue.REFUSE));
 			}
-			int cost = freeUse || effect.managesPrice() ? 0 : ManaService.cost(ctx);
+			boolean managesPrice = effect.managesPrice();
+			int cost = freeUse || managesPrice ? 0 : ManaService.cost(ctx);
 			if (cost > 0) {
 				Gate refusal = manaRefusal(ctx, access, cost, effect.showsPressSign());
 				if (refusal != null) return refusal;
 			}
+			ServerLevel originLevel = player.level();
+			Vec3 origin = player.position();
+			int etherBefore = managesPrice ? ManaService.centi(player) : 0;
 			EffectResult result = effect.apply(ctx);
 			// A channel (0.2.13) took its price when it started and starts the cooldown when it completes: fired, nothing more here
 			if (result.isPending()) return new Gate(Outcome.FIRED, ctx.stack(), access, result.notice().orElse(null));
 			if (!result.succeeded()) return new Gate(Outcome.REFUSED, ctx.stack(), access, result.notice().orElse(null));
 			if (!freeUse) CooldownService.start(ctx);
 			if (cost > 0) ManaService.spend(player, cost * 100, power);
+			// Free alternate actions close an existing power. Published placeholders have no gameplay effect.
+			if (!freeUse && effect != PowerEffects.STUB) {
+				int strength = managesPrice ? Math.max(0, etherBefore - ManaService.centi(player)) / 100 : cost;
+				SensitivePulses.committed(player, originLevel, origin, strength);
+			}
 			return new Gate(Outcome.FIRED, ctx.stack(), access, result.notice().orElse(null));
 		}
 

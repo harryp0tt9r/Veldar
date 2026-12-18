@@ -1,0 +1,245 @@
+package dev.veldar.sensitive;
+
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
+import net.minecraft.client.model.geom.builders.PartDefinition;
+
+/** Material swatches in tools/gen_sensitive_textures.py. Boxes are anchored at top centre. */
+final class SensitiveMesh {
+	private static final int VOID = 0, DARK = 1, PLUM = 2, HIDE = 3, LINEN = 4, HEM = 5, WOOL = 6, APRON = 7;
+	private static final int IRON = 8, PLATE = 9, STEEL = 10, BRASS = 11, SHAWL = 12, WOOD = 13, SLATE = 14, GLOW = 15;
+	private static final int[] SIDES = {-1, 1};
+	private final CubeListBuilder boxes = CubeListBuilder.create();
+
+	private SensitiveMesh box(int material, float x, float y, float z, float width, float height, float depth) {
+		int u = material % 4 * 64 + Math.floorMod((int)(x * 7 + y * 3), 17);
+		int v = material / 4 * 32 + Math.floorMod((int)(z * 3 + x * 5), 6);
+		boxes.texOffs(u, v).addBox(x - width / 2, y, z - depth / 2, width, height, depth);
+		return this;
+	}
+
+	private PartDefinition at(PartDefinition parent, String name, float x, float y, float z) {
+		return at(parent, name, x, y, z, 0, 0);
+	}
+
+	private PartDefinition at(PartDefinition parent, String name, float x, float y, float z, float pitch, float roll) {
+		return parent.addOrReplaceChild(name, boxes, PartPose.offsetAndRotation(x, y, z, pitch, 0, roll));
+	}
+
+	static ModelPart bake(SensitiveKind kind) {
+		MeshDefinition mesh = new MeshDefinition();
+		var root = mesh.getRoot();
+		switch (kind) {
+			case WATCHMAN -> watchman(root);
+			case CRAWLER -> crawler(root);
+			case FACELESS, FOLDER, LOST -> wanderer(root, kind);
+		}
+		return LayerDefinition.create(mesh, 256, 128).bakeRoot();
+	}
+
+	private static void wanderer(PartDefinition root, SensitiveKind kind) {
+		boolean mage = kind == SensitiveKind.FOLDER;
+		boolean lost = kind == SensitiveKind.LOST;
+		float shoulder = mage ? -2 : lost ? 1 : 2;
+		int robe = mage ? PLUM : WOOL;
+		int hood = mage ? PLATE : LINEN;
+		var body = new SensitiveMesh().box(DARK, 0, 0, 0, 6, 11, 4)
+			.box(robe, 0, 0, 0, 6.5f, 3, 4.5f)
+			.box(HIDE, 0, 8, 0, 7, 1.5f, 5)
+			.box(BRASS, .6f, 8, -2.6f, 1.5f, 1.5f, .5f)
+			.box(robe, 0, 10, 0, 7, 7, 4.8f)
+			.at(root, "body", 0, shoulder, 0);
+
+		var head = new SensitiveMesh().box(VOID, 0, -6.8f, -1, 5, 6, 5)
+			.box(hood, 0, -8, -.4f, 6, 1.5f, 8)
+			.box(HIDE, 0, -7, 2, 7, 6, 3)
+			.box(DARK, 0, -1, -1, 4, 2, 4);
+		for (int s : SIDES) {
+			head.box(hood, 3*s, -7, -.5f, 1.5f, 6, 7)
+				.box(HEM, 2*s, -7.2f, -4, 1, 1.3f, 1)
+				.box(HIDE, 2.6f*s, -1.4f, -3, 1.5f, 1.2f, 2)
+				.box(GLOW, s, -5, -3.56f, .58f, 2.35f, .3f);
+			new SensitiveMesh().box(IRON, 0, 0, 0, 2.5f, 11, 3)
+				.box(HIDE, 0, 8, -.5f, 2.7f, 3, 4)
+				.box(robe, 0, 0, 0, 3.2f, s == 1 ? 5 : 7, 4.1f)
+				.at(root, "leg" + s, s*1.8f, 13, 0);
+
+			new SensitiveMesh().box(robe, 0, 0, 0, 1.25f, s == 1 ? 4 : 5, 3.5f)
+				.at(body, "hem" + s, 3*s, 13.5f, .4f, 0, -.14f*s);
+			boolean carrying = lost && s == 1;
+			var arm = new SensitiveMesh().box(DARK, 0, 0, 0, 2.4f, 7, 3)
+				.box(robe, 0, 0, 0, 2.7f, 1.5f, 3.4f)
+				.box(hood, 0, 5.7f, 0, 2.9f, 1.8f, 3.5f)
+				.at(body, "arm" + s, s*4.5f, .1f, 0, 0, -.09f*s);
+			var hand = new SensitiveMesh().box(LINEN, 0, 0, 0, 1.8f, 6, 2)
+				.box(HEM, 0, 5, 0, 2, 1.6f, 2.3f)
+				.at(arm, "hand", 0, 7, 0, carrying ? -1.57f : -.08f, 0);
+			if (carrying) lantern(hand);
+			if (mage || lost) {
+				new SensitiveMesh().box(robe, 0, 0, 0, 5, 2, 6)
+					.box(SHAWL, s*1.9f, .8f, 0, 1.6f, 3, 5)
+					.box(robe, s*1.9f, 2, 1, 1.2f, 4, 3)
+					.at(body, "mantle" + s, 3.5f*s, -.5f, .3f, 0, s*.24f);
+			}
+		}
+		head.box(HIDE, 0, -5, 3.5f, 6, 4, 1.5f)
+			.box(hood, 0, -3, 4.4f, 6, 1.4f, 1.5f);
+		head.at(body, "head", 0, 0, mage || lost ? -2 : -.8f, mage || lost ? .27f : .05f, 0);
+		if (mage || lost) {
+			var cape = new SensitiveMesh().box(DARK, 0, 0, 0, 9, 16, 1.5f);
+			for (int i = -4; i <= 4; i++) {
+				cape.box(i % 3 == 0 ? DARK : robe, i, .2f, 1, 1, 16 + Math.floorMod(i * 5, 7), 1);
+			}
+			cape.at(body, "cape", 0, 0, 3, .16f, 0);
+			new SensitiveMesh().box(HIDE, 0, 0, 0, 2.5f, 11, 1)
+				.box(BRASS, 0, 3, -.6f, .7f, 4, .4f)
+				.box(BRASS, 0, 4, -.62f, 2, .8f, .5f)
+				.at(body, "stole", 0, 9.6f, -3);
+			if (mage) focus(body);
+			else pack(body);
+		} else professions(body);
+	}
+
+	private static void professions(PartDefinition body) {
+		var smith = new SensitiveMesh().box(APRON, 0, 3, -2.5f, 5, 5, .8f)
+			.box(APRON, 0, 9.6f, -2.9f, 5, 8, .8f)
+			.box(HIDE, 1.7f, 12, -3.4f, 1.6f, 3, .4f)
+			.box(APRON, -2, 9, -3.8f, 3.3f, 3.5f, 2)
+			.box(WOOD, -2, 9, -3.9f, 3.5f, .8f, 2.3f);
+		for (int s : SIDES) {
+			smith.box(HIDE, 1.9f*s, 0, -2.55f, .9f, 4, 1)
+				.box(BRASS, 1.9f*s, 3.5f, -3.1f, .6f, .6f, .3f)
+				.box(STEEL, -2+s*.7f, 7.3f+s*.4f, -3.7f, .55f, 2, .7f)
+				.box(HEM, -2+s*.7f, 7+s*.4f, -3.7f, 1, .8f, 1);
+		}
+		smith.at(body, "smith", 0, 0, 0);
+		var trader = new SensitiveMesh().box(SHAWL, 0, 0, 0, 8, 2, 6)
+			.box(APRON, -2.4f, 9, -3, 4, 4, 2)
+			.box(HIDE, -2.4f, 9, -3.2f, 4.2f, 1.6f, 2.2f)
+			.box(BRASS, -2.4f, 10.5f, -4.2f, 1, .8f, .5f)
+			.at(body, "trader", 0, 0, 0);
+		new SensitiveMesh().box(SHAWL, 0, 0, 0, 10, 3, 1)
+			.box(WOOD, 3, .4f, -.6f, 2, 2, .6f)
+			.box(SHAWL, 3, 1, -1, 1, 1, .4f)
+			.at(trader, "shawl", 0, 1.3f, -3.1f, 0, .39f);
+		for (int i = -1; i <= 1; i++) {
+			new SensitiveMesh().box(WOOD, 0, 0, 0, .4f, 1.6f, .5f)
+				.box(HEM, 0, 1.4f, 0, 1.2f, 1.8f, .6f)
+				.box(HIDE, 0, 1.9f, -.3f, .45f, .8f, .3f)
+				.at(trader, "charm" + i, 2.6f*i, 3.6f+i, -3.6f);
+		}
+	}
+
+	private static void lantern(PartDefinition hand) {
+		var frame = new SensitiveMesh().box(IRON, 0, 0, 0, .8f, 2, .8f)
+			.box(IRON, 0, 2, 0, 3.8f, .8f, 3.8f)
+			.box(GLOW, 0, 2.8f, 0, 2.6f, 3.4f, 2.6f)
+			.box(IRON, 0, 6.2f, 0, 3.8f, .8f, 3.8f);
+		for (int x : SIDES) for (int z : SIDES) frame.box(HIDE, x*1.4f, 2.7f, z*1.4f, .55f, 3.6f, .55f);
+		frame.at(hand, "lamp", 0, 5.8f, 1, 1.57f, .09f);
+	}
+
+	private static void pack(PartDefinition body) {
+		var pack = new SensitiveMesh().box(APRON, 0, 3, 5.7f, 6, 6, 3)
+			.box(LINEN, 0, 1, 6, 8, 3, 3.4f);
+		for (int s : SIDES) {
+			pack.box(HIDE, 2*s, .8f, 6, 1, 9, 3.7f)
+				.box(BRASS, 2*s, 6, 8, .9f, 1, .5f);
+			new SensitiveMesh().box(SHAWL, 0, 0, 0, 2, 6, 1)
+				.at(body, "collar" + s, s*3, 0, -2.8f, 0, s*.52f);
+		}
+		pack.at(body, "pack", 0, 0, 0);
+	}
+
+	private static void focus(PartDefinition body) {
+		new SensitiveMesh().box(GLOW, 0, -1.6f, 0, 3.2f, 3.2f, 3.2f)
+			.at(body, "core", 0, 6, -4, 0, .78f);
+		for (int i = 0; i < 5; i++) {
+			var pivot = new SensitiveMesh().at(body, "pivot" + i, 0, 6, -5.8f, 0, i * 1.256637f);
+			new SensitiveMesh().box(HIDE, 0, 0, 0, 2, 4.7f, 1.6f)
+				.box(BRASS, 0, 3.4f, 0, 2.6f, 1.3f, 2)
+				.box(GLOW, 0, .4f, -.85f, .55f, 2.6f, .35f)
+				.box(GLOW, 0, 1.9f, -.85f, 1.55f, .5f, .35f)
+				.at(pivot, "petal", 0, .6f, 0, 1.05f, 0);
+		}
+		new SensitiveMesh().box(BRASS, 0, -1.4f, 0, 2.8f, 2.8f, 1)
+			.box(IRON, 0, -.8f, -.6f, 1.6f, 1.6f, .8f)
+			.at(body, "seal", 0, 6, -6.5f, 0, .785f);
+	}
+
+	private static void watchman(PartDefinition root) {
+		var body = new SensitiveMesh().box(IRON, 0, 0, 0, 10, 15, 7)
+			.box(PLATE, 0, 0, 0, 12, 8, 8)
+			.box(PLUM, 0, .2f, -4.3f, 7, 9, 1)
+			.box(BRASS, 0, 2, -4.9f, .8f, 6, .4f)
+			.box(BRASS, 0, 3.5f, -4.9f, 5, .7f, .5f)
+			.box(HIDE, 0, 10, 0, 11, 1.6f, 8)
+			.box(STEEL, 1, 10, -4.1f, 2, 2.2f, .6f)
+			.box(PLUM, 0, 11.7f, -4, 5, 9, 1)
+			.box(LINEN, .5f, 11.8f, -4.6f, 1.6f, 8, .5f)
+			.at(root, "body", 0, -9, 0);
+		var helm = new SensitiveMesh().box(VOID, 0, -7, 0, 7, 7, 7)
+			.box(PLATE, 0, -7.6f, 0, 8, 3, 8)
+			.box(GLOW, 0, -4.3f, -3.7f, 4.4f, .8f, .5f)
+			.box(STEEL, 0, -3.2f, -3.9f, 5.5f, .8f, 1)
+			.box(PLATE, 0, -2.4f, -3.9f, .8f, 2.6f, 1);
+		for (int s : SIDES) {
+			new SensitiveMesh().box(BRASS, 0, 0, 0, .6f, 2.5f, .5f)
+				.at(body, "sigil" + s, 1.9f*s, 3.6f, -4.92f, 0, s*.79f);
+			helm.box(PLATE, 3*s, -5, -.3f, 1.5f, 4.6f, 7)
+				.box(STEEL, 1.7f*s, -2.4f, -3.9f, .8f, 2.6f, 1);
+			new SensitiveMesh().box(IRON, 0, -6.8f, 0, 1.4f, 7, 1.4f)
+				.box(STEEL, 0, -10, 0, 2.6f, 7, 2.4f)
+				.box(GLOW, 0, -8.5f, -1.3f, .6f, 3.6f, .4f)
+				.at(body, "plate" + s, s*8, 0, 1, 0, .07f*s);
+			new SensitiveMesh().box(IRON, 0, 0, 0, 4, 16, 5)
+				.box(STEEL, 0, 7, -.6f, 4.5f, 3.4f, 5)
+				.box(PLATE, 0, 10.5f, 0, 4.3f, 4.4f, 5.4f)
+				.box(STEEL, 0, 14, -1, 4.6f, 4, 7)
+				.box(PLUM, 0, 0, 0, 4.8f, 6, 6)
+				.box(DARK, 2*s, 1, 0, 1, 7, 6.5f)
+				.at(root, "leg" + s, 3.4f*s, 6, 0);
+			new SensitiveMesh().box(DARK, 0, 0, 0, 4, 21, 5)
+				.box(PLUM, 0, 2, 0, 5, 6, 6)
+				.box(STEEL, 0, -.4f, 0, 6.6f, 3.8f, 8)
+				.box(PLATE, 0, .4f, 0, 7, 2, 8.3f)
+				.box(IRON, 0, 11, 0, 4.7f, 8, 5.8f)
+				.box(STEEL, s*1.9f, 10, 0, 1.5f, 7, 6)
+				.box(STEEL, 0, 12, 0, 5, 1.6f, 6)
+				.box(STEEL, 0, 17, 0, 5.2f, 2, 6.2f)
+				.box(IRON, 0, 19, -.5f, 4.1f, 4, 5.5f)
+				.box(PLATE, -1.9f*s, 19, -2.4f, 1.6f, 3, 3)
+				.at(body, "arm" + s, 8.4f*s, 0, 0, -.09f, -.13f*s);
+		}
+		helm.at(body, "head", 0, 0, -1);
+	}
+
+	private static void crawler(PartDefinition root) {
+		var body = new SensitiveMesh().box(IRON, 0, -2, 0, 10, 5, 11)
+			.box(SLATE, 0, .7f, 0, 11, 1.4f, 12)
+			.box(GLOW, 0, -4.6f, 0, 5, 3, 5)
+			.box(GLOW, 0, -5.5f, 0, 2.4f, 2, 2.4f)
+			.at(root, "body", 0, 18, 0);
+		for (int s : SIDES) {
+			new SensitiveMesh().box(PLATE, -2.6f*s, -6, 0, 5.4f, 2.5f, 11)
+				.box(STEEL, -2.5f*s, -6.5f, -.5f, 4.8f, 1, 8)
+				.box(SLATE, -.5f*s, -4, 0, 3, 4, 12)
+				.box(PLATE, -2.5f*s, -4.7f, -5.8f, 4.7f, 4, 2)
+				.box(PLATE, -2.5f*s, -4.7f, 5.8f, 4.7f, 4, 2)
+				.box(GLOW, -3*s, -6.65f, -1, .65f, .4f, 4)
+				.box(GLOW, -3*s, -3.8f, -6.9f, .7f, 1.7f, .4f)
+				.at(body, "shell" + s, 5.4f*s, 0, 0);
+			for (int i = -1; i <= 1; i++) {
+				var knee = new SensitiveMesh().box(IRON, s*2, -1, 0, 5, 2.2f, 2)
+					.box(PLATE, s*4, -1.5f, 0, 2.5f, 3, 2.5f)
+					.at(body, "knee" + s + "_" + i, s*4, 1, i*4, 0, -.26f*s);
+				new SensitiveMesh().box(DARK, 0, 0, 0, 1.6f, 6.9f, 1.9f)
+					.box(STEEL, 0, -.4f, 0, 2.1f, 3.6f, 2.4f)
+					.at(knee, "foot", s*4, 0, 0, 0, -.22f*s);
+			}
+		}
+	}
+}
