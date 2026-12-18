@@ -128,19 +128,31 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 		}
 	}
 
+	static float crawlerOpening(SensitiveRenderer.State state, boolean stunned) {
+		if (state.crawlerRecovery > 0) {
+			// A precise hit catches the shell already open. Only a miss reopens it.
+			float elapsed = SensitiveMob.CRAWLER_RECOVERY_DURATION - state.crawlerRecovery;
+			// The core can already be hit on the first recovery tick.
+			return (stunned ? 1 : smooth((elapsed + 2)/3)) * smooth(state.crawlerRecovery/1.5f);
+		}
+		float ticks = state.crawlerTicks;
+		return smooth((ticks - 1)/(SensitiveMob.CRAWLER_EXPOSURE_TICK - 1))
+			* smooth((SensitiveMob.CRAWLER_LAUNCH_TICK + 3 - ticks)/3);
+	}
+
 	private void crawl(SensitiveRenderer.State state, float step, float speed) {
 		float ticks = state.crawlerTicks;
 		float launch = ticks - SensitiveMob.CRAWLER_LAUNCH_TICK;
-		float open = smooth((ticks - 1)/9) * smooth((SensitiveMob.REACTION_DURATION - ticks)/10);
+		float open = state.flash;
 		float brace = smooth((launch + 10)/7) * smooth(-launch/2);
 		float leap = state.crawlerAirborne ? smooth(launch/2) * smooth((14 - launch)/4) : 0;
 		float settle = state.crawlerAirborne ? 0 : smooth(launch/3) * smooth((18 - launch)/6);
-		float crouch = brace + .55f*settle;
+		float crouch = state.crawlerRecovery > 0 ? .7f*smooth(state.crawlerRecovery/4) : brace + .55f*settle;
 		body.y += .7f*crouch - .4f*leap;
 		body.getChild("heart").y -= 2.3f*smooth((open - .35f)/.65f);
 
 		// Alternate two tripods. Move feet forward (-Z) on the lifted half-cycle.
-		float walk = 1 - smooth(ticks/4)*smooth((32 - ticks)/4);
+		float walk = state.crawlerRecovery > 0 ? 0 : 1 - smooth(ticks/4)*smooth((32 - ticks)/4);
 		float lift = (float)Math.sin(state.walkAnimationPos*.68f)*speed*walk;
 		for (int s = -1; s <= 1; s += 2) {
 			body.getChild("shell" + s).zRot += s*1.08f*open;

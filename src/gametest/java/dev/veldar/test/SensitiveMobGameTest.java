@@ -2,6 +2,7 @@ package dev.veldar.test;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -14,6 +15,7 @@ import net.minecraft.world.entity.EntityProcessor;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -275,11 +277,13 @@ public final class SensitiveMobGameTest {
 				var hit = caster.getLastDamageSource();
 				helper.assertTrue(crawler.crawlerAttackTicks() > 0 && hit != null && hit.getEntity() == crawler,
 					"damage during the attack comes from the lunging Crawler");
+				helper.assertTrue(crawler.crawlerRecoveryTicks() == 0 && !crawler.crawlerStunned(),
+					"the successful leap closes without an exposed recovery");
 				crawler.discard();
 			}).thenSucceed();
 	}
 
-	@GameTest(maxTicks = 70, padding = 20)
+	@GameTest(maxTicks = 85, padding = 20)
 	public void crawlerMissesCasterAfterSidestepAndIgnoresFartherCaster(GameTestHelper helper) {
 		crawlerArena(helper);
 		var connection = TestUtil.connect(helper);
@@ -305,10 +309,32 @@ public final class SensitiveMobGameTest {
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(crawler.position().subtract(start).dot(direction) > 1.5,
 				"the Crawler leaps toward the original, nearer pulse on its opposite side"))
-			.thenExecuteFor(18, () -> {
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerRecoveryTicks() == 20 && !crawler.crawlerStunned(),
+				"the missed leap begins a 20-tick exposed recovery"))
+			.thenExecute(() -> {
+				helper.assertTrue(caster.getHealth() == health && other.getHealth() == otherHealth,
+					"neither player has been hit when the missed leap opens the shell");
+				Vec3 strikePosition = crawler.position().subtract(direction.scale(2));
+				other.setPos(strikePosition.x, start.y, strikePosition.z);
+				other.setOnGround(true);
+				other.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+				other.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(100);
+				other.lookAt(Anchor.EYES, crawler.position().add(0, 0.66, 0));
+				float before = crawler.getHealth();
+				other.attack(crawler);
+				helper.assertTrue(Math.abs(before - crawler.getHealth() - 6) < 0.001,
+					"the exposed core also takes increased damage after a missed leap");
+				helper.assertTrue(crawler.crawlerRecoveryTicks() == 20 && !crawler.crawlerStunned(),
+					"the strike does not replace or extend the missed-leap recovery");
+			})
+			.thenExecuteFor(20, () -> {
 				helper.assertTrue(caster.getHealth() == health && other.getHealth() == otherHealth,
 					"the leap misses the sidestepping caster and does not attack the second player");
+				helper.assertTrue(crawler.crawlerRecoveryTicks() > 0 && !crawler.crawlerStunned(),
+					"the Crawler remains exposed during recovery");
 			})
+			.thenExecute(() -> helper.assertTrue(crawler.crawlerRecoveryTicks() == 0
+				&& crawler.crawlerAttackTicks() == 0, "the shell closes after exactly 20 ticks despite the strike"))
 			.thenExecute(crawler::discard)
 			.thenSucceed();
 	}
@@ -376,6 +402,97 @@ public final class SensitiveMobGameTest {
 				crawler.setDeltaMovement(velocity);
 			})
 			.thenExecuteFor(8, () -> helper.assertTrue(caster.getHealth() == casterHealth, "a dead Crawler cannot hit"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 85, padding = 20)
+	public void crawlerCoreStrikeInterruptsOnFirstExposedTick(GameTestHelper helper) {
+		checkCrawlerStrike(helper, 6, 0, true);
+	}
+
+	@GameTest(maxTicks = 85, padding = 20)
+	public void crawlerCoreStrikeInterruptsOnLastWindupTick(GameTestHelper helper) {
+		checkCrawlerStrike(helper, 15, 0, true);
+	}
+
+	@GameTest(maxTicks = 60, padding = 20)
+	public void crawlerCoreAimBeforeExposureHitsShell(GameTestHelper helper) {
+		checkCrawlerStrike(helper, 5, 0, false);
+	}
+
+	@GameTest(maxTicks = 60, padding = 20)
+	public void crawlerStrikeOnShellEdgeDoesNotInterrupt(GameTestHelper helper) {
+		checkCrawlerStrike(helper, 10, 0.30, false);
+	}
+
+	private static void checkCrawlerStrike(GameTestHelper helper, int strikeTick, double lateralOffset, boolean interrupts) {
+		crawlerArena(helper);
+		var connection = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(connection::leave);
+		ServerPlayer player = connection.player();
+		Vec3 startingPosition = new Vec3(4.75, 1, 3.5 + lateralOffset);
+		place(helper, player, startingPosition);
+		player.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
+		player.getAttribute(Attributes.ATTACK_SPEED).setBaseValue(100);
+		SensitiveMob crawler = spawn(helper, SensitiveKind.CRAWLER, new Vec3(2.5, 1, 3.5));
+		Vec3 origin = helper.absoluteVec(new Vec3(4.75, 1, 3.5));
+		Vec3 towardCaster = origin.subtract(crawler.position()).normalize();
+		Vec3 lateral = helper.absoluteVec(startingPosition).subtract(origin);
+		Vec3 start = crawler.position();
+		float playerHealth = player.getHealth();
+
+		Runnable pulse = () -> SensitivePulses.committed(player, helper.getLevel(), origin, 10);
+		helper.runAfterDelay(2, pulse);
+		var sequence = helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() == strikeTick,
+				"the strike reaches the intended windup tick"))
+			.thenExecute(() -> {
+				Vec3 aim = crawler.position().add(lateral).add(0, 0.66, 0);
+				player.lookAt(Anchor.EYES, aim);
+				float health = crawler.getHealth();
+				player.attack(crawler);
+				float damage = health - crawler.getHealth();
+				float expectedDamage = interrupts ? 6 : (lateralOffset == 0 ? 3 : 4);
+				helper.assertTrue(Math.abs(damage - expectedDamage) < 0.001,
+					"an aimed player strike uses the core or shell damage multiplier, actual damage " + damage);
+				helper.assertTrue(crawler.crawlerStunned() == interrupts
+					&& crawler.crawlerRecoveryTicks() == (interrupts ? 20 : 0),
+					"only the vulnerable core strike interrupts the leap");
+			});
+		if (interrupts) {
+			sequence.thenExecuteFor(20, () -> {
+				pulse.run();
+				helper.assertTrue(crawler.crawlerStunned() && crawler.crawlerAttackTicks() == 0
+					&& crawler.distanceToSqr(start) < 0.01 && player.getHealth() == playerHealth,
+					"during the stun the Crawler stays grounded, ignores pulses, and cannot hit the player");
+			}).thenExecute(() -> helper.assertTrue(crawler.crawlerRecoveryTicks() == 0 && !crawler.crawlerStunned(),
+				"the stun expires after exactly 20 ticks")).thenExecute(pulse)
+				.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() > 0,
+					"a new pulse starts another windup after the stun"));
+		} else {
+			sequence.thenWaitUntil(() -> helper.assertTrue(crawler.getY() > start.y + 0.3
+				&& crawler.position().subtract(start).dot(towardCaster) > 0.25,
+				"the shell strike leaves the real leap intact"));
+		}
+		sequence.thenExecute(crawler::discard).thenSucceed();
+	}
+
+	@GameTest(maxTicks = 90, padding = 20)
+	public void crawlerReopensAfterFallingPastAttackDeadline(GameTestHelper helper) {
+		crawlerArena(helper);
+		helper.setBlock(new BlockPos(1, 23, 3), Blocks.STONE);
+		var crawler = spawn(helper, SensitiveKind.CRAWLER, new Vec3(1.5, 24, 3.5));
+		crawler.getAttribute(Attributes.SAFE_FALL_DISTANCE).setBaseValue(32);
+		helper.runAfterDelay(2, () -> SensitivePulses.emit(helper.getLevel(),
+			helper.absoluteVec(new Vec3(5.5, 24, 3.5)), java.util.UUID.randomUUID(), true));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() >= 16 && !crawler.onGround(),
+				"the Crawler leaps off the ledge"))
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() == 0 && !crawler.onGround()
+				&& crawler.crawlerRecoveryTicks() == 0, "the attack expires before landing"))
+			.thenWaitUntil(() -> helper.assertTrue(crawler.onGround() && crawler.crawlerRecoveryTicks() == 20,
+				"landing after the damage window still exposes the core"))
+			.thenExecute(crawler::discard)
 			.thenSucceed();
 	}
 

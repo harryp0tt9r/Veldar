@@ -14,8 +14,11 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
@@ -29,12 +32,15 @@ import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -42,9 +48,13 @@ public class SensitiveMob extends PathfinderMob {
 	private static final EntityDataAccessor<Boolean> TRADER = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Integer> REACTION = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Integer> KNOCK = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Integer> CRAWLER_RECOVERY = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Boolean> CRAWLER_STUNNED = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.BOOLEAN);
 	static final int KNOCK_DURATION = 14;
 	static final int REACTION_DURATION = 40;
+	static final int CRAWLER_EXPOSURE_TICK = 6;
 	static final int CRAWLER_LAUNCH_TICK = 16;
+	static final int CRAWLER_RECOVERY_DURATION = 20;
 	static final int WAVE_TICK = 20;
 	private static final int INVESTIGATION_DURATION = 60;
 	private static final double WAVE_RANGE_SQUARED = 36;
@@ -56,6 +66,7 @@ public class SensitiveMob extends PathfinderMob {
 	private long pulseUntil;
 	private long pulseRevision;
 	private boolean crawlerInFlight;
+	private long crawlerRecoveryUntil;
 
 	SensitiveMob(EntityType<? extends SensitiveMob> type, Level level, SensitiveKind kind) {
 		super(type, level);
@@ -96,6 +107,14 @@ public class SensitiveMob extends PathfinderMob {
 		return kind == SensitiveKind.CRAWLER && remaining > 0 ? REACTION_DURATION + 1 - remaining : 0;
 	}
 
+	public int crawlerRecoveryTicks() {
+		return entityData.get(CRAWLER_RECOVERY);
+	}
+
+	public boolean crawlerStunned() {
+		return crawlerRecoveryTicks() > 0 && entityData.get(CRAWLER_STUNNED);
+	}
+
 	public int knockTicks() {
 		return entityData.get(KNOCK);
 	}
@@ -106,6 +125,8 @@ public class SensitiveMob extends PathfinderMob {
 		builder.define(TRADER, false);
 		builder.define(REACTION, 0);
 		builder.define(KNOCK, 0);
+		builder.define(CRAWLER_RECOVERY, 0);
+		builder.define(CRAWLER_STUNNED, false);
 	}
 
 	@Override
@@ -126,7 +147,11 @@ public class SensitiveMob extends PathfinderMob {
 
 	void hear(Vec3 origin, UUID caster, boolean strong) {
 		boolean reacting = reactionTicks() > 0 && pulseOrigin != null;
-		if (reacting && crawlerAttackTicks() >= CRAWLER_LAUNCH_TICK) return;
+		if (kind == SensitiveKind.CRAWLER
+				&& (crawlerInFlight || remainingCrawlerRecovery() > 0
+					|| crawlerAttackTicks() >= CRAWLER_LAUNCH_TICK)) {
+			return;
+		}
 		if (reacting && !strong && strongPulse) return;
 		// Preserve a windup if a second caster sends a pulse of the same strength from farther away.
 		if (reacting && strong == strongPulse && distanceToSqr(pulseOrigin) <= distanceToSqr(origin)) return;
@@ -144,28 +169,96 @@ public class SensitiveMob extends PathfinderMob {
 		Vec3 before = kind == SensitiveKind.CRAWLER ? position() : null;
 		super.tick();
 		if (!(level() instanceof ServerLevel level)) return;
+		if (before != null) {
+			if (!isAlive()) crawlerInFlight = false;
+			if (crawlerInFlight) {
+				if (remainingReaction(level) > 0) checkCrawlerContact(level, before);
+				// After a long drop only the landing is pending. The attack has expired.
+				else if (onGround() || horizontalCollision) startCrawlerRecovery(false);
+				else if (isInWater() || isInLava() || getDeltaMovement().y >= 0) crawlerInFlight = false;
+			}
+			int recovery = remainingCrawlerRecovery();
+			entityData.set(CRAWLER_RECOVERY, recovery);
+			if (recovery == 0) entityData.set(CRAWLER_STUNNED, false);
+		}
 		int ticks = remainingReaction(level);
 		entityData.set(REACTION, ticks);
-		if (!isAlive() || ticks == 0) crawlerInFlight = false;
-		if (crawlerInFlight && before != null) checkCrawlerContact(level, before);
 		if (ticks == 0 && (kind != SensitiveKind.FACELESS || !withinInvestigationWindow())) {
 			pulseOrigin = null;
 			pulseCaster = null;
 		}
 	}
 
+	@Override
+	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+		if (kind != SensitiveKind.CRAWLER || !isPhysicalAttack(source) || amount <= 0) {
+			return super.hurtServer(level, source, amount);
+		}
+		int attack = crawlerAttackTicks();
+		boolean preparing = !crawlerInFlight && attack >= CRAWLER_EXPOSURE_TICK && attack < CRAWLER_LAUNCH_TICK;
+		boolean exposed = preparing || remainingCrawlerRecovery() > 0;
+		boolean coreHit = exposed && source.is(DamageTypeTags.IS_PLAYER_ATTACK)
+			&& source.getDirectEntity() instanceof ServerPlayer player && aimsAtCrawlerCore(level, player);
+		float multiplier = coreHit ? 1.5F : exposed ? 1.0F : 0.75F;
+		boolean accepted = super.hurtServer(level, source, amount * multiplier);
+		if (accepted && coreHit && preparing && isAlive()) startCrawlerRecovery(true);
+		return accepted;
+	}
+
+	private static boolean isPhysicalAttack(DamageSource source) {
+		return source.is(DamageTypeTags.IS_PLAYER_ATTACK) || source.is(DamageTypeTags.IS_PROJECTILE)
+			|| source.is(DamageTypes.MOB_ATTACK) || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO) || source.is(DamageTypes.STING);
+	}
+
+	private boolean aimsAtCrawlerCore(ServerLevel level, ServerPlayer player) {
+		double reach = player.getAttackRangeWith(player.getMainHandItem()).effectiveMaxRange(player);
+		Vec3 eye = player.getEyePosition();
+		Vec3 end = eye.add(player.getLookAngle().scale(reach));
+		Vec3 unobstructed = level.clipIncludingBorder(
+			new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getLocation();
+		// The upper center of the core stays inside the unchanged collision box.
+		AABB bounds = getBoundingBox();
+		AABB core = new AABB(getX() - 0.15, bounds.maxY - 0.20, getZ() - 0.15,
+			getX() + 0.15, bounds.maxY, getZ() + 0.15);
+		if (!core.contains(eye) && core.clip(eye, unobstructed).isEmpty()) return false;
+		// A sweeping attack shares the primary strike's DamageSource. Resolve the first
+		// pickable entity so nearby sweep targets do not count as aimed strikes.
+		EntityHitResult hit = ProjectileUtil.getEntityHitResult(player, eye, unobstructed,
+			new AABB(eye, unobstructed).inflate(1), entity -> entity.isPickable() && !entity.isSpectator(),
+			eye.distanceToSqr(unobstructed));
+		return hit != null && hit.getEntity() == this;
+	}
+
 	private void checkCrawlerContact(ServerLevel level, Vec3 before) {
 		ServerPlayer caster = attackableCaster(level);
 		if (caster != null && position().subtract(before).horizontalDistanceSqr() > 1.0E-6
 				&& getBoundingBox().intersects(caster.getBoundingBox())) {
-			doHurtTarget(level, caster);
+			// Contact consumes the single attack even when a shield blocks it.
 			crawlerInFlight = false;
+			doHurtTarget(level, caster);
+		} else if (onGround() || horizontalCollision) {
+			startCrawlerRecovery(false);
 		}
-		if (onGround() || horizontalCollision) crawlerInFlight = false;
 	}
 
 	private int remainingReaction(Level level) {
 		return pulseOrigin == null ? 0 : (int) Math.clamp(pulseUntil - level.getGameTime(), 0L, REACTION_DURATION);
+	}
+
+	private int remainingCrawlerRecovery() {
+		return (int) Math.clamp(crawlerRecoveryUntil - level().getGameTime(), 0L, CRAWLER_RECOVERY_DURATION);
+	}
+
+	private void startCrawlerRecovery(boolean stunned) {
+		crawlerInFlight = false;
+		pulseOrigin = null;
+		pulseCaster = null;
+		pulseUntil = 0;
+		crawlerRecoveryUntil = level().getGameTime() + CRAWLER_RECOVERY_DURATION;
+		entityData.set(REACTION, 0);
+		entityData.set(CRAWLER_RECOVERY, CRAWLER_RECOVERY_DURATION);
+		entityData.set(CRAWLER_STUNNED, stunned);
+		getNavigation().stop();
 	}
 
 	private boolean withinInvestigationWindow() {
@@ -182,6 +275,11 @@ public class SensitiveMob extends PathfinderMob {
 			output.putBoolean("VeldarPulseStrong", strongPulse);
 			output.putLong("VeldarPulseUntil", pulseUntil);
 		}
+		if (kind == SensitiveKind.CRAWLER) {
+			output.putBoolean("VeldarCrawlerInFlight", crawlerInFlight);
+			output.putLong("VeldarCrawlerRecoveryUntil", crawlerRecoveryUntil);
+			output.putBoolean("VeldarCrawlerStunned", crawlerStunned());
+		}
 	}
 
 	@Override
@@ -192,6 +290,12 @@ public class SensitiveMob extends PathfinderMob {
 		pulseCaster = input.read("VeldarPulseCaster", UUIDUtil.CODEC).orElse(null);
 		strongPulse = input.getBooleanOr("VeldarPulseStrong", false);
 		pulseUntil = input.getLongOr("VeldarPulseUntil", 0);
+		if (kind == SensitiveKind.CRAWLER) {
+			crawlerInFlight = input.getBooleanOr("VeldarCrawlerInFlight", false);
+			crawlerRecoveryUntil = input.getLongOr("VeldarCrawlerRecoveryUntil", 0);
+			entityData.set(CRAWLER_RECOVERY, remainingCrawlerRecovery());
+			entityData.set(CRAWLER_STUNNED, input.getBooleanOr("VeldarCrawlerStunned", false));
+		}
 		entityData.set(REACTION, remainingReaction(level()));
 	}
 
@@ -213,7 +317,7 @@ public class SensitiveMob extends PathfinderMob {
 
 		@Override
 		public boolean canUse() {
-			return remainingReaction(level()) > 0;
+			return remainingReaction(level()) > 0 || (kind == SensitiveKind.CRAWLER && remainingCrawlerRecovery() > 0);
 		}
 
 		@Override
@@ -244,6 +348,11 @@ public class SensitiveMob extends PathfinderMob {
 
 		@Override
 		public void tick() {
+			if (kind == SensitiveKind.CRAWLER && remainingCrawlerRecovery() > 0) {
+				setSpeed(0);
+				braceCrawler();
+				return;
+			}
 			if (pulseOrigin == null || !(level() instanceof ServerLevel level)) return;
 			int ticks = remainingReaction(level);
 			if (ticks == 0) {
@@ -274,7 +383,10 @@ public class SensitiveMob extends PathfinderMob {
 				}
 				case CRAWLER -> {
 					int elapsed = REACTION_DURATION + 1 - ticks;
-					if (elapsed <= CRAWLER_LAUNCH_TICK) holdAndFace(pulseOrigin, 25);
+					if (elapsed <= CRAWLER_LAUNCH_TICK) {
+						holdAndFace(pulseOrigin, 25);
+						braceCrawler();
+					}
 					if (elapsed == CRAWLER_LAUNCH_TICK && onGround()) {
 						ServerPlayer caster = attackableCaster(level);
 						if (caster != null) setTarget(caster);
@@ -320,6 +432,12 @@ public class SensitiveMob extends PathfinderMob {
 				investigationFinished = getNavigation().isDone();
 			}
 		}
+	}
+
+	// A shell hit must not lift the braced mob off its launch surface.
+	private void braceCrawler() {
+		double y = getDeltaMovement().y;
+		setDeltaMovement(0, onGround() ? Math.min(y, 0) : y, 0);
 	}
 
 	private void holdAndFace(Vec3 point, float turnDegrees) {

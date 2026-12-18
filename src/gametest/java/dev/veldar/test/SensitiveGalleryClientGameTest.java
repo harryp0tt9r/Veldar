@@ -140,36 +140,81 @@ public final class SensitiveGalleryClientGameTest implements FabricClientGameTes
 				mob.setNoAi(false);
 				SensitivePulses.emit(player.level(), Vec3.atBottomCenterOf(pos.south(4)), player.getUUID(), true);
 			});
-			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerAttackTicks() >= 4, 30);
+			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerAttackTicks() >= 2, 30);
 			shot(context, prefix + "opening");
 			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerAttackTicks() >= 11, 15);
 			context.runOnClient(mc -> {
 				var c = (SensitiveMob) mc.level.getEntity(id);
 				var open = CrawlerPose.read(mc, c);
-				if (heard.get() != 1 || c.crawlerAttackTicks() >= 16 || open.left() >= closed.left() - .7f
-						|| open.right() <= closed.right() + .7f || open.heart() >= closed.heart() - 1 || open.body() <= closed.body()) {
+				if (heard.get() != 1 || c.crawlerAttackTicks() >= 16 || !exposed(open, closed) || open.body() <= closed.body()) {
 					throw new AssertionError("warning " + heard + " at " + c.crawlerAttackTicks() + " " + closed + " -> " + open);
 				}
 			});
 			shot(context, prefix + "open");
 			aim(world, pos.south(1), -4.4, 2.3, 1.1, .45);
 			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.getY() > pos.getY() + .42
-				&& c.getZ() > pos.getZ() + .95 && CrawlerPose.read(mc, c).body() < closed.body(), 20);
+				&& c.getZ() > pos.getZ() + .95 && c.crawlerAttackTicks() >= 19
+				&& CrawlerPose.read(mc, c).body() < closed.body() && !exposed(CrawlerPose.read(mc, c), closed), 20);
 			shot(context, prefix + "jump");
 			aim(world, pos.south(3), -4, 1.6, .65, .55);
 			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.onGround()
-				&& c.crawlerAttackTicks() >= 22, 25);
+				&& c.crawlerRecoveryTicks() > 0 && !c.crawlerStunned(), 25);
 			shot(context, prefix + "landing");
-			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerAttackTicks() == 0, 45);
+			aim(world, pos.south(4), -1.4, 2.6, .45, .9);
+			context.waitTicks(6);
+			context.runOnClient(mc -> {
+				var c = (SensitiveMob) mc.level.getEntity(id);
+				if (c.crawlerRecoveryTicks() == 0 || !exposed(CrawlerPose.read(mc, c), closed))
+					throw new AssertionError("miss did not expose the core");
+			});
+			shot(context, prefix + "miss");
+			context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c
+				&& c.crawlerAttackTicks() == 0 && c.crawlerRecoveryTicks() == 0, 45);
 			context.runOnClient(mc -> {
 				var rest = CrawlerPose.read(mc, (SensitiveMob) mc.level.getEntity(id));
 				if (Math.abs(rest.left() - closed.left()) + Math.abs(rest.right() - closed.right()) > .05f)
 					throw new AssertionError("shell did not close " + rest);
 			});
+			interruptCrawler(context, world, mob, pos, prefix, closed);
 		} finally {
 			context.runOnClient(mc -> mc.getSoundManager().removeListener(listener));
 			world.getServer().runOnServer(server -> mob.discard());
 		}
+	}
+
+	private static void interruptCrawler(ClientGameTestContext context, TestSingleplayerContext world,
+			SensitiveMob mob, BlockPos pos, String prefix, CrawlerPose closed) {
+		int id = mob.getId();
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			player.setGameMode(GameType.SURVIVAL);
+			player.teleportTo(pos.getX() + .5, pos.getY(), pos.getZ() + 2.65);
+			mob.snapTo(Vec3.atBottomCenterOf(pos), 0, 0);
+			mob.setDeltaMovement(Vec3.ZERO);
+			mob.setNoAi(false);
+			SensitivePulses.committed(player, player.level(), player.position(), 3);
+		});
+		context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerAttackTicks() >= 8, 25);
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			player.lookAt(EntityAnchorArgument.Anchor.EYES, mob.position().add(0, .68, 0));
+			player.attack(mob);
+			player.setGameMode(GameType.SPECTATOR);
+		});
+		context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerStunned(), 10);
+		aim(world, pos, 1.2, 2.8, .46, .8);
+		context.waitTicks(11);
+		context.runOnClient(mc -> {
+			var c = (SensitiveMob) mc.level.getEntity(id);
+			if (!c.crawlerStunned() || !c.onGround() || c.getZ() > pos.getZ() + .75
+					|| !exposed(CrawlerPose.read(mc, c), closed)) throw new AssertionError("strike failed to stop leap");
+		});
+		shot(context, prefix + "interrupted");
+	}
+
+	private static boolean exposed(CrawlerPose pose, CrawlerPose closed) {
+		return pose.left() < closed.left() - .7f && pose.right() > closed.right() + .7f
+			&& pose.heart() < closed.heart() - 1;
 	}
 
 	private static void lineup(ServerLevel level, BlockPos base, List<SensitiveMob> row, int variant) {

@@ -7,6 +7,7 @@ import dev.veldar.Veldar;
 import dev.veldar.fx.Mote;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
@@ -26,6 +27,7 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 	};
 	private static final Mote ASH = Mote.Shape.ASH.of(0x544b58, .78F);
 	private static final Mote GLIMMER = Mote.Shape.WISP.of(0xc7e3d6, .56F);
+	private static final Mote CORE_SPARK = Mote.Shape.FACET.of(0xeffff6, .62F);
 	private static final Identifier ETHER = Veldar.id("textures/entity/sensitive_ether.png");
 
 	static final class State extends LivingEntityRenderState {
@@ -34,6 +36,7 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		float reaction;
 		float crawlerTicks;
 		boolean crawlerAirborne;
+		float crawlerRecovery;
 		float knock;
 		float swing;
 		float flash;
@@ -51,8 +54,10 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 			var camera = client.getCameraEntity();
 			if (level == null || camera == null || client.isPaused() || level.getGameTime() % 2 != 0) return;
 			for (var mob : level.getEntitiesOfClass(SensitiveMob.class, camera.getBoundingBox().inflate(24))) {
+				if (!mob.isAlive() || mob.isInvisible()) continue;
+				if (mob.kind() == SensitiveKind.CRAWLER && crawlerSparks(level, mob)) continue;
 				int stage = infection(mob.getUUID());
-				if (stage == 0 || !mob.isAlive() || mob.isInvisible()) continue;
+				if (stage == 0) continue;
 				boolean flash = mob.reactionTicks() > 26;
 				int period = flash ? 2 : stage == 2 ? 4 : 10;
 				if ((level.getGameTime() / 2 + mob.getId()) % period != 0) continue;
@@ -68,6 +73,27 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		for (var kind : SensitiveKind.values()) {
 			EntityRendererRegistry.register(kind.type(), context -> new SensitiveRenderer(context, kind));
 		}
+	}
+
+	// Called every other tick. Replace the outward blight motes during the draw.
+	private static boolean crawlerSparks(ClientLevel level, SensitiveMob mob) {
+		int attack = mob.crawlerAttackTicks();
+		boolean burst = mob.crawlerStunned() && mob.crawlerRecoveryTicks() > SensitiveMob.CRAWLER_RECOVERY_DURATION - 2;
+		if (!burst && (attack == 0 || attack >= SensitiveMob.CRAWLER_LAUNCH_TICK)) return false;
+		int count = burst ? 8 : 1;
+		for (int i = 0; i < count; i++) {
+			double angle = mob.getRandom().nextDouble()*Math.PI*2;
+			double x = Math.cos(angle), z = Math.sin(angle);
+			double rise = .24 + mob.getRandom().nextDouble()*.32;
+			// FACET adds .013 upward velocity. At .9 friction the first nine
+			// steps cover about six initial velocities, ending inside the heart.
+			double radius = burst ? .1 : .8;
+			double speed = burst ? .09 : -radius/6;
+			level.addParticle(CORE_SPARK, mob.getX() + radius*x,
+				mob.getY() + .73 + (burst ? 0 : rise), mob.getZ() + radius*z,
+				x*speed, (burst ? rise/6 : -rise/6) - .013, z*speed);
+		}
+		return true;
 	}
 
 	private SensitiveRenderer(EntityRendererProvider.Context context, SensitiveKind kind) {
@@ -102,16 +128,17 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		state.reaction = Math.max(0, mob.reactionTicks() - partialTick);
 		int attack = mob.crawlerAttackTicks();
 		state.crawlerTicks = attack == 0 ? 0 : attack + partialTick;
+		state.crawlerRecovery = Math.max(0, mob.crawlerRecoveryTicks() - partialTick);
 		state.crawlerAirborne = attack >= SensitiveMob.CRAWLER_LAUNCH_TICK && !mob.onGround();
 		state.swing = mob.getSwingAnimation(partialTick);
 		state.knock = Math.max(0, mob.knockTicks() - partialTick);
-		if (attack > 0 || (mob.kind() == SensitiveKind.FACELESS && state.knock > 0 && state.reaction == 0)) {
+		if (attack > 0 || state.crawlerRecovery > 0 || (mob.kind() == SensitiveKind.FACELESS && state.knock > 0 && state.reaction == 0)) {
 			// A stationary mob's body can lag behind the server-facing yaw during a tell.
 			state.bodyRot = mob.getYRot(partialTick);
 			state.yRot = Mth.wrapDegrees(mob.getViewYRot(partialTick) - state.bodyRot);
 		}
 		if (mob.kind() == SensitiveKind.CRAWLER) {
-			state.flash = Math.clamp(Math.min(state.crawlerTicks/10, (SensitiveMob.REACTION_DURATION - state.crawlerTicks)/10), 0, 1);
+			state.flash = SensitiveModel.crawlerOpening(state, mob.crawlerStunned());
 			return;
 		}
 		float elapsed = SensitiveMob.REACTION_DURATION - state.reaction;
