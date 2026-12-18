@@ -31,6 +31,10 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 		for (var part : secondStage) part.visible = state.infection >= 2;
 		float elapsed = SensitiveMob.REACTION_DURATION - state.reaction;
 		float speed = Math.min(1, state.walkAnimationSpeed);
+		if (kind == SensitiveKind.WATCHMAN) {
+			watchman(state, elapsed, speed);
+			return;
+		}
 		float step = (float)Math.cos(state.walkAnimationPos * .68f) * speed;
 		if (kind == SensitiveKind.CRAWLER) {
 			crawl(state, step, speed);
@@ -66,16 +70,65 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 			} else {
 				arm.xRot -= step*s*.55f;
 			}
-			if (kind == SensitiveKind.WATCHMAN) {
-				var plate = body.getChild("plate" + s);
-				float lift = windup(elapsed, 10);
-				plate.zRot += s*.4f*lift;
-				plate.yRot = look*lift;
-				plate.xRot += .28f*lift;
-			}
 		}
 		if (kind == SensitiveKind.FACELESS && state.swing > 0 && state.reaction == 0 && state.knock == 0) {
 			strike(state.swing);
+		}
+	}
+
+	private void watchman(SensitiveRenderer.State state, float elapsed, float speed) {
+		float ticks = state.watchmanTicks;
+		float impact = SensitiveMob.WATCHMAN_IMPACT_TICK;
+		float recover = smooth((SensitiveMob.WATCHMAN_ATTACK_DURATION + 1 - ticks)
+			/ (SensitiveMob.WATCHMAN_ATTACK_DURATION - impact));
+		float drive = smooth((ticks - impact + 4)/4);
+		float draw = smooth((ticks - 1)/(impact - 7)) * (1 - drive);
+		float hit = drive * recover;
+		// A new pulse can turn the plates mid-swing, but the free arm must keep its counterweight.
+		float salute = ticks > 0 ? 0 : smooth(elapsed/4)
+			* smooth((SensitiveMob.WATCHMAN_GESTURE_DURATION - elapsed)/3);
+		float listen = smooth(elapsed/3) * smooth(state.reaction/5);
+
+		// Vanilla advances the walk cycle by four units per block and sounds a step every 1/.6 blocks.
+		float phase = state.walkAnimationPos * (float)(Math.PI * .6 / 4);
+		float walk = speed * (1 - salute) * (1 - draw - hit);
+		float stride = (float)Math.cos(phase) * walk;
+		float lift = (float)Math.sin(phase) * walk;
+
+		// Turn around the waist, keeping the feet planted while the right fist crosses the centreline.
+		body.yRot = .35f*draw - .41f*hit - .14f*stride;
+		body.xRot = -.10f*draw + .26f*hit;
+		float lean = 14 * (float)Math.sin(body.xRot);
+		body.x -= lean * (float)Math.sin(body.yRot);
+		body.z -= lean * (float)Math.cos(body.yRot);
+		body.y += 14 * (1 - (float)Math.cos(body.xRot)) + .65f*stride*stride;
+		var head = body.getChild("head");
+		head.yRot = Math.clamp((float)Math.toRadians(state.yRot) - body.yRot, -.76f, .76f);
+		head.xRot = Math.clamp((float)Math.toRadians(state.xRot) - body.xRot, -.21f, .21f);
+
+		for (int s = -1; s <= 1; s += 2) {
+			var leg = root.getChild("leg" + s);
+			leg.xRot = .58f*s*stride;
+			// Keep the outer sole edge grounded on the supporting half of the stride.
+			float sole = leg.xRot > 0 ? 4.5f : 2.5f;
+			leg.y += 18*(1 - (float)Math.cos(leg.xRot)) - sole*Math.abs((float)Math.sin(leg.xRot))
+				- 1.35f*Math.max(0, s*lift);
+			var arm = body.getChild("arm" + s);
+			arm.xRot -= .29f*s*stride;
+			if (s == 1) {
+				arm.xRot += -1.33f*salute - .52f*draw + .49f*hit;
+			} else {
+				arm.xRot += .91f*draw - 1.29f*hit;
+				arm.zRot += .43f*draw;
+				arm.yRot -= .43f*draw;
+			}
+
+			// The plates track the pulse independently of the gaze and the twist of the torso.
+			var plate = body.getChild("plate" + s);
+			plate.yRot = ((float)Math.toRadians(state.watchmanYaw) - body.yRot) * listen;
+			plate.zRot *= 1 - listen;
+			// A sideways plate stays upright to clear the crest of the warped helm.
+			plate.xRot += .30f*listen*(float)Math.cos(plate.yRot);
 		}
 	}
 

@@ -13,6 +13,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
@@ -21,6 +22,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -37,6 +39,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
@@ -50,6 +53,11 @@ public class SensitiveMob extends PathfinderMob {
 	private static final EntityDataAccessor<Integer> KNOCK = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Integer> CRAWLER_RECOVERY = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Boolean> CRAWLER_STUNNED = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Integer> WATCHMAN_ATTACK = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Float> WATCHMAN_PULSE_YAW = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.FLOAT);
+	public static final int WATCHMAN_GESTURE_DURATION = 10;
+	public static final int WATCHMAN_IMPACT_TICK = 14;
+	public static final int WATCHMAN_ATTACK_DURATION = 26;
 	static final int KNOCK_DURATION = 14;
 	static final int REACTION_DURATION = 40;
 	static final int CRAWLER_EXPOSURE_TICK = 6;
@@ -88,7 +96,8 @@ public class SensitiveMob extends PathfinderMob {
 		// Mob's constructor calls registerGoals before the kind is assigned.
 		if (kind == SensitiveKind.FACELESS) goalSelector.addGoal(4, new KnockOnDoor());
 		if (kind.hostile()) {
-			goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.1, false));
+			if (kind == SensitiveKind.WATCHMAN) goalSelector.addGoal(1, new WatchmanCombat());
+			else goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.1, false));
 			targetSelector.addGoal(1, new HurtByTargetGoal(this));
 		}
 	}
@@ -133,6 +142,16 @@ public class SensitiveMob extends PathfinderMob {
 		return entityData.get(KNOCK);
 	}
 
+	/** Elapsed phase of the server's current melee attack. Zero is idle. */
+	public int watchmanAttackTicks() {
+		return entityData.get(WATCHMAN_ATTACK);
+	}
+
+	/** Absolute direction from the Watchman to the accepted pulse's origin. */
+	public float watchmanPulseYaw() {
+		return entityData.get(WATCHMAN_PULSE_YAW);
+	}
+
 	@Override
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		super.defineSynchedData(builder);
@@ -141,6 +160,8 @@ public class SensitiveMob extends PathfinderMob {
 		builder.define(KNOCK, 0);
 		builder.define(CRAWLER_RECOVERY, 0);
 		builder.define(CRAWLER_STUNNED, false);
+		builder.define(WATCHMAN_ATTACK, 0);
+		builder.define(WATCHMAN_PULSE_YAW, 0.0F);
 	}
 
 	@Override
@@ -220,6 +241,27 @@ public class SensitiveMob extends PathfinderMob {
 		if (kind == SensitiveKind.CRAWLER) {
 			nextCrawlerPursuit = level().getGameTime() + CRAWLER_PURSUIT_INTERVAL;
 			playSound(VeldarSound.CRAWLER_OPEN.event(), 0.85F, 1);
+		} else if (kind == SensitiveKind.WATCHMAN) {
+			updateWatchmanPulseYaw(origin);
+			playSound(SoundEvents.ARMOR_EQUIP_IRON.value(), 0.85F, 0.8F);
+		}
+	}
+
+	private void updateWatchmanPulseYaw(Vec3 origin) {
+		Vec3 offset = origin.subtract(position());
+		entityData.set(WATCHMAN_PULSE_YAW, offset.horizontalDistanceSqr() > 1.0E-4 ? yawTo(offset) : getYRot());
+	}
+
+	private static float yawTo(Vec3 offset) {
+		return (float) Math.toDegrees(Math.atan2(-offset.x, offset.z));
+	}
+
+	@Override
+	protected void playStepSound(BlockPos pos, BlockState state) {
+		if (kind == SensitiveKind.WATCHMAN) {
+			playSound(SoundEvents.IRON_GOLEM_STEP, 0.9F, 0.85F);
+		} else {
+			super.playStepSound(pos, state);
 		}
 	}
 
@@ -244,7 +286,9 @@ public class SensitiveMob extends PathfinderMob {
 		}
 		int ticks = remainingReaction(level);
 		entityData.set(REACTION, ticks);
-		if (ticks == 0 && (kind != SensitiveKind.FACELESS || !withinInvestigationWindow())) {
+		if (kind == SensitiveKind.WATCHMAN && ticks > 0 && pulseOrigin != null) updateWatchmanPulseYaw(pulseOrigin);
+		boolean investigates = kind == SensitiveKind.FACELESS || kind == SensitiveKind.WATCHMAN;
+		if (ticks == 0 && (!investigates || !withinInvestigationWindow())) {
 			pulseOrigin = null;
 			pulseCaster = null;
 		}
@@ -394,6 +438,9 @@ public class SensitiveMob extends PathfinderMob {
 			entityData.set(CRAWLER_STUNNED, input.getBooleanOr("VeldarCrawlerStunned", false));
 		}
 		entityData.set(REACTION, remainingReaction(level()));
+		if (kind == SensitiveKind.WATCHMAN && reactionTicks() > 0 && pulseOrigin != null) {
+			updateWatchmanPulseYaw(pulseOrigin);
+		}
 	}
 
 	private @Nullable ServerPlayer attackableCaster(ServerLevel level) {
@@ -414,7 +461,8 @@ public class SensitiveMob extends PathfinderMob {
 
 		@Override
 		public boolean canUse() {
-			return remainingReaction(level()) > 0 || (kind == SensitiveKind.CRAWLER && remainingCrawlerRecovery() > 0);
+			return kind != SensitiveKind.WATCHMAN
+				&& (remainingReaction(level()) > 0 || (kind == SensitiveKind.CRAWLER && remainingCrawlerRecovery() > 0));
 		}
 
 		@Override
@@ -471,13 +519,6 @@ public class SensitiveMob extends PathfinderMob {
 					}
 					holdAndFace(pulseOrigin, 25);
 				}
-				case WATCHMAN -> {
-					if (navigatedPulse != pulseRevision) {
-						navigatedPulse = pulseRevision;
-						setTarget(attackableCaster(level));
-						getNavigation().moveTo(pulseOrigin.x, pulseOrigin.y, pulseOrigin.z, 1.05);
-					}
-				}
 				case CRAWLER -> {
 					int elapsed = REACTION_DURATION + 1 - ticks;
 					if (elapsed <= CRAWLER_LAUNCH_TICK) {
@@ -529,6 +570,180 @@ public class SensitiveMob extends PathfinderMob {
 		}
 	}
 
+	private final class WatchmanCombat extends Goal {
+		private static final double REACH = 1.9;
+		private static final float STRIKE_HALF_ANGLE = 28;
+		private static final int PATH_INTERVAL = 10;
+		private static final int PURSUIT_STALL_TICKS = 40;
+		private static final double PURSUIT_PROGRESS_SQUARED = 0.5 * 0.5;
+		private @Nullable LivingEntity strikeTarget;
+		private @Nullable LivingEntity pursuitTarget;
+		private @Nullable Vec3 lastPursuitPosition;
+		private float strikeYaw;
+		private long handledPulse = Long.MIN_VALUE;
+		private long nextPath;
+		private long pursueUntil;
+		private boolean investigating;
+
+		WatchmanCombat() {
+			setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
+		}
+
+		@Override
+		public boolean canUse() {
+			return watchmanAttackTicks() > 0 || getTargetUnchecked() != null || (pulseOrigin != null
+				&& (remainingReaction(level()) > 0 || (investigating && withinInvestigationWindow())));
+		}
+
+		@Override
+		public boolean requiresUpdateEveryTick() {
+			return true;
+		}
+
+		@Override
+		public void stop() {
+			getNavigation().stop();
+			entityData.set(WATCHMAN_ATTACK, 0);
+			strikeTarget = null;
+			pursuitTarget = null;
+			nextPath = 0;
+		}
+
+		@Override
+		public void tick() {
+			if (!(level() instanceof ServerLevel level)) return;
+			LivingEntity target = getTargetUnchecked();
+			if (target != null && !validTarget(target)) {
+				forgetTarget();
+				target = null;
+			}
+			if (pulseOrigin != null && handledPulse != pulseRevision) {
+				handledPulse = pulseRevision;
+				investigating = true;
+				pursuitTarget = null;
+				nextPath = 0;
+				getNavigation().stop();
+				stopRetaliation();
+				target = watchmanCaster(level);
+				setTarget(target);
+			}
+			int attack = watchmanAttackTicks();
+			if (attack > 0) {
+				advanceStrike(level, attack);
+				return;
+			}
+			int remaining = remainingReaction(level);
+			if (pulseOrigin != null && remaining > REACTION_DURATION - WATCHMAN_GESTURE_DURATION) {
+				holdAndFace(pulseOrigin, 25);
+				return;
+			}
+			if (target == null && investigating) {
+				target = watchmanCaster(level);
+				setTarget(target);
+			}
+			if (target != null && inStrikingDistance(level, target)) {
+				strikeTarget = target;
+				pursuitTarget = null;
+				Vec3 offset = target.position().subtract(position());
+				strikeYaw = offset.horizontalDistanceSqr() > 1.0E-4 ? yawTo(offset) : getYRot();
+				getNavigation().stop();
+				holdStrikeFacing();
+				entityData.set(WATCHMAN_ATTACK, 1);
+			} else if (target != null) {
+				pursue(level, target);
+			} else if (investigating && pulseOrigin != null && canRepath(level)) {
+				if (distanceToSqr(pulseOrigin) < 1) {
+					investigating = false;
+					getNavigation().stop();
+				} else {
+					var path = getNavigation().createPath(BlockPos.containing(pulseOrigin), 0);
+					investigating = path != null && path.canReach() && getNavigation().moveTo(path, 1.05);
+				}
+			}
+		}
+
+		private void pursue(ServerLevel level, LivingEntity target) {
+			long now = level.getGameTime();
+			if (pursuitTarget != target || lastPursuitPosition == null
+				|| position().subtract(lastPursuitPosition).horizontalDistanceSqr() >= PURSUIT_PROGRESS_SQUARED) {
+				pursuitTarget = target;
+				lastPursuitPosition = position();
+				pursueUntil = now + PURSUIT_STALL_TICKS;
+			}
+			if (now >= pursueUntil) {
+				forgetTarget();
+				return;
+			}
+			getLookControl().setLookAt(target, 30, 30);
+			if (canRepath(level)) getNavigation().moveTo(target, 1.1);
+		}
+
+		private void forgetTarget() {
+			if (getTargetUnchecked() == strikeTarget) strikeTarget = null;
+			stopRetaliation();
+			setTarget(null);
+			getNavigation().stop();
+			pursuitTarget = null;
+			investigating = false;
+		}
+
+		private void stopRetaliation() {
+			for (var goal : targetSelector.getAvailableGoals()) {
+				if (goal.isRunning() && goal.getGoal() instanceof HurtByTargetGoal) goal.stop();
+			}
+		}
+
+		private @Nullable ServerPlayer watchmanCaster(ServerLevel level) {
+			ServerPlayer caster = attackableCaster(level);
+			return validTarget(caster) ? caster : null;
+		}
+
+		private boolean canRepath(ServerLevel level) {
+			if (level.getGameTime() < nextPath) return false;
+			nextPath = level.getGameTime() + PATH_INTERVAL;
+			return true;
+		}
+
+		private boolean validTarget(@Nullable LivingEntity target) {
+			return target != null && target.level() == level() && target.isAlive() && asValidTarget(target) != null
+				&& (!(target instanceof ServerPlayer player) || !player.hasDisconnected())
+				&& distanceToSqr(target) <= 20 * 20;
+		}
+
+		private boolean inStrikingDistance(ServerLevel level, LivingEntity target) {
+			Vec3 offset = target.position().subtract(position());
+			if (offset.horizontalDistanceSqr() > REACH * REACH || Math.abs(offset.y) > 1.2) return false;
+			// A clear view from the helmet is insufficient if the arm would hit a wall.
+			return level.clipIncludingBorder(new ClipContext(position().add(0, 1.45, 0), target.getBoundingBox().getCenter(),
+				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, SensitiveMob.this)).getType() == HitResult.Type.MISS;
+		}
+
+		private void advanceStrike(ServerLevel level, int attack) {
+			holdStrikeFacing();
+			if (attack == WATCHMAN_ATTACK_DURATION) {
+				entityData.set(WATCHMAN_ATTACK, 0);
+				strikeTarget = null;
+				return;
+			}
+			entityData.set(WATCHMAN_ATTACK, attack + 1);
+			if (attack + 1 == WATCHMAN_IMPACT_TICK) {
+				playSound(SoundEvents.IRON_GOLEM_ATTACK, 0.85F, 0.9F);
+				LivingEntity target = strikeTarget;
+				if (!validTarget(target) || !inStrikingDistance(level, target)) return;
+				Vec3 offset = target.position().subtract(position());
+				if (offset.horizontalDistanceSqr() <= 1.0E-4
+					|| Mth.degreesDifferenceAbs(strikeYaw, yawTo(offset)) <= STRIKE_HALF_ANGLE) {
+					doHurtTarget(level, target);
+				}
+			}
+		}
+
+		private void holdStrikeFacing() {
+			Vec3 forward = Vec3.directionFromRotation(0, strikeYaw);
+			holdAndFace(position().add(forward), 180);
+		}
+	}
+
 	// A shell hit must not lift the braced mob off its launch surface.
 	private void braceCrawler() {
 		double y = getDeltaMovement().y;
@@ -540,7 +755,7 @@ public class SensitiveMob extends PathfinderMob {
 		setDeltaMovement(0, getDeltaMovement().y, 0);
 		Vec3 direction = point.subtract(position());
 		if (direction.horizontalDistanceSqr() > 1.0E-4) {
-			float facing = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+			float facing = yawTo(direction);
 			setYRot(Mth.approachDegrees(getYRot(), facing, turnDegrees));
 			setYBodyRot(getYRot());
 		}

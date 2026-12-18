@@ -112,6 +112,7 @@
 			"dev.veldar.starfall.StarRoadChunkGameTest"
 		],
 		"fabric-client-gametest": [
+			"dev.veldar.sensitive.WatchmanClientGameTest",
 			"dev.veldar.test.SensitiveGalleryClientGameTest",
 			"dev.veldar.test.CraftingStationsClientGameTest",
 			"dev.veldar.test.EtherConsumableClientGameTest",

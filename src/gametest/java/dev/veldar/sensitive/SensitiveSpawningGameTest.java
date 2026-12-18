@@ -17,6 +17,7 @@ import dev.veldar.test.TestUtil;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import eu.pb4.graves.grave.GraveManager;
 import eu.pb4.graves.grave.GraveState;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -33,8 +34,16 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
+import net.minecraft.world.level.levelgen.structure.pools.EmptyPoolElement;
+import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 import net.minecraft.world.phys.Vec3;
 
 public final class SensitiveSpawningGameTest {
@@ -115,6 +124,89 @@ public final class SensitiveSpawningGameTest {
 			a.leave();
 		}
 		helper.succeed();
+	}
+
+	@GameTest(padding = 32)
+	public void watchmanSpawnsOnTaggedOutpostAndTrialChamberPieces(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		BlockPos feet = helper.absolutePos(new BlockPos(2, 1, 2)).above(8);
+		BlockPos outside = feet.east();
+		var chunk = level.getChunkAt(feet);
+		var outsideChunk = level.getChunkAt(outside);
+		var originals = new LinkedHashMap<BlockPos, BlockState>();
+		var starts = Map.copyOf(chunk.getAllStarts());
+		var references = Map.copyOf(chunk.getAllReferences());
+		var outsideReferences = Map.copyOf(outsideChunk.getAllReferences());
+		var rules = level.getGameRules();
+		boolean monsters = rules.get(GameRules.SPAWN_MONSTERS);
+		boolean mobSpawning = rules.get(GameRules.SPAWN_MOBS);
+		var difficulty = level.getDifficulty();
+		var hearth = HearthData.get(server);
+		var oldPoint = hearth.point();
+		var oldKeeper = hearth.keeper();
+		var connection = TestUtil.connect(level, Vec3.atBottomCenterOf(feet.north(28)), "WatchmanHabitat");
+		var player = connection.player();
+		try {
+			player.setGameMode(GameType.SURVIVAL);
+			server.setDifficulty(Difficulty.NORMAL, true);
+			rules.set(GameRules.SPAWN_MONSTERS, true, server);
+			rules.set(GameRules.SPAWN_MOBS, true, server);
+			hearth.clear();
+			placeFixtureBlock(level, originals, feet.below(), Blocks.STONE.defaultBlockState());
+			placeFixtureBlock(level, originals, outside.below(), Blocks.STONE.defaultBlockState());
+			for (var key : List.of(BuiltinStructures.PILLAGER_OUTPOST, BuiltinStructures.TRIAL_CHAMBERS)) {
+				var structure = level.registryAccess().getOrThrow(key).value();
+				// Install the structure's start and reference as the generator would. The
+				// second piece leaves the neighboring column inside the start but outside every piece.
+				var pieces = new PiecesContainer(List.of(militaryFixturePiece(level, feet.below()),
+					militaryFixturePiece(level, outside.east().below())));
+				var start = new StructureStart(structure, chunk.getPos(), 0, pieces);
+				chunk.setStartForStructure(structure, start);
+				var fixtureRefs = new LinkedHashMap<>(references);
+				fixtureRefs.put(structure, new LongOpenHashSet(new long[] {chunk.getPos().pack()}));
+				chunk.setAllReferences(fixtureRefs);
+				if (outsideChunk != chunk) {
+					var fixtureOutsideRefs = new LinkedHashMap<>(outsideReferences);
+					fixtureOutsideRefs.put(structure, fixtureRefs.get(structure));
+					outsideChunk.setAllReferences(fixtureOutsideRefs);
+				}
+				helper.assertTrue(SensitiveHabitat.at(level, chunk, feet, false, 0).militaryRuin()
+					&& !SensitiveHabitat.at(level, outsideChunk, outside, false, 0).militaryRuin(),
+					"only positions inside a piece count as military ruins for " + key.identifier());
+				assertWatchmanSpawn(helper, feet, player, true);
+				assertWatchmanSpawn(helper, outside, player, false);
+				placeFixtureBlock(level, originals, feet.above(2), Blocks.STONE.defaultBlockState());
+				assertWatchmanSpawn(helper, feet, player, false);
+				level.setBlockAndUpdate(feet.above(2), originals.get(feet.above(2)));
+			}
+		} finally {
+			chunk.setAllStarts(starts);
+			chunk.setAllReferences(references);
+			if (outsideChunk != chunk) outsideChunk.setAllReferences(outsideReferences);
+			originals.forEach(level::setBlockAndUpdate);
+			hearth.restore(oldPoint, oldKeeper);
+			rules.set(GameRules.SPAWN_MONSTERS, monsters, server);
+			rules.set(GameRules.SPAWN_MOBS, mobSpawning, server);
+			server.setDifficulty(difficulty, true);
+			connection.leave();
+		}
+		helper.succeed();
+	}
+
+	private static PoolElementStructurePiece militaryFixturePiece(ServerLevel level, BlockPos floor) {
+		return new PoolElementStructurePiece(level.getStructureTemplateManager(), EmptyPoolElement.INSTANCE,
+			floor, 0, Rotation.NONE, new BoundingBox(floor), LiquidSettings.IGNORE_WATERLOGGING);
+	}
+
+	private static void assertWatchmanSpawn(GameTestHelper helper, BlockPos pos, ServerPlayer player, boolean expected) {
+		var mob = SensitiveSpawning.tryAt(helper.getLevel(), pos, player, List.of(player), List.of(), 0.03, 0.5);
+		try {
+			helper.assertTrue((mob != null && mob.kind() == SensitiveKind.WATCHMAN) == expected,
+				"natural selection must " + (expected ? "spawn" : "exclude") + " the Watchman at " + pos);
+		} finally {
+			if (mob != null) mob.discard();
+		}
 	}
 
 	@GameTest(maxTicks = 120, padding = 64)

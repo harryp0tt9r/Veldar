@@ -34,6 +34,8 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		boolean trader;
 		int infection;
 		float reaction;
+		float watchmanTicks;
+		float watchmanYaw;
 		float crawlerTicks;
 		boolean crawlerAirborne;
 		float crawlerRecovery;
@@ -132,7 +134,12 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		state.crawlerAirborne = attack >= SensitiveMob.CRAWLER_LAUNCH_TICK && !mob.onGround();
 		state.swing = mob.getSwingAnimation(partialTick);
 		state.knock = Math.max(0, mob.knockTicks() - partialTick);
-		if (attack > 0 || state.crawlerRecovery > 0 || (mob.kind() == SensitiveKind.FACELESS && state.knock > 0 && state.reaction == 0)) {
+		if (mob.kind() == SensitiveKind.WATCHMAN) {
+			int strike = mob.watchmanAttackTicks();
+			state.watchmanTicks = strike == 0 ? 0 : strike + partialTick;
+		}
+		if (attack > 0 || state.crawlerRecovery > 0 || state.watchmanTicks > 0
+				|| (mob.kind() == SensitiveKind.FACELESS && state.knock > 0 && state.reaction == 0)) {
 			// A stationary mob's body can lag behind the server-facing yaw during a tell.
 			state.bodyRot = mob.getYRot(partialTick);
 			state.yRot = Mth.wrapDegrees(mob.getViewYRot(partialTick) - state.bodyRot);
@@ -140,6 +147,9 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		if (mob.kind() == SensitiveKind.CRAWLER) {
 			state.flash = SensitiveModel.crawlerOpening(state, mob.crawlerStunned());
 			return;
+		}
+		if (mob.kind() == SensitiveKind.WATCHMAN) {
+			state.watchmanYaw = Mth.wrapDegrees(mob.watchmanPulseYaw() - state.bodyRot);
 		}
 		float elapsed = SensitiveMob.REACTION_DURATION - state.reaction;
 		state.flash = Math.clamp(Math.min(elapsed / 2, (14 - elapsed) / 12), 0, 1);

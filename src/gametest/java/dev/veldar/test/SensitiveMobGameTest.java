@@ -10,17 +10,21 @@ import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityProcessor;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
@@ -52,6 +56,7 @@ public final class SensitiveMobGameTest {
 			ServerPlayer caster = first.player();
 			ServerPlayer bystander = second.player();
 			SensitiveMob faceless = spawn(helper, SensitiveKind.FACELESS, new Vec3(3.5, 1, 2.5));
+			SensitiveMob watchman = spawn(helper, SensitiveKind.WATCHMAN, new Vec3(5.5, 1, 2.5));
 			SensitiveMob distant = spawn(helper, SensitiveKind.LOST, new Vec3(1.5, 13, 2.5));
 			try {
 				prepare(helper, caster, new Vec3(1.5, 1, 2.5));
@@ -61,14 +66,20 @@ public final class SensitiveMobGameTest {
 
 				helper.assertTrue(ManaService.spend(caster, 100, Atonement.POWER), "passive expenditure debited Ether");
 				helper.assertTrue(faceless.reactionTicks() == 0, "passive expenditure is silent");
+				helper.assertTrue(watchman.reactionTicks() == 0, "passive Ether is silent to the Watchman");
 				press(helper, caster, PowerKey.H, Outcome.REFUSED);
 				helper.assertTrue(faceless.reactionTicks() == 0, "an unsuccessful active power is silent");
+				helper.assertTrue(watchman.reactionTicks() == 0, "a refused active power is silent to the Watchman");
 				TestUtil.withStub(Berserk.POWER, () -> press(helper, caster, PowerKey.X, Outcome.FIRED));
 				helper.assertTrue(faceless.reactionTicks() == 0, "a placeholder is silent even when the dispatcher returns FIRED");
+				helper.assertTrue(watchman.reactionTicks() == 0, "a placeholder is silent to the Watchman");
 				CooldownService.resetAll(caster);
 
 				press(helper, caster, PowerKey.X, Outcome.FIRED);
 				helper.assertTrue(faceless.reactionTicks() == 40, "a successful real power starts a reaction");
+				helper.assertTrue(watchman.reactionTicks() == 40
+					&& Mth.degreesDifferenceAbs(watchman.watchmanPulseYaw(), bearing(watchman, caster)) < 1,
+					"the successful power sets the Watchman's plate direction to its caster, across two online players");
 				faceless.setDeltaMovement(0.2, -0.1, 0.2);
 				faceless.getGoalSelector().tick();
 				for (int i = 0; i < 8; i++) faceless.getGoalSelector().tickRunningGoals(true);
@@ -104,11 +115,228 @@ public final class SensitiveMobGameTest {
 			} finally {
 				distant.discard();
 				faceless.discard();
+				watchman.discard();
 				first.leave();
 				second.leave();
 			}
 		}, "windfall");
 		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 120)
+	public void watchmanCrossesTallGateAndLandsTelegraphedStrike(GameTestHelper helper) {
+		watchmanGate(helper, 3, false);
+		var connection = TestUtil.connect(helper);
+		ServerPlayer player = connection.player();
+		place(helper, player, new Vec3(6.55, 1, 3.5));
+		helper.runBeforeTestEnd(connection::leave);
+		var watchman = spawn(helper, SensitiveKind.WATCHMAN, new Vec3(1.5, 1, 3.5));
+		helper.runBeforeTestEnd(watchman::discard);
+		Vec3 start = watchman.position();
+		Vec3 gate = helper.absoluteVec(new Vec3(4.5, 1, 3.5));
+		Vec3 throughGate = gate.subtract(start).normalize();
+		float health = player.getHealth();
+		var bounds = watchman.getBoundingBox();
+		helper.assertTrue(Math.abs(bounds.getXsize() - 0.9) < 1.0E-6 && Math.abs(bounds.getYsize() - 2.7) < 1.0E-6
+			&& Math.abs(bounds.getZsize() - 0.9) < 1.0E-6 && watchman.getBbHeight() > player.getBbHeight(),
+			"Watchman's actual collision box is 0.9 by 2.7 and taller than the player");
+		helper.assertTrue(helper.getLevel().noCollision(watchman, bounds.move(gate.subtract(start))),
+			"the full hitbox fits at the center of the one-wide, three-high gate");
+		helper.runAfterDelay(2, () -> SensitivePulses.committed(player, helper.getLevel(), player.position(), 3));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(watchman.reactionTicks() > 0, "Watchman hears the committed pulse"))
+			.thenExecuteFor(7, () -> helper.assertTrue(watchman.distanceToSqr(start) < 0.02 && watchman.watchmanAttackTicks() == 0
+				&& player.getHealth() == health, "Watchman holds its position for the opening gesture"))
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == 1
+				&& watchman.position().subtract(gate).dot(throughGate) > 0,
+				"Watchman actually walks through the gate and begins the strike on the other side"))
+			.thenExecuteFor(10, () -> helper.assertTrue(player.getHealth() == health,
+				"the visible windup leaves time to move before damage"))
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == SensitiveMob.WATCHMAN_IMPACT_TICK
+				&& player.getHealth() < health, "damage is applied at the synchronized impact tick"))
+			.thenExecute(() -> {
+				var hit = player.getLastDamageSource();
+				helper.assertTrue(hit != null && hit.getEntity() == watchman && hit.is(DamageTypes.MOB_ATTACK),
+					"damage is a real melee hit from this Watchman");
+			}).thenSucceed();
+	}
+
+	@GameTest(maxTicks = 110)
+	public void watchmanRejectsLowGate(GameTestHelper helper) {
+		assertWatchmanBlockedByGate(helper, 2, false);
+	}
+
+	@GameTest(maxTicks = 110)
+	public void watchmanRejectsNarrowGate(GameTestHelper helper) {
+		assertWatchmanBlockedByGate(helper, 3, true);
+	}
+
+	private static void assertWatchmanBlockedByGate(GameTestHelper helper, int height, boolean narrow) {
+		watchmanGate(helper, height, narrow);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		place(helper, player, new Vec3(6.55, 1, 3.5));
+		helper.runBeforeTestEnd(connection::leave);
+		var watchman = spawn(helper, SensitiveKind.WATCHMAN, new Vec3(1.5, 1, 3.5));
+		helper.runBeforeTestEnd(watchman::discard);
+		Vec3 gate = helper.absoluteVec(new Vec3(4.5, 1, 3.5));
+		Vec3 normal = gate.subtract(watchman.position()).normalize();
+		Vec3 playerPassage = gate;
+		helper.assertTrue(helper.getLevel().noCollision(player, player.getBoundingBox().move(playerPassage.subtract(player.position()))),
+			"the narrower or lower gateway physically admits the player");
+		helper.assertTrue(!helper.getLevel().noCollision(watchman,
+			watchman.getBoundingBox().move(playerPassage.subtract(watchman.position()))),
+			"the full Watchman hitbox cannot occupy the opening");
+		float health = player.getHealth();
+		helper.runAfterDelay(2, () -> SensitivePulses.committed(player, helper.getLevel(), player.position(), 3));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(watchman.reactionTicks() > 0, "Watchman hears a pulse past the opening"))
+			.thenExecute(() -> watchman.setTarget(player))
+			.thenExecuteFor(96, () -> helper.assertTrue(watchman.position().subtract(gate).dot(normal) < -0.4
+				&& watchman.watchmanAttackTicks() == 0 && player.getHealth() == health,
+				"Watchman cannot cross the unsuitable opening, and cannot attack through it"))
+			.thenExecute(() -> helper.assertTrue(watchman.getTarget() == null,
+				"Watchman gives up pursuing the target across the impassable gateway"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 170)
+	public void watchmanDropsOutOfRangeTargetAndNeedsFreshPulseAfterReturn(GameTestHelper helper) {
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(7, 0, 6))) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		var near = new Vec3(3.2, 1, 3.5);
+		place(helper, player, near);
+		player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+		player.setHealth(100);
+		player.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+		helper.runBeforeTestEnd(connection::leave);
+		var watchman = spawn(helper, SensitiveKind.WATCHMAN, new Vec3(1.5, 1, 3.5));
+		helper.runBeforeTestEnd(watchman::discard);
+		Runnable pulse = () -> SensitivePulses.committed(player, helper.getLevel(), player.position(), 3);
+		helper.runAfterDelay(2, pulse);
+		helper.startSequence()
+			.thenIdle(105)
+			.thenWaitUntil(() -> helper.assertTrue(watchman.getTarget() == player && watchman.watchmanAttackTicks() == 0
+				&& player.getHealth() < 100, "the Watchman has landed melee blows and is between strikes after the investigation window"))
+			.thenExecute(() -> {
+				place(helper, player, near.add(0, 26, 0));
+				watchman.getGoalSelector().tick();
+				helper.assertTrue(watchman.getTargetUnchecked() == null && watchman.getNavigation().isDone(),
+					"leaving the pursuit radius clears the stored target and path on a full AI update");
+				place(helper, player, near);
+			})
+			.thenExecuteFor(8, () -> helper.assertTrue(watchman.getTargetUnchecked() == null && watchman.watchmanAttackTicks() == 0,
+				"returning without applying a power leaves the Watchman idle"))
+			.thenExecute(pulse)
+			.thenWaitUntil(() -> helper.assertTrue(watchman.reactionTicks() > 0 && watchman.getTarget() == player,
+				"a fresh committed pulse starts pursuit again"))
+			.thenExecute(() -> {
+				player.setGameMode(GameType.CREATIVE);
+				watchman.getGoalSelector().tick();
+				helper.assertTrue(watchman.getTargetUnchecked() == null, "creative mode clears the stored target");
+				place(helper, player, near);
+			})
+			.thenExecuteFor(8, () -> helper.assertTrue(watchman.getTargetUnchecked() == null && watchman.watchmanAttackTicks() == 0,
+				"returning to survival does not restore the old target"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 110)
+	public void watchmanInvestigatesNewPulseFromHiddenCaster(GameTestHelper helper) {
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(7, 0, 6))) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(4, 1, 2), new BlockPos(4, 3, 4))) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		var visible = first.player();
+		var hidden = second.player();
+		place(helper, visible, new Vec3(2.5, 1, 5.5));
+		place(helper, hidden, new Vec3(6.5, 1, 3.5));
+		helper.runBeforeTestEnd(first::leave);
+		helper.runBeforeTestEnd(second::leave);
+		var watchman = spawn(helper, SensitiveKind.WATCHMAN, new Vec3(2.5, 1, 3.5));
+		helper.runBeforeTestEnd(watchman::discard);
+		Vec3 start = watchman.position();
+		var level = helper.getLevel();
+		helper.runAfterDelay(2, () -> SensitivePulses.committed(visible, level, visible.position(), 3));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(watchman.getTarget() == visible && !watchman.hasLineOfSight(hidden),
+				"the Watchman has a visible target and a second player is occluded"))
+			.thenExecute(() -> SensitivePulses.committed(hidden, level, hidden.position(), 10))
+			.thenWaitUntil(() -> helper.assertTrue(watchman.getTarget() == null && !watchman.hasLineOfSight(hidden),
+				"the new pulse releases the old target and does not grant vision through the wall"))
+			.thenWaitUntil(() -> helper.assertTrue(watchman.getTarget() == hidden && watchman.hasLineOfSight(hidden)
+				&& watchman.distanceToSqr(start) > 1, "following the new pulse around the wall reveals its caster"))
+			.thenSucceed();
+	}
+
+	private static void watchmanGate(GameTestHelper helper, int height, boolean narrow) {
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(7, 5, 6))) {
+			boolean boundary = pos.getY() == 0 || pos.getX() == 0 || pos.getX() == 7 || pos.getZ() == 0 || pos.getZ() == 6;
+			boolean gateWall = pos.getX() == 4 && (pos.getZ() != 3 || pos.getY() > height);
+			helper.setBlock(pos, boundary || gateWall ? Blocks.STONE : Blocks.AIR);
+		}
+		if (narrow) {
+			var open = Blocks.IRON_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true)
+				.setValue(TrapDoorBlock.FACING, Direction.NORTH);
+			for (int y = 1; y <= height; y++) helper.setBlock(new BlockPos(4, y, 3), open);
+		}
+	}
+
+	@GameTest(maxTicks = 75)
+	public void watchmanSidestepAvoidsStrikeWhileSecondPulseTurnsPlates(GameTestHelper helper) {
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(7, 0, 6))) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		var caster = first.player();
+		var other = second.player();
+		place(helper, caster, new Vec3(5.2, 1, 3.5));
+		place(helper, other, new Vec3(3.5, 1, 2.25));
+		helper.runBeforeTestEnd(first::leave);
+		helper.runBeforeTestEnd(second::leave);
+		var watchman = spawn(helper, SensitiveKind.WATCHMAN, new Vec3(3.5, 1, 3.5));
+		helper.runBeforeTestEnd(watchman::discard);
+		float originalYaw = bearing(watchman, caster);
+		float casterHealth = caster.getHealth();
+		float otherHealth = other.getHealth();
+		var level = helper.getLevel();
+		helper.runAfterDelay(2, () -> SensitivePulses.committed(caster, level, caster.position(), 3));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == 1 && watchman.getTarget() == caster,
+				"a visible original caster is targeted and warned"))
+			.thenExecute(() -> {
+				// This leaves the fixed arc while staying inside the strike's radial reach.
+				place(helper, caster, new Vec3(4.75, 1, 4.65));
+				SensitivePulses.committed(other, level, other.position(), 3);
+				helper.assertTrue(Mth.degreesDifferenceAbs(watchman.watchmanPulseYaw(), bearing(watchman, other)) < 1,
+					"an equally strong pulse from the nearer second caster turns the plates");
+				SensitivePulses.committed(caster, level, caster.position(), 10);
+				helper.assertTrue(Mth.degreesDifferenceAbs(watchman.watchmanPulseYaw(), bearing(watchman, caster)) < 1,
+					"a stronger pulse beats a nearer weak pulse");
+				SensitivePulses.committed(other, level, other.position(), 10);
+				helper.assertTrue(Mth.degreesDifferenceAbs(watchman.watchmanPulseYaw(), bearing(watchman, other)) < 1,
+					"the second player's nearer strong pulse wins again");
+			})
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == SensitiveMob.WATCHMAN_IMPACT_TICK,
+				"the fixed strike still follows through on the expected tick"))
+			.thenExecute(() -> helper.assertTrue(caster.getHealth() == casterHealth && other.getHealth() == otherHealth
+				&& Mth.degreesDifferenceAbs(watchman.getYRot(), originalYaw) < 1
+				&& watchman.distanceTo(caster) < 1.9 && watchman.getTarget() == other,
+				"the sidestep avoids damage in range and the second pulse cannot redirect the in-progress strike"))
+			.thenSucceed();
+	}
+
+	private static float bearing(SensitiveMob mob, ServerPlayer player) {
+		Vec3 offset = player.position().subtract(mob.position());
+		return (float) Math.toDegrees(Math.atan2(-offset.x, offset.z));
 	}
 
 	@GameTest(maxTicks = 160)
@@ -759,7 +987,20 @@ public final class SensitiveMobGameTest {
 
 	private static ServerPlayer longApproachPlayer(GameTestHelper helper, Vec3 position) {
 		var player = approachPlayer(helper, position);
-		for (BlockPos floor : BlockPos.betweenClosed(new BlockPos(8, 0, 2), new BlockPos(23, 0, 7))) {
+		var floorStart = new BlockPos(8, 0, 2);
+		var floorEnd = new BlockPos(23, 0, 7);
+		var chunks = helper.getLevel().getChunkSource();
+		var runwayChunks = ChunkPos.rangeClosed(ChunkPos.containing(helper.absolutePos(floorStart)),
+			ChunkPos.containing(helper.absolutePos(floorEnd))).toList();
+		// GameTest keeps the template ticking. The extended floor needs its own
+		// temporary ticket in each chunk so a jump does not stop at a chunk border.
+		var ticket = new TicketType(TicketType.NO_TIMEOUT,
+			TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION | TicketType.FLAG_KEEP_DIMENSION_ACTIVE);
+		int entityTickingRadius = 2;
+		helper.runBeforeTestEnd(() ->
+			runwayChunks.forEach(chunk -> chunks.removeTicketWithRadius(ticket, chunk, entityTickingRadius)));
+		runwayChunks.forEach(chunk -> chunks.addTicketWithRadius(ticket, chunk, entityTickingRadius));
+		for (BlockPos floor : BlockPos.betweenClosed(floorStart, floorEnd)) {
 			setTemporaryBlock(helper, floor, Blocks.STONE);
 		}
 		for (BlockPos passage : BlockPos.betweenClosed(new BlockPos(8, 1, 3), new BlockPos(8, 3, 6))) {
