@@ -108,6 +108,40 @@ public final class SensitiveMobGameTest {
 	}
 
 	@GameTest(maxTicks = 160)
+	public void facelessApproachesAndHitsCasterAfterPulse(GameTestHelper helper) {
+		for (BlockPos floor : BlockPos.betweenClosed(new BlockPos(0, 0, 1), new BlockPos(7, 0, 3))) {
+			helper.setBlock(floor, Blocks.STONE);
+		}
+		var connection = TestUtil.connect(helper);
+		ServerPlayer caster = connection.player();
+		place(helper, caster, new Vec3(1.5, 1, 2.5));
+		SensitiveMob faceless = spawn(helper, SensitiveKind.FACELESS, new Vec3(6.5, 1, 2.5));
+		float initialHealth = caster.getHealth();
+		double initialDistance = faceless.distanceTo(caster);
+
+		helper.runBeforeTestEnd(connection::leave);
+		SensitivePulses.committed(caster, helper.getLevel(), caster.position(), 3);
+		helper.assertTrue(faceless.reactionTicks() > 0, "the power pulse reaches the Faceless");
+		helper.startSequence()
+			.thenExecuteFor(25, () -> {
+				helper.assertTrue(faceless.distanceTo(caster) >= initialDistance - 0.1, "Faceless holds its position during the reaction");
+				helper.assertTrue(caster.getHealth() == initialHealth, "the caster is not hit during the reaction");
+			})
+			.thenWaitUntil(() -> helper.assertTrue(caster.getHealth() < initialHealth, "Faceless reaches and hurts the caster"))
+			.thenExecute(() -> {
+				try {
+					helper.assertTrue(faceless.reactionTicks() == 0 && faceless.distanceTo(caster) < initialDistance - 2,
+						"the hit follows the pause and real movement toward the caster");
+					var hit = caster.getLastDamageSource();
+					helper.assertTrue(hit != null && hit.getEntity() == faceless, "the damage comes from the Faceless");
+				} finally {
+					faceless.discard();
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(maxTicks = 160)
 	public void facelessKnocksWithoutChangingDoor(GameTestHelper helper) {
 		var level = helper.getLevel();
 		BlockPos feet = helper.absolutePos(new BlockPos(2, 1, 2));
