@@ -74,6 +74,21 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 				plate.xRot += .28f*lift;
 			}
 		}
+		if (kind == SensitiveKind.FACELESS && state.swing > 0 && state.reaction == 0 && state.knock == 0) {
+			strike(state.swing);
+		}
+	}
+
+	private void strike(float progress) {
+		// Vanilla starts the swing on the hit tick. Drive forward quickly, then recover through the stride.
+		float reach = smooth(progress / .24f) * smooth((1 - progress) / .6f);
+		float bend = smooth(progress / .14f) * smooth((1 - progress) / .84f);
+		body.yRot -= .36f*reach;
+		body.getChild("head").yRot += .36f*reach;
+		var arm = body.getChild("arm-1");
+		arm.xRot += (-1.25f - arm.xRot)*reach;
+		arm.getChild("hand").xRot -= .64f*bend;
+		body.getChild("arm1").xRot += .44f*reach;
 	}
 
 	private void knock(float remaining) {

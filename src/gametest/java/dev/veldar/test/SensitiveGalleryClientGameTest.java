@@ -17,6 +17,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptio
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -68,6 +69,14 @@ public final class SensitiveGalleryClientGameTest implements FabricClientGameTes
 					}
 					camera(context, world, base.west(4), .9, 3.75, 1.0);
 					shot(context, prefix + "faceless");
+					world.getServer().runOnServer(server -> {
+						row.get(0).swingForAttack(InteractionHand.MAIN_HAND);
+						row.get(1).swingForAttack(InteractionHand.MAIN_HAND);
+					});
+					context.waitFor(mc -> mc.level.getEntity(row.get(0).getId()) instanceof SensitiveMob smith
+						&& mc.level.getEntity(row.get(1).getId()) instanceof SensitiveMob trader
+						&& smith.getSwingAnimation(1) >= .2f && trader.getSwingAnimation(1) >= .2f, 20);
+					shot(context, prefix + "faceless_strike");
 					camera(context, world, base, 0, 9.6, 1.4);
 					shot(context, prefix + "day");
 					world.getServer().runOnServer(server -> {

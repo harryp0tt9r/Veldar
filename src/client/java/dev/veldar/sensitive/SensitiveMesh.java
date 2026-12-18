@@ -43,30 +43,32 @@ final class SensitiveMesh {
 	private static void wanderer(PartDefinition root, SensitiveKind kind) {
 		boolean mage = kind == SensitiveKind.FOLDER;
 		boolean lost = kind == SensitiveKind.LOST;
+		// Separate exposed seams on the Faceless without moving the other wanderers.
+		float seam = kind == SensitiveKind.FACELESS ? .08f : 0;
 		float shoulder = mage ? -2 : lost ? 1 : 2;
 		int robe = mage ? PLUM : WOOL;
 		int hood = mage ? PLATE : LINEN;
-		var body = new SensitiveMesh().box(DARK, 0, 0, 0, 6, 11, 4)
-			.box(robe, 0, 0, 0, 6.5f, 3, 4.5f)
+		var body = new SensitiveMesh().box(DARK, 0, seam, 0, 6, 11, 4)
+			.box(robe, 0, 0, 0, kind == SensitiveKind.FACELESS ? 7.2f : 6.5f, 3, 4.5f)
 			.box(HIDE, 0, 8, 0, 7, 1.5f, 5)
-			.box(BRASS, .6f, 8, -2.6f, 1.5f, 1.5f, .5f)
+			.box(BRASS, .6f, 8 - seam, -2.6f, 1.5f, 1.5f + 2*seam, .5f)
 			.box(robe, 0, 10, 0, 7, 7, 4.8f)
 			.at(root, "body", 0, shoulder, 0);
 
 		var head = new SensitiveMesh().box(VOID, 0, -6.8f, -1, 5, 6, 5)
 			.box(hood, 0, -8, -.4f, 6, 1.5f, 8)
 			.box(mage ? HIDE : HEM, 0, -7.9f, -4.5f, 4.6f, 1.1f, 1.3f)
-			.box(HIDE, 0, -7, 2, 7, 6, 3)
+			.box(HIDE, 0, -7 + seam, 2, 7, 6, 3)
 			.box(DARK, 0, -1, -1, 4, 2, 4);
 		for (int s : SIDES) {
 			head.box(hood, 3*s, -7, -.5f, 1.5f, 6, 7)
 				.box(mage ? HIDE : HEM, 2*s, -7.2f, -4.3f, 1, 1.3f, 1.2f)
 				.box(hood, 2.8f*s, -6.6f, -4.1f, 1.2f, 5, 1.1f)
 				.box(HIDE, 3.45f*s, -4.8f, 1.2f, 1, 3.1f, 4.4f)
-				.box(HIDE, 2.6f*s, -1.4f, -3, 1.5f, 1.2f, 2)
+				.box(HIDE, 2.6f*s, -1.4f, -3 - seam, 1.5f, 1.2f, 2)
 				.box(GLOW, s, -5, -3.56f, .58f, 2.35f, .3f);
-			new SensitiveMesh().box(IRON, 0, 0, 0, 2.5f, 11, 3)
-				.box(HIDE, 0, 8, -.5f, 2.7f, 3, 4)
+			new SensitiveMesh().box(IRON, 0, seam, 0, 2.5f, 11 - 2*seam, 3)
+				.box(HIDE, 0, 8, -.5f + seam, 2.7f, 3, 4)
 				.box(LINEN, 0, 9.4f, -2.6f, 2.6f, 1.55f, 1)
 				.box(robe, 0, 0, 0, 3.2f, s == 1 ? 5 : 7, 4.1f)
 				.at(root, "leg" + s, s*1.8f, 13, 0);
@@ -75,10 +77,10 @@ final class SensitiveMesh {
 				.box(mage ? DARK : HIDE, -.55f*s, -3, -2.7f, 1.1f, s == 1 ? 8 : 6, .88f)
 				.at(body, "hem" + s, 3*s, 13.5f, .4f, 0, -.14f*s);
 			boolean carrying = lost && s == 1;
-			var arm = new SensitiveMesh().box(DARK, 0, 0, 0, 2.4f, 7, 3)
+			var arm = new SensitiveMesh().box(DARK, 0, seam, 0, 2.4f, 7, 3)
 				.box(robe, 0, 0, 0, 2.7f, 1.5f, 3.4f)
 				.box(hood, 0, 5.7f, 0, 2.9f, 1.8f, 3.5f)
-				.at(body, "arm" + s, s*4.5f, .1f, 0, 0, -.09f*s);
+				.at(body, "arm" + s, s*(kind == SensitiveKind.FACELESS ? 4.8f : 4.5f), .1f, 0, 0, -.09f*s);
 			var hand = new SensitiveMesh().box(LINEN, 0, 0, 0, 1.8f, 6, 2)
 				.box(HEM, 0, 5, 0, 2, 1.6f, 2.3f)
 				.at(arm, "hand", 0, 7, 0, carrying ? -1.57f : -.08f, 0);
@@ -101,7 +103,7 @@ final class SensitiveMesh {
 					.at(body, "mantle" + s, 3.5f*s, -.5f, .3f, 0, s*.24f);
 			}
 		}
-		head.box(HIDE, 0, -5, 3.5f, 6, 4, 1.5f)
+		head.box(HIDE, 0, -5, 3.5f, 6 + 2*seam, 4 - seam, 1.5f)
 			.box(hood, 0, -3, 4.4f, 6, 1.4f, 1.5f);
 		var hoodPart = head.at(body, "head", 0, 0, mage || lost ? -2 : -.8f, mage || lost ? .27f : .05f, 0);
 		fracturedHood(hoodPart, kind);
@@ -146,7 +148,7 @@ final class SensitiveMesh {
 		var mask = new SensitiveMesh().box(VOID, 0, -2.35f, -3.8f, 4.4f, 2.1f, 1.5f)
 			.box(SLATE, side*1.75f, -2.7f, -4.4f, 1.5f, 2.6f, 1.2f)
 			.box(GLOW, side*.65f, -1.65f, -4.6f, 1.2f, .45f, .3f)
-			.box(GLOW, -side*.6f, -1.98f, -4.6f, 1.4f, .43f, .3f)
+			.box(GLOW, -side*.6f, -1.98f, kind == SensitiveKind.FACELESS ? -4.68f : -4.6f, 1.4f, .43f, .3f)
 			.at(head, "blight2", 0, 0, 0);
 		new SensitiveMesh().box(IRON, 0, -.7f, 0, 3.1f, 1.45f, 1)
 			.box(GLOW, 0, .75f, -.25f, 1.9f, .4f, .4f)
@@ -165,14 +167,14 @@ final class SensitiveMesh {
 	private static void professions(PartDefinition body) {
 		var smith = new SensitiveMesh().box(APRON, 0, 3, -2.5f, 5, 5, .8f)
 			.box(APRON, 0, 9.6f, -2.9f, 5, 8, .8f)
-			.box(HIDE, 1.7f, 12, -3.4f, 1.6f, 3, .4f)
-			.box(HIDE, .6f, 13, -3.4f, .6f, 1, .4f)
+			.box(HIDE, 1.6f, 12, -3.4f, 1.6f, 3, .4f)
+			.box(HIDE, .6f, 13, -3.48f, .6f, 1, .4f)
 			.box(STEEL, -1.35f, 6.7f, -3.7f, .6f, 2.5f, .7f)
 			.box(HEM, -1.35f, 6.35f, -3.7f, 1.55f, .7f, 1)
-			.box(APRON, -2, 9, -3.8f, 3.3f, 3.5f, 2)
+			.box(APRON, -2, 9.25f, -3.8f, 3.3f, 3.25f, 2)
 			.box(WOOD, -2, 9, -3.9f, 3.5f, .8f, 2.3f);
 		for (int s : SIDES) {
-			smith.box(HIDE, 1.9f*s, 0, -2.55f, .9f, 4, 1)
+			smith.box(HIDE, 1.9f*s, -.1f, -2.55f, .9f, 4, 1)
 				.box(BRASS, 1.9f*s, 3.5f, -3.1f, .6f, .6f, .3f)
 				.box(HEM, -1.35f+s*.55f, 5.7f, -3.7f, .45f, .65f, 1);
 		}
@@ -187,25 +189,25 @@ final class SensitiveMesh {
 		spur(3.8f).at(forge, "slag", 2.1f, 1, 1.1f, -.55f, .36f);
 		new SensitiveMesh().box(STEEL, 0, 0, 0, .6f, 2.4f, .8f)
 			.box(LINEN, 0, -.5f, 0, 1.4f, .8f, 1)
-			.at(apron, "hammer", -3.3f, 7, -3.8f, 0, -.24f);
-		var trader = new SensitiveMesh().box(SHAWL, 0, 0, 0, 8, 2, 6)
-			.box(APRON, -2.4f, 9, -3, 4, 4, 2)
-			.box(WOOD, 2, 8, -3.1f, .7f, 5.5f, .7f)
+			.at(apron, "hammer", -2.95f, 7, -3.8f, 0, -.24f);
+		var trader = new SensitiveMesh().box(SHAWL, 0, -.1f, 0, 7.4f, 2, 5.6f)
+			.box(APRON, -2.25f, 9.25f, -3, 3.7f, 3.75f, 2)
+			.box(WOOD, 2, 8.15f, -2.9f, .7f, 5.35f, 1.1f)
 			.box(HEM, 2, 13, -3.2f, 1.7f, 2.4f, .65f)
 			.box(HIDE, 2, 13.5f, -3.55f, .55f, 1.2f, .3f)
-			.box(HIDE, -2.4f, 9, -3.2f, 4.2f, 1.6f, 2.2f)
-			.box(BRASS, -2.4f, 10.5f, -4.2f, 1, .8f, .5f)
+			.box(HIDE, -2.25f, 9, -3.2f, 3.9f, 1.6f, 2.2f)
+			.box(BRASS, -2.25f, 10.5f, -4.2f, 1, .8f, .5f)
 			.at(body, "trader", 0, 0, 0);
 		new SensitiveMesh().box(SLATE, 0, -1.4f, 0, 2.8f, 2.8f, 1.3f)
 			.box(GLOW, 0, -.65f, -.7f, 1.3f, 1.3f, .4f)
-			.at(trader, "blight1", 2.2f, 3.55f, -4, 0, .78f);
-		var clasp = new SensitiveMesh().box(IRON, 0, -.9f, 0, 4.2f, 1.65f, 1.8f)
-			.at(trader, "blight2", -3.2f, .65f, -3.2f, 0, .32f);
+			.at(trader, "blight1", 2.2f, 3.55f, -4.22f, 0, .78f);
+		var clasp = new SensitiveMesh().box(IRON, 0, -.9f, 0, 3.35f, 1.65f, 1.8f)
+			.at(trader, "blight2", -1.55f, 1.75f, -3.75f, 0, .32f);
 		for (int i = 0; i < 3; i++) {
-			spur(5-i).at(clasp, "fang" + i, -1.5f + i*1.6f, 0, -.3f, -.08f, -2.36f - i*.24f);
+			spur(4.6f-i).at(clasp, "fang" + i, -.85f + i*.98f, 0, -.3f, -.18f, -3.32f - i*.22f);
 		}
-		new SensitiveMesh().box(SHAWL, 0, 0, 0, 10, 3, 1)
-			.box(PLUM, 0, -.08f, -.6f, 10.2f, .85f, .75f)
+		new SensitiveMesh().box(SHAWL, .67f, 0, 0, 6.96f, 3, 1)
+			.box(PLUM, .67f, -.08f, -.6f, 7.16f, .85f, .75f)
 			.box(WOOD, 3, .4f, -.7f, 2, 2, .65f)
 			.box(SHAWL, 3, 1, -1, 1, 1, .4f)
 			.at(trader, "shawl", 0, 1.3f, -3.1f, 0, .39f);

@@ -46,6 +46,7 @@ public class SensitiveMob extends PathfinderMob {
 	static final int REACTION_DURATION = 40;
 	static final int JUMP_TICK = 24;
 	static final int WAVE_TICK = 20;
+	private static final int INVESTIGATION_DURATION = 60;
 	private static final double WAVE_RANGE_SQUARED = 36;
 	private static final double KNOCK_REACH_SQUARED = 0.8 * 0.8;
 	private final SensitiveKind kind;
@@ -135,7 +136,7 @@ public class SensitiveMob extends PathfinderMob {
 		if (!(level() instanceof ServerLevel level)) return;
 		int ticks = remainingReaction(level);
 		entityData.set(REACTION, ticks);
-		if (ticks == 0) {
+		if (ticks == 0 && (kind != SensitiveKind.FACELESS || !withinInvestigationWindow())) {
 			pulseOrigin = null;
 			pulseCaster = null;
 		}
@@ -143,6 +144,10 @@ public class SensitiveMob extends PathfinderMob {
 
 	private int remainingReaction(Level level) {
 		return pulseOrigin == null ? 0 : (int) Math.clamp(pulseUntil - level.getGameTime(), 0L, REACTION_DURATION);
+	}
+
+	private boolean withinInvestigationWindow() {
+		return level().getGameTime() - pulseUntil < INVESTIGATION_DURATION;
 	}
 
 	@Override
@@ -177,6 +182,8 @@ public class SensitiveMob extends PathfinderMob {
 
 	private final class PulseReaction extends Goal {
 		private long navigatedPulse;
+		private boolean investigationStarted;
+		private boolean investigationFinished;
 
 		PulseReaction() {
 			setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
@@ -185,6 +192,16 @@ public class SensitiveMob extends PathfinderMob {
 		@Override
 		public boolean canUse() {
 			return remainingReaction(level()) > 0;
+		}
+
+		@Override
+		public boolean canContinueToUse() {
+			return canUse() || canInvestigate();
+		}
+
+		private boolean canInvestigate() {
+			return kind == SensitiveKind.FACELESS && pulseOrigin != null && navigatedPulse == pulseRevision
+				&& getTarget() == null && withinInvestigationWindow() && !investigationFinished;
 		}
 
 		@Override
@@ -207,7 +224,10 @@ public class SensitiveMob extends PathfinderMob {
 		public void tick() {
 			if (pulseOrigin == null || !(level() instanceof ServerLevel level)) return;
 			int ticks = remainingReaction(level);
-			if (ticks == 0) return;
+			if (ticks == 0) {
+				if (canInvestigate()) investigatePulse(level, pulseOrigin);
+				return;
+			}
 			if (kind != SensitiveKind.LOST || !strongPulse) {
 				getLookControl().setLookAt(pulseOrigin.x, pulseOrigin.y + 0.8, pulseOrigin.z, 30, 30);
 			}
@@ -215,6 +235,9 @@ public class SensitiveMob extends PathfinderMob {
 				case FACELESS -> {
 					if (navigatedPulse != pulseRevision) {
 						navigatedPulse = pulseRevision;
+						investigationStarted = false;
+						investigationFinished = false;
+						getNavigation().stop();
 						ServerPlayer caster = attackableCaster(level);
 						if (caster != null) setTarget(caster);
 					}
@@ -258,6 +281,20 @@ public class SensitiveMob extends PathfinderMob {
 						getNavigation().moveTo(destination.x, destination.y, destination.z, strongPulse ? 1.25 : 0.8);
 					}
 				}
+			}
+		}
+		private void investigatePulse(ServerLevel level, Vec3 origin) {
+			ServerPlayer caster = attackableCaster(level);
+			if (caster != null) {
+				setTarget(caster);
+				getNavigation().stop();
+				investigationFinished = true;
+			} else if (!investigationStarted) {
+				investigationStarted = true;
+				var path = getNavigation().createPath(BlockPos.containing(origin), 0);
+				investigationFinished = path == null || !path.canReach() || !getNavigation().moveTo(path, 1.05);
+			} else {
+				investigationFinished = getNavigation().isDone();
 			}
 		}
 	}

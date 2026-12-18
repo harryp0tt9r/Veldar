@@ -33,6 +33,7 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		int infection;
 		float reaction;
 		float knock;
+		float swing;
 		float flash;
 	}
 
@@ -97,6 +98,7 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		state.trader = mob.trader();
 		state.infection = infection(mob.getUUID());
 		state.reaction = Math.max(0, mob.reactionTicks() - partialTick);
+		state.swing = mob.getSwingAnimation(partialTick);
 		state.knock = Math.max(0, mob.knockTicks() - partialTick);
 		if (mob.kind() == SensitiveKind.FACELESS && state.knock > 0 && state.reaction == 0) {
 			// A stationary mob's body can lag behind the server-facing yaw for both taps.

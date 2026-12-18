@@ -142,6 +142,46 @@ public final class SensitiveMobGameTest {
 	}
 
 	@GameTest(maxTicks = 160)
+	public void facelessInvestigatesPulseAroundWall(GameTestHelper helper) {
+		for (BlockPos floor : BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(7, 0, 6))) {
+			helper.setBlock(floor, Blocks.STONE);
+		}
+		for (BlockPos wall : BlockPos.betweenClosed(new BlockPos(4, 1, 2), new BlockPos(4, 3, 4))) {
+			helper.setBlock(wall, Blocks.STONE);
+		}
+		var connection = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(connection::leave);
+		ServerPlayer caster = connection.player();
+		place(helper, caster, new Vec3(3.5, 1, 3.5));
+		SensitiveMob faceless = spawn(helper, SensitiveKind.FACELESS, new Vec3(5.5, 1, 3.5));
+		Vec3 start = faceless.position();
+		float initialHealth = caster.getHealth();
+
+		SensitivePulses.committed(caster, helper.getLevel(), caster.position(), 3);
+		helper.assertTrue(faceless.reactionTicks() > 0 && !faceless.hasLineOfSight(caster),
+			"the power pulse reaches the Faceless through the wall");
+		helper.startSequence()
+			.thenExecuteFor(25, () -> {
+				helper.assertTrue(faceless.distanceToSqr(start) < 0.01 && faceless.getTarget() == null,
+					"the unseen caster does not interrupt the freeze");
+				helper.assertTrue(caster.getHealth() == initialHealth, "the caster takes no damage through the wall");
+			})
+			.thenWaitUntil(() -> {
+				helper.assertTrue(caster.getHealth() == initialHealth, "investigation does not damage the caster");
+				helper.assertTrue(faceless.getTarget() == null && faceless.distanceToSqr(start) > 0.1,
+					"the Faceless starts moving toward the pulse without a combat target");
+			})
+			.thenWaitUntil(() -> helper.assertTrue(caster.getHealth() < initialHealth, "the Faceless goes around the wall and lands a melee hit"))
+			.thenExecute(() -> {
+				var hit = caster.getLastDamageSource();
+				helper.assertTrue(hit != null && hit.getEntity() == faceless && faceless.hasLineOfSight(caster),
+					"the Faceless hits the caster after regaining line of sight");
+				faceless.discard();
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 160)
 	public void facelessKnocksWithoutChangingDoor(GameTestHelper helper) {
 		var level = helper.getLevel();
 		BlockPos feet = helper.absolutePos(new BlockPos(2, 1, 2));
