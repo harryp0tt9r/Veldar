@@ -3,11 +3,13 @@ package dev.veldar.test;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.veldar.sensitive.SensitiveKind;
 import dev.veldar.sensitive.SensitiveMob;
 import dev.veldar.sensitive.SensitivePulses;
+import dev.veldar.sensitive.SensitiveRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -52,23 +54,36 @@ public final class SensitiveGalleryClientGameTest implements FabricClientGameTes
 			try {
 				camera(context, world, base.east(18), 0, 10.5, 2.15);
 				shot(context, "sensitive_gate");
-				camera(context, world, base.west(4), .9, 3.75, 1.0);
-				shot(context, "sensitive_faceless");
-				camera(context, world, base, 0, 9.6, 1.4);
-				shot(context, "sensitive_day");
-				world.getServer().runOnServer(server -> {
-					var player = world.getConnection().getServerPlayer();
-					row.forEach(mob -> mob.setNoAi(false));
-					SensitivePulses.emit(player.level(), Vec3.atBottomCenterOf(base.south(8)), player.getUUID(), true);
-				});
-				context.waitTicks(11);
-				world.getServer().runOnServer(server -> row.forEach(mob -> mob.setNoAi(true)));
-				context.waitTicks(4);
-				shot(context, "sensitive_reaction");
-				world.getServer().runOnServer(server -> server.getCommands().performPrefixedCommand(
-					server.createCommandSourceStack().withSuppressedOutput(), "time set 18000"));
-				context.waitTicks(30);
-				shot(context, "sensitive_night");
+				for (int stage = 0; stage <= 2; stage++) {
+					int variant = stage;
+					String prefix = List.of("sensitive_", "tainted_", "warped_").get(stage);
+					if (stage != 0) {
+						world.getServer().runOnServer(server -> {
+							server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "time set 6000");
+							row.forEach(SensitiveMob::discard);
+							row.clear();
+							lineup(world.getConnection().getServerPlayer().level(), base, row, variant);
+						});
+						context.waitTicks(20);
+					}
+					camera(context, world, base.west(4), .9, 3.75, 1.0);
+					shot(context, prefix + "faceless");
+					camera(context, world, base, 0, 9.6, 1.4);
+					shot(context, prefix + "day");
+					world.getServer().runOnServer(server -> {
+						var player = world.getConnection().getServerPlayer();
+						row.forEach(mob -> mob.setNoAi(false));
+						SensitivePulses.emit(player.level(), Vec3.atBottomCenterOf(base.south(8)), player.getUUID(), true);
+					});
+					context.waitTicks(11);
+					world.getServer().runOnServer(server -> row.forEach(mob -> mob.setNoAi(true)));
+					context.waitTicks(4);
+					shot(context, prefix + "reaction");
+					world.getServer().runOnServer(server -> server.getCommands().performPrefixedCommand(
+						server.createCommandSourceStack().withSuppressedOutput(), "time set 18000"));
+					context.waitTicks(30);
+					shot(context, prefix + "night");
+				}
 			} finally {
 				context.getInput().pressKey(InputConstants.KEY_F1);
 				context.runOnClient(mc -> mc.options.fov().set(fov));
@@ -76,15 +91,18 @@ public final class SensitiveGalleryClientGameTest implements FabricClientGameTes
 		}
 	}
 
-	private static void stage(ServerLevel level, BlockPos base, List<SensitiveMob> row) {
+	private static void lineup(ServerLevel level, BlockPos base, List<SensitiveMob> row, int variant) {
 		var kinds = List.of(SensitiveKind.FACELESS, SensitiveKind.FACELESS, SensitiveKind.WATCHMAN,
 			SensitiveKind.CRAWLER, SensitiveKind.FOLDER, SensitiveKind.LOST);
 		for (int i = 0; i < kinds.size(); i++) {
-			var mob = stand(level, base.east(i*2 - 5), kinds.get(i), 1);
+			var mob = stand(level, base.east(i*2 - 5), kinds.get(i), 1, variant);
 			mob.setTrader(i == 1);
 			row.add(mob);
 		}
+	}
 
+	private static void stage(ServerLevel level, BlockPos base, List<SensitiveMob> row) {
+		lineup(level, base, row, 0);
 		// Same player-sized mannequin in each opening. Only the second guard has a test-only scale.
 		for (int h = 3; h <= 4; h++) {
 			var center = base.east(h == 3 ? 15 : 20);
@@ -98,12 +116,21 @@ public final class SensitiveGalleryClientGameTest implements FabricClientGameTes
 			var player = EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND);
 			player.snapTo(Vec3.atBottomCenterOf(center.west()), 0, 0);
 			level.addFreshEntity(player);
-			stand(level, center.east(), SensitiveKind.WATCHMAN, h == 3 ? 1 : 3.9 / 2.7);
+			stand(level, center.east(), SensitiveKind.WATCHMAN, h == 3 ? 1 : 3.9 / 2.7, 0);
 		}
 	}
 
-	private static SensitiveMob stand(ServerLevel level, BlockPos pos, SensitiveKind kind, double scale) {
+	private static SensitiveMob stand(ServerLevel level, BlockPos pos, SensitiveKind kind, double scale, int variant) {
 		var mob = kind.type().create(level, EntitySpawnReason.COMMAND);
+		UUID id = mob.getUUID();
+		long roll = switch (variant) {
+			case 0 -> 0;
+			case 1 -> 4;
+			case 2 -> 7;
+			default -> throw new IllegalArgumentException();
+		};
+		mob.setUUID(new UUID(id.getMostSignificantBits(), (id.getLeastSignificantBits() & ~7L) | roll));
+		if (SensitiveRenderer.infection(mob.getUUID()) != variant) throw new AssertionError("wrong visual variant");
 		mob.snapTo(Vec3.atBottomCenterOf(pos), 0, 0);
 		mob.setYHeadRot(0);
 		mob.setYBodyRot(0);

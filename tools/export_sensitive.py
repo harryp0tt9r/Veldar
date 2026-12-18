@@ -105,12 +105,18 @@ def cube(key, origin, box):
             'origin': origin, 'box_uv': False, 'faces': faces, 'autouv': 0}
 
 
-def export(kind, parts):
+STAGES = (('', ''), ('_tainted', ' · Заражённый'), ('_warped', ' · Искажённый'))
+
+
+def export(kind, parts, stage):
+    suffix, caption = STAGES[stage]
     tree, elements = [], []
     nodes = {'': dict(origin=[0, 24, 0], children=tree)}
     for path, (pose, boxes) in parts.items():
         parent, name = path.rsplit('/', 1)
         if parent not in nodes or (name == 'smith' and kind == 'trader') or (name == 'trader' and kind == 'faceless'):
+            continue
+        if (name.startswith('blight1') and stage < 1) or (name.startswith('blight2') and stage < 2):
             continue
         x, y, z, pitch, yaw, roll = pose
         if name.startswith('knee'):
@@ -128,8 +134,8 @@ def export(kind, parts):
             elements.append(element)
             node['children'].append(element['uuid'])
     project = dict(meta=dict(format_version='4.10', model_format='free', box_uv=False),
-                   name=NAMES[kind], resolution=dict(width=256, height=128), elements=elements,
-                   outliner=tree, textures=[texture('sensitive.png'), texture('sensitive_ether.png')])
+                   name=NAMES[kind] + caption, resolution=dict(width=256, height=128), elements=elements,
+                   outliner=tree, textures=[texture('sensitive' + suffix + '.png'), texture('sensitive_ether.png')])
     assert len({e['uuid'] for e in elements}) == len(elements) > 0
     # Keep each cube on its own line so small geometry edits produce small diffs.
     def encode(value):
@@ -138,12 +144,13 @@ def export(kind, parts):
     for key, value in project.items():
         data = '[\n' + ',\n'.join(map(encode, value)) + '\n]' if isinstance(value, list) else encode(value)
         fields.append(encode(key) + ':' + data)
-    (OUTPUT / (kind+'.bbmodel')).write_text('{\n' + ',\n'.join(fields) + '\n}\n')
-    print(kind, len(elements), 'cubes')
+    (OUTPUT / (kind+suffix+'.bbmodel')).write_text('{\n' + ',\n'.join(fields) + '\n}\n')
+    print(kind+suffix, len(elements), 'cubes')
 
 
 if __name__ == '__main__':
     OUTPUT.mkdir(parents=True, exist_ok=True)
     models = capture()
     for kind in NAMES:
-        export(kind, models['faceless' if kind == 'trader' else kind])
+        for stage in range(len(STAGES)):
+            export(kind, models['faceless' if kind == 'trader' else kind], stage)

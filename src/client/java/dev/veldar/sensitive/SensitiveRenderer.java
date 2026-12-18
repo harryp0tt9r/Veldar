@@ -1,7 +1,11 @@
 package dev.veldar.sensitive;
 
+import java.util.UUID;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.veldar.Veldar;
+import dev.veldar.fx.Mote;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -14,16 +18,48 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 
 public final class SensitiveRenderer extends MobRenderer<SensitiveMob, SensitiveRenderer.State, SensitiveModel> {
-	private static final Identifier CLOTH = Veldar.id("textures/entity/sensitive.png");
+	private static final Identifier[] CLOTH = {
+		Veldar.id("textures/entity/sensitive.png"),
+		Veldar.id("textures/entity/sensitive_tainted.png"),
+		Veldar.id("textures/entity/sensitive_warped.png")
+	};
+	private static final Mote ASH = Mote.Shape.ASH.of(0x544b58, .78F);
+	private static final Mote GLIMMER = Mote.Shape.WISP.of(0xc7e3d6, .56F);
 	private static final Identifier ETHER = Veldar.id("textures/entity/sensitive_ether.png");
 
 	static final class State extends LivingEntityRenderState {
 		boolean trader;
+		int infection;
 		float reaction;
 		float flash;
 	}
 
+	// Cosmetic only. All observers derive the same appearance without extra entity data.
+	public static int infection(UUID id) {
+		int roll = (int) (id.getLeastSignificantBits() & 7);
+		return roll < 4 ? 0 : roll < 7 ? 1 : 2;
+	}
+
 	public static void register() {
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			var level = client.level;
+			var camera = client.getCameraEntity();
+			if (level == null || camera == null || client.isPaused() || level.getGameTime() % 2 != 0) return;
+			for (var mob : level.getEntitiesOfClass(SensitiveMob.class, camera.getBoundingBox().inflate(24))) {
+				int stage = infection(mob.getUUID());
+				if (stage == 0 || !mob.isAlive() || mob.isInvisible()) continue;
+				boolean flash = mob.reactionTicks() > 26;
+				int period = flash ? 2 : stage == 2 ? 4 : 10;
+				if ((level.getGameTime() / 2 + mob.getId()) % period != 0) continue;
+				var random = level.getRandom();
+				double angle = random.nextDouble() * 2 * Math.PI;
+				double radius = mob.getBbWidth() * .64;
+				double x = Math.cos(angle), z = Math.sin(angle);
+				level.addParticle(flash || (stage == 2 && random.nextInt(4) == 0) ? GLIMMER : ASH,
+					mob.getX() + radius * x, mob.getY(.32 + random.nextDouble() * .58), mob.getZ() + radius * z,
+					x * .018, .011, z * .018);
+			}
+		});
 		for (var kind : SensitiveKind.values()) {
 			EntityRendererRegistry.register(kind.type(), context -> new SensitiveRenderer(context, kind));
 		}
@@ -35,7 +71,8 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 			@Override
 			public void submit(PoseStack stack, SubmitNodeCollector collector, int light, State state, float yaw, float pitch) {
 				if (state.isInvisible) return;
-				int tint = ARGB.srgbLerp(state.flash, 0xffa4b8ad, 0xffeffff6);
+				int resting = state.infection == 2 ? 0xffcee6dc : state.infection == 1 ? 0xffb6d0c5 : 0xffa4b8ad;
+				int tint = ARGB.srgbLerp(state.flash, resting, 0xffeffff6);
 				collector.order(1).submitModel(getParentModel(), state, stack, RenderTypes.eyes(ETHER),
 					light, OverlayTexture.NO_OVERLAY, tint, null, state.outlineColor);
 			}
@@ -49,13 +86,14 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 
 	@Override
 	public Identifier getTextureLocation(State state) {
-		return CLOTH;
+		return CLOTH[state.infection];
 	}
 
 	@Override
 	public void extractRenderState(SensitiveMob mob, State state, float partialTick) {
 		super.extractRenderState(mob, state, partialTick);
 		state.trader = mob.trader();
+		state.infection = infection(mob.getUUID());
 		state.reaction = Math.max(0, mob.reactionTicks() - partialTick);
 		float elapsed = SensitiveMob.REACTION_DURATION - state.reaction;
 		state.flash = Math.clamp(Math.min(elapsed / 2, (14 - elapsed) / 12), 0, 1);

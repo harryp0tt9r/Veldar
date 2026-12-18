@@ -7,16 +7,28 @@ import net.minecraft.client.model.geom.ModelPart;
 final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 	private final SensitiveKind kind;
 	private final ModelPart body;
+	private final ModelPart[] firstStage;
+	private final ModelPart[] secondStage;
 
 	SensitiveModel(SensitiveKind kind) {
 		super(SensitiveMesh.bake(kind));
 		this.kind = kind;
 		body = root.getChild("body");
+		firstStage = growths("blight1");
+		secondStage = growths("blight2");
+	}
+
+	// Collect only the roots of the extra branches once, including those on moving parts.
+	private ModelPart[] growths(String name) {
+		return allParts().stream().filter(part -> part.hasChild(name))
+			.map(part -> part.getChild(name)).toArray(ModelPart[]::new);
 	}
 
 	@Override
 	public void setupAnim(SensitiveRenderer.State state) {
 		super.setupAnim(state);
+		for (var part : firstStage) part.visible = state.infection >= 1;
+		for (var part : secondStage) part.visible = state.infection >= 2;
 		float elapsed = SensitiveMob.REACTION_DURATION - state.reaction;
 		float speed = Math.min(1, state.walkAnimationSpeed);
 		float step = (float)Math.cos(state.walkAnimationPos * .68f) * speed;
