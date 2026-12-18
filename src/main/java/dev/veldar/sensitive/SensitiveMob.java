@@ -5,12 +5,15 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.veldar.fx.VeldarSound;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -26,19 +29,25 @@ import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public class SensitiveMob extends PathfinderMob {
 	private static final EntityDataAccessor<Boolean> TRADER = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Integer> REACTION = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Integer> KNOCK = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
+	static final int KNOCK_DURATION = 14;
 	static final int REACTION_DURATION = 40;
 	static final int JUMP_TICK = 24;
 	static final int WAVE_TICK = 20;
 	private static final double WAVE_RANGE_SQUARED = 36;
+	private static final double KNOCK_REACH_SQUARED = 0.8 * 0.8;
 	private final SensitiveKind kind;
 	private @Nullable Vec3 pulseOrigin;
 	private @Nullable UUID pulseCaster;
@@ -50,6 +59,7 @@ public class SensitiveMob extends PathfinderMob {
 		super(type, level);
 		this.kind = kind;
 		// Mob's constructor calls registerGoals before the kind is assigned.
+		if (kind == SensitiveKind.FACELESS) goalSelector.addGoal(4, new KnockOnDoor());
 		if (kind.hostile()) {
 			goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.1, false));
 			targetSelector.addGoal(1, new HurtByTargetGoal(this));
@@ -78,11 +88,16 @@ public class SensitiveMob extends PathfinderMob {
 		return entityData.get(REACTION);
 	}
 
+	public int knockTicks() {
+		return entityData.get(KNOCK);
+	}
+
 	@Override
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		super.defineSynchedData(builder);
 		builder.define(TRADER, false);
 		builder.define(REACTION, 0);
+		builder.define(KNOCK, 0);
 	}
 
 	@Override
@@ -203,11 +218,7 @@ public class SensitiveMob extends PathfinderMob {
 						ServerPlayer caster = attackableCaster(level);
 						if (caster != null) setTarget(caster);
 					}
-					Vec3 direction = pulseOrigin.subtract(position());
-					if (direction.horizontalDistanceSqr() > 1.0E-4) {
-						float facing = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
-						setYRot(Mth.approachDegrees(getYRot(), facing, 25));
-					}
+					holdAndFace(pulseOrigin, 25);
 				}
 				case WATCHMAN -> {
 					if (navigatedPulse != pulseRevision) {
@@ -248,6 +259,103 @@ public class SensitiveMob extends PathfinderMob {
 					}
 				}
 			}
+		}
+	}
+
+	private void holdAndFace(Vec3 point, float turnDegrees) {
+		setSpeed(0);
+		setDeltaMovement(0, getDeltaMovement().y, 0);
+		Vec3 direction = point.subtract(position());
+		if (direction.horizontalDistanceSqr() > 1.0E-4) {
+			float facing = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+			setYRot(Mth.approachDegrees(getYRot(), facing, turnDegrees));
+			setYBodyRot(getYRot());
+		}
+	}
+
+	private record KnockDoor(BlockPos pos, Vec3 point) {}
+
+	private @Nullable KnockDoor reachableDoor(ServerLevel level) {
+		BlockPos heart = blockPosition().above();
+		KnockDoor nearest = null;
+		double reach = KNOCK_REACH_SQUARED;
+		for (BlockPos pos : BlockPos.betweenClosed(heart.offset(-1, 0, -1), heart.offset(1, 0, 1))) {
+			if (!closedWoodenDoor(level, pos)) continue;
+			Vec3 point = Vec3.atLowerCornerOf(pos).add(level.getBlockState(pos).getCollisionShape(level, pos).bounds().getCenter());
+			double distance = point.subtract(position()).horizontalDistanceSqr();
+			if (distance > reach) continue;
+			var hit = level.clip(new ClipContext(getEyePosition(), point, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+			if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(pos)) continue;
+			nearest = new KnockDoor(pos.immutable(), point);
+			reach = distance;
+		}
+		return nearest;
+	}
+
+	private static boolean closedWoodenDoor(ServerLevel level, BlockPos pos) {
+		if (!level.hasChunkAt(pos)) return false;
+		var state = level.getBlockState(pos);
+		return state.is(BlockTags.WOODEN_DOORS) && state.getBlock() instanceof DoorBlock && !state.getValue(DoorBlock.OPEN);
+	}
+
+	private final class KnockOnDoor extends Goal {
+		private long nextCheck = level().getGameTime() + 40 + random.nextInt(80);
+		private @Nullable KnockDoor door;
+
+		KnockOnDoor() {
+			setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+		}
+
+		@Override
+		public boolean canUse() {
+			if (!(level() instanceof ServerLevel level) || getTarget() != null || !onGround()
+				|| remainingReaction(level) != 0 || level.getGameTime() < nextCheck) return false;
+			nextCheck = level.getGameTime() + 40 + random.nextInt(80);
+			door = reachableDoor(level);
+			return door != null;
+		}
+
+		@Override
+		public boolean canContinueToUse() {
+			return knockTicks() > 0 && getTarget() == null && onGround() && remainingReaction(level()) == 0
+				&& level() instanceof ServerLevel level && door != null
+				&& door.point().subtract(position()).horizontalDistanceSqr() <= KNOCK_REACH_SQUARED
+				&& Math.abs(door.point().y - getEyeY()) <= 1 && closedWoodenDoor(level, door.pos());
+		}
+
+		@Override
+		public boolean requiresUpdateEveryTick() {
+			return true;
+		}
+
+		@Override
+		public void start() {
+			getNavigation().stop();
+			nextCheck = level().getGameTime() + 200 + random.nextInt(200);
+			entityData.set(KNOCK, KNOCK_DURATION);
+		}
+
+		@Override
+		public void tick() {
+			if (door == null || !canContinueToUse()) {
+				entityData.set(KNOCK, 0);
+				return;
+			}
+			Vec3 point = door.point();
+			holdAndFace(point, 180);
+			setYHeadRot(getYRot());
+			getLookControl().setLookAt(point.x, point.y, point.z, 30, 30);
+			int ticks = knockTicks() - 1;
+			entityData.set(KNOCK, ticks);
+			if (ticks == 10 || ticks == 5) {
+				playSound(VeldarSound.FACELESS_KNOCK.event(), 0.85F, ticks == 10 ? 0.96F : 1.04F);
+			}
+		}
+
+		@Override
+		public void stop() {
+			door = null;
+			entityData.set(KNOCK, 0);
 		}
 	}
 }

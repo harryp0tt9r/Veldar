@@ -56,7 +56,7 @@ record SensitiveHabitat(boolean settlementRuin, boolean militaryRuin, boolean ma
 
 	double baseChance(SensitiveKind kind) {
 		return switch (kind) {
-			case FACELESS -> settlementRuin ? 0.16 : 0.015;
+			case FACELESS -> settlementRuin ? 0.24 : 0.012;
 			case WATCHMAN -> militaryRuin ? 0.18 : 0;
 			case CRAWLER -> cave ? 0.14 : (night || obeliskPower > 0 ? 0.05 : 0);
 			case FOLDER -> magicalRuin || obeliskPower > 0 ? 0.12 : 0;

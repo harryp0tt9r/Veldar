@@ -16,6 +16,7 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
 
 public final class SensitiveRenderer extends MobRenderer<SensitiveMob, SensitiveRenderer.State, SensitiveModel> {
 	private static final Identifier[] CLOTH = {
@@ -31,6 +32,7 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		boolean trader;
 		int infection;
 		float reaction;
+		float knock;
 		float flash;
 	}
 
@@ -95,6 +97,12 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		state.trader = mob.trader();
 		state.infection = infection(mob.getUUID());
 		state.reaction = Math.max(0, mob.reactionTicks() - partialTick);
+		state.knock = Math.max(0, mob.knockTicks() - partialTick);
+		if (mob.kind() == SensitiveKind.FACELESS && state.knock > 0 && state.reaction == 0) {
+			// A stationary mob's body can lag behind the server-facing yaw for both taps.
+			state.bodyRot = mob.getYRot(partialTick);
+			state.yRot = Mth.wrapDegrees(mob.getViewYRot(partialTick) - state.bodyRot);
+		}
 		float elapsed = SensitiveMob.REACTION_DURATION - state.reaction;
 		state.flash = Math.clamp(Math.min(elapsed / 2, (14 - elapsed) / 12), 0, 1);
 	}

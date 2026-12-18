@@ -2,6 +2,8 @@ package dev.veldar.test;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
@@ -13,6 +15,10 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
@@ -59,8 +65,14 @@ public final class SensitiveMobGameTest {
 
 				press(helper, caster, PowerKey.X, Outcome.FIRED);
 				helper.assertTrue(faceless.reactionTicks() == 40, "a successful real power starts a reaction");
+				faceless.setDeltaMovement(0.2, -0.1, 0.2);
 				faceless.getGoalSelector().tick();
-				faceless.getGoalSelector().tickRunningGoals(true);
+				for (int i = 0; i < 8; i++) faceless.getGoalSelector().tickRunningGoals(true);
+				Vec3 direction = caster.position().subtract(faceless.position());
+				float expectedYaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+				helper.assertTrue(faceless.getDeltaMovement().horizontalDistanceSqr() == 0
+					&& net.minecraft.util.Mth.degreesDifferenceAbs(faceless.getYRot(), expectedYaw) < 1,
+					"Faceless halts and turns toward the pulse origin");
 				helper.assertTrue(faceless.getTarget() == caster, "Faceless responds to the caster across two online players");
 				helper.assertTrue(faceless.getNavigation().isDone(), "Faceless stops moving during its reaction");
 				helper.assertTrue(TestUtil.Connected.only(first.sent(), ClientboundSystemChatPacket.class).isEmpty()
@@ -93,6 +105,37 @@ public final class SensitiveMobGameTest {
 			}
 		}, "windfall");
 		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 160)
+	public void facelessKnocksWithoutChangingDoor(GameTestHelper helper) {
+		var level = helper.getLevel();
+		BlockPos feet = helper.absolutePos(new BlockPos(2, 1, 2));
+		BlockPos doorPos = feet.east();
+		var lower = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST);
+		var upper = lower.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER);
+		for (BlockPos floor : BlockPos.betweenClosed(feet.below().north().west(), feet.below().south().east())) {
+			level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+		}
+		for (BlockPos wall : new BlockPos[] {feet.north(), feet.south(), feet.west()}) {
+			level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+			level.setBlockAndUpdate(wall.above(), Blocks.STONE.defaultBlockState());
+		}
+		int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+		level.setBlock(doorPos, lower, flags);
+		level.setBlock(doorPos.above(), upper, flags);
+		SensitiveMob faceless = spawn(helper, SensitiveKind.FACELESS, new Vec3(2.5, 1, 2.5));
+		Vec3 strikePoint = Vec3.atLowerCornerOf(doorPos.above()).add(upper.getCollisionShape(level, doorPos.above()).bounds().getCenter());
+		faceless.setPos(strikePoint.x - 0.55, feet.getY(), strikePoint.z);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(faceless.knockTicks() > 0, "Faceless knocks on the nearby door"))
+			.thenWaitUntil(() -> helper.assertTrue(faceless.knockTicks() == 5, "the gesture reaches the second tap"))
+			.thenWaitUntil(() -> helper.assertTrue(faceless.knockTicks() == 0, "the knock finishes"))
+			.thenExecute(() -> {
+				helper.assertTrue(level.getBlockState(doorPos) == lower && level.getBlockState(doorPos.above()) == upper,
+					"the knock leaves both halves of the door untouched");
+				faceless.discard();
+			}).thenSucceed();
 	}
 
 	@GameTest(maxTicks = 60)

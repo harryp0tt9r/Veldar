@@ -220,6 +220,9 @@
 			"veldar:ether/void_entry"
 		]
 	},
+	"faceless.knock": {
+		"sounds": ["veldar:faceless/knock"]
+	},
 	"gear.master": {
 		"sounds": [
 			"veldar:gear/master"

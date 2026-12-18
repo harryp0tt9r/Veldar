@@ -44,7 +44,14 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 		if (kind == SensitiveKind.FACELESS) {
 			body.getChild("trader").visible = state.trader;
 			body.getChild("smith").visible = !state.trader;
-			if (state.reaction > 0) step = 0;
+			if (state.reaction > 0) {
+				step = 0;
+				head.xRot -= .16f*state.flash;
+				head.zRot += .18f*state.flash;
+			} else if (state.knock > 0) {
+				step = 0;
+				knock(state.knock);
+			}
 		}
 		if (kind == SensitiveKind.FOLDER) unfold(windup(elapsed, SensitiveMob.REACTION_DURATION - SensitiveMob.WAVE_TICK));
 		if (kind == SensitiveKind.LOST || kind == SensitiveKind.FOLDER) {
@@ -67,6 +74,22 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 				plate.xRot += .28f*lift;
 			}
 		}
+	}
+
+	private void knock(float remaining) {
+		float elapsed = SensitiveMob.KNOCK_DURATION - remaining;
+		// Reach the door at 10 and 5 ticks remaining, drawing the forearm back between taps.
+		float lift = smooth(Math.min(elapsed / 4, remaining / 5));
+		float recoil = smooth(Math.min(10 - remaining, remaining - 5) / 2);
+		var arm = body.getChild("arm-1");
+		arm.zRot += .18f*lift;
+		arm.xRot -= 1.07f*lift - .23f*recoil;
+		arm.getChild("hand").xRot -= .67f*lift + 1.21f*recoil;
+	}
+
+	private static float smooth(float value) {
+		float t = Math.clamp(value, 0, 1);
+		return t*t*(3 - 2*t);
 	}
 
 	private static float windup(float elapsed, int release) {
