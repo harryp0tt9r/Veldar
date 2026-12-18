@@ -176,6 +176,7 @@ public final class SensitiveGalleryClientGameTest implements FabricClientGameTes
 					throw new AssertionError("shell did not close " + rest);
 			});
 			interruptCrawler(context, world, mob, pos, prefix, closed);
+			if (stage == 0) checkPursuit(context, world, mob, pos, closed, heard);
 		} finally {
 			context.runOnClient(mc -> mc.getSoundManager().removeListener(listener));
 			world.getServer().runOnServer(server -> mob.discard());
@@ -210,6 +211,36 @@ public final class SensitiveGalleryClientGameTest implements FabricClientGameTes
 					|| !exposed(CrawlerPose.read(mc, c), closed)) throw new AssertionError("strike failed to stop leap");
 		});
 		shot(context, prefix + "interrupted");
+	}
+
+	// Retaliation from an ordinary melee hit, with no new power cast or forced target.
+	private static void checkPursuit(ClientGameTestContext context, TestSingleplayerContext world,
+			SensitiveMob mob, BlockPos pos, CrawlerPose closed, AtomicInteger heard) {
+		int id = mob.getId();
+		context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerRecoveryTicks() == 0, 20);
+		int warnings = heard.get();
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			player.setGameMode(GameType.SURVIVAL);
+			player.teleportTo(pos.getX() + .5, pos.getY(), pos.getZ() + 2.5);
+			player.lookAt(EntityAnchorArgument.Anchor.EYES, mob.position().add(0, .4, 0));
+			player.attack(mob);
+			player.teleportTo(pos.getX() + .5, pos.getY(), pos.getZ() + 6.5);
+			player.lookAt(EntityAnchorArgument.Anchor.EYES, mob.position().add(0, .5, 0));
+		});
+		context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && c.crawlerAttackTicks() >= 9, 90);
+		context.runOnClient(mc -> {
+			var c = (SensitiveMob) mc.level.getEntity(id);
+			if (heard.get() != warnings + 1 || c.crawlerAttackTicks() >= 16 || !exposed(CrawlerPose.read(mc, c), closed))
+				throw new AssertionError("missing pursuit warning or exposed core");
+		});
+		// The melee hit can knock the Crawler back from its spawn point before takeoff.
+		double launchZ = context.computeOnClient(mc -> mc.level.getEntity(id).getZ());
+		shot(context, "crawler_pursuit_warning");
+		context.waitFor(mc -> mc.level.getEntity(id) instanceof SensitiveMob c && !c.onGround()
+			&& c.getY() > pos.getY() + .35 && c.getZ() > launchZ + 1.5, 20);
+		shot(context, "crawler_pursuit_leap");
+		world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().setGameMode(GameType.SPECTATOR));
 	}
 
 	private static boolean exposed(CrawlerPose pose, CrawlerPose closed) {

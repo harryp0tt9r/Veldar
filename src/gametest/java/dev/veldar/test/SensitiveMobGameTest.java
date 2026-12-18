@@ -11,6 +11,7 @@ import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityProcessor;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -25,6 +26,7 @@ import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 
+import dev.veldar.Veldar;
 import dev.veldar.chase.Atonement;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
@@ -494,6 +496,283 @@ public final class SensitiveMobGameTest {
 				"landing after the damage window still exposes the core"))
 			.thenExecute(crawler::discard)
 			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 45, padding = 20)
+	public void crawlerStartsApproachLeapAtFourBlocks(GameTestHelper helper) {
+		var player = approachPlayer(helper, new Vec3(6.25, 1, 3.5));
+		var crawler = approachCrawler(helper);
+		crawler.setTarget(player);
+		helper.startSequence()
+			.thenExecuteFor(10, () -> assertCrawlerIdle(helper, crawler, "closer than four blocks"))
+			.thenExecute(() -> place(helper, player, new Vec3(6.5, 1, 3.5)))
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() > 0,
+				"the visible target at exactly four horizontal blocks starts the windup"))
+			.thenExecute(crawler::discard)
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 55, padding = 20)
+	public void crawlerStartsApproachLeapAtTwelveBlocksAndTwoAbove(GameTestHelper helper) {
+		// Open a sightline through the standard eight-block test enclosure.
+		for (int y = 1; y <= 4; y++) {
+			var pos = new BlockPos(8, y, 3);
+			if (helper.getBlockState(pos).is(Blocks.BARRIER)) {
+				helper.setBlock(pos, Blocks.AIR);
+				helper.runBeforeTestEnd(() -> helper.setBlock(pos, Blocks.BARRIER));
+			}
+		}
+		var player = approachPlayer(helper, new Vec3(14.5, 4, 3.5));
+		helper.runBeforeTestEnd(() -> {
+			helper.setBlock(new BlockPos(14, 2, 3), Blocks.AIR);
+			helper.setBlock(new BlockPos(14, 3, 3), Blocks.AIR);
+		});
+		helper.setBlock(new BlockPos(14, 3, 3), Blocks.STONE);
+		var crawler = approachCrawler(helper);
+		crawler.setTarget(player);
+		helper.startSequence()
+			.thenExecuteFor(10, () -> assertCrawlerIdle(helper, crawler, "target more than two blocks above"))
+			.thenExecute(() -> {
+				helper.setBlock(new BlockPos(14, 3, 3), Blocks.AIR);
+				helper.setBlock(new BlockPos(14, 2, 3), Blocks.STONE);
+				place(helper, player, new Vec3(14.75, 3, 3.5));
+			})
+			.thenExecuteFor(10, () -> assertCrawlerIdle(helper, crawler, "target farther than twelve horizontal blocks"))
+			.thenExecute(() -> place(helper, player, new Vec3(14.5, 3, 3.5)))
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() > 0,
+				"the visible target at exactly twelve horizontal blocks and two above starts the windup"))
+			.thenExecute(crawler::discard)
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 65, padding = 20)
+	public void crawlerRequiresVisibleSurvivalCombatTargetForApproachLeap(GameTestHelper helper) {
+		var player = approachPlayer(helper, new Vec3(7.5, 1, 3.5));
+		var crawler = approachCrawler(helper);
+		helper.startSequence()
+			.thenExecuteFor(10, () -> assertCrawlerIdle(helper, crawler, "no combat target"))
+			.thenExecute(() -> {
+				for (int y = 1; y <= 3; y++) {
+					helper.setBlock(new BlockPos(5, y, 3), Blocks.STONE);
+				}
+				crawler.setTarget(player);
+			})
+			.thenExecuteFor(10, () -> assertCrawlerIdle(helper, crawler, "target occluded by stone"))
+			.thenExecute(() -> {
+				for (int y = 1; y <= 3; y++) {
+					helper.setBlock(new BlockPos(5, y, 3), Blocks.AIR);
+				}
+				player.setGameMode(GameType.CREATIVE);
+				crawler.setTarget(player);
+			})
+			.thenExecuteFor(10, () -> assertCrawlerIdle(helper, crawler, "target in creative mode"))
+			.thenExecute(() -> {
+				player.setGameMode(GameType.SURVIVAL);
+				crawler.setTarget(player);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() > 0,
+				"the same visible target in survival starts the windup"))
+			.thenExecute(crawler::discard)
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 110, padding = 20)
+	public void crawlerApproachLeapMissesSidestepAndRepeatsAfterEightyTicks(GameTestHelper helper) {
+		checkCrawlerApproachRecovery(helper, false);
+	}
+
+	@GameTest(maxTicks = 90, padding = 20)
+	public void committedPowerBypassesCrawlerApproachCooldown(GameTestHelper helper) {
+		checkCrawlerApproachRecovery(helper, true);
+	}
+
+	private static void checkCrawlerApproachRecovery(GameTestHelper helper, boolean usePower) {
+		var player = approachPlayer(helper, new Vec3(7.25, 1, 3.5));
+		var crawler = approachCrawler(helper);
+		Vec3 start = crawler.position();
+		Vec3 direction = player.position().subtract(start).normalize();
+		float health = player.getHealth();
+		long[] startTick = new long[1];
+		Vec3 dodgePosition = new Vec3(7.25, 1, 7.5);
+		crawler.setTarget(player);
+		var sequence = helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() == 1,
+				"a visible combat target triggers the warning without a power"))
+			.thenExecute(() -> {
+				startTick[0] = helper.getLevel().getGameTime();
+				place(helper, player, dodgePosition);
+			})
+			.thenExecuteFor(10, () -> helper.assertTrue(crawler.distanceToSqr(start) < 0.01 && player.getHealth() == health,
+				"the windup leaves time to sidestep before movement or damage"))
+			.thenWaitUntil(() -> helper.assertTrue(crawler.getY() > start.y + 0.3
+				&& crawler.position().subtract(start).dot(direction) > 1.5,
+				"the Crawler jumps and closes the distance toward the original target position"))
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerRecoveryTicks() == 20 && !crawler.crawlerStunned()
+				&& player.getHealth() == health, "the sidestep avoids damage and opens a 20-tick recovery"))
+			.thenExecuteFor(20, () -> helper.assertTrue(crawler.crawlerRecoveryTicks() > 0
+				&& crawler.crawlerAttackTicks() == 0 && player.getHealth() == health,
+				"the missed leap leaves the core exposed without a second attack"))
+			.thenExecute(() -> {
+				assertCrawlerIdle(helper, crawler, "recovery ended before the approach cooldown");
+				crawler.setTarget(player);
+			});
+		if (usePower) {
+			sequence.thenExecute(() -> TestUtil.withMasters(helper, () -> {
+				prepare(helper, player, dodgePosition);
+				press(helper, player, PowerKey.X, Outcome.FIRED);
+				helper.assertTrue(crawler.crawlerAttackTicks() > 0 && helper.getLevel().getGameTime() - startTick[0] < 80,
+					"the committed active power restarts the windup before the approach cooldown expires");
+			}, "windfall"));
+		} else {
+			sequence.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() == 1,
+				"the Crawler starts a second leap when the cooldown expires"))
+				.thenExecute(() -> helper.assertTrue(helper.getLevel().getGameTime() - startTick[0] == 80,
+					"the two autonomous windups start exactly 80 ticks apart"));
+		}
+		sequence.thenExecute(crawler::discard).thenSucceed();
+	}
+
+	private static ServerPlayer approachPlayer(GameTestHelper helper, Vec3 position) {
+		crawlerArena(helper);
+		helper.setBlock(new BlockPos(7, 0, 7), Blocks.STONE);
+		var connection = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(connection::leave);
+		place(helper, connection.player(), position);
+		return connection.player();
+	}
+
+	private static SensitiveMob approachCrawler(GameTestHelper helper) {
+		var crawler = spawn(helper, SensitiveKind.CRAWLER, new Vec3(2.5, 1, 3.5));
+		crawler.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+		return crawler;
+	}
+
+	private static void assertCrawlerIdle(GameTestHelper helper, SensitiveMob crawler, String reason) {
+		helper.assertTrue(crawler.crawlerAttackTicks() == 0 && crawler.crawlerRecoveryTicks() == 0, reason);
+	}
+
+	@GameTest(maxTicks = 65, padding = 24)
+	public void crawlerApproachLeapCatchesPlayerRetreatingAtPoint22(GameTestHelper helper) {
+		var player = longApproachPlayer(helper, new Vec3(12.5, 1, 3.5));
+		var crawler = approachCrawler(helper);
+		Vec3 east = helper.absoluteVec(new Vec3(1, 0, 0)).subtract(helper.absoluteVec(Vec3.ZERO));
+		float health = player.getHealth();
+		long[] launchTick = new long[1];
+		crawler.setTarget(player);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() == 1,
+				"the Crawler starts approaching a player ten blocks away"))
+			.thenExecute(() -> launchTick[0] = helper.getTick())
+			.thenWaitUntil(() -> {
+				if (player.getHealth() < health) return;
+				moveRetreatingPlayer(player, east.scale(0.22));
+				helper.assertTrue(false, "the Crawler has not yet caught the retreating player");
+			})
+			.thenExecute(() -> {
+				var damage = player.getLastDamageSource();
+				helper.assertTrue(damage != null && damage.getEntity() == crawler
+					&& damage.is(DamageTypes.MOB_ATTACK)
+					&& Math.abs(health - player.getHealth() - 3) < 0.001,
+					"the leap deals the Crawler's normal melee damage");
+				helper.assertTrue(helper.getTick() - launchTick[0] >= 20 && crawler.crawlerAttackTicks() > 0,
+					"the leap catches the player after at least 4.4 blocks of continuous retreat");
+			})
+			.thenExecute(crawler::discard)
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 65, padding = 24)
+	public void crawlerLongApproachLeapTravelsSixteenBlocksAndMissesSidestep(GameTestHelper helper) {
+		var player = longApproachPlayer(helper, new Vec3(14.5, 1, 3.5));
+		var crawler = approachCrawler(helper);
+		Vec3 start = crawler.position();
+		Vec3 origin = helper.absoluteVec(Vec3.ZERO);
+		Vec3 forward = helper.absoluteVec(new Vec3(1, 0, 0)).subtract(origin);
+		Vec3 sideways = helper.absoluteVec(new Vec3(0, 0, 1)).subtract(origin);
+		float health = player.getHealth();
+		long[] firstAirborneTick = new long[1];
+		helper.runBeforeTestEnd(crawler::discard);
+		crawler.setTarget(player);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(crawler.crawlerAttackTicks() == 1,
+				"the Crawler starts approaching a player twelve blocks away"))
+			.thenWaitUntil(() -> {
+				if (!crawler.onGround()) return;
+				moveRetreatingPlayer(player, forward.scale(0.32));
+				helper.assertTrue(false, "waiting for takeoff while the player runs straight away");
+			})
+			.thenExecute(() -> firstAirborneTick[0] = helper.getTick())
+			.thenWaitUntil(() -> {
+				if (crawler.onGround()) return;
+				moveRetreatingPlayer(player, sideways.scale(0.32));
+				helper.assertTrue(false, "waiting for landing while the player sidesteps");
+			})
+			.thenExecute(() -> {
+				Vec3 displacement = crawler.position().subtract(start);
+				double forwardDistance = displacement.dot(forward);
+				long airborneTicks = helper.getTick() - firstAirborneTick[0];
+				Veldar.LOGGER.info("Crawler pursuit landing: forward={} blocks, sideways={} blocks, airborne={} ticks",
+					forwardDistance, displacement.dot(sideways), airborneTicks);
+				helper.assertTrue(forwardDistance >= 15.8 && forwardDistance <= 16.1,
+					"landing distance must be 15.8–16.1 blocks, measured " + forwardDistance);
+				helper.assertTrue(airborneTicks >= 11 && airborneTicks <= 12 && Math.abs(displacement.dot(sideways)) < 0.05,
+					"the fixed-direction leap lasts 11–12 airborne ticks");
+				helper.assertTrue(player.getHealth() == health && crawler.crawlerRecoveryTicks() == 20,
+					"the sidestep avoids damage and leaves the core exposed");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 95, padding = 24)
+	public void crawlerPursuitRequiresFortyConsecutiveTicksBeyondThirteenBlocks(GameTestHelper helper) {
+		Vec3 beyondLimit = new Vec3(15.75, 1, 3.5);
+		var player = longApproachPlayer(helper, beyondLimit);
+		var crawler = approachCrawler(helper);
+		helper.runBeforeTestEnd(crawler::discard);
+		crawler.setTarget(player);
+		Runnable assertPursuing = () -> {
+			helper.assertTrue(crawler.getTarget() == player, "the Crawler retains its target before 40 consecutive ticks");
+			assertCrawlerIdle(helper, crawler, "the target is too far to start a leap");
+		};
+		helper.startSequence()
+			.thenExecuteFor(39, assertPursuing)
+			.thenExecute(() -> {
+				place(helper, player, new Vec3(15.5, 1, 3.5));
+				crawler.setLastHurtByMob(player);
+			})
+			.thenExecuteAfter(1, () -> {
+				assertPursuing.run();
+				place(helper, player, beyondLimit);
+			})
+			.thenExecuteFor(40, assertPursuing)
+			.thenExecute(() -> helper.assertTrue(crawler.getTarget() == null,
+				"the Crawler clears its target after 40 consecutive ticks beyond thirteen blocks"))
+			.thenExecuteFor(8, () -> helper.assertTrue(crawler.getTarget() == null,
+				"the retaliation goal must not restore the escaped target"))
+			.thenSucceed();
+	}
+
+	private static void moveRetreatingPlayer(ServerPlayer player, Vec3 step) {
+		player.setPos(player.position().add(step));
+		player.setOnGround(true);
+	}
+
+	private static ServerPlayer longApproachPlayer(GameTestHelper helper, Vec3 position) {
+		var player = approachPlayer(helper, position);
+		for (BlockPos floor : BlockPos.betweenClosed(new BlockPos(8, 0, 2), new BlockPos(23, 0, 7))) {
+			setTemporaryBlock(helper, floor, Blocks.STONE);
+		}
+		for (BlockPos passage : BlockPos.betweenClosed(new BlockPos(8, 1, 3), new BlockPos(8, 3, 6))) {
+			if (helper.getBlockState(passage).is(Blocks.BARRIER)) setTemporaryBlock(helper, passage, Blocks.AIR);
+		}
+		return player;
+	}
+
+	private static void setTemporaryBlock(GameTestHelper helper, BlockPos position, Block block) {
+		BlockPos pos = position.immutable();
+		var previous = helper.getBlockState(pos);
+		helper.setBlock(pos, block);
+		helper.runBeforeTestEnd(() -> helper.setBlock(pos, previous));
 	}
 
 	private static void crawlerArena(GameTestHelper helper) {

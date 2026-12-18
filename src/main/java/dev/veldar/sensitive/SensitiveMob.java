@@ -55,6 +55,16 @@ public class SensitiveMob extends PathfinderMob {
 	static final int CRAWLER_EXPOSURE_TICK = 6;
 	static final int CRAWLER_LAUNCH_TICK = 16;
 	static final int CRAWLER_RECOVERY_DURATION = 20;
+	private static final int CRAWLER_PURSUIT_INTERVAL = 80;
+	private static final double CRAWLER_PURSUIT_MIN = 4;
+	private static final double CRAWLER_PURSUIT_MAX = 12;
+	private static final double CRAWLER_BREAK_DISTANCE = 13;
+	private static final int CRAWLER_BREAK_TICKS = 40;
+	private static final double CRAWLER_MAX_LEAP = 16;
+	// A 0.42 upward impulse lands on level ground on the twelfth movement tick.
+	private static final int CRAWLER_FLIGHT_TICKS = 12;
+	private static final double AIR_DRAG = .91;
+	private static final double FLIGHT_DISTANCE_FACTOR = (1 - Math.pow(AIR_DRAG, CRAWLER_FLIGHT_TICKS)) / (1 - AIR_DRAG);
 	static final int WAVE_TICK = 20;
 	private static final int INVESTIGATION_DURATION = 60;
 	private static final double WAVE_RANGE_SQUARED = 36;
@@ -67,6 +77,10 @@ public class SensitiveMob extends PathfinderMob {
 	private long pulseRevision;
 	private boolean crawlerInFlight;
 	private long crawlerRecoveryUntil;
+	private long nextCrawlerPursuit;
+	private boolean crawlerPursuit;
+	private int distantTargetTicks;
+	private @Nullable UUID distantTarget;
 
 	SensitiveMob(EntityType<? extends SensitiveMob> type, Level level, SensitiveKind kind) {
 		super(type, level);
@@ -155,13 +169,58 @@ public class SensitiveMob extends PathfinderMob {
 		if (reacting && !strong && strongPulse) return;
 		// Preserve a windup if a second caster sends a pulse of the same strength from farther away.
 		if (reacting && strong == strongPulse && distanceToSqr(pulseOrigin) <= distanceToSqr(origin)) return;
+		beginReaction(origin, caster, strong, false);
+	}
+
+	private void updateCrawlerTarget() {
+		if (!(getTarget() instanceof ServerPlayer player) || !player.isAlive() || player.isCreative()
+				|| player.isSpectator() || player.position().subtract(position()).horizontalDistanceSqr()
+					<= CRAWLER_BREAK_DISTANCE * CRAWLER_BREAK_DISTANCE) {
+			distantTarget = null;
+			distantTargetTicks = 0;
+			return;
+		}
+		if (!player.getUUID().equals(distantTarget)) {
+			distantTarget = player.getUUID();
+			distantTargetTicks = 0;
+		}
+		if (++distantTargetTicks >= CRAWLER_BREAK_TICKS) {
+			// HurtByTargetGoal caches its attacker and would restore a cleared target next tick.
+			for (var goal : targetSelector.getAvailableGoals()) {
+				if (goal.getGoal() instanceof HurtByTargetGoal) goal.stop();
+			}
+			setTarget(null);
+			getNavigation().stop();
+		}
+	}
+
+	// Pursuit is local to this fight. It must never broadcast an ether pulse to nearby mobs.
+	private void tryCrawlerPursuit(ServerLevel level) {
+		if (level.getGameTime() < nextCrawlerPursuit || crawlerInFlight || remainingCrawlerRecovery() > 0
+				|| remainingReaction(level) > 0 || !isAlive() || isNoAi() || !onGround() || isPassenger()
+				|| isInWater() || isInLava() || !(getTarget() instanceof ServerPlayer player)
+				|| player.level() != level || !player.isAlive() || player.isCreative() || player.isSpectator()) return;
+		Vec3 offset = player.position().subtract(position());
+		double distance = offset.horizontalDistanceSqr();
+		if (distance < CRAWLER_PURSUIT_MIN * CRAWLER_PURSUIT_MIN
+				|| distance > CRAWLER_PURSUIT_MAX * CRAWLER_PURSUIT_MAX || Math.abs(offset.y) > 2
+				|| !canAttack(player) || !getSensing().hasLineOfSight(player)) return;
+		getNavigation().stop();
+		beginReaction(player.position(), player.getUUID(), false, true);
+	}
+
+	private void beginReaction(Vec3 origin, UUID caster, boolean strong, boolean pursuit) {
+		crawlerPursuit = pursuit;
 		pulseOrigin = origin;
 		pulseCaster = caster;
 		strongPulse = strong;
 		pulseUntil = level().getGameTime() + REACTION_DURATION;
 		pulseRevision++;
 		entityData.set(REACTION, REACTION_DURATION);
-		if (kind == SensitiveKind.CRAWLER) playSound(VeldarSound.CRAWLER_OPEN.event(), 0.85F, 1);
+		if (kind == SensitiveKind.CRAWLER) {
+			nextCrawlerPursuit = level().getGameTime() + CRAWLER_PURSUIT_INTERVAL;
+			playSound(VeldarSound.CRAWLER_OPEN.event(), 0.85F, 1);
+		}
 	}
 
 	@Override
@@ -180,6 +239,8 @@ public class SensitiveMob extends PathfinderMob {
 			int recovery = remainingCrawlerRecovery();
 			entityData.set(CRAWLER_RECOVERY, recovery);
 			if (recovery == 0) entityData.set(CRAWLER_STUNNED, false);
+			updateCrawlerTarget();
+			tryCrawlerPursuit(level);
 		}
 		int ticks = remainingReaction(level);
 		entityData.set(REACTION, ticks);
@@ -229,16 +290,48 @@ public class SensitiveMob extends PathfinderMob {
 		return hit != null && hit.getEntity() == this;
 	}
 
+	private void launchCrawler(Vec3 origin, @Nullable ServerPlayer caster) {
+		Vec3 offset = origin.subtract(position()).multiply(1, 0, 1);
+		Vec3 direction = offset.normalize();
+		double range = offset.length();
+		if (crawlerPursuit && caster != null) {
+			// Only lead retreat along the telegraphed line. A lateral dodge stays a dodge.
+			double retreat = caster.position().subtract(origin).dot(direction);
+			double speed = Math.clamp(retreat / (CRAWLER_LAUNCH_TICK - 1), 0, .32);
+			range += speed * (CRAWLER_LAUNCH_TICK - 1 + CRAWLER_FLIGHT_TICKS);
+		}
+		double impulse = Math.clamp(range, 3.5, CRAWLER_MAX_LEAP) / FLIGHT_DISTANCE_FACTOR;
+		setDeltaMovement(direction.scale(impulse).add(0, .42, 0));
+		crawlerInFlight = true;
+	}
+
 	private void checkCrawlerContact(ServerLevel level, Vec3 before) {
 		ServerPlayer caster = attackableCaster(level);
-		if (caster != null && position().subtract(before).horizontalDistanceSqr() > 1.0E-6
-				&& getBoundingBox().intersects(caster.getBoundingBox())) {
+		Vec3 movement = position().subtract(before);
+		if (caster != null && movement.horizontalDistanceSqr() > 1.0E-6 && crossedCrawlerTarget(before, caster)) {
 			// Contact consumes the single attack even when a shield blocks it.
 			crawlerInFlight = false;
+			setDeltaMovement(0, getDeltaMovement().y, 0);
 			doHurtTarget(level, caster);
 		} else if (onGround() || horizontalCollision) {
+			setDeltaMovement(0, getDeltaMovement().y, 0);
 			startCrawlerRecovery(false);
+		} else {
+			int elapsed = REACTION_DURATION + 1 - remainingReaction(level);
+			if (elapsed == CRAWLER_LAUNCH_TICK) {
+				// The takeoff step still uses floor friction. Continue with air drag instead.
+				setDeltaMovement(movement.x * AIR_DRAG, getDeltaMovement().y, movement.z * AIR_DRAG);
+			} else if (elapsed == CRAWLER_LAUNCH_TICK + CRAWLER_FLIGHT_TICKS - 1) {
+				setDeltaMovement(0, getDeltaMovement().y, 0);
+			}
 		}
+	}
+
+	private boolean crossedCrawlerTarget(Vec3 before, ServerPlayer target) {
+		// A fast step may cross the whole player. Sweep only the actual, collision-clipped path.
+		double radius = getBbWidth() * .5;
+		AABB contact = target.getBoundingBox().inflate(radius, 0, radius).expandTowards(0, -getBbHeight(), 0);
+		return contact.contains(before) || contact.contains(position()) || contact.clip(before, position()).isPresent();
 	}
 
 	private int remainingReaction(Level level) {
@@ -276,6 +369,8 @@ public class SensitiveMob extends PathfinderMob {
 			output.putLong("VeldarPulseUntil", pulseUntil);
 		}
 		if (kind == SensitiveKind.CRAWLER) {
+			output.putBoolean("VeldarCrawlerPursuit", crawlerPursuit && pulseOrigin != null);
+			output.putLong("VeldarNextCrawlerPursuit", nextCrawlerPursuit);
 			output.putBoolean("VeldarCrawlerInFlight", crawlerInFlight);
 			output.putLong("VeldarCrawlerRecoveryUntil", crawlerRecoveryUntil);
 			output.putBoolean("VeldarCrawlerStunned", crawlerStunned());
@@ -291,6 +386,8 @@ public class SensitiveMob extends PathfinderMob {
 		strongPulse = input.getBooleanOr("VeldarPulseStrong", false);
 		pulseUntil = input.getLongOr("VeldarPulseUntil", 0);
 		if (kind == SensitiveKind.CRAWLER) {
+			crawlerPursuit = input.getBooleanOr("VeldarCrawlerPursuit", false);
+			nextCrawlerPursuit = input.getLongOr("VeldarNextCrawlerPursuit", 0);
 			crawlerInFlight = input.getBooleanOr("VeldarCrawlerInFlight", false);
 			crawlerRecoveryUntil = input.getLongOr("VeldarCrawlerRecoveryUntil", 0);
 			entityData.set(CRAWLER_RECOVERY, remainingCrawlerRecovery());
@@ -390,9 +487,7 @@ public class SensitiveMob extends PathfinderMob {
 					if (elapsed == CRAWLER_LAUNCH_TICK && onGround()) {
 						ServerPlayer caster = attackableCaster(level);
 						if (caster != null) setTarget(caster);
-						Vec3 direction = pulseOrigin.subtract(position()).multiply(1, 0, 1).normalize();
-						setDeltaMovement(direction.scale(0.65).add(0, 0.42, 0));
-						crawlerInFlight = true;
+						launchCrawler(pulseOrigin, caster);
 					}
 				}
 				case FOLDER -> {
