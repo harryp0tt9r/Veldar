@@ -819,9 +819,17 @@ public final class CrucibleRiteEngineGameTest {
 	@GameTest(maxTicks = 80)
 	public void realHopperAndDispenserCannotMoveCrucibleOrPedestalItems(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			Scene scene = new Scene(helper, "dry_wind", 30, 5);
-			ItemStack centreBefore = scene.crucible.getItem().copy();
-			List<ItemStack> offeringsBefore = scene.pedestals.stream().map(p -> p.getItem().copy()).toList();
+			CrucibleBlockEntity crucible;
+			List<PedestalBlockEntity> pedestals;
+			ItemStack centreBefore;
+			List<ItemStack> offeringsBefore;
+			// The hardware runs for 30 ticks. Only the synchronous setup needs the shared rite overrides.
+			try (Scene setup = new Scene(helper, "dry_wind", 30, 5)) {
+				crucible = setup.crucible;
+				pedestals = List.copyOf(setup.pedestals);
+				centreBefore = crucible.getItem().copy();
+				offeringsBefore = pedestals.stream().map(p -> p.getItem().copy()).toList();
+			}
 			List<BlockPos> automated = List.of(CENTRE, CENTRE.north(2));
 			List<net.minecraft.world.level.block.entity.HopperBlockEntity> extractionHoppers = new ArrayList<>();
 			List<net.minecraft.world.level.block.entity.HopperBlockEntity> insertionHoppers = new ArrayList<>();
@@ -843,20 +851,16 @@ public final class CrucibleRiteEngineGameTest {
 				helper.setBlock(relative.above(3), Blocks.REDSTONE_BLOCK);
 			}
 			helper.runAfterDelay(30, () -> {
-				try {
-					helper.assertTrue(ItemStack.matches(centreBefore, scene.crucible.getItem()), "hopper/dispenser centre unchanged");
-					for (int i = 0; i < 4; i++) {
-						helper.assertTrue(ItemStack.matches(offeringsBefore.get(i), scene.pedestals.get(i).getItem()),
-							"hopper/dispenser offering unchanged");
-					}
-					for (var hopper : extractionHoppers) helper.assertTrue(java.util.stream.IntStream.range(0, hopper.getContainerSize())
-						.mapToObj(hopper::getItem).allMatch(stack -> stack.isEmpty() || stack.is(Items.DIAMOND)),
-						"only dispensed diamonds are collected");
-					for (var hopper : insertionHoppers) helper.assertValueEqual(hopper.getItem(0).getCount(), 1,
-						Component.literal("nothing inserted from hopper"));
-				} finally {
-					scene.close();
+				helper.assertTrue(ItemStack.matches(centreBefore, crucible.getItem()), "hopper/dispenser centre unchanged");
+				for (int i = 0; i < 4; i++) {
+					helper.assertTrue(ItemStack.matches(offeringsBefore.get(i), pedestals.get(i).getItem()),
+						"hopper/dispenser offering unchanged");
 				}
+				for (var hopper : extractionHoppers) helper.assertTrue(java.util.stream.IntStream.range(0, hopper.getContainerSize())
+					.mapToObj(hopper::getItem).allMatch(stack -> stack.isEmpty() || stack.is(Items.DIAMOND)),
+					"only dispensed diamonds are collected");
+				for (var hopper : insertionHoppers) helper.assertValueEqual(hopper.getItem(0).getCount(), 1,
+					Component.literal("nothing inserted from hopper"));
 				helper.succeed();
 			});
 		}, "dry_wind");
