@@ -1050,9 +1050,10 @@ public class EtherRiteGameTest {
 		helper.succeed();
 	}
 
-	@GameTest(maxTicks = 80)
+	@GameTest(maxTicks = 140)
 	public void abyssChecksHeightLightAndInventoryOffering(GameTestHelper helper) {
 		Scene s = new Scene(helper, false, false, BASIN_CENTRE);
+		helper.runBeforeTestEnd(s::close);
 		BlockPos centre = new BlockPos(s.centre.getX(), -17, s.centre.getZ());
 		// A sealed chamber allows exact block-light levels even in the flat, sunlit test world.
 		for (BlockPos pos : BlockPos.betweenClosed(centre.offset(-3, -1, -3), centre.offset(3, 3, 3))) {
@@ -1068,31 +1069,27 @@ public class EtherRiteGameTest {
 		BlockPos lamp = centre.east().above();
 		s.put(lamp, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 6));
 		EtherRite rite = EtherRites.byOrder(3).orElseThrow();
-		helper.runAfterDelay(20, () -> {
-			try {
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 6,
+				Component.literal("level six source is two air steps away")))
+			.thenExecute(() -> {
 				helper.assertValueEqual(s.level.getMaxLocalRawBrightness(centre), 6, Component.literal("vanilla reading includes the catalyst's own light"));
-				helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 6, Component.literal("level six source is two air steps away"));
 				helper.assertValueEqual(RiteStructure.check(s.level, centre, rite.pattern()), new RiteStructure.Missing(RiteStructure.Kind.LIGHT, -1), Component.literal("four light is too bright"));
 				s.put(centre.above(), Blocks.SCULK_CATALYST.defaultBlockState());
 				helper.assertTrue(RiteStructure.check(s.level, centre.above(), rite.pattern()).kind() == RiteStructure.Kind.HEIGHT, "Y = -16 is too high");
 				s.put(centre.above(), Blocks.AIR.defaultBlockState());
 				s.put(lamp, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 5));
-			} catch (RuntimeException | AssertionError e) {
-				s.close();
-				throw e;
-			}
-			helper.runAfterDelay(20, () -> {
-				try (s) {
-					helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 5, Component.literal("level five source is two air steps away"));
-					helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()) == null, "three external light at Y = -17 is valid");
-					s.put(centre.north(2), Blocks.DEEPSLATE_TILES.defaultBlockState());
-					helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()).kind() == RiteStructure.Kind.RING, "tiles do not replace bricks");
-					s.put(centre.north(2), Blocks.DEEPSLATE_BRICKS.defaultBlockState());
-					verifyAbyssPayment(s, centre);
-				}
-				helper.succeed();
-			});
-		});
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 5,
+				Component.literal("level five source is two air steps away")))
+			.thenExecute(() -> {
+				helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()) == null, "three external light at Y = -17 is valid");
+				s.put(centre.north(2), Blocks.DEEPSLATE_TILES.defaultBlockState());
+				helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()).kind() == RiteStructure.Kind.RING, "tiles do not replace bricks");
+				s.put(centre.north(2), Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+				verifyAbyssPayment(s, centre);
+			})
+			.thenSucceed();
 	}
 
 	private static void verifyAbyssPayment(Scene s, BlockPos centre) {
