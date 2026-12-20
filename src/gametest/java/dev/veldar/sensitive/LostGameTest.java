@@ -1,8 +1,11 @@
 package dev.veldar.sensitive;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import dev.veldar.artifact.Grant;
 import dev.veldar.data.HearthData;
@@ -20,6 +23,7 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityProcessor;
@@ -29,6 +33,7 @@ import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -52,6 +57,10 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class LostGameTest {
+	private static final long FLEE_SEED = 8721L;
+	private static final int ESCAPE_SETUP_TICKS = 80;
+	private static final int ESCAPE_TEST_TICKS = ESCAPE_SETUP_TICKS + 90;
+
 	@GameTest(maxTicks = 300, padding = 32)
 	public void lostFindsAndVisitsTaggedHome(GameTestHelper helper) {
 		checkHome(helper, true, false);
@@ -149,85 +158,108 @@ public final class LostGameTest {
 		helper.succeed();
 	}
 
-	@GameTest(maxTicks = 80, padding = 32)
+	@GameTest(maxTicks = ESCAPE_TEST_TICKS, padding = 32)
 	public void lostDistinguishesWeakAndStrongEther(GameTestHelper helper) {
 		var scene = new Scene(helper);
-		var connected = scene.player(4, "LostPulse");
-		var player = connected.player();
+		scene.withEscapeGround(helper, () -> checkEtherFlee(helper, scene));
+	}
+
+	private static void checkEtherFlee(GameTestHelper helper, Scene scene) {
+		var player = scene.escapePlayer(4, "LostPulse").player();
 		var lost = scene.lost();
+		lost.getRandom().setSeed(FLEE_SEED);
+		Vec3 threat = player.position();
+		double originalDistance = lost.position().distanceTo(threat);
 		SensitivePulses.committed(player, scene.level, player.position(), 9);
 		SensitiveMob.LostPhase weak = lost.lostPhase();
 		SensitivePulses.committed(player, scene.level, player.position(), 10);
 		SensitiveMob.LostPhase strong = lost.lostPhase();
-		double originalDistance = lost.distanceToSqr(player);
-		helper.runAfterDelay(36, () -> {
+		boolean[] fled = {false};
+		observeFlee(helper, lost, threat, originalDistance, fled);
+		helper.runAfterDelay(71, () -> {
 			try {
 				helper.assertTrue(weak == LostPhase.CURIOUS && strong == LostPhase.STARTLED,
 					"committed weak ether piques curiosity and strong ether startles the Lost");
-				helper.assertTrue(lost.lostPhase() == LostPhase.FLEE && lost.distanceToSqr(player) > originalDistance,
-					"after the fright, the Lost runs away from the caster");
+				helper.assertTrue(fled[0], "after the fright, the Lost runs away from the caster");
 			} finally {
-				connected.leave();
 				scene.close();
 			}
 			helper.succeed();
 		});
 	}
 
-	@GameTest(maxTicks = 100, padding = 32)
+	@GameTest(maxTicks = ESCAPE_TEST_TICKS, padding = 32)
 	public void calledFacelessProtectAgainstOnlyTheAttacker(GameTestHelper helper) {
 		var scene = new Scene(helper);
-		var attacker = scene.player(5, "LostAttacker");
-		var companion = scene.player(-2, "LostCompanion");
+		scene.withEscapeGround(helper, () -> checkCalledFaceless(helper, scene));
+	}
+
+	private static void checkCalledFaceless(GameTestHelper helper, Scene scene) {
+		var attacker = scene.escapePlayer(5, "LostAttacker");
+		var companion = scene.escapePlayer(-2, "LostCompanion");
 		var lost = scene.lost();
-		double originalDistance = lost.distanceToSqr(attacker.player());
+		Vec3 threat = attacker.player().position();
+		double originalDistance = lost.position().distanceTo(threat);
 		float companionHealth = companion.player().getHealth();
 		lost.hurtServer(scene.level, scene.level.damageSources().playerAttack(attacker.player()), 1);
 		var call = lost.lostPhase();
 		var first = scene.defenders();
+		// The summon keeps its own randomness. Only the Lost's subsequent route search is seeded.
+		lost.getRandom().setSeed(FLEE_SEED);
 		var firstDistances = first.stream().map(mob -> mob.distanceToSqr(attacker.player())).toList();
 		float attackerHealth = attacker.player().getHealth();
 		SensitivePulses.committed(companion.player(), scene.level, companion.player().position(), 10);
 		boolean companionHit = !first.isEmpty() && first.getFirst().hurtServer(scene.level,
 			scene.level.damageSources().playerAttack(companion.player()), 1);
-		boolean[] encounter = new boolean[5];
-		helper.runAfterDelay(42, () -> {
-			try {
-				encounter[0] = first.stream().allMatch(mob -> mob.kind() == SensitiveKind.FACELESS
-					&& mob.getTarget() == attacker.player() && scene.level.noCollision(mob));
-				encounter[1] = lost.getTarget() == null && lost.lostPhase() == LostPhase.FLEE
-					&& lost.distanceToSqr(attacker.player()) > originalDistance;
-				encounter[2] = companion.player().getHealth() == companionHealth;
-				encounter[4] = attacker.player().getHealth() < attackerHealth;
-				for (int i = 0; i < first.size(); i++) {
-					encounter[4] |= first.get(i).distanceToSqr(attacker.player()) < firstDistances.get(i) - 1;
-				}
-				boolean hurtAgain = lost.hurtServer(scene.level, scene.level.damageSources().playerAttack(attacker.player()), 1);
-				var repeated = scene.defenders();
-				encounter[3] = hurtAgain && repeated.size() == first.size() && repeated.containsAll(first);
-			} finally {
-				attacker.leave();
+		boolean[] encounter = new boolean[4];
+		boolean[] fled = {false};
+		observeFlee(helper, lost, threat, originalDistance, fled);
+		helper.runAfterDelay(42, () -> scene.closeOnFailure(() -> {
+			encounter[0] = first.stream().allMatch(mob -> mob.kind() == SensitiveKind.FACELESS
+				&& mob.getTarget() == attacker.player() && scene.level.noCollision(mob));
+			encounter[1] = companion.player().getHealth() == companionHealth;
+			encounter[2] = attacker.player().getHealth() < attackerHealth;
+			for (int i = 0; i < first.size(); i++) {
+				encounter[2] |= first.get(i).distanceToSqr(attacker.player()) < firstDistances.get(i) - 1;
 			}
-		});
-		helper.runAfterDelay(48, () -> {
+		}));
+		helper.runAfterDelay(71, () -> scene.closeOnFailure(() -> {
+			boolean hurtAgain = lost.hurtServer(scene.level, scene.level.damageSources().playerAttack(attacker.player()), 1);
+			var repeated = scene.defenders();
+			encounter[3] = hurtAgain && repeated.size() == first.size() && repeated.containsAll(first);
+			attacker.leave();
+		}));
+		helper.runAfterDelay(77, () -> {
 			try {
 				helper.assertTrue(call == LostPhase.CALL && first.size() >= 1 && first.size() <= 3,
 					"player attack triggers the call and creates one to three live defenders");
 				helper.assertTrue(encounter[0], "each called Faceless is in free space and targets the attacker");
-				helper.assertTrue(encounter[1], "the Lost runs away during combat");
-				helper.assertTrue(companionHit && encounter[2],
+				helper.assertTrue(fled[0], "the Lost runs away during combat");
+				helper.assertTrue(companionHit && encounter[1],
 					"the companion hits a defender and emits strong ether without taking over the defender's target");
-				helper.assertTrue(encounter[4], "at least one defender closes in on or hits the attacker");
+				helper.assertTrue(encounter[2], "at least one defender closes in on or hits the attacker");
 				helper.assertTrue(encounter[3], "a second successful hit produces no additional defenders");
 				helper.assertTrue(first.stream().noneMatch(SensitiveMob::isAlive)
 					&& companion.player().getHealth() == companionHealth,
 					"defenders despawn when the attacker leaves instead of retargeting the bystander");
 			} finally {
-				companion.leave();
 				scene.close();
 			}
 			helper.succeed();
 		});
+	}
+
+	private static void observeFlee(GameTestHelper helper, SensitiveMob lost, Vec3 threat,
+			double originalDistance, boolean[] fled) {
+		double[] distanceAtFleeStart = {-1};
+		for (int tick = 1; tick <= 70; tick++) {
+			helper.runAfterDelay(tick, () -> {
+				if (!lost.isAlive() || lost.getTarget() != null || lost.lostPhase() != LostPhase.FLEE) return;
+				double distance = lost.position().distanceTo(threat);
+				if (distanceAtFleeStart[0] < 0) distanceAtFleeStart[0] = distance;
+				fled[0] |= distance > Math.max(originalDistance, distanceAtFleeStart[0]) + 0.2;
+			});
+		}
 	}
 
 	@GameTest(padding = 32)
@@ -436,14 +468,69 @@ public final class LostGameTest {
 		final BlockPos origin;
 		final AABB area;
 		final Map<BlockPos, BlockState> originals = new LinkedHashMap<>();
+		final Set<ChunkPos> escapeChunks = new LinkedHashSet<>();
+		final List<TestUtil.Connected> escapePlayers = new ArrayList<>();
+		final TicketType escapeTicket = new TicketType(TicketType.NO_TIMEOUT,
+			TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION | TicketType.FLAG_KEEP_DIMENSION_ACTIVE);
+		private static final int ENTITY_TICKING_RADIUS = 2;
 
 		Scene(GameTestHelper helper) {
 			level = helper.getLevel();
 			origin = helper.absolutePos(new BlockPos(1, 1, 1)).above(10);
 			area = new AABB(origin).inflate(14, 6, 14);
-			for (var pos : BlockPos.betweenClosed(origin.offset(-9, -1, -9), origin.offset(9, -1, 9))) {
-				set(pos, Blocks.STONE.defaultBlockState());
+			closeOnFailure(() -> {
+				for (var pos : BlockPos.betweenClosed(origin.offset(-9, -1, -9), origin.offset(9, -1, 9))) {
+					set(pos, Blocks.STONE.defaultBlockState());
+				}
+			});
+		}
+
+		void withEscapeGround(GameTestHelper helper, Runnable test) {
+			helper.runBeforeTestEnd(this::close);
+			closeOnFailure(() -> {
+				for (BlockPos floor : BlockPos.betweenClosed(origin.offset(-12, -1, -12), origin.offset(12, -1, 12))) {
+					escapeChunks.add(ChunkPos.containing(floor));
+					set(floor, Blocks.STONE.defaultBlockState());
+					for (int height = 1; height <= 3; height++) {
+						BlockPos clearance = floor.above(height);
+						if (!level.getBlockState(clearance).isAir()) set(clearance, Blocks.AIR.defaultBlockState());
+					}
+				}
+				escapeChunks.forEach(chunk ->
+					level.getChunkSource().addTicketWithRadius(escapeTicket, chunk, ENTITY_TICKING_RADIUS));
+			});
+			boolean[] started = {false};
+			helper.runAfterDelay(ESCAPE_SETUP_TICKS, () -> {
+				if (started[0]) return;
+				closeOnFailure(() -> assertEscapeGroundReady(helper));
+			});
+			helper.startSequence().thenWaitUntil(() -> assertEscapeGroundReady(helper)).thenExecute(() -> {
+				started[0] = true;
+				closeOnFailure(test);
+			});
+		}
+
+		private void assertEscapeGroundReady(GameTestHelper helper) {
+			for (ChunkPos chunk : escapeChunks) {
+				helper.assertTrue(level.isPositionEntityTicking(chunk.getMiddleBlockPosition(origin.getY())),
+					"the escape ground is entity ticking in " + chunk);
 			}
+		}
+
+		void closeOnFailure(Runnable action) {
+			try {
+				action.run();
+			} catch (RuntimeException | Error failure) {
+				close();
+				throw failure;
+			}
+		}
+
+		TestUtil.Connected escapePlayer(int east, String name) {
+			var connection = TestUtil.connect(level, Vec3.atBottomCenterOf(origin.east(east)), name);
+			escapePlayers.add(connection);
+			connection.player().setGameMode(GameType.SURVIVAL);
+			return connection;
 		}
 
 		void set(BlockPos pos, BlockState state) {
@@ -472,10 +559,21 @@ public final class LostGameTest {
 
 		@Override
 		public void close() {
-			level.getEntitiesOfClass(SensitiveMob.class, area).forEach(SensitiveMob::discard);
-			level.getEntitiesOfClass(ItemEntity.class, area).forEach(ItemEntity::discard);
-			level.getEntitiesOfClass(ExperienceOrb.class, area).forEach(ExperienceOrb::discard);
-			originals.forEach(level::setBlockAndUpdate);
+			try {
+				for (var connection : escapePlayers) {
+					if (!connection.player().isRemoved()) connection.leave();
+				}
+			} finally {
+				try {
+					level.getEntitiesOfClass(SensitiveMob.class, area).forEach(SensitiveMob::discard);
+					level.getEntitiesOfClass(ItemEntity.class, area).forEach(ItemEntity::discard);
+					level.getEntitiesOfClass(ExperienceOrb.class, area).forEach(ExperienceOrb::discard);
+					originals.forEach(level::setBlockAndUpdate);
+				} finally {
+					escapeChunks.forEach(chunk ->
+						level.getChunkSource().removeTicketWithRadius(escapeTicket, chunk, ENTITY_TICKING_RADIUS));
+				}
+			}
 		}
 	}
 }
