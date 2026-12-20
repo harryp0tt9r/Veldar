@@ -1040,8 +1040,8 @@ public class ProtectionGameTest {
 		zombie.setCanPickUpLoot(true);
 		ItemStack sword = master(helper, "dry_wind");
 		UUID instance = Artifacts.data(sword).instance();
-		ItemEntity lying = drop(helper, sword, 2.5, 1.0, 2.5);
-		lying.setNoPickUpDelay();
+		// Keep the drop in the zombie's pickup reach while the structure's entities start ticking.
+		ItemEntity lying = floating(helper, sword, zombie.position().add(0.0, 0.25, 0.0));
 		try {
 			helper.assertFalse(zombie.isPersistenceRequired() || zombie.getDropChances().isPreserved(EquipmentSlot.MAINHAND), "a fresh zombie");
 		} catch (Throwable t) {
@@ -1050,12 +1050,15 @@ public class ProtectionGameTest {
 			clearArea(helper);
 			throw t;
 		}
-		helper.runAfterDelay(10, () -> {
+		whenReady(helper, lying::isRemoved, 45, () -> {
 			List<ItemEntity> drops = new ArrayList<>();
 			try {
+				helper.assertTrue(level.isPositionEntityTicking(zombie.blockPosition())
+					&& level.isPositionEntityTicking(lying.blockPosition()), "the pickup scene is entity-ticking");
 				ItemStack held = zombie.getMainHandItem();
 				helper.assertTrue(lying.isRemoved() && held.is(VeldarItems.DRY_WIND) && Artifacts.data(held).instance().equals(instance),
-					"the zombie picked up the master: " + held);
+					"the zombie picked up the master: " + held + ", zombie ticks: " + zombie.tickCount
+						+ ", mob griefing: " + server.getGameRules().get(GameRules.MOB_GRIEFING));
 				helper.assertTrue(zombie.isPersistenceRequired() && zombie.getDropChances().isPreserved(EquipmentSlot.MAINHAND),
 					"persistent with a sure drop");
 				boolean mobLoot = server.getGameRules().get(GameRules.MOB_DROPS);
