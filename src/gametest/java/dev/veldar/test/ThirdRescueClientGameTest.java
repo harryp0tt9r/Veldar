@@ -29,6 +29,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import dev.veldar.Veldar;
 import dev.veldar.client.ClientSigns;
 import dev.veldar.client.VeldarKeys;
+import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
@@ -91,6 +92,12 @@ public final class ThirdRescueClientGameTest implements FabricClientGameTest {
 			&& mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof Wolf, 60);
 		context.getInput().pressKey(VeldarKeys.THIRD);
 		awaitCooldown(context, world, "surety");
+		int combatStart = world.getServer().computeOnServer(server -> {
+			CombatClock.start(world.getConnection().getServerPlayer());
+			return server.getTickCount();
+		});
+		world.getServer().waitFor(server -> server.getTickCount() >= combatStart + 10);
+		world.getServer().runOnServer(server -> CombatClock.clear(world.getConnection().getServerPlayer()));
 		context.waitTicks(10);
 		shot(context, "stage8b_surety_for_wolf");
 		world.getServer().runOnServer(server -> {
@@ -98,7 +105,7 @@ public final class ThirdRescueClientGameTest implements FabricClientGameTest {
 			Wolf wolf = scene.wolf();
 			wolf.setHealth(2);
 			wolf.hurtServer(player.level(), player.damageSources().mobAttack(scene.husk()), 6);
-			check(wolf.isAlive() && wolf.getHealth() >= 2, "the wolf survives a lethal mob hit through the H pledge");
+			check(wolf.isAlive() && wolf.getHealth() == 4, "the H pledge still saves the wolf after combat hours end");
 		});
 	}
 

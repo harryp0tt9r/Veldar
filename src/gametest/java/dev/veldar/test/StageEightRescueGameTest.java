@@ -1,5 +1,7 @@
 package dev.veldar.test;
 
+import java.util.List;
+
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -14,9 +16,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.combat.Bulwark;
+import dev.veldar.combat.CombatClock;
+import dev.veldar.cooldown.CooldownService;
 import dev.veldar.grave.Candle;
 import dev.veldar.grave.ObeliskDrain;
 import dev.veldar.mana.ManaService;
@@ -32,7 +38,7 @@ import eu.pb4.graves.grave.GraveState;
 public class StageEightRescueGameTest {
 	@GameTest
 	public void ownPetSavedOnceAndOwnerPaysHealth(GameTestHelper helper) {
-		pet(helper, 20, true);
+		pet(helper, 16, true);
 	}
 
 	@GameTest
@@ -54,24 +60,130 @@ public class StageEightRescueGameTest {
 				level.addFreshEntity(wolf);
 				player.lookAt(Anchor.EYES, wolf.getEyePosition());
 				full(player);
+				int before = ManaService.centi(player);
+				ManaService.set(player, 0);
+				helper.assertFalse(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Surety.POWER),
+					"H refuses without Ether");
+				helper.assertTrue(CooldownService.ready(player, Surety.POWER), "refusal leaves the cooldown ready");
+				ManaService.set(player, before);
 				helper.assertTrue(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Surety.POWER), "H vows to own pet");
+				helper.assertValueEqual(ManaService.centi(player), before - 1200, "the pledge costs exactly 12 Ether");
 				helper.assertTrue(SignService.has(player, Surety.POWER), "compact vow sign");
+				ManaService.set(player, 0);
 				player.setHealth(health);
 				wolf.setHealth(1);
 				wolf.hurtServer(level, level.damageSources().generic(), 12);
 				helper.assertValueEqual(wolf.isAlive(), saved, Component.literal("lethal strike outcome"));
 				if (saved) {
 					helper.assertFalse(SignService.has(player, Surety.POWER), "the vow was consumed");
-					helper.assertTrue(player.getHealth() < health && LodgeDebt.active(player), "owner paid health and received the debt");
+					helper.assertValueEqual(wolf.getHealth(), 4F, "the pet recovers four health");
+					helper.assertValueEqual(player.getHealth(), health - 6F, "owner paid half the hit");
+					helper.assertValueEqual(player.getMaxHealth(), 12F, "the debt cuts four hearts");
+					helper.assertValueEqual(LodgeDebt.remaining(player), 12000, "the debt lasts ten minutes");
+					helper.assertTrue(ServerLivingEntityEvents.ALLOW_DEATH.invoker().allowDeath(wolf,
+						level.damageSources().generic(), 12), "even an eligible second death cannot spend the pledge again");
+					helper.assertFalse(CooldownService.ready(player, Surety.POWER), "the spent pledge stays on cooldown");
 					wolf.damageCooldownTime = 0;
 					wolf.hurtServer(level, level.damageSources().genericKill(), 1000);
 					helper.assertFalse(wolf.isAlive(), "unpreventable source still kills the saved pet");
 				} else {
 					helper.assertValueEqual(player.getHealth(), (float) health, Component.literal("the refusal did not take anyone's hearts"));
 				}
+				helper.assertValueEqual(ManaService.centi(player), 0, "rescue never charges Ether");
 			} finally {
 				wolf.discard();
 				owner.leave();
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void suretyChecksBothRangesAndExcludedDeaths(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var level = helper.getLevel();
+			var protector = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			var protectedPlayer = ObeliskTestUtil.survivor(helper, 11.5, 1, 1.5);
+			try {
+				ServerPlayer owner = protector.player();
+				ServerPlayer ward = protectedPlayer.player();
+				owner.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", owner.nameAndId(), 3));
+				full(owner);
+				owner.lookAt(Anchor.EYES, ward.getEyePosition());
+				helper.assertFalse(KeyPressHandler.handle(owner, PowerKey.H).fired().contains(Surety.POWER),
+					"H cannot reach an ally ten blocks away");
+				helper.assertTrue(CooldownService.ready(owner, Surety.POWER), "an out-of-range target starts no cooldown");
+
+				Vec3 near = helper.absoluteVec(new Vec3(4.5, 1, 1.5));
+				ward.snapTo(near.x, near.y, near.z);
+				owner.lookAt(Anchor.EYES, ward.getEyePosition());
+				helper.assertTrue(KeyPressHandler.handle(owner, PowerKey.H).fired().contains(Surety.POWER),
+					"H vows to the nearby ally");
+				var damage = level.damageSources();
+				var death = ServerLivingEntityEvents.ALLOW_DEATH.invoker();
+				for (var source : List.of(damage.starve(), damage.genericKill(), damage.fellOutOfWorld(), damage.playerAttack(owner))) {
+					helper.assertTrue(death.allowDeath(ward, source, 20), "the excluded source passes: " + source);
+				}
+				CombatClock.start(owner);
+				try {
+					helper.assertTrue(death.allowDeath(ward, damage.generic(), 20), "the owner's combat clock blocks the rescue");
+				} finally {
+					CombatClock.clear(owner);
+				}
+				CombatClock.start(ward);
+				try {
+					helper.assertTrue(death.allowDeath(ward, damage.generic(), 20), "the ward's combat clock blocks the rescue");
+				} finally {
+					CombatClock.clear(ward);
+				}
+				ward.snapTo(owner.getX() + 65, owner.getY(), owner.getZ());
+				helper.assertTrue(death.allowDeath(ward, damage.generic(), 20), "rescue cannot reach beyond 64 blocks");
+				ward.snapTo(owner.getX() + 64, owner.getY(), owner.getZ());
+				helper.assertTrue(Surety.protecting(ward), "the same pledge is still active at exactly 64 blocks");
+				ward.setHealth(1);
+				ward.hurtServer(level, damage.generic(), 100);
+				helper.assertValueEqual(ward.getHealth(), 4F, "exactly 64 blocks is within reach");
+				helper.assertValueEqual(owner.getHealth(), 8F, "the charge is capped at 12 health");
+			} finally {
+				protectedPlayer.leave();
+				protector.leave();
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void removingArmorOrLeavingReleasesSurety(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var protector = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			var protectedPlayer = ObeliskTestUtil.survivor(helper, 4.5, 1, 1.5);
+			ServerPlayer owner = protector.player();
+			ServerPlayer ward = protectedPlayer.player();
+			try {
+				try {
+					ItemStack armor = TestUtil.master(helper, "iron_heart", owner.nameAndId(), 3);
+					owner.setItemSlot(EquipmentSlot.CHEST, armor);
+					full(owner);
+					owner.lookAt(Anchor.EYES, ward.getEyePosition());
+					helper.assertTrue(KeyPressHandler.handle(owner, PowerKey.H).fired().contains(Surety.POWER), "the pledge is placed");
+					owner.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+					helper.assertFalse(Surety.protecting(ward), "armor removal releases the rescue immediately");
+					ServerEntityEvents.EQUIPMENT_CHANGE.invoker().onChange(owner, EquipmentSlot.CHEST, armor, ItemStack.EMPTY);
+					owner.setItemSlot(EquipmentSlot.CHEST, armor);
+					helper.assertFalse(Surety.protecting(ward), "putting the same chestplate back on cannot resume the pledge");
+					helper.assertFalse(CooldownService.ready(owner, Surety.POWER), "armor removal does not refund the cooldown");
+
+					CooldownService.resetAll(owner);
+					full(owner);
+					helper.assertTrue(KeyPressHandler.handle(owner, PowerKey.H).fired().contains(Surety.POWER), "a fresh pledge is placed");
+					helper.assertTrue(SignService.has(ward, Surety.POWER.withSuffix("_ward")), "the ward sees the new pledge");
+				} finally {
+					protector.leave();
+				}
+				helper.assertFalse(SignService.has(ward, Surety.POWER.withSuffix("_ward")), "leaving takes the ward's sign down");
+				helper.assertFalse(Surety.protecting(ward), "leaving releases the rescue");
+			} finally {
+				protectedPlayer.leave();
 			}
 		}, "iron_heart");
 		helper.succeed();

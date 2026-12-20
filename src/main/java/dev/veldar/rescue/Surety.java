@@ -18,11 +18,13 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 import dev.veldar.fx.VeldarSound;
@@ -67,6 +69,9 @@ public final class Surety implements PowerEffect {
 		PowerEffects.register(POWER, new Surety());
 		DeathSaves.register(DeathSaves.ORDER_SURETY, "surety", Surety::save);
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register(Surety::allowDamage);
+		ServerEntityEvents.EQUIPMENT_CHANGE.register((entity, slot, previous, current) -> {
+			if (slot == EquipmentSlot.CHEST) chestChanged(entity, current);
+		});
 		ServerPlayerEvents.LEAVE.register(Surety::leaving);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			OWNERS.clear();
@@ -128,7 +133,7 @@ public final class Surety implements PowerEffect {
 		LivingEntity ward = vow.ward();
 		if (!owner.isAlive() || owner.isRemoved() || owner.isSpectator() || owner.isCreative()
 			|| owner.level() != vow.level() || ward.level() != vow.level() || ward.isRemoved()
-			|| CombatClock.inCombat(owner) || vow.level().getGameTime() >= vow.end()) return false;
+			|| vow.level().getGameTime() >= vow.end()) return false;
 		LoadoutEntry entry = LoadoutService.sounding(owner, POWER);
 		return entry != null && entry.slot().equipmentSlot() == EquipmentSlot.CHEST && entry.instance().equals(vow.armor());
 	}
@@ -136,7 +141,8 @@ public final class Surety implements PowerEffect {
 	/** A valid vow reserves this rescue attempt even when the owner cannot afford its health cost. */
 	public static boolean protecting(ServerPlayer ward) {
 		Vow vow = WARDS.get(ward.getUUID());
-		return vow != null && vow.ward() == ward && valid(vow) && !CombatClock.inCombat(ward)
+		return vow != null && vow.ward() == ward && valid(vow)
+			&& !CombatClock.inCombat(vow.owner()) && !CombatClock.inCombat(ward)
 			&& Bulwark.friendly(vow.owner(), ward) && vow.owner().distanceToSqr(ward) <= RESCUE_REACH * RESCUE_REACH;
 	}
 
@@ -149,7 +155,8 @@ public final class Surety implements PowerEffect {
 		boolean protectedWard = ward instanceof ServerPlayer player
 			? !CombatClock.inCombat(player) && Bulwark.friendly(owner, player)
 			: eligible(owner, ward);
-		if (!protectedWard || owner.distanceToSqr(ward) > RESCUE_REACH * RESCUE_REACH || !Float.isFinite(amount)) return false;
+		if (!protectedWard || CombatClock.inCombat(owner) || owner.distanceToSqr(ward) > RESCUE_REACH * RESCUE_REACH
+			|| !Float.isFinite(amount)) return false;
 		float cost = Math.clamp(amount * .5F, 1, 12);
 		if (owner.getHealth() <= cost + 1) return false;
 
@@ -181,11 +188,19 @@ public final class Surety implements PowerEffect {
 
 	private static void tick(MinecraftServer server) {
 		for (Vow vow : List.copyOf(OWNERS.values())) {
-			if (!valid(vow) || !vow.ward().isAlive() || !eligible(vow.owner(), vow.ward())) end(vow);
+			if (!valid(vow) || !vow.ward().isAlive()
+				|| (vow.ward() instanceof TamableAnimal pet && !eligible(vow.owner(), pet))) end(vow);
 			else if (server.getTickCount() % 10 == 0) seal(vow);
 		}
 		GRACE.values().removeIf(grace -> !(grace.ward().level() instanceof ServerLevel level)
 			|| !grace.ward().isAlive() || level.getGameTime() >= grace.end());
+	}
+
+	private static void chestChanged(LivingEntity entity, ItemStack current) {
+		Vow vow = OWNERS.get(entity.getUUID());
+		if (vow == null || vow.owner() != entity) return;
+		var armor = Artifacts.data(current);
+		if (armor == null || !vow.armor().equals(armor.instance())) end(vow);
 	}
 
 	private static void seal(Vow vow) {
