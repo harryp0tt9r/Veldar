@@ -1,19 +1,33 @@
 package dev.veldar.test;
 
+import java.util.List;
 import java.util.Optional;
 
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -104,6 +118,191 @@ public class StageEightWeaponsGameTest {
 			}
 		}, "snake_tongue");
 		helper.succeed();
+	}
+
+	@GameTest
+	public void offhandAtonementDeflectsOnlyOneHostileShotAndStopsOnH(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var owner = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			var ally = ObeliskTestUtil.survivor(helper, 7.5, 1, 1.5);
+			ServerPlayer player = owner.player();
+			ItemStack bow = TestUtil.master(helper, "snake_tongue", player.nameAndId(), 3);
+			player.setItemSlot(EquipmentSlot.OFFHAND, bow);
+			var skeleton = testMob(helper, EntityTypes.SKELETON, 2.5, 1.5);
+			var wither = testMob(helper, EntityTypes.WITHER, 2.5, 2.5);
+			Arrow boss = incoming(helper, wither);
+			Arrow pvp = incoming(helper, player);
+			Arrow first = incoming(helper, skeleton);
+			Arrow second = incoming(helper, skeleton);
+			helper.setBlock(5, 0, 1, Blocks.STONE);
+			AbstractArrow shot = shoot(helper, player, bow);
+			try {
+				full(player);
+				Vec3 velocity = first.getDeltaMovement();
+				Vec3 impact = helper.absoluteVec(new Vec3(5.5, 2, 1.5));
+				ManaService.set(player, 299);
+				shot.snapTo(impact);
+				shot.setDeltaMovement(0, -2, 0);
+				shot.tick();
+				tickAtonement(helper);
+				helper.assertValueEqual(ManaService.centi(player), 299, "shortfall debits nothing");
+				helper.assertTrue(first.getDeltaMovement().equals(velocity), "without Ether there is no field");
+				helper.assertTrue(SignService.has(player, Atonement.POWER.withSuffix("_refused")), "shortfall appears in the sign row");
+				shot.discard();
+
+				ManaService.set(player, 300);
+				shot = shoot(helper, player, bow);
+				shot.snapTo(impact);
+				shot.setDeltaMovement(0, -2, 0);
+				shot.tick();
+				helper.assertValueEqual(ManaService.centi(player), 0, "offhand bow places a field by default");
+				first.setDeltaMovement(Vec3.ZERO);
+				second.setDeltaMovement(Vec3.ZERO);
+				tickAtonement(helper);
+				helper.assertTrue(boss.getDeltaMovement().equals(velocity), "wither is excluded");
+				helper.assertTrue(pvp.getDeltaMovement().equals(velocity), "player projectiles are excluded");
+				first.setDeltaMovement(velocity);
+				second.setDeltaMovement(velocity);
+				tickAtonement(helper);
+				tickAtonement(helper);
+				int deflected = (first.getDeltaMovement().equals(velocity) ? 0 : 1)
+					+ (second.getDeltaMovement().equals(velocity) ? 0 : 1);
+				helper.assertValueEqual(deflected, 1, "only one of two incoming mob shots can be deflected in the same tick");
+				helper.assertTrue(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Atonement.POWER), "H works in the off hand");
+				helper.assertFalse(SignService.has(player, Atonement.POWER.withSuffix("_field")), "switching off clears the field");
+				helper.assertTrue(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Atonement.POWER), "H enables it again");
+				helper.assertFalse(SignService.has(player, Atonement.POWER.withSuffix("_field")), "switching back on does not restore the field");
+			} finally {
+				for (Entity entity : new Entity[]{first, second, boss, pvp, shot, skeleton, wither}) entity.discard();
+				ally.leave();
+				owner.leave();
+			}
+		}, "snake_tongue");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void atonementProtectsVillagersAndTheOwnersPet(GameTestHelper helper) {
+		assertPeacefulIntercept(helper, EntityTypes.VILLAGER);
+		assertPeacefulIntercept(helper, EntityTypes.WOLF);
+		helper.succeed();
+	}
+
+	private static void assertPeacefulIntercept(GameTestHelper helper, EntityType<? extends Mob> type) {
+		TestUtil.withMasters(helper, () -> {
+			var owner = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			ServerPlayer player = owner.player();
+			ItemStack bow = TestUtil.master(helper, "snake_tongue", player.nameAndId(), 3);
+			player.setItemSlot(EquipmentSlot.MAINHAND, bow);
+			Mob ward = testMob(helper, type, 7.5, 1.5);
+			if (ward instanceof TamableAnimal pet) pet.tame(player);
+			Mob skeleton = testMob(helper, EntityTypes.SKELETON, 2.5, 1.5);
+			Arrow hostile = incoming(helper, skeleton);
+			hostile.snapTo(helper.absoluteVec(new Vec3(4.5, 1.6, 1.5)));
+			full(player);
+			helper.setBlock(5, 0, 1, Blocks.STONE);
+			AbstractArrow fieldShot = shoot(helper, player, bow);
+			try {
+				fieldShot.snapTo(helper.absoluteVec(new Vec3(5.5, 2, 1.5)));
+				fieldShot.setDeltaMovement(0, -2, 0);
+				fieldShot.tick();
+				Vec3 incoming = hostile.getDeltaMovement();
+				helper.setBlock(6, 1, 1, Blocks.STONE);
+				tickAtonement(helper);
+				helper.assertValueEqual(hostile.getDeltaMovement(), incoming, "a wall blocks the path to " + type);
+				helper.setBlock(6, 1, 1, Blocks.AIR);
+				tickAtonement(helper);
+				helper.assertFalse(hostile.getDeltaMovement().equals(incoming), "the field protects " + type);
+			} finally {
+				for (Entity entity : new Entity[]{ward, skeleton, hostile, fieldShot}) entity.discard();
+				owner.leave();
+			}
+		}, "snake_tongue");
+	}
+
+	@GameTest
+	public void stageThreeArrowPassesThroughPeacefulMobsAndKeepsPvpEnchantments(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var owner = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			var rival = ObeliskTestUtil.survivor(helper, 7.5, 1, 1.5);
+			ServerPlayer player = owner.player();
+			ServerPlayer victim = rival.player();
+			victim.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+			victim.setHealth(100);
+			ItemStack bow = TestUtil.master(helper, "snake_tongue", player.nameAndId(), 3);
+			var registry = helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+			bow.enchant(registry.getOrThrow(Enchantments.PUNCH), 2);
+			bow.enchant(registry.getOrThrow(Enchantments.FLAME), 1);
+			player.setItemSlot(EquipmentSlot.MAINHAND, bow);
+			Mob villager = testMob(helper, EntityTypes.VILLAGER, 3.5, 1.5);
+			Mob trader = testMob(helper, EntityTypes.WANDERING_TRADER, 4.5, 1.5);
+			var wolf = testMob(helper, EntityTypes.WOLF, 5.5, 1.5);
+			wolf.tame(victim);
+			full(player);
+			helper.assertTrue(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Atonement.POWER), "switch off before firing");
+			AbstractArrow arrow = shoot(helper, player, bow);
+			try {
+				int before = ManaService.centi(player);
+				Vec3 impulse = victim.getDeltaMovement();
+				arrow.snapTo(helper.absoluteVec(new Vec3(2.5, 1.65, 1.5)));
+				arrow.setDeltaMovement(6, 0, 0);
+				arrow.tick();
+				for (Mob mob : new Mob[]{villager, trader, wolf}) {
+					helper.assertValueEqual(mob.getHealth(), mob.getMaxHealth(), "the arrow passes this peaceful mob unharmed");
+					helper.assertFalse(mob.isOnFire(), "Flame also passes through");
+				}
+				helper.assertTrue(victim.getHealth() < victim.getMaxHealth(), "the arrow reaches and hurts the player");
+				helper.assertTrue(victim.getRemainingFireTicks() > 0, "Flame still applies to the player");
+				helper.assertTrue(victim.getDeltaMovement().subtract(impulse).horizontalDistanceSqr() > 0.01, "Punch still applies to the player");
+				helper.assertValueEqual(ManaService.centi(player), before, "pass-through is free while Отвод is off");
+			} finally {
+				for (Entity entity : new Entity[]{arrow, wolf, trader, villager}) entity.discard();
+				rival.leave();
+				owner.leave();
+			}
+		}, "snake_tongue");
+		helper.succeed();
+	}
+
+	private static <T extends Mob> T testMob(GameTestHelper helper, EntityType<T> type, double x, double z) {
+		var level = helper.getLevel();
+		T mob = type.create(level, EntitySpawnReason.COMMAND);
+		mob.snapTo(helper.absoluteVec(new Vec3(x, 1, z)));
+		mob.setNoAi(true);
+		level.addFreshEntity(mob);
+		EntityAccess.await(helper, level, mob);
+		return mob;
+	}
+
+	private static Arrow incoming(GameTestHelper helper, LivingEntity shooter) {
+		var level = helper.getLevel();
+		Arrow arrow = new Arrow(level, shooter, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+		arrow.snapTo(helper.absoluteVec(new Vec3(4.5, 2, 1.5)));
+		arrow.setDeltaMovement(0.75, 0, 0);
+		level.addFreshEntity(arrow);
+		EntityAccess.await(helper, level, arrow);
+		return arrow;
+	}
+
+	private static AbstractArrow shoot(GameTestHelper helper, ServerPlayer player, ItemStack bow) {
+		var level = helper.getLevel();
+		AABB area = AABB.ofSize(player.position(), 8, 8, 8);
+		List<AbstractArrow> before = level.getEntitiesOfClass(AbstractArrow.class, area);
+		player.getInventory().add(new ItemStack(Items.ARROW));
+		((BowItem) bow.getItem()).releaseUsing(bow, level, player, bow.getUseDuration(player) - 20);
+		return level.getEntitiesOfClass(AbstractArrow.class, area,
+			arrow -> arrow.getOwner() == player && !before.contains(arrow)).getFirst();
+	}
+
+	private static void tickAtonement(GameTestHelper helper) {
+		// Run the scheduler task inside withMasters before the shared registry entry is restored.
+		try {
+			var tick = Atonement.class.getDeclaredMethod("tick", MinecraftServer.class);
+			tick.setAccessible(true);
+			tick.invoke(null, helper.getLevel().getServer());
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
 	}
 
 	@GameTest

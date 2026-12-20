@@ -50,7 +50,7 @@ public final class AbilityPreferencesService {
 			artifacts.add(new Artifact(slot.equipmentSlot(), loadout.instances().get(slot), stack.getHoverName(), actions));
 		}
 		if (!loadout.instances().containsKey(PowerSlot.MAINHAND)) addHeld(player, EquipmentSlot.MAINHAND, artifacts);
-		addHeld(player, EquipmentSlot.OFFHAND, artifacts);
+		if (!loadout.instances().containsKey(PowerSlot.OFFHAND)) addHeld(player, EquipmentSlot.OFFHAND, artifacts);
 		return new AbilityViewPayload(artifacts, VeldarAttachments.preferences(player), rejected);
 	}
 

@@ -24,15 +24,17 @@ import dev.veldar.access.AccessService;
 import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
+import dev.veldar.chase.Atonement;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.RuntimeState;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.upgrade.UpgradeAdditions;
 import dev.veldar.upgrade.Upgrades;
 
 /**
- * The cached loadout of each player (§5.2): built from the main hand and the four armor slots when first asked after
+ * The cached loadout of each player (§5.2): built from both hands and the four armor slots when first asked after
  * something changed. Marked stale by an equipment change, join, respawn, every registry mutation (one generation counter
  * for all players, so fake players and players in no list follow too) and every service write to a held or worn stack.
  * Server thread only.
@@ -79,7 +81,7 @@ public final class LoadoutService {
 		Map<PowerSlot, Loadout.HeldArtifact> artifacts = new EnumMap<>(PowerSlot.class);
 		for (PowerSlot slot : SLOTS) {
 			ItemStack stack = player.getItemBySlot(slot.equipmentSlot());
-			if (!Artifacts.isArtifact(stack) || PowerSlot.of(stack) != slot) continue;
+			if (!Artifacts.isArtifact(stack) || !fits(stack, slot)) continue;
 			Reconciler.reconcile(stack, player, registry);
 			AccessResult access = AccessService.check(player.getUUID(), stack, registry);
 			ArtifactData data = Artifacts.data(stack);
@@ -92,6 +94,7 @@ public final class LoadoutService {
 			List<PowerGrant> grants = new ArrayList<>(Powers.grants(stack, data));
 			grants.addAll(additions.grants());
 			for (PowerGrant grant : grants) {
+				if (slot == PowerSlot.OFFHAND && !grant.power().equals(Atonement.POWER)) continue;
 				PowerDef base = Powers.def(grant.power()).orElse(null);
 				if (base == null) continue;
 				PowerDef def = withParams(base, additions.params());
@@ -153,7 +156,11 @@ public final class LoadoutService {
 	public static @Nullable UUID instanceIn(ServerPlayer player, PowerSlot slot) {
 		ItemStack live = player.getItemBySlot(slot.equipmentSlot());
 		ArtifactData data = Artifacts.data(live);
-		return data != null && PowerSlot.of(live) == slot ? data.instance() : null;
+		return data != null && fits(live, slot) ? data.instance() : null;
+	}
+
+	private static boolean fits(ItemStack stack, PowerSlot slot) {
+		return slot == PowerSlot.OFFHAND ? stack.is(VeldarItems.SNAKE_TONGUE) : PowerSlot.of(stack) == slot;
 	}
 
 	/**

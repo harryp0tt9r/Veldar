@@ -1,5 +1,6 @@
 package dev.veldar.mixin;
 
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.phys.BlockHitResult;
@@ -12,6 +13,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import dev.veldar.chase.Adder;
 import dev.veldar.chase.Atonement;
@@ -34,6 +36,11 @@ abstract class AbstractArrowMixin {
 			ChaseSteer.trail((AbstractArrow) (Object) this, veldar$trailStart);
 			veldar$trailStart = null;
 		}
+	}
+
+	@Inject(method = "canHitEntity", at = @At("HEAD"), cancellable = true)
+	private void veldar$passThrough(Entity target, CallbackInfoReturnable<Boolean> cir) {
+		if (Atonement.passesThrough((AbstractArrow) (Object) this, target)) cir.setReturnValue(false);
 	}
 
 	@Inject(method = "onHitBlock", at = @At("HEAD"))

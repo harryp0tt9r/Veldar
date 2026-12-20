@@ -1,6 +1,7 @@
 package dev.veldar.power;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -200,7 +201,7 @@ public final class PowerDispatcher {
 			if (heldBlank != null) refusal(heldBlank);
 		}
 
-		// The walk of X, over the grants of the pressed key (X or H)
+		// The walk of X or H: main hand, off hand, then armor.
 		void handThenArmor(Loadout loadout, @Nullable LoadoutEntry preferred) {
 			LoadoutEntry modified = modifiedMainHand(loadout);
 			if (modified != null) {
@@ -230,8 +231,11 @@ public final class PowerDispatcher {
 				refusal(heldBlank);
 				return;
 			}
-			for (LoadoutEntry entry : loadout.entries(key)) {
-				if (entry == preferred || !entry.slot().isArmor()) continue;
+			List<LoadoutEntry> remaining = loadout.entries(key).stream()
+				.filter(entry -> entry != preferred && entry.slot() != PowerSlot.MAINHAND)
+				.sorted(Comparator.comparing(entry -> entry.slot().isArmor()))
+				.toList();
+			for (LoadoutEntry entry : remaining) {
 				Gate gate = gate(entry);
 				if (gate.outcome() == Outcome.SKIPPED) continue;
 				if (gate.refused()) {

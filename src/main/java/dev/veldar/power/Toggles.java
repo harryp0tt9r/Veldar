@@ -4,8 +4,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 import dev.veldar.Veldar;
+import dev.veldar.chase.Atonement;
 import dev.veldar.data.PowerToggles;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.sign.Feedback;
 import dev.veldar.text.Cues.Cue;
 
 /**
@@ -43,6 +45,10 @@ public final class Toggles {
 		boolean on = !state(player, power.id());
 		set(player, power.id(), on);
 		Veldar.LOGGER.info("[Veldar] {} переключил {}: {}", player.getPlainTextName(), power.id(), on ? "вкл" : "выкл");
+		if (power.id().equals(Atonement.POWER)) {
+			if (!on) Atonement.endField(player);
+			return Notice.sign(on ? Feedback.DONE : Feedback.STOPPED);
+		}
 		return Notice.cue(on ? Cue.ACK : Cue.INTERRUPT);
 	}
 }

@@ -20,17 +20,16 @@ Implementation notes for Claude and developers, split from [powers/snake_tongue.
 - `veldar:adder_second_snake` is a stage II tuning. The owner can apply it in the crucible for six deposited Jacinth shards and one held Veladium ingot. The arrow captures the tuning when fired. Two crawlers from one arrow reserve distinct target IDs for that shot and share the charge, price and cooldown.
 - `AdderVisualPayload` carries the authoritative traveled arc and retains exact turns. `ClientAdder` buffers two ticks of motion and samples all Plains Snake joints on the same arc. `AdderRenderer` submits that model locally. Waiting, results and refusals appear as bottom-left signs.
 
-**Искупление** (step 0.6.2, risky; size M, 1 sign «Отвод»).
-- «Сквозь своих»: mixin on `AbstractArrow.canHitEntity` (the method is protected, verified).
-- Отвод: a pass once every 2 ticks over `Projectile` within 24 blocks (owner `Enemy`, distance to the protected one, dot product of the velocity).
-- The H key goes through the dispatcher ("hand first, then armor"); for Змееуст it toggles Отвод.
-- Prices: arrow-class 3, trident 4, fireball 8 (`3/4/8`); the wearer himself pays `self_mult 1.5` (4.5 / 6 / 12). Reaction floor 10% stays.
+**Искупление** (step 0.6.2).
+- `MasterBowItem.createProjectile` marks an authorized stage III shot. `AbstractArrow.canHitEntity` ignores villagers, traders and tame animals before vanilla evaluates a collision. The mark persists with the arrow and is independent of H.
+- The H dispatcher accepts Отвод from either hand. The first valid impact within 100 ticks spends 3 Ether and sets a field for 60 ticks. Only one field can be placed and one projectile can be deflected per owner in each 10-tick window.
+- The server checks the projected path through the field and clips it against blocks before diverting hostile mob projectiles. Bow, toggle, dimension and owner are rechecked while the field is active.
 
 **Tests.** No drop without a steer (an arrow the correction did not turn costs nothing); below the line the arrow flies straight and marks and the bonus stay. The hold is removed after 60 ticks. The effect list of the master is unchanged (the hold is an attribute, not a potion effect). The snake does not pass through walls or into unloaded chunks. Damage deflected by Отвод does not give the Пожиратель a глоток. Отвод does not touch projectiles of players, bosses and explosions. The cost of the pass over projectiles with 10 players is a load: check by measurement. In total the master has 3 signs: «След», «Подколодная», «Отвод».
 
 ### Settings
 
-Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in JSON"; `cost_scale_stage3` for Змееуст applies to Отвод. Змееуст keys:
+Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in JSON"; Змееуст keys:
 
 | Key or flag | What it configures |
 |---|---|
@@ -44,6 +43,7 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 | `charge_ticks` of `power/adder.json` | 200 ticks to take the shot |
 | `hold_ticks`, `hold_slow` of `power/adder.json` | 60 ticks at half speed |
 | `poison_damage`, `poison_period`, `poison_hits` of `power/adder.json` | 1 damage every 20 ticks for 6 hits |
-| Отвод prices | 3 / 4 / 8 and `self_mult` 1.5 |
+| `grant.mana` for Отвод | 3 Ether per field |
+| `pause_ticks` of `power/atonement.json` | 10 ticks between fields |
 
 The grant and power parameters are read from JSON. Existing Chase keys still load. The solver bounds `cone_degrees` to 90°, `steer_range` to 64 blocks and `steer_spread` to the vanilla value of 1.

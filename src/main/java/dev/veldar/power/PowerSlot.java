@@ -9,11 +9,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.equipment.Equippable;
 
 /**
- * Where a stack's grants work: its armor slot for humanoid armor, the main hand for everything else. A grant works only
- * while its stack is in that slot, so an armor piece held in the hand grants nothing.
+ * Default grant slot: the worn armor slot or the main hand. The loadout also accepts Отвод in the off hand.
  */
 public enum PowerSlot implements StringRepresentable {
 	MAINHAND("mainhand", EquipmentSlot.MAINHAND),
+	OFFHAND("offhand", EquipmentSlot.OFFHAND),
 	HEAD("head", EquipmentSlot.HEAD),
 	CHEST("chest", EquipmentSlot.CHEST),
 	LEGS("legs", EquipmentSlot.LEGS),
@@ -47,7 +47,7 @@ public enum PowerSlot implements StringRepresentable {
 	}
 
 	public boolean isArmor() {
-		return this != MAINHAND;
+		return this != MAINHAND && this != OFFHAND;
 	}
 
 	@Override

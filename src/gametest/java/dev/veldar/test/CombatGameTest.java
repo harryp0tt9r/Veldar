@@ -645,7 +645,8 @@ public class CombatGameTest {
 					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId()));
 					DispatchReport onward = press(helper, p, PowerKey.X);
 					helper.assertValueEqual(steps(onward), List.of("leap SILENCED", "atonement FIRED"), Component.literal("the walk went on"));
-					assertCues(helper, onward, "the toggle's cue, and the silence is not sounded", Cue.INTERRUPT);
+					assertCues(helper, onward, "the toggle and silenced power add no sound");
+					helper.assertTrue(dev.veldar.sign.SignService.has(p, dev.veldar.sign.Feedback.STOPPED.id), "the toggle shows a sign");
 					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("no cooldown for the silenced one"));
 					helper.assertValueEqual(ManaService.centi(p), before, Component.literal("no Ether"));
 				} finally {

@@ -51,6 +51,7 @@ import dev.veldar.power.Toggles;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.power.table.PowerTableValidator;
 import dev.veldar.sign.SignIds;
+import dev.veldar.sign.Feedback;
 import dev.veldar.sign.SignService;
 import dev.veldar.text.Cues.Cue;
 import dev.veldar.upgrade.UpgradeTable;
@@ -128,11 +129,13 @@ public class KeyHGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", p.nameAndId(), 3));
 				DispatchReport off = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(off), List.of("atonement FIRED"), Component.literal("stage 3 flips"));
-				helper.assertValueEqual(off.cues(), List.of(Cue.INTERRUPT), Component.literal("off is a puff"));
+				helper.assertValueEqual(off.cues(), List.of(), "off is silent");
+				helper.assertTrue(SignService.has(p, Feedback.STOPPED.id), "toggle sign");
 				helper.assertValueEqual(off.line(), "", Component.literal("and no text"));
 				helper.assertFalse(Toggles.state(p, ATONEMENT), "Отвод is off");
 				helper.assertValueEqual(VeldarAttachments.toggles(p).states(), Map.of(ATONEMENT, false), Component.literal("stored as a deviation"));
-				helper.assertValueEqual(press(helper, p, PowerKey.H).cues(), List.of(Cue.ACK), Component.literal("and on again"));
+				helper.assertValueEqual(press(helper, p, PowerKey.H).cues(), List.of(), "on is silent");
+				helper.assertTrue(SignService.has(p, Feedback.DONE.id), "toggle sign");
 				helper.assertTrue(VeldarAttachments.toggles(p).states().isEmpty(), "back at the default, stored as nothing");
 			} finally {
 				ManaTestUtil.done(p);
@@ -169,7 +172,8 @@ public class KeyHGameTest {
 				ManaService.set(p, 0);
 				DispatchReport empty = press(helper, p, PowerKey.H);
 				helper.assertValueEqual(steps(empty), List.of("atonement FIRED"), Component.literal("an empty flask still flips"));
-				helper.assertValueEqual(empty.cues(), List.of(Cue.INTERRUPT), Component.literal("with no word of Ether"));
+				helper.assertValueEqual(empty.cues(), List.of(), "off is silent even with an empty flask");
+				helper.assertTrue(SignService.has(p, Feedback.STOPPED.id), "toggle sign");
 				helper.assertValueEqual(empty.line(), "", Component.literal("not even a line"));
 				helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("and takes nothing more"));
 				helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "still no cooldown");
@@ -424,10 +428,12 @@ public class KeyHGameTest {
 				int full = ManaService.centi(p);
 				DispatchReport off = press(helper, p, PowerKey.H);
 				helper.assertFalse(Toggles.state(p, ATONEMENT), "H+shift switches off");
-				helper.assertValueEqual(off.cues(), List.of(Cue.INTERRUPT), Component.literal("off cue"));
+				helper.assertValueEqual(off.cues(), List.of(), "the skill switches off silently");
+				helper.assertTrue(SignService.has(p, Feedback.STOPPED.id), "toggle sign");
 				DispatchReport on = press(helper, p, PowerKey.H);
 				helper.assertTrue(Toggles.state(p, ATONEMENT), "second H+shift switches on");
-				helper.assertValueEqual(on.cues(), List.of(Cue.ACK), Component.literal("on cue"));
+				helper.assertValueEqual(on.cues(), List.of(), "the skill switches on silently");
+				helper.assertTrue(SignService.has(p, Feedback.DONE.id), "toggle sign");
 				helper.assertValueEqual(ManaService.centi(p), full, Component.literal("skill flips are free"));
 				helper.assertTrue(CooldownService.state(p.getUUID()).isEmpty(), "skill flips start no cooldown");
 
