@@ -36,6 +36,7 @@ import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerEffect;
 import dev.veldar.power.PowerEffects;
 import dev.veldar.power.PowerSlot;
+import dev.veldar.sensitive.SensitiveMob;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignService;
 
@@ -65,6 +66,7 @@ public final class Census implements PowerEffect {
 
 	private static void killed(LivingEntity victim, DamageSource source) {
 		if (!(victim instanceof Mob mob) || !(source.getEntity() instanceof ServerPlayer player) || !HitSources.directMelee(source, player)
+			|| (mob instanceof SensitiveMob sensitive && sensitive.isLostDefender())
 			|| !sounding(player, Drought.POWER)) return;
 		ItemStack sword = player.getMainHandItem();
 		Identifier species = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());

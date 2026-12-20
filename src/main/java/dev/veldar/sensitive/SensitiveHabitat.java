@@ -15,7 +15,7 @@ record SensitiveHabitat(boolean settlementRuin, boolean militaryRuin, boolean ma
 	private static final TagKey<Structure> SETTLEMENT_RUINS = structureTag("settlement_ruins");
 	private static final TagKey<Structure> MILITARY_RUINS = structureTag("military_ruins");
 	private static final TagKey<Structure> MAGICAL_RUINS = structureTag("magical_ruins");
-	private static final TagKey<Structure> ABANDONED_HOMES = structureTag("abandoned_homes");
+	static final TagKey<Structure> ABANDONED_HOMES = structureTag("abandoned_homes");
 	static final TagKey<Block> ROADS = TagKey.create(Registries.BLOCK, Veldar.id("sensitive/roads"));
 
 	private static TagKey<Structure> structureTag(String name) {

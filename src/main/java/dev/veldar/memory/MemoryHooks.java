@@ -53,6 +53,7 @@ import dev.veldar.block.PlacedBlocks;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.power.PowerSlot;
 import dev.veldar.scheduler.VeldarScheduler;
+import dev.veldar.sensitive.SensitiveMob;
 
 /**
  * The game events that make the ten masters remember (0.2.14; the counters and thresholds are MemoryRules). Each master has
@@ -227,6 +228,7 @@ public final class MemoryHooks {
 	/** Damage a player took (CombatEvents.afterDamage): the Железное Сердце's hit, from another entity, above 0. */
 	public static void damageTaken(ServerPlayer victim, DamageSource source, float damage) {
 		Entity attacker = source.getEntity();
+		if (attacker instanceof SensitiveMob sensitive && sensitive.isLostDefender()) return;
 		if (damage > 0.0F && attacker != null && attacker != victim && (attacker instanceof Mob || attacker instanceof Player)) {
 			noteMetered(victim, IRON_HEART);
 		}
@@ -260,6 +262,7 @@ public final class MemoryHooks {
 
 	// Kills and arrows count on an enemy or a player: no chicken or armor stand farm
 	private static boolean counts(LivingEntity victim) {
+		if (victim instanceof SensitiveMob sensitive && sensitive.isLostDefender()) return false;
 		return victim instanceof Player || CanAffect.enemy(victim);
 	}
 

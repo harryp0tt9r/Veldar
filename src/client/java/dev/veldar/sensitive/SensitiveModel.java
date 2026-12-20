@@ -68,18 +68,16 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 				}
 			}
 		}
-		if (kind == SensitiveKind.LOST || kind == SensitiveKind.FOLDER) {
+		if (kind == SensitiveKind.LOST) {
+			lost(state, step, speed);
+			return;
+		}
+		if (kind == SensitiveKind.FOLDER) {
 			body.getChild("cape").xRot += Math.abs(step) * .24f;
 		}
 		for (int s = -1; s <= 1; s += 2) {
 			root.getChild("leg" + s).xRot += step*s*.72f;
-			var arm = body.getChild("arm" + s);
-			if (kind == SensitiveKind.LOST && s == 1) {
-				arm.xRot -= step*.14f;
-				arm.getChild("hand").getChild("lamp").xRot += step*.24f + .05f*(float)Math.sin(state.ageInTicks*.13f);
-			} else {
-				arm.xRot -= step*s*.55f;
-			}
+			body.getChild("arm" + s).xRot -= step*s*.55f;
 		}
 		if (kind == SensitiveKind.FOLDER && state.folderMelee > 0) {
 			float punch = smooth((state.folderMelee - 3) / 5) * smooth((FolderCombat.MELEE_TICKS + 1 - state.folderMelee) / 10);
@@ -90,6 +88,50 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 		if (kind == SensitiveKind.FACELESS && state.swing > 0 && state.reaction == 0 && state.knock == 0) {
 			strike(state.swing);
 		}
+	}
+
+	private void lost(SensitiveRenderer.State state, float step, float speed) {
+		float t = state.lostTicks;
+		float door = 0, curious = 0, recoil = 0, call = 0, run = 0;
+		switch (state.lostPhase) {
+			case DOOR -> door = smooth(t / 8) * smooth((30 - t) / 7);
+			case CURIOUS -> curious = smooth(t / 7) * smooth((45 - t) / 10);
+			case STARTLED -> recoil = smooth(t / 2) * smooth((10 - t) / 6);
+			case CALL -> call = smooth(t / 3) * smooth((12 - t) / 5);
+			case FLEE -> run = smooth(t / 4) * speed;
+			default -> { }
+		}
+
+		float stride = state.walkAnimationPos * .68f;
+		float swing = (float)Math.sin(stride) * speed;
+		for (int s = -1; s <= 1; s += 2) {
+			var leg = root.getChild("leg" + s);
+			leg.xRot += s * step * (.72f + .23f * run);
+			leg.y -= Math.max(0, s * swing) * (1 + run);
+		}
+		// Pitch from the hips even though the robe's pivot is at the shoulders.
+		body.xRot += .20f * run + .12f * curious - .22f * recoil - .08f * call;
+		body.z -= 12 * (float)Math.sin(body.xRot);
+		body.y += 12 * (1 - (float)Math.cos(body.xRot)) - .6f * Math.abs(step);
+		body.getChild("cape").xRot += .24f * Math.abs(step) + .22f * run;
+		var head = body.getChild("head");
+		head.zRot += .32f * curious - .19f * recoil;
+		head.xRot -= .23f * curious + .15f * door + .38f * call + .14f * run;
+
+		var free = body.getChild("arm-1");
+		free.xRot += step * (.55f + .33f * run) - .74f * recoil + .28f * call;
+		free.zRot += .5f * recoil + .37f * call;
+		free.getChild("hand").xRot -= .61f * run + .8f * recoil;
+
+		var arm = body.getChild("arm1");
+		var hand = arm.getChild("hand");
+		var lamp = hand.getChild("lamp");
+		arm.xRot -= .14f * step + .94f * door + .36f * curious + 1.52f * call;
+		arm.yRot -= .25f * door + .49f * call + .35f * recoil;
+		hand.xRot += .35f * door + .57f * call - .46f * recoil - .18f * run;
+		// Counter-rotate the handle. The lantern trails the step, even as the elbow rises.
+		lamp.xRot = -(body.xRot + arm.xRot + hand.xRot) + .14f * swing
+			+ .04f * (float)Math.sin(state.ageInTicks * .13f) + .23f * recoil;
 	}
 
 	private void watchman(SensitiveRenderer.State state, float elapsed, float speed) {

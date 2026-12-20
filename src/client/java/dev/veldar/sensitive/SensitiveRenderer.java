@@ -36,6 +36,8 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		float reaction;
 		float watchmanTicks;
 		float watchmanYaw;
+		SensitiveMob.LostPhase lostPhase;
+		float lostTicks;
 		boolean folderOpen;
 		boolean folderBacking;
 		float folderCharge;
@@ -142,6 +144,10 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		if (mob.kind() == SensitiveKind.WATCHMAN) {
 			int strike = mob.watchmanAttackTicks();
 			state.watchmanTicks = strike == 0 ? 0 : strike + partialTick;
+		}
+		if (mob.kind() == SensitiveKind.LOST) {
+			state.lostPhase = mob.lostPhase();
+			state.lostTicks = mob.lostPhaseTicks() + partialTick;
 		}
 		if (mob.kind() == SensitiveKind.FOLDER) {
 			state.folderOpen = mob.folderOpen();

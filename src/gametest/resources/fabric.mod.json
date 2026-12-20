@@ -8,6 +8,7 @@
 		"main": ["dev.veldar.test.CrystalShardFixtures"],
 		"fabric-gametest": [
 			"dev.veldar.sensitive.SensitiveSpawningGameTest",
+			"dev.veldar.sensitive.LostGameTest",
 			"dev.veldar.test.VeldarGameTest",
 			"dev.veldar.test.SensitiveMobGameTest",
 			"dev.veldar.test.ComponentsGameTest",
@@ -114,6 +115,7 @@
 		"fabric-client-gametest": [
 			"dev.veldar.sensitive.WatchmanClientGameTest",
 			"dev.veldar.sensitive.FolderClientGameTest",
+			"dev.veldar.sensitive.LostClientGameTest",
 			"dev.veldar.test.SensitiveGalleryClientGameTest",
 			"dev.veldar.test.CraftingStationsClientGameTest",
 			"dev.veldar.test.EtherConsumableClientGameTest",

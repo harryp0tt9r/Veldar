@@ -20,6 +20,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -40,6 +41,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
@@ -48,6 +50,10 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public class SensitiveMob extends PathfinderMob {
+	public enum LostPhase { WANDER, GUIDE, DOOR, CURIOUS, STARTLED, CALL, FLEE }
+
+	private static final LostPhase[] LOST_PHASES = LostPhase.values();
+	private static final EntityDataAccessor<Integer> LOST_PHASE = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Boolean> TRADER = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Integer> REACTION = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Integer> KNOCK = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
@@ -81,6 +87,9 @@ public class SensitiveMob extends PathfinderMob {
 	private static final double KNOCK_REACH_SQUARED = 0.8 * 0.8;
 	private final SensitiveKind kind;
 	private final @Nullable FolderCombat folderCombat;
+	private final @Nullable LostBehavior lostBehavior;
+	private LostDefenders.@Nullable Assignment lostAssignment;
+	private int lostPhaseStarted;
 	private @Nullable Vec3 pulseOrigin;
 	private @Nullable UUID pulseCaster;
 	private boolean strongPulse;
@@ -97,6 +106,8 @@ public class SensitiveMob extends PathfinderMob {
 		super(type, level);
 		this.kind = kind;
 		folderCombat = kind == SensitiveKind.FOLDER ? new FolderCombat(this) : null;
+		lostBehavior = kind == SensitiveKind.LOST ? new LostBehavior(this) : null;
+		if (lostBehavior != null) goalSelector.addGoal(2, lostBehavior);
 		// Mob's constructor calls registerGoals before the kind is assigned.
 		if (kind == SensitiveKind.FACELESS) goalSelector.addGoal(4, new KnockOnDoor());
 		if (kind.hostile()) {
@@ -115,6 +126,69 @@ public class SensitiveMob extends PathfinderMob {
 
 	public SensitiveKind kind() {
 		return kind;
+	}
+
+	public LostPhase lostPhase() {
+		return LOST_PHASES[entityData.get(LOST_PHASE)];
+	}
+
+	public int lostPhaseTicks() {
+		return tickCount - lostPhaseStarted;
+	}
+
+	void lostPhase(LostPhase phase) {
+		entityData.set(LOST_PHASE, phase.ordinal());
+	}
+
+	@Override
+	public void onSyncedDataUpdated(EntityDataAccessor<?> accessor) {
+		super.onSyncedDataUpdated(accessor);
+		if (LOST_PHASE.equals(accessor)) lostPhaseStarted = tickCount;
+	}
+
+	public boolean isLostDefender() {
+		return lostAssignment != null;
+	}
+
+	void assignLostDefense(LostDefenders.Assignment assignment, ServerPlayer attacker) {
+		lostAssignment = assignment;
+		setTarget(attacker);
+	}
+
+	@Override
+	public boolean canAttack(LivingEntity target) {
+		return (lostAssignment == null || lostAssignment.accepts(this, target)) && super.canAttack(target);
+	}
+
+	@Override
+	public void setTarget(@Nullable LivingEntity target) {
+		if (target == null || lostAssignment == null || lostAssignment.accepts(this, target)) super.setTarget(target);
+	}
+
+	@Override
+	public boolean canUsePortal(boolean allowPassengers) {
+		return !isLostDefender() && super.canUsePortal(allowPassengers);
+	}
+
+	@Override
+	public @Nullable Entity teleport(TeleportTransition transition) {
+		if (isLostDefender() && level() != transition.newLevel()) return null;
+		return super.teleport(transition);
+	}
+
+	@Override
+	public boolean saveAsPassenger(ValueOutput output) {
+		return !isLostDefender() && super.saveAsPassenger(output);
+	}
+
+	@Override
+	protected void dropAllDeathLoot(ServerLevel level, DamageSource source) {
+		if (!isLostDefender()) super.dropAllDeathLoot(level, source);
+	}
+
+	@Override
+	public boolean shouldDropExperience() {
+		return !isLostDefender() && super.shouldDropExperience();
 	}
 
 	public boolean trader() {
@@ -184,6 +258,7 @@ public class SensitiveMob extends PathfinderMob {
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		super.defineSynchedData(builder);
 		builder.define(TRADER, false);
+		builder.define(LOST_PHASE, LostPhase.WANDER.ordinal());
 		builder.define(REACTION, 0);
 		builder.define(KNOCK, 0);
 		builder.define(CRAWLER_RECOVERY, 0);
@@ -213,6 +288,11 @@ public class SensitiveMob extends PathfinderMob {
 	}
 
 	void hear(Vec3 origin, UUID caster, boolean strong) {
+		if (isLostDefender()) return;
+		if (lostBehavior != null) {
+			if (!isNoAi() && lostBehavior.hear(origin, strong)) beginReaction(origin, caster, strong, false);
+			return;
+		}
 		if (folderCombat != null) {
 			if (!isNoAi() && level() instanceof ServerLevel server && server.getEntity(caster) instanceof ServerPlayer player) {
 				folderCombat.hear(server, player, origin, strong);
@@ -305,6 +385,10 @@ public class SensitiveMob extends PathfinderMob {
 
 	@Override
 	public void tick() {
+		if (lostAssignment != null && level() instanceof ServerLevel level && !lostAssignment.tick(level, this)) {
+			discard();
+			return;
+		}
 		Vec3 before = kind == SensitiveKind.CRAWLER ? position() : null;
 		super.tick();
 		if (!(level() instanceof ServerLevel level)) return;
@@ -334,6 +418,13 @@ public class SensitiveMob extends PathfinderMob {
 
 	@Override
 	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+		if (lostBehavior != null) {
+			boolean accepted = super.hurtServer(level, source, amount);
+			if (accepted && isAlive() && !isNoAi() && source.getEntity() instanceof ServerPlayer attacker) {
+				lostBehavior.hurt(level, attacker);
+			}
+			return accepted;
+		}
 		if (folderCombat != null) {
 			boolean accepted = super.hurtServer(level, source, amount);
 			if (accepted && isAlive() && !isNoAi() && source.getEntity() instanceof LivingEntity attacker
@@ -449,6 +540,7 @@ public class SensitiveMob extends PathfinderMob {
 	@Override
 	protected void addAdditionalSaveData(ValueOutput output) {
 		super.addAdditionalSaveData(output);
+		if (lostBehavior != null) lostBehavior.save(output);
 		output.putBoolean("VeldarTrader", trader());
 		if (remainingReaction(level()) > 0 && pulseOrigin != null && pulseCaster != null) {
 			output.store("VeldarPulseOrigin", Vec3.CODEC, pulseOrigin);
@@ -468,6 +560,7 @@ public class SensitiveMob extends PathfinderMob {
 	@Override
 	protected void readAdditionalSaveData(ValueInput input) {
 		super.readAdditionalSaveData(input);
+		if (lostBehavior != null) lostBehavior.load(input);
 		setTrader(input.getBooleanOr("VeldarTrader", false));
 		pulseOrigin = input.read("VeldarPulseOrigin", Vec3.CODEC).orElse(null);
 		pulseCaster = input.read("VeldarPulseCaster", UUIDUtil.CODEC).orElse(null);
@@ -505,7 +598,7 @@ public class SensitiveMob extends PathfinderMob {
 
 		@Override
 		public boolean canUse() {
-			return kind != SensitiveKind.WATCHMAN && kind != SensitiveKind.FOLDER
+			return kind != SensitiveKind.WATCHMAN && kind != SensitiveKind.FOLDER && kind != SensitiveKind.LOST
 				&& (remainingReaction(level()) > 0 || (kind == SensitiveKind.CRAWLER && remainingCrawlerRecovery() > 0));
 		}
 
@@ -548,9 +641,7 @@ public class SensitiveMob extends PathfinderMob {
 				if (canInvestigate()) investigatePulse(level, pulseOrigin);
 				return;
 			}
-			if (kind != SensitiveKind.LOST || !strongPulse) {
-				getLookControl().setLookAt(pulseOrigin.x, pulseOrigin.y + 0.8, pulseOrigin.z, 30, 30);
-			}
+			getLookControl().setLookAt(pulseOrigin.x, pulseOrigin.y + 0.8, pulseOrigin.z, 30, 30);
 			switch (kind) {
 				case FACELESS -> {
 					if (navigatedPulse != pulseRevision) {
@@ -575,16 +666,7 @@ public class SensitiveMob extends PathfinderMob {
 						launchCrawler(pulseOrigin, caster);
 					}
 				}
-				case LOST -> {
-					if (navigatedPulse == pulseRevision) return;
-					navigatedPulse = pulseRevision;
-					Vec3 destination = strongPulse
-						? DefaultRandomPos.getPosAway(SensitiveMob.this, 8, 4, pulseOrigin)
-						: DefaultRandomPos.getPosTowards(SensitiveMob.this, 5, 3, pulseOrigin, Math.PI / 4);
-					if (destination != null) {
-						getNavigation().moveTo(destination.x, destination.y, destination.z, strongPulse ? 1.25 : 0.8);
-					}
-				}
+
 			}
 		}
 		private void investigatePulse(ServerLevel level, Vec3 origin) {
