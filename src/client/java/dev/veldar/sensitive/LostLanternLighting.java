@@ -7,17 +7,9 @@ import java.util.WeakHashMap;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import dev.veldar.Veldar;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ClipContext;
@@ -28,13 +20,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 final class LostLanternLighting {
-	private static final RenderType LIGHT = RenderType.create("veldar_lost_lantern",
-		RenderSetup.builder(RenderPipelines.register(RenderPipeline.builder(RenderPipelines.LIGHTNING_SNIPPET)
-			.withLocation(Veldar.id("pipeline/lost_lantern"))
-			.withCull(false)
-			.withColorTargetState(new ColorTargetState(BlendFunction.LIGHTNING))
-			.withDepthStencilState(new DepthStencilState(DepthStencilState.DEFAULT.depthTest(), false))
-			.build())).setOitPipelines(RenderPipelines.OIT_LIGHTNING).createRenderSetup());
 	private static final int SEGMENTS = 20;
 	private static final float[] RINGS = {0, .18f, .43f, .72f, 1};
 	private static final float[] OPACITY = {1, .70f, .27f, .07f, 0};
@@ -83,7 +68,7 @@ final class LostLanternLighting {
 		billboard.translate(center.x, center.y, center.z);
 		billboard.mulPose(new Matrix4f().rotation(state.camera.orientation));
 		float radius = Math.clamp(distance * .015f, .23f, 1.1f);
-		collector.order(2).submitCustomGeometry(billboard, LIGHT,
+		collector.order(2).submitCustomGeometry(billboard, SensitiveLight.ADDITIVE,
 			(pose, out) -> halo(pose, out, radius, haloStrength));
 
 		if (distance >= 24) return;
@@ -92,7 +77,7 @@ final class LostLanternLighting {
 		if (groundStrength < .008f) return;
 		List<Patch> patches = state.lanternGround.patches(level, lantern);
 		if (!patches.isEmpty()) {
-			collector.order(2).submitCustomGeometry(new PoseStack(), LIGHT, (pose, out) -> {
+			collector.order(2).submitCustomGeometry(new PoseStack(), SensitiveLight.ADDITIVE, (pose, out) -> {
 				for (Patch patch : patches) patch.draw(pose, out, camera, lantern, groundStrength);
 			});
 		}

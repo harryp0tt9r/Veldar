@@ -65,6 +65,9 @@ public class SensitiveMob extends PathfinderMob {
 	public static final int WATCHMAN_GESTURE_DURATION = 10;
 	public static final int WATCHMAN_IMPACT_TICK = 14;
 	public static final int WATCHMAN_ATTACK_DURATION = 26;
+	public static final int WATCHMAN_DISCHARGE_FIRE = 15;
+	public static final int WATCHMAN_DISCHARGE_DURATION = 29;
+	public static final double WATCHMAN_DISCHARGE_RANGE = 5.0;
 	static final int KNOCK_DURATION = 14;
 	static final int REACTION_DURATION = 40;
 	static final int CRAWLER_EXPOSURE_TICK = 6;
@@ -84,6 +87,7 @@ public class SensitiveMob extends PathfinderMob {
 	private static final EntityDataAccessor<Boolean> FOLDER_BACKING = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Integer> FOLDER_CHARGE = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Integer> FOLDER_MELEE = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Integer> WATCHMAN_DISCHARGE = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
 	private static final int INVESTIGATION_DURATION = 60;
 	private static final double KNOCK_REACH_SQUARED = 0.8 * 0.8;
 	private final SensitiveKind kind;
@@ -227,6 +231,11 @@ public class SensitiveMob extends PathfinderMob {
 		return entityData.get(WATCHMAN_ATTACK);
 	}
 
+	/** Elapsed phase of the shoulder discharge, starting at one. Zero is idle. */
+	public int watchmanDischargeTicks() {
+		return entityData.get(WATCHMAN_DISCHARGE);
+	}
+
 	/** Absolute direction from the Watchman to the accepted pulse's origin. */
 	public float watchmanPulseYaw() {
 		return entityData.get(WATCHMAN_PULSE_YAW);
@@ -270,6 +279,7 @@ public class SensitiveMob extends PathfinderMob {
 		builder.define(FOLDER_MELEE, 0);
 		builder.define(WATCHMAN_ATTACK, 0);
 		builder.define(WATCHMAN_PULSE_YAW, 0.0F);
+		builder.define(WATCHMAN_DISCHARGE, 0);
 	}
 
 	@Override
@@ -699,13 +709,17 @@ public class SensitiveMob extends PathfinderMob {
 	private final class WatchmanCombat extends Goal {
 		private static final double REACH = 1.9;
 		private static final float STRIKE_HALF_ANGLE = 28;
+		private static final int DISCHARGE_COOLDOWN = 60;
 		private static final int PATH_INTERVAL = 10;
 		private static final int PURSUIT_STALL_TICKS = 40;
 		private static final double PURSUIT_PROGRESS_SQUARED = 0.5 * 0.5;
 		private @Nullable LivingEntity strikeTarget;
+		private @Nullable ServerPlayer dischargeCandidate;
+		private @Nullable ServerPlayer dischargeTarget;
 		private @Nullable LivingEntity pursuitTarget;
 		private @Nullable Vec3 lastPursuitPosition;
 		private float strikeYaw;
+		private long nextDischarge;
 		private long handledPulse = Long.MIN_VALUE;
 		private long nextPath;
 		private long pursueUntil;
@@ -717,7 +731,7 @@ public class SensitiveMob extends PathfinderMob {
 
 		@Override
 		public boolean canUse() {
-			return watchmanAttackTicks() > 0 || getTargetUnchecked() != null || (pulseOrigin != null
+			return watchmanAttackTicks() > 0 || watchmanDischargeTicks() > 0 || getTargetUnchecked() != null || (pulseOrigin != null
 				&& (remainingReaction(level()) > 0 || (investigating && withinInvestigationWindow())));
 		}
 
@@ -730,7 +744,10 @@ public class SensitiveMob extends PathfinderMob {
 		public void stop() {
 			getNavigation().stop();
 			entityData.set(WATCHMAN_ATTACK, 0);
+			entityData.set(WATCHMAN_DISCHARGE, 0);
 			strikeTarget = null;
+			dischargeCandidate = null;
+			dischargeTarget = null;
 			pursuitTarget = null;
 			nextPath = 0;
 		}
@@ -753,6 +770,12 @@ public class SensitiveMob extends PathfinderMob {
 				target = watchmanCaster(level);
 				setTarget(target);
 			}
+			if (target != dischargeCandidate) dischargeCandidate = null;
+			int discharge = watchmanDischargeTicks();
+			if (discharge > 0) {
+				advanceDischarge(level, discharge);
+				return;
+			}
 			int attack = watchmanAttackTicks();
 			if (attack > 0) {
 				advanceStrike(level, attack);
@@ -769,6 +792,7 @@ public class SensitiveMob extends PathfinderMob {
 			}
 			if (target != null && inStrikingDistance(level, target)) {
 				strikeTarget = target;
+				dischargeCandidate = target instanceof ServerPlayer player ? player : null;
 				pursuitTarget = null;
 				Vec3 offset = target.position().subtract(position());
 				strikeYaw = offset.horizontalDistanceSqr() > 1.0E-4 ? yawTo(offset) : getYRot();
@@ -776,6 +800,8 @@ public class SensitiveMob extends PathfinderMob {
 				holdStrikeFacing();
 				entityData.set(WATCHMAN_ATTACK, 1);
 			} else if (target != null) {
+				ServerPlayer candidate = dischargeCandidate;
+				if (candidate != null && target == candidate && tryDischarge(level, candidate)) return;
 				pursue(level, target);
 			} else if (investigating && pulseOrigin != null && canRepath(level)) {
 				if (distanceToSqr(pulseOrigin) < 1) {
@@ -784,6 +810,45 @@ public class SensitiveMob extends PathfinderMob {
 				} else {
 					var path = getNavigation().createPath(BlockPos.containing(pulseOrigin), 0);
 					investigating = path != null && path.canReach() && getNavigation().moveTo(path, 1.05);
+				}
+			}
+		}
+
+		private boolean tryDischarge(ServerLevel level, ServerPlayer target) {
+			Vec3 offset = target.position().subtract(position());
+			double distance = offset.horizontalDistanceSqr();
+			if (distance <= REACH * REACH) return false;
+			dischargeCandidate = null;
+			float yaw = yawTo(offset);
+			// A visible player below a ledge may already be under both inlays' sight lines.
+			if (level.getGameTime() < nextDischarge || Math.abs(offset.y) > 1.2
+				|| !getSensing().hasLineOfSight(target)
+				|| !WatchmanDischarge.canHit(level, SensitiveMob.this, target, yaw)) return false;
+			dischargeTarget = target;
+			strikeYaw = yaw;
+			pursuitTarget = null;
+			nextPath = 0;
+			nextDischarge = level.getGameTime() + WATCHMAN_DISCHARGE_DURATION + DISCHARGE_COOLDOWN;
+			getNavigation().stop();
+			holdStrikeFacing();
+			entityData.set(WATCHMAN_DISCHARGE, 1);
+			playSound(SoundEvents.IRON_TRAPDOOR_CLOSE, 0.9F, 1.25F);
+			return true;
+		}
+
+		private void advanceDischarge(ServerLevel level, int discharge) {
+			holdStrikeFacing();
+			if (discharge == WATCHMAN_DISCHARGE_DURATION) {
+				entityData.set(WATCHMAN_DISCHARGE, 0);
+				dischargeTarget = null;
+				return;
+			}
+			entityData.set(WATCHMAN_DISCHARGE, discharge + 1);
+			if (discharge + 1 == WATCHMAN_DISCHARGE_FIRE) {
+				playSound(SoundEvents.BREEZE_SHOOT, 0.9F, 1.35F);
+				ServerPlayer target = dischargeTarget;
+				if (target != null && validTarget(target)) {
+					WatchmanDischarge.hit(level, SensitiveMob.this, target, strikeYaw);
 				}
 			}
 		}
@@ -806,6 +871,7 @@ public class SensitiveMob extends PathfinderMob {
 
 		private void forgetTarget() {
 			if (getTargetUnchecked() == strikeTarget) strikeTarget = null;
+			dischargeCandidate = null;
 			stopRetaliation();
 			setTarget(null);
 			getNavigation().stop();

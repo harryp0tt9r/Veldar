@@ -339,6 +339,169 @@ public final class SensitiveMobGameTest {
 			.thenSucceed();
 	}
 
+	@GameTest(maxTicks = 120, padding = 12)
+	public void watchmanDischargeHitsOnceAtRangeLimit(GameTestHelper helper) {
+		var fight = watchmanDischargeFight(helper);
+		var watchman = fight.watchman;
+		var player = fight.player;
+		float health = player.getHealth();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == 1, "Watchman starts with a fist"))
+			.thenExecute(() -> place(helper, player, new Vec3(6.5, 1, 3.5)))
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanDischargeTicks() == 1, "5-block retreat starts the warning"))
+			.thenExecuteAfter(SensitiveMob.WATCHMAN_DISCHARGE_FIRE - 2, () -> helper.assertTrue(
+				watchman.watchmanDischargeTicks() == SensitiveMob.WATCHMAN_DISCHARGE_FIRE - 1
+					&& player.getHealth() == health && watchman.distanceToSqr(fight.start) < .01,
+				"the complete warning holds position and deals no damage"))
+			.thenExecuteAfter(1, () -> {
+				helper.assertTrue(watchman.watchmanDischargeTicks() == SensitiveMob.WATCHMAN_DISCHARGE_FIRE
+					&& player.getHealth() == health - 4, "both rays release together and damage the player once");
+				Vec3 away = player.position().subtract(watchman.position()).normalize();
+				helper.assertTrue(player.getDeltaMovement().dot(away) >= .65, "the discharge pushes away along the beam");
+				helper.assertTrue(player.getLastDamageSource() != null && player.getLastDamageSource().getEntity() == watchman,
+					"the damage is attributed to the Watchman");
+			})
+			.thenExecuteAfter(SensitiveMob.WATCHMAN_DISCHARGE_DURATION - SensitiveMob.WATCHMAN_DISCHARGE_FIRE,
+				() -> helper.assertTrue(watchman.watchmanDischargeTicks() == SensitiveMob.WATCHMAN_DISCHARGE_DURATION
+					&& watchman.watchmanAttackTicks() == 0 && watchman.distanceToSqr(fight.start) < .01
+					&& player.getHealth() == health - 4, "recovery holds position and the beam does not repeat"))
+			.thenExecuteAfter(1, () -> {
+				helper.assertTrue(watchman.watchmanDischargeTicks() == 0, "recovery ends on schedule");
+				place(helper, player, new Vec3(3.2, 1, 3.5));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == 1, "the fist remains available during cooldown"))
+			.thenExecute(() -> place(helper, player, new Vec3(5.5, 1, 3.5)))
+			.thenExecuteFor(SensitiveMob.WATCHMAN_ATTACK_DURATION + 4, () -> helper.assertTrue(
+				watchman.watchmanDischargeTicks() == 0, "a second retreat cannot immediately repeat the discharge"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 80, padding = 12)
+	public void watchmanDischargeMissesSidestepAndKeepsItsDirection(GameTestHelper helper) {
+		var fight = watchmanDischargeFight(helper);
+		var watchman = fight.watchman;
+		var player = fight.player;
+		var connection = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(connection::leave);
+		var other = connection.player();
+		place(helper, other, new Vec3(5.5, 1, 3.5));
+		float health = player.getHealth();
+		float otherHealth = other.getHealth();
+		Vec3 warningPosition = helper.absoluteVec(new Vec3(5.5, 1, 3.5));
+		float aim = (float) Math.toDegrees(Math.atan2(-(warningPosition.x - fight.start.x), warningPosition.z - fight.start.z));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == 1, "the original player starts in reach"))
+			.thenExecute(() -> {
+				place(helper, other, new Vec3(3.5, 1, 1.5));
+				place(helper, player, new Vec3(5.5, 1, 3.5));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanDischargeTicks() == 1, "Watchman starts its discharge"))
+			.thenExecute(() -> {
+				place(helper, player, new Vec3(5.5, 1, 4.5));
+				SensitivePulses.committed(other, helper.getLevel(), other.position(), 10);
+			})
+			.thenExecuteAfter(SensitiveMob.WATCHMAN_DISCHARGE_FIRE - 1, () -> helper.assertTrue(
+				watchman.watchmanDischargeTicks() == SensitiveMob.WATCHMAN_DISCHARGE_FIRE
+					&& player.getHealth() == health && other.getHealth() == otherHealth
+					&& watchman.getTarget() == other && Mth.degreesDifferenceAbs(watchman.getYRot(), aim) < 1,
+				"one block sideways avoids the locked beam and the second player's pulse cannot redirect it"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 80, padding = 12)
+	public void watchmanDischargeStopsAtWall(GameTestHelper helper) {
+		var fight = watchmanDischargeFight(helper);
+		var watchman = fight.watchman;
+		var player = fight.player;
+		float health = player.getHealth();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == 1, "the player starts in fist range"))
+			.thenExecute(() -> place(helper, player, new Vec3(5.5, 1, 3.5)))
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanDischargeTicks() == 1, "clear sight triggers the warning"))
+			.thenExecute(() -> {
+				for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(3, 1, 2), new BlockPos(3, 3, 4))) {
+					helper.setBlock(pos, Blocks.STONE);
+				}
+			})
+			.thenExecuteAfter(SensitiveMob.WATCHMAN_DISCHARGE_FIRE - 1, () -> helper.assertTrue(
+				watchman.watchmanDischargeTicks() == SensitiveMob.WATCHMAN_DISCHARGE_FIRE && player.getHealth() == health
+					&& player.getDeltaMovement().horizontalDistanceSqr() < .01, "a solid wall blocks both beams at release"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 80, padding = 12)
+	public void watchmanDischargeHitsJustOutsideFistReach(GameTestHelper helper) {
+		// Keep the initial placement within one millionth of the boundary at GameTest world coordinates.
+		var fight = watchmanDischargeFight(helper, 3.4 - 1.0E-6);
+		var watchman = fight.watchman;
+		var player = fight.player;
+		float health = player.getHealth();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == 1 && watchman.watchmanDischargeTicks() == 0,
+				"the fist is selected at the lower edge"))
+			.thenExecute(() -> place(helper, player, new Vec3(3.41, 1, 3.5)))
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanDischargeTicks() == 1 && player.getHealth() == health,
+				"at 1.91 blocks the fist misses and discharge warning starts"))
+			.thenExecuteAfter(SensitiveMob.WATCHMAN_DISCHARGE_FIRE - 1, () -> helper.assertTrue(
+				watchman.watchmanDischargeTicks() == SensitiveMob.WATCHMAN_DISCHARGE_FIRE
+					&& player.getHealth() == health - 4, "the discharge hits just outside the fist range"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 80, padding = 12)
+	public void watchmanDischargeMissesRetreatPastRangeDuringWarning(GameTestHelper helper) {
+		var fight = watchmanDischargeFight(helper);
+		var watchman = fight.watchman;
+		var player = fight.player;
+		float health = player.getHealth();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == 1, "the player starts in fist range"))
+			.thenExecute(() -> place(helper, player, new Vec3(5.5, 1, 3.5)))
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanDischargeTicks() == 1, "the player retreats within discharge range"))
+			.thenExecute(() -> place(helper, player, new Vec3(6.51, 1, 3.5)))
+			.thenExecuteAfter(SensitiveMob.WATCHMAN_DISCHARGE_FIRE - 1, () -> helper.assertTrue(
+				watchman.watchmanDischargeTicks() == SensitiveMob.WATCHMAN_DISCHARGE_FIRE && player.getHealth() == health
+					&& player.getDeltaMovement().horizontalDistanceSqr() < .01, "the discharge ends at five blocks during impact"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 110, padding = 12)
+	public void watchmanPursuesRetreatBeyondDischargeRange(GameTestHelper helper) {
+		var fight = watchmanDischargeFight(helper);
+		var watchman = fight.watchman;
+		var player = fight.player;
+		float health = player.getHealth();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == 1, "the player starts in fist range"))
+			.thenExecute(() -> place(helper, player, new Vec3(6.65, 1, 3.5)))
+			.thenExecuteFor(SensitiveMob.WATCHMAN_ATTACK_DURATION + 5, () -> helper.assertTrue(
+				watchman.watchmanDischargeTicks() == 0 && player.getHealth() == health,
+				"out-of-range retreat cannot discharge even when pursuit closes the distance again"))
+			.thenWaitUntil(() -> helper.assertTrue(watchman.watchmanAttackTicks() == 1
+				&& watchman.distanceTo(player) <= 1.9, "Watchman closes the distance and uses a fist again"))
+			.thenSucceed();
+	}
+
+	private record WatchmanFight(SensitiveMob watchman, ServerPlayer player, Vec3 start) {}
+
+	private static WatchmanFight watchmanDischargeFight(GameTestHelper helper) {
+		return watchmanDischargeFight(helper, 3.2);
+	}
+
+	private static WatchmanFight watchmanDischargeFight(GameTestHelper helper, double playerX) {
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 0, 1), new BlockPos(8, 0, 5))) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		var connection = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(connection::leave);
+		var player = connection.player();
+		place(helper, player, new Vec3(playerX, 1, 3.5));
+		var watchman = spawn(helper, SensitiveKind.WATCHMAN, new Vec3(1.5, 1, 3.5));
+		helper.runBeforeTestEnd(watchman::discard);
+		watchman.setTarget(player);
+		return new WatchmanFight(watchman, player, watchman.position());
+	}
+
 	private static float bearing(SensitiveMob mob, ServerPlayer player) {
 		Vec3 offset = player.position().subtract(mob.position());
 		return (float) Math.toDegrees(Math.atan2(-offset.x, offset.z));

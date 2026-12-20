@@ -39,6 +39,8 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		float reaction;
 		float watchmanTicks;
 		float watchmanYaw;
+		float dischargeTicks;
+		float plateFlash;
 		SensitiveMob.LostPhase lostPhase;
 		float lostTicks;
 		boolean folderOpen;
@@ -113,6 +115,9 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 			@Override
 			public void submit(PoseStack stack, SubmitNodeCollector collector, int light, State state, float yaw, float pitch) {
 				if (state.isInvisible) return;
+				if (kind == SensitiveKind.WATCHMAN && state.plateFlash > 0) {
+					WatchmanArc.submit(stack, collector, getParentModel(), state);
+				}
 				if (kind == SensitiveKind.LOST) {
 					LostLanternLighting.submit(stack, collector, getParentModel(), state);
 				}
@@ -156,6 +161,9 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		if (mob.kind() == SensitiveKind.WATCHMAN) {
 			int strike = mob.watchmanAttackTicks();
 			state.watchmanTicks = strike == 0 ? 0 : strike + partialTick;
+			int discharge = mob.watchmanDischargeTicks();
+			state.dischargeTicks = discharge == 0 ? 0 : discharge + partialTick;
+			state.plateFlash = WatchmanArc.brightness(state.dischargeTicks);
 		}
 		if (mob.kind() == SensitiveKind.LOST) {
 			state.lanternGround = LostLanternLighting.groundCache(mob);
@@ -169,7 +177,7 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 			state.folderMelee = mob.folderMeleeTicks() == 0 ? 0 : mob.folderMeleeTicks() + partialTick;
 		}
 
-		if (attack > 0 || state.crawlerRecovery > 0 || state.watchmanTicks > 0 || state.folderOpen
+		if (attack > 0 || state.crawlerRecovery > 0 || state.watchmanTicks > 0 || state.dischargeTicks > 0 || state.folderOpen
 				|| (mob.kind() == SensitiveKind.FACELESS && state.knock > 0 && state.reaction == 0)) {
 			// A stationary mob's body can lag behind the server-facing yaw during a tell.
 			state.bodyRot = mob.getYRot(partialTick);

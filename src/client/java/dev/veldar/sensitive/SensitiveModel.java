@@ -154,13 +154,15 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 		float draw = smooth((ticks - 1)/(impact - 7)) * (1 - drive);
 		float hit = drive * recover;
 		// A new pulse can turn the plates mid-swing, but the free arm must keep its counterweight.
-		float salute = ticks > 0 ? 0 : smooth(elapsed/4)
+		float salute = ticks > 0 || state.dischargeTicks > 0 ? 0 : smooth(elapsed/4)
 			* smooth((SensitiveMob.WATCHMAN_GESTURE_DURATION - elapsed)/3);
 		float listen = smooth(elapsed/3) * smooth(state.reaction/5);
+		float aim = smooth(state.dischargeTicks/5)
+			* smooth((SensitiveMob.WATCHMAN_DISCHARGE_FIRE + 9 - state.dischargeTicks)/5);
 
 		// Vanilla advances the walk cycle by four units per block and sounds a step every 1/.6 blocks.
 		float phase = state.walkAnimationPos * (float)(Math.PI * .6 / 4);
-		float walk = speed * (1 - salute) * (1 - draw - hit);
+		float walk = speed * (1 - salute) * (1 - draw - hit) * (1 - aim);
 		float stride = (float)Math.cos(phase) * walk;
 		float lift = (float)Math.sin(phase) * walk;
 
@@ -172,8 +174,9 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 		body.z -= lean * (float)Math.cos(body.yRot);
 		body.y += 14 * (1 - (float)Math.cos(body.xRot)) + .65f*stride*stride;
 		var head = body.getChild("head");
-		head.yRot = Math.clamp((float)Math.toRadians(state.yRot) - body.yRot, -.76f, .76f);
-		head.xRot = Math.clamp((float)Math.toRadians(state.xRot) - body.xRot, -.21f, .21f);
+		// Face along the locked discharge and clear the crest as the plates turn inward.
+		head.yRot = (1 - aim)*Math.clamp((float)Math.toRadians(state.yRot) - body.yRot, -.76f, .76f);
+		head.xRot = (1 - aim)*Math.clamp((float)Math.toRadians(state.xRot) - body.xRot, -.21f, .21f);
 
 		for (int s = -1; s <= 1; s += 2) {
 			var leg = root.getChild("leg" + s);
@@ -195,9 +198,20 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 			// The plates track the pulse independently of the gaze and the twist of the torso.
 			var plate = body.getChild("plate" + s);
 			plate.yRot = ((float)Math.toRadians(state.watchmanYaw) - body.yRot) * listen;
-			plate.zRot *= 1 - listen;
-			// A sideways plate stays upright to clear the crest of the warped helm.
-			plate.xRot += .30f*listen*(float)Math.cos(plate.yRot);
+			// Clear the crest on one side and leave room for the striking shoulder on the other.
+			float forward = (float)Math.cos(plate.yRot);
+			if (s == 1) {
+				plate.zRot += .24f * (1 - forward) + .19f * Math.abs((float)Math.sin(plate.yRot));
+			} else {
+				plate.zRot *= 1 - listen;
+			}
+			plate.xRot += .30f*listen*forward;
+			// Brace the shoulders and converge the two inlays on the locked lane.
+			arm.xRot += .18f*aim;
+			plate.xRot += (.30f - plate.xRot)*aim;
+			plate.yRot += (.07f*s - plate.yRot)*aim;
+			// Retain clearance until a rear-facing spur has passed the crest.
+			plate.zRot *= 1 - aim*aim;
 		}
 	}
 
