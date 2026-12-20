@@ -69,6 +69,10 @@ public final class VeldarItems {
 
 	public static final Item RISEN_ASH = register("risen_ash", Item::new, new Item.Properties());
 	public static final Item SENSITIVE_THREAD = register("sensitive_thread", Item::new, new Item.Properties());
+	public static final Item SHELL_FRAGMENT = register("shell_fragment", Item::new, new Item.Properties());
+	public static final Item GUARD_BUCKLE = register("guard_buckle", Item::new, new Item.Properties());
+	public static final Item ETHER_LENS = register("ether_lens", Item::new, new Item.Properties());
+	public static final Item SMOLDERING_WICK = register("smoldering_wick", Item::new, new Item.Properties());
 	public static final Item CHIME = register("chime", Item::new, new Item.Properties());
 	public static final Item TEAR = register("tear", Item::new, new Item.Properties());
 	public static final Item CRYSTAL_POWDER = register("crystal_powder", Item::new, new Item.Properties());

@@ -8,6 +8,7 @@
 		"main": ["dev.veldar.test.CrystalShardFixtures"],
 		"fabric-gametest": [
 			"dev.veldar.sensitive.SensitiveSpawningGameTest",
+			"dev.veldar.sensitive.SensitiveLootGameTest",
 			"dev.veldar.sensitive.LostGameTest",
 			"dev.veldar.test.VeldarGameTest",
 			"dev.veldar.test.SensitiveMobGameTest",

@@ -42,6 +42,10 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.CRYSTAL_POWDER);
 				output.accept(VeldarItems.RISEN_ASH);
 				output.accept(VeldarItems.SENSITIVE_THREAD);
+				output.accept(VeldarItems.SHELL_FRAGMENT);
+				output.accept(VeldarItems.GUARD_BUCKLE);
+				output.accept(VeldarItems.ETHER_LENS);
+				output.accept(VeldarItems.SMOLDERING_WICK);
 				output.accept(VeldarItems.CHIME);
 				output.accept(VeldarItems.TEAR);
 				output.accept(VeldarItems.CUT_JACINTH);

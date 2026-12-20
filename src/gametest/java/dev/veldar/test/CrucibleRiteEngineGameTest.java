@@ -31,6 +31,7 @@ import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.rite.crucible.CrucibleRiteCatalog;
 import dev.veldar.rite.crucible.CrucibleRiteReserve;
@@ -50,7 +51,12 @@ public final class CrucibleRiteEngineGameTest {
 					scene.useShippedRite();
 					List<ItemStack> stock = scene.crucible.getStock(scene.owner.getUUID());
 					int revision = scene.entry().revision();
+					PedestalBlockEntity memory = CrucibleTestUtil.pedestal(helper, CENTRE.south(2));
+					helper.assertTrue(ItemStack.matches(memory.getItem(), new ItemStack(VeldarItems.RISEN_ASH, 4)),
+						master + " Memory starts with four ash");
 					scene.startAndComplete();
+					helper.assertTrue(ItemStack.matches(memory.getItem(), new ItemStack(VeldarItems.RISEN_ASH, 2)),
+						master + " Memory spends exactly two ash");
 					helper.assertValueEqual(scene.entry().stage(), 2, Component.literal(master + " stage"));
 					helper.assertValueEqual(scene.entry().peak(), 2, Component.literal(master + " peak"));
 					helper.assertValueEqual(scene.entry().revision(), revision + 1, Component.literal(master + " one revision"));
@@ -69,6 +75,28 @@ public final class CrucibleRiteEngineGameTest {
 				}
 			}
 		}, MASTERS.toArray(String[]::new));
+		helper.succeed();
+	}
+
+	@GameTest
+	public void memoryRejectsOldFleshAndAshShortfall(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "earth_rumble", 30, 2)) {
+				scene.useShippedRite();
+				var stock = scene.crucible.getStock(scene.owner.getUUID());
+				PedestalBlockEntity memory = CrucibleTestUtil.pedestal(helper, CENTRE.south(2));
+				for (ItemStack offering : List.of(new ItemStack(Items.ROTTEN_FLESH, 6), new ItemStack(VeldarItems.RISEN_ASH))) {
+					memory.takeItem();
+					helper.assertTrue(memory.placeItem(offering.copy()), "Memory pedestal receives the wrong offer");
+					helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "ritual rejects incorrectly supplied Memory");
+					helper.assertTrue(ItemStack.matches(memory.getItem(), offering), "Memory stack is untouched on rejection");
+					helper.assertTrue(scene.inactive(), "no rite starts");
+					helper.assertValueEqual(scene.entry().stage(), 1, "stage is unchanged");
+					helper.assertValueEqual(ManaService.centi(scene.owner), 3000, "Ether is unchanged");
+					scene.assertStock(stock);
+				}
+			}
+		}, "earth_rumble");
 		helper.succeed();
 	}
 

@@ -213,7 +213,7 @@ public final class CrucibleBlockEntity extends BlockEntity {
 		setItem(item);
 	}
 
-	private void setItem(ItemStack next) {
+	void setItem(ItemStack next) {
 		strikeRevision = UUID.randomUUID();
 		item = next.isEmpty() ? ItemStack.EMPTY : next.copy();
 		setChanged();

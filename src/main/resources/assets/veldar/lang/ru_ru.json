@@ -1,6 +1,10 @@
 {
-	"item.veldar.risen_ash": "Зола вставшего",
+	"item.veldar.risen_ash": "Пепел Скверны",
 	"item.veldar.sensitive_thread": "Чуткая нить",
+	"item.veldar.shell_fragment": "Осколок панциря",
+	"item.veldar.guard_buckle": "Караульная пряжка",
+	"item.veldar.ether_lens": "Эфирная линза",
+	"item.veldar.smoldering_wick": "Тлеющий фитиль",
 	"item.veldar.chime": "Звон",
 	"item.veldar.tear": "Слеза",
 	"entity.veldar.sensitive_faceless": "Пустолицый",

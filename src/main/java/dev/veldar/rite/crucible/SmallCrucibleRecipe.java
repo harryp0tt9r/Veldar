@@ -37,7 +37,7 @@ public record SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings
 			&& Masters.byId(BuiltInRegistries.ITEM.getKey(stack.getItem())).isEmpty();
 	}
 
-	static boolean canCraftWith(ItemStack stack) {
+	public static boolean canCraftWith(ItemStack stack) {
 		return isOrdinary(stack) && !Protection.needsKeeping(stack);
 	}
 

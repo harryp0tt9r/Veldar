@@ -112,9 +112,18 @@ public final class ManaTestUtil {
 	 * nothing the player's old runtime held is carried over but what the world saved.
 	 */
 	public static TestUtil.Connected relog(GameTestHelper helper, TestUtil.Connected old) {
+		return relog(helper, old, false);
+	}
+
+	static TestUtil.Connected relogKeepingInventory(GameTestHelper helper, TestUtil.Connected old) {
+		return relog(helper, old, true);
+	}
+
+	private static TestUtil.Connected relog(GameTestHelper helper, TestUtil.Connected old, boolean keepInventory) {
 		MinecraftServer server = helper.getLevel().getServer();
 		GameProfile profile = old.player().getGameProfile();
-		old.leave();
+		if (keepInventory) server.getPlayerList().remove(old.player());
+		else old.leave();
 		CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
 		ServerPlayer fresh = new ServerPlayer(server, helper.getLevel(), profile, cookie.clientInformation());
 		// The login code loads the saved data before the player is placed, as PlayerList.placeNewPlayer does not

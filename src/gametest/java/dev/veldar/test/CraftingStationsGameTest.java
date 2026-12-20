@@ -747,6 +747,45 @@ public final class CraftingStationsGameTest {
 	}
 
 	@GameTest
+	public void earlyLootRecipesCraftAndConsumeTheirInputs(GameTestHelper helper) {
+		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var connection = TestUtil.connect(helper);
+		try {
+			var player = connection.player();
+			var menu = openWorkbench(helper, player);
+			ManaService.set(player, 0);
+			craftOrdinary(helper, player, menu, VeldarItems.CRYSTAL_CHARGER,
+				Items.GLASS, VeldarItems.ETHER_LENS, Items.GLASS,
+				Items.COPPER_INGOT, Items.REDSTONE, Items.COPPER_INGOT,
+				Items.AIR, Items.COPPER_INGOT);
+			craftOrdinary(helper, player, menu, VeldarItems.CRYSTAL_CHARGER,
+				Items.AMETHYST_SHARD, Items.AMETHYST_SHARD, Items.AMETHYST_SHARD,
+				Items.COPPER_INGOT, Items.REDSTONE, Items.COPPER_INGOT,
+				Items.AIR, Items.COPPER_INGOT);
+			craftOrdinary(helper, player, menu, VeldarItems.CLEANSING_FLOWER,
+				Items.POPPY, Items.BONE_MEAL, VeldarItems.SMOLDERING_WICK);
+			helper.assertValueEqual(ManaService.centi(player), 0, "ordinary recipes use no Ether");
+		} finally {
+			connection.leave();
+		}
+		helper.succeed();
+	}
+
+	private static void craftOrdinary(GameTestHelper helper, ServerPlayer player, WorkbenchMenu menu, Item result, Item... ingredients) {
+		for (int index = 0; index < ingredients.length; index++) {
+			menu.getSlot(GRID + index).set(new ItemStack(ingredients[index]));
+		}
+		menu.broadcastChanges();
+		helper.assertTrue(ItemStack.matches(menu.getResultSlot().getItem(), new ItemStack(result)), "recipe previews one " + result);
+		int before = player.getInventory().countItem(result);
+		menu.clicked(RESULT, 0, ContainerInput.QUICK_MOVE, player);
+		helper.assertValueEqual(player.getInventory().countItem(result), before + 1, "recipe delivers one " + result);
+		for (int index = 0; index < ingredients.length; index++) {
+			helper.assertTrue(menu.getSlot(GRID + index).getItem().isEmpty(), "recipe consumes slot " + index);
+		}
+	}
+
+	@GameTest
 	public void stationSurfacesRotateWithTheirFronts(GameTestHelper helper) {
 		for (Direction facing : Direction.Plane.HORIZONTAL) {
 			var forge = VeldarBlocks.SMALL_FOUNDRY.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, facing);

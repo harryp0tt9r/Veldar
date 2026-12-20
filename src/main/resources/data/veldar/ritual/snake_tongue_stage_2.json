@@ -10,6 +10,6 @@
   ],
   "gift": { "item": "minecraft:tipped_arrow", "count": 8, "poison": true },
   "alloy": { "item": "veldar:veladium_ingot", "count": 2 },
-  "memory": { "item": "minecraft:rotten_flesh", "count": 6 },
+  "memory": { "item": "veldar:risen_ash", "count": 2 },
   "hand": { "item": "minecraft:written_book", "count": 1, "signed_by_owner": true }
 }

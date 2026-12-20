@@ -101,14 +101,13 @@ public class RitualDataGameTest {
 				helper.assertValueEqual(step.requirement(Direction.SOUTH), step.memory(), Component.literal(def.path() + " south"));
 				helper.assertValueEqual(step.requirement(Direction.WEST), step.hand(), Component.literal(def.path() + " west"));
 				helper.assertValueEqual(step.alloy().count(), 2, Component.literal(def.path() + " alloy"));
-				helper.assertValueEqual(step.memory().count(), 6, Component.literal(def.path() + " memory"));
+				helper.assertValueEqual(step.memory(), new RitualRequirement(TestUtil.id("risen_ash"), 2, false, false),
+					Component.literal(def.path() + " memory"));
 				helper.assertTrue(step.hand().signedByOwner(), def.path() + " owner book");
 				for (RitualRequirement requirement : step.requirements().values()) {
 					helper.assertTrue(BuiltInRegistries.ITEM.containsKey(requirement.item()), "26.3 item " + requirement.item());
 				}
 			}
-			RitualStep earth = result.table().stage2(Identifier.fromNamespaceAndPath("veldar", "earth_rumble")).orElseThrow();
-			helper.assertValueEqual(earth.gift().count() + earth.memory().count(), 22, Component.literal("Гул has separate 16+6 flesh"));
 			RitualStep cost = result.table().stage2(Identifier.fromNamespaceAndPath("veldar", "iron_heart")).orElseThrow();
 			helper.assertValueEqual(List.of(cost.manaCost(30), cost.manaCost(32), cost.manaCost(38), cost.manaCost(49)),
 				List.of(11, 12, 14, 18), Component.literal("ceil(0.35R)"));
@@ -202,12 +201,16 @@ public class RitualDataGameTest {
 			legacy.addProperty("shards_enabled", false);
 			legacy.remove("shards");
 			legacy.getAsJsonObject("alloy").addProperty("item", "minecraft:iron_ingot");
+			legacy.getAsJsonObject("memory").addProperty("item", "minecraft:rotten_flesh");
+			legacy.getAsJsonObject("memory").addProperty("count", 6);
 			RitualReloadResult loaded = reloadWithPack(helper, "legacy-iron", ironHeart(legacy), true);
 			helper.assertTrue(loaded.published() && loaded.errors().isEmpty(), "historical iron and disabled shards still load");
 			RitualStep step = loaded.table().stage2(TestUtil.id("iron_heart")).orElseThrow();
 			helper.assertTrue(!step.shardsEnabled() && step.shards().isEmpty(), "legacy step has no shard charge");
 			helper.assertValueEqual(step.alloy().item(), Identifier.withDefaultNamespace("iron_ingot"),
 				Component.literal("legacy alloy remains iron"));
+			helper.assertValueEqual(step.memory(), new RitualRequirement(TestUtil.id("risen_ash"), 2, false, false),
+				Component.literal("legacy memory uses the current ash offering"));
 			helper.assertValueEqual(loaded.table().steps().size(), shippedTable.steps().size(), Component.literal("complete mixed table"));
 
 			JsonObject disabled = modern.deepCopy();

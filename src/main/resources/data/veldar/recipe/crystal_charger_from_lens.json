@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GLG",
+    "CRC",
+    " C "
+  ],
+  "key": {
+    "G": "minecraft:glass",
+    "L": "veldar:ether_lens",
+    "C": "minecraft:copper_ingot",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "veldar:crystal_charger",
+    "count": 1
+  }
+}

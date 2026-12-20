@@ -676,7 +676,8 @@ public class MasterItemsGameTest {
 		List<ItemStack> items = List.copyOf(tab.getDisplayItems());
 		var craftingItems = List.of(VeldarItems.VELADIUM_INGOT, VeldarItems.VELADIUM_HELMET, VeldarItems.VELADIUM_CHESTPLATE,
 			VeldarItems.VELADIUM_LEGGINGS, VeldarItems.VELADIUM_BOOTS, VeldarItems.CRYSTAL_POWDER,
-			VeldarItems.RISEN_ASH, VeldarItems.SENSITIVE_THREAD, VeldarItems.CHIME, VeldarItems.TEAR,
+			VeldarItems.RISEN_ASH, VeldarItems.SENSITIVE_THREAD, VeldarItems.SHELL_FRAGMENT, VeldarItems.GUARD_BUCKLE,
+			VeldarItems.ETHER_LENS, VeldarItems.SMOLDERING_WICK, VeldarItems.CHIME, VeldarItems.TEAR,
 			VeldarItems.CUT_JACINTH, VeldarItems.CUT_SERPENTINE, VeldarItems.CUT_ROCK_CRYSTAL,
 			VeldarItems.CUT_MORION, VeldarItems.CUT_AMBER, VeldarItems.CRYSTAL_CHARGER,
 			VeldarItems.SMALL_FOUNDRY, VeldarItems.MAGICAL_WORKBENCH, VeldarItems.ETHER_INFUSION);

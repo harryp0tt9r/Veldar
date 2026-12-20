@@ -96,6 +96,8 @@ public final class CrucibleBlock extends BaseEntityBlock {
 				return InteractionResult.FAIL;
 			}
 			if (player instanceof ServerPlayer owner && !held.isEmpty()) {
+				InteractionResult upgrade = GearUpgrades.apply(owner, crucible, held);
+				if (upgrade != InteractionResult.PASS) return upgrade;
 				InteractionResult tuning = CrucibleRiteService.tuneFromHand(owner, crucible, held);
 				if (tuning != InteractionResult.PASS) return tuning;
 			}

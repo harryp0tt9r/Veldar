@@ -47,7 +47,8 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 	private static final FileToIdConverter FILES = FileToIdConverter.json("ritual");
 	private static final Identifier VELADIUM = Veldar.id("veladium_ingot");
 	private static final Identifier IRON = BuiltInRegistries.ITEM.getKey(Items.IRON_INGOT);
-	private static final Identifier FLESH = BuiltInRegistries.ITEM.getKey(Items.ROTTEN_FLESH);
+	private static final RitualRequirement LEGACY_MEMORY = gift(Items.ROTTEN_FLESH, 6, false);
+	private static final RitualRequirement MEMORY = new RitualRequirement(Veldar.id("risen_ash"), 2, false, false);
 	private static final Identifier BOOK = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
 	private static final Map<Identifier, RitualRequirement> GIFTS = Map.of(
 		Veldar.id("iron_heart"), gift(Items.BELL, 1, false),
@@ -180,8 +181,13 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 			errors.add(file + ": Сплав требует " + VELADIUM + " x2");
 			return;
 		}
-		if (!step.memory().item().equals(FLESH) || step.memory().count() != 6) {
-			errors.add(file + ": Память требует minecraft:rotten_flesh x6");
+		if (step.memory().equals(LEGACY_MEMORY)) {
+			// Older data packs keep their other settings and use the current offering.
+			step = new RitualStep(step.master(), step.step(), step.reserveGate(), step.manaPercent(),
+				step.shardsEnabled(), step.shards(), step.gift(), step.alloy(), MEMORY, step.hand());
+		}
+		if (!step.memory().equals(MEMORY)) {
+			errors.add(file + ": Память требует " + MEMORY.item() + " x" + MEMORY.count());
 			return;
 		}
 		if (!step.hand().item().equals(BOOK) || step.hand().count() != 1 || !step.hand().signedByOwner()) {

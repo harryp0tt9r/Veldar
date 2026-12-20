@@ -23,6 +23,7 @@ import net.minecraft.world.entity.LivingEntity;
 import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.DamageHooks;
 import dev.veldar.combat.OathDamage;
+import dev.veldar.crucible.GearUpgrades;
 import dev.veldar.patrol.Wicket;
 import dev.veldar.rescue.Tocsin;
 
@@ -132,6 +133,13 @@ public abstract class LivingEntityMixin {
 	private void veldar$oathKeepsLastHurt(LivingEntity entity, float damage, Operation<Void> original,
 			ServerLevel level, DamageSource source, float amount) {
 		if (!(source instanceof OathDamage)) original.call(entity, damage);
+	}
+
+	@ModifyVariable(method = "knockback(DDDLnet/minecraft/world/damagesource/DamageSource;FZ)V",
+		at = @At("HEAD"), argsOnly = true, ordinal = 0)
+	private double veldar$guardBuckle(double strength) {
+		LivingEntity victim = (LivingEntity) (Object) this;
+		return GearUpgrades.groundKnockback(victim, strength);
 	}
 
 	@ModifyReturnValue(method = "getVisibilityPercent", at = @At("RETURN"))

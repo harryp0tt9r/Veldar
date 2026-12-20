@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#minecraft:small_flowers",
+    "minecraft:bone_meal",
+    "veldar:smoldering_wick"
+  ],
+  "result": {
+    "id": "veldar:cleansing_flower",
+    "count": 1
+  }
+}
