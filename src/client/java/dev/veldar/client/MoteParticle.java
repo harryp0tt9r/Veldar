@@ -45,6 +45,8 @@ public final class MoteParticle extends SingleQuadParticle {
 		};
 		float turn = 0;
 		switch (shape) {
+			case ETHER_BOLT -> { lifetime = 2; friction = 1; }
+			case ETHER_TRAIL -> { lifetime = 4; turn = .05F; }
 			case FACET -> { yd += .013; turn = .025F; }
 			case STAR -> { yd += .024; lifetime += 4; turn = .045F; }
 			case LINK -> { lifetime = 12; roll = .65F; }
@@ -83,6 +85,7 @@ public final class MoteParticle extends SingleQuadParticle {
 		alpha = Math.max(0, 1 - t * t);
 		if (shape == Shape.SMOKE) alpha *= .52F;
 		if (shape == Shape.SEAL) alpha *= 1 - t;
+		if (shape == Shape.ETHER_TRAIL) alpha *= .35F * (1 - t);
 	}
 
 	@Override
@@ -102,7 +105,7 @@ public final class MoteParticle extends SingleQuadParticle {
 			case SEAL -> .28F + .88F * (1 - (1 - t) * (1 - t));
 			case SMOKE -> .7F + 1.5F * t;
 			case STAR -> .72F + .38F * Mth.sin(t * Mth.PI);
-			case LINK -> 1F;
+			case LINK, ETHER_BOLT -> 1F;
 			default -> 1F - .58F * t * t;
 		};
 	}

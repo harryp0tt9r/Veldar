@@ -155,7 +155,7 @@ public final class SensitiveSpawningGameTest {
 			hearth.clear();
 			placeFixtureBlock(level, originals, feet.below(), Blocks.STONE.defaultBlockState());
 			placeFixtureBlock(level, originals, outside.below(), Blocks.STONE.defaultBlockState());
-			for (var key : List.of(BuiltinStructures.PILLAGER_OUTPOST, BuiltinStructures.TRIAL_CHAMBERS)) {
+			for (var key : List.of(BuiltinStructures.PILLAGER_OUTPOST, BuiltinStructures.TRIAL_CHAMBERS, BuiltinStructures.STRONGHOLD)) {
 				var structure = level.registryAccess().getOrThrow(key).value();
 				// Install the structure's start and reference as the generator would. The
 				// second piece leaves the neighboring column inside the start but outside every piece.
@@ -170,6 +170,14 @@ public final class SensitiveSpawningGameTest {
 					var fixtureOutsideRefs = new LinkedHashMap<>(outsideReferences);
 					fixtureOutsideRefs.put(structure, fixtureRefs.get(structure));
 					outsideChunk.setAllReferences(fixtureOutsideRefs);
+				}
+				if (key.equals(BuiltinStructures.STRONGHOLD)) {
+					helper.assertTrue(SensitiveHabitat.at(level, chunk, feet, false, 0).magicalRuin()
+						&& !SensitiveHabitat.at(level, outsideChunk, outside, false, 0).magicalRuin(),
+						"only positions inside a piece count as magical ruins");
+					assertFolderSpawn(helper, feet, player, true);
+					assertFolderSpawn(helper, outside, player, false);
+					continue;
 				}
 				helper.assertTrue(SensitiveHabitat.at(level, chunk, feet, false, 0).militaryRuin()
 					&& !SensitiveHabitat.at(level, outsideChunk, outside, false, 0).militaryRuin(),
@@ -199,6 +207,16 @@ public final class SensitiveSpawningGameTest {
 			floor, 0, Rotation.NONE, new BoundingBox(floor), LiquidSettings.IGNORE_WATERLOGGING);
 	}
 
+	private static void assertFolderSpawn(GameTestHelper helper, BlockPos pos, ServerPlayer player, boolean expected) {
+		var mob = SensitiveSpawning.tryAt(helper.getLevel(), pos, player, List.of(player), List.of(), 0, .99);
+		try {
+			helper.assertTrue((mob != null && mob.kind() == SensitiveKind.FOLDER) == expected,
+				"Folder natural spawn eligibility at " + pos + " should be " + expected);
+		} finally {
+			if (mob != null) mob.discard();
+		}
+	}
+
 	private static void assertWatchmanSpawn(GameTestHelper helper, BlockPos pos, ServerPlayer player, boolean expected) {
 		var mob = SensitiveSpawning.tryAt(helper.getLevel(), pos, player, List.of(player), List.of(), 0.03, 0.5);
 		try {
@@ -222,6 +240,8 @@ public final class SensitiveSpawningGameTest {
 		var connection = TestUtil.connect(level, Vec3.atBottomCenterOf(origin).add(0, 0, -30), "CrawlerHabitat");
 		var player = connection.player();
 		var chunk = ChunkPos.containing(obelisk);
+		// The cave can cross the test structure's chunk boundary while the player is 38 blocks north.
+		var caveChunk = ChunkPos.containing(cave);
 		var chunks = level.getChunkSource();
 		Runnable cleanup = () -> {
 			try {
@@ -233,12 +253,14 @@ public final class SensitiveSpawningGameTest {
 					originalBlocks.forEach(level::setBlockAndUpdate);
 				} finally {
 					chunks.removeTicketWithRadius(TicketType.FORCED, chunk, 1);
+					chunks.removeTicketWithRadius(TicketType.FORCED, caveChunk, 1);
 				}
 			}
 		};
 		boolean scheduled = false;
 		try {
 			chunks.addTicketWithRadius(TicketType.FORCED, chunk, 1);
+			chunks.addTicketWithRadius(TicketType.FORCED, caveChunk, 1);
 			player.setGameMode(GameType.SURVIVAL);
 			for (BlockPos pos : List.of(origin, outside, origin.north(30))) {
 				placeFixtureBlock(level, originalBlocks, pos.below(), Blocks.STONE.defaultBlockState());
@@ -266,8 +288,11 @@ public final class SensitiveSpawningGameTest {
 					assertCrawlerSite(helper, cave, player, 6_000, true, "dark cave during daylight");
 					assertCrawlerSite(helper, origin, player, 6_000, true, "48 blocks from an active obelisk");
 					assertCrawlerSite(helper, outside, player, 6_000, false, "49 blocks from an active obelisk");
+					assertFolderSpawn(helper, origin, player, true);
+					assertFolderSpawn(helper, outside, player, false);
 					ObeliskCorruption.cleanse(level, grave);
 					assertCrawlerSite(helper, origin, player, 6_000, false, "48 blocks from a cleansed obelisk");
+					assertFolderSpawn(helper, origin, player, false);
 				} finally {
 					cleanup.run();
 				}

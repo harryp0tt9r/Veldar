@@ -57,7 +57,17 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 				knock(state.knock);
 			}
 		}
-		if (kind == SensitiveKind.FOLDER) unfold(windup(elapsed, SensitiveMob.REACTION_DURATION - SensitiveMob.WAVE_TICK));
+		if (kind == SensitiveKind.FOLDER) {
+			unfold(state.folderOpen ? 1 : 0);
+			if (state.folderBacking) {
+				float phase = -state.walkAnimationPos * 1.15f;
+				step = (float)Math.sin(phase) * speed;
+				float lift = (float)Math.cos(phase) * speed;
+				for (int s = -1; s <= 1; s += 2) {
+					root.getChild("leg" + s).y -= 1.1f * Math.max(0, s * lift);
+				}
+			}
+		}
 		if (kind == SensitiveKind.LOST || kind == SensitiveKind.FOLDER) {
 			body.getChild("cape").xRot += Math.abs(step) * .24f;
 		}
@@ -70,6 +80,12 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 			} else {
 				arm.xRot -= step*s*.55f;
 			}
+		}
+		if (kind == SensitiveKind.FOLDER && state.folderMelee > 0) {
+			float punch = smooth((state.folderMelee - 3) / 5) * smooth((FolderCombat.MELEE_TICKS + 1 - state.folderMelee) / 10);
+			float draw = smooth(state.folderMelee / 4) * (1 - punch);
+			body.getChild("arm1").xRot += .45f * draw - 1.37f * punch;
+			body.getChild("arm-1").xRot -= .48f * punch;
 		}
 		if (kind == SensitiveKind.FACELESS && state.swing > 0 && state.reaction == 0 && state.knock == 0) {
 			strike(state.swing);
@@ -158,10 +174,6 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 	private static float smooth(float value) {
 		float t = Math.clamp(value, 0, 1);
 		return t*t*(3 - 2*t);
-	}
-
-	private static float windup(float elapsed, int release) {
-		return Math.clamp(Math.min(elapsed / (release * .65f), (release + 8 - elapsed) / 8), 0, 1);
 	}
 
 	private void unfold(float open) {

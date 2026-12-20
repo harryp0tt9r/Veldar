@@ -36,6 +36,10 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		float reaction;
 		float watchmanTicks;
 		float watchmanYaw;
+		boolean folderOpen;
+		boolean folderBacking;
+		float folderCharge;
+		float folderMelee;
 		float crawlerTicks;
 		boolean crawlerAirborne;
 		float crawlerRecovery;
@@ -105,6 +109,7 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 			public void submit(PoseStack stack, SubmitNodeCollector collector, int light, State state, float yaw, float pitch) {
 				if (state.isInvisible) return;
 				int resting = state.infection == 2 ? 0xffcee6dc : state.infection == 1 ? 0xffb6d0c5 : 0xffa4b8ad;
+				if (kind == SensitiveKind.FOLDER && state.folderOpen) resting = 0xff838f89;
 				int tint = ARGB.srgbLerp(state.flash, resting, 0xffeffff6);
 				collector.order(1).submitModel(getParentModel(), state, stack, RenderTypes.eyes(ETHER),
 					light, OverlayTexture.NO_OVERLAY, tint, null, state.outlineColor);
@@ -138,7 +143,14 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 			int strike = mob.watchmanAttackTicks();
 			state.watchmanTicks = strike == 0 ? 0 : strike + partialTick;
 		}
-		if (attack > 0 || state.crawlerRecovery > 0 || state.watchmanTicks > 0
+		if (mob.kind() == SensitiveKind.FOLDER) {
+			state.folderOpen = mob.folderOpen();
+			state.folderBacking = mob.folderBacking();
+			state.folderCharge = mob.folderChargeTicks() == 0 ? 0 : mob.folderChargeTicks() + partialTick;
+			state.folderMelee = mob.folderMeleeTicks() == 0 ? 0 : mob.folderMeleeTicks() + partialTick;
+		}
+
+		if (attack > 0 || state.crawlerRecovery > 0 || state.watchmanTicks > 0 || state.folderOpen
 				|| (mob.kind() == SensitiveKind.FACELESS && state.knock > 0 && state.reaction == 0)) {
 			// A stationary mob's body can lag behind the server-facing yaw during a tell.
 			state.bodyRot = mob.getYRot(partialTick);
@@ -150,6 +162,10 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 		}
 		if (mob.kind() == SensitiveKind.WATCHMAN) {
 			state.watchmanYaw = Mth.wrapDegrees(mob.watchmanPulseYaw() - state.bodyRot);
+		}
+		if (mob.kind() == SensitiveKind.FOLDER) {
+			state.flash = Math.clamp(state.folderCharge / FolderCombat.CHARGE_TICKS, 0, 1);
+			return;
 		}
 		float elapsed = SensitiveMob.REACTION_DURATION - state.reaction;
 		state.flash = Math.clamp(Math.min(elapsed / 2, (14 - elapsed) / 12), 0, 1);

@@ -15,7 +15,7 @@ public enum SensitiveKind {
 	FACELESS("sensitive_faceless", 0.60F, 1.90F, 20, 0.23, 3, true),
 	WATCHMAN("sensitive_watchman", 0.90F, 2.70F, 34, 0.23, 5, true),
 	CRAWLER("sensitive_crawler", 0.85F, 0.75F, 18, 0.27, 3, true),
-	FOLDER("sensitive_folder", 0.85F, 2.15F, 26, 0.20, 4, true),
+	FOLDER("sensitive_folder", 0.85F, 2.15F, 32, 0.23, 4, true),
 	LOST("sensitive_lost", 0.60F, 1.95F, 18, 0.24, 0, false);
 
 	private final String path;
@@ -46,6 +46,7 @@ public enum SensitiveKind {
 	}
 
 	public static void register() {
+		FolderBolt.register();
 		for (SensitiveKind kind : values()) {
 			ResourceKey<EntityType<?>> key = ResourceKey.create(Registries.ENTITY_TYPE, Veldar.id(kind.path));
 			EntityType.Builder<SensitiveMob> builder = EntityType.Builder.<SensitiveMob>of(
@@ -58,7 +59,7 @@ public enum SensitiveKind {
 				.add(Attributes.MAX_HEALTH, kind.health)
 				.add(Attributes.MOVEMENT_SPEED, kind.speed)
 				.add(Attributes.ATTACK_DAMAGE, kind.damage)
-				.add(Attributes.FOLLOW_RANGE, 20));
+				.add(Attributes.FOLLOW_RANGE, kind == FOLDER ? FolderCombat.AWARENESS : 20));
 		}
 	}
 }

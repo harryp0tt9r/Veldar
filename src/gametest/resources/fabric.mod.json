@@ -113,6 +113,7 @@
 		],
 		"fabric-client-gametest": [
 			"dev.veldar.sensitive.WatchmanClientGameTest",
+			"dev.veldar.sensitive.FolderClientGameTest",
 			"dev.veldar.test.SensitiveGalleryClientGameTest",
 			"dev.veldar.test.CraftingStationsClientGameTest",
 			"dev.veldar.test.EtherConsumableClientGameTest",

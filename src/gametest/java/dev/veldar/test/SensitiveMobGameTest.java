@@ -13,12 +13,17 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityProcessor;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
@@ -1027,6 +1032,298 @@ public final class SensitiveMobGameTest {
 		player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", player.nameAndId(), 2));
 		ChillTestUtil.credits(player, 40);
 		ManaService.fill(player);
+	}
+
+	@GameTest(maxTicks = 150, padding = 40)
+	public void folderRepeatsRealShotsWithOpenFocus(GameTestHelper helper) {
+		folderArena(helper);
+		var fight = folderFight(helper, new Vec3(1.5, 1, 3.5), new Vec3(6.5, 1, 3.5));
+		float health = fight.player.getHealth();
+		fight.pulse(helper);
+		helper.assertTrue(fight.folder.getMaxHealth() == 32, "Folder has 16 hearts");
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderOpen() && fight.folder.folderChargeTicks() >= 5,
+				"committed Ether opens the focus and starts charging"))
+			.thenExecuteFor(12, () -> helper.assertTrue(fight.player.getHealth() == health, "the windup deals no damage"))
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderChargeTicks() == 0 && fight.player.getHealth() == health,
+				"release precedes impact because the bolt travels"))
+			.thenWaitUntil(() -> helper.assertTrue(fight.player.getHealth() < health, "the traveling bolt deals damage"))
+			.thenExecute(() -> {
+				var source = fight.player.getLastDamageSource();
+				helper.assertTrue(source != null && source.getEntity() == fight.folder && source.is(DamageTypes.MOB_PROJECTILE),
+					"the projectile damage is attributed to its caster");
+				Vec3 away = fight.player.position().subtract(fight.folder.position());
+				helper.assertTrue(fight.player.getDeltaMovement().dot(away) > 0, "the shot knocks its target away");
+				float before = fight.folder.getHealth();
+				fight.folder.hurtServer(helper.getLevel(), helper.getLevel().damageSources().playerAttack(fight.player), 4);
+				helper.assertTrue(fight.folder.getHealth() == before - 4, "an open focus leaves incoming damage unchanged");
+			})
+			.thenExecuteFor(24, () -> helper.assertTrue(fight.folder.folderOpen() && fight.folder.folderChargeTicks() == 0,
+				"the focus stays open during the pause"))
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderChargeTicks() > 0, "the Folder shoots again without a second pulse"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 100, padding = 40)
+	public void folderLockedShotMissesSidestep(GameTestHelper helper) {
+		folderAvoidsLockedShot(helper, false);
+	}
+
+	@GameTest(maxTicks = 100, padding = 40)
+	public void folderWallStopsLaunchedBolt(GameTestHelper helper) {
+		folderAvoidsLockedShot(helper, true);
+	}
+
+	private static void folderAvoidsLockedShot(GameTestHelper helper, boolean wall) {
+		folderArena(helper);
+		var fight = folderFight(helper, new Vec3(1.5, 1, 3.5), new Vec3(6.5, 1, 3.5));
+		float health = fight.player.getHealth();
+		fight.pulse(helper);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderChargeTicks() == 23, "the aim is locked before release"))
+			.thenExecute(() -> {
+				if (!wall) place(helper, fight.player, new Vec3(6.5, 1, 5.5));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderChargeTicks() == 0, "the bolt has been released"))
+			.thenExecute(() -> {
+				if (wall) {
+					for (int y = 1; y <= 3; y++) helper.setBlock(5, y, 3, Blocks.STONE);
+				}
+			})
+			.thenExecuteFor(28, () -> helper.assertTrue(fight.folder.getTarget() == fight.player
+				&& fight.folder.folderOpen() && fight.player.getHealth() == health, "cover or a sidestep prevents bolt damage"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 90, padding = 40)
+	public void folderBackstepsFacingTargetAndPunchesAtContact(GameTestHelper helper) {
+		folderArena(helper);
+		var fight = folderFight(helper, new Vec3(3.5, 1, 3.5), new Vec3(7, 1, 3.5));
+		Vec3 start = fight.folder.position();
+		float health = fight.player.getHealth();
+		fight.folder.setYRot(bearing(fight.folder, fight.player) + 180);
+		fight.pulse(helper);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderBacking()
+				&& Mth.degreesDifferenceAbs(fight.folder.getYRot(), bearing(fight.folder, fight.player)) < 12,
+				"the Folder turns before starting to retreat"))
+			.thenExecuteFor(5, () -> helper.assertTrue(fight.folder.folderBacking()
+				&& Mth.degreesDifferenceAbs(fight.folder.getYRot(), bearing(fight.folder, fight.player)) < 3,
+				"the Folder retreats facing the player"))
+			.thenExecute(() -> {
+				helper.assertTrue(fight.folder.distanceToSqr(start) > .25, "backsteps move it more than half a block");
+				fight.player.setPos(fight.folder.position().add(1.5, 0, 0));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderMeleeTicks() > 0 && !fight.folder.folderBacking(),
+				"contact stops the retreat and starts the punch"))
+			.thenWaitUntil(() -> helper.assertTrue(fight.player.getHealth() < health && fight.folder.folderMeleeTicks() >= 8,
+				"the animated punch deals melee damage"))
+			.thenExecute(() -> place(helper, fight.player, new Vec3(7, 1, 3.5)))
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderChargeTicks() > 0,
+				"the Folder returns to ranged combat after separation"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 65, padding = 40)
+	public void folderDoesNotBackThroughWall(GameTestHelper helper) {
+		folderBlockedRetreat(helper, true);
+	}
+
+	@GameTest(maxTicks = 65, padding = 40)
+	public void folderDoesNotBackOverEdge(GameTestHelper helper) {
+		folderBlockedRetreat(helper, false);
+	}
+
+	private static void folderBlockedRetreat(GameTestHelper helper, boolean wall) {
+		folderArena(helper);
+		for (int z = 2; z <= 4; z++) {
+			if (wall) {
+				helper.setBlock(2, 1, z, Blocks.STONE);
+				helper.setBlock(2, 2, z, Blocks.STONE);
+			} else {
+				helper.setBlock(2, 0, z, Blocks.AIR);
+			}
+		}
+		var fight = folderFight(helper, new Vec3(3.45, 1, 3.5), new Vec3(6.5, 1, 3.5));
+		Vec3 start = fight.folder.position();
+		fight.pulse(helper);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderChargeTicks() > 0, "an unsafe backstep gives way to charging"))
+			.thenExecuteFor(16, () -> helper.assertTrue(!fight.folder.folderBacking() && fight.folder.distanceToSqr(start) < .002,
+				"the Folder stays on its tile when the next step is unsafe"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 45, padding = 40)
+	public void folderHearsCommittedPulseBeyondStrongPulseRange(GameTestHelper helper) {
+		folderArena(helper);
+		helper.setBlock(22, 0, 3, Blocks.STONE);
+		var fight = folderFight(helper, new Vec3(2.5, 1, 3.5), new Vec3(22.5, 1, 3.5));
+		helper.assertTrue(fight.folder.getTarget() == null && fight.folder.distanceTo(fight.player) > 16,
+			"the player starts outside ordinary pulse range with no existing aggro");
+		fight.pulse(helper);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.getTarget() == fight.player && fight.folder.folderOpen(),
+				"a confirmed Ether pulse directly engages the Folder at twenty blocks"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 215, padding = 40)
+	public void folderRetaliatesAgainstDistantArcherAndTimesOutInCover(GameTestHelper helper) {
+		folderArena(helper);
+		helper.setBlock(30, 0, 3, Blocks.STONE);
+		var fight = folderFight(helper, new Vec3(2.5, 1, 3.5), new Vec3(30.5, 1, 3.5));
+		var level = helper.getLevel();
+		for (int y = 1; y <= 3; y++) {
+			for (int x = 1; x <= 3; x++) {
+				helper.setBlock(x, y, 2, Blocks.STONE);
+				helper.setBlock(x, y, 4, Blocks.STONE);
+				helper.setBlock(3, y, 3, Blocks.STONE);
+				helper.setBlock(1, y, 3, Blocks.STONE);
+			}
+		}
+		var arrow = new Arrow(level, fight.player, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+		helper.assertTrue(fight.folder.hurtServer(level, level.damageSources().arrow(arrow, fight.player), 2),
+			"arrow damage from a player 28 blocks away is accepted");
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.getTarget() == fight.player && fight.folder.folderOpen(),
+				"the Folder retaliates beyond the old follow range"))
+			.thenExecuteFor(115, () -> helper.assertTrue(fight.folder.getTarget() == fight.player && fight.folder.folderOpen(),
+				"the Folder keeps its target in cover beyond five seconds"))
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.getTarget() == null && !fight.folder.folderOpen(),
+				"when cover persists the target expires and the focus closes"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 125, padding = 40)
+	public void folderSeeksClearShotAroundCover(GameTestHelper helper) {
+		folderArena(helper);
+		for (int y = 1; y <= 3; y++) {
+			for (int z = 2; z <= 4; z++) helper.setBlock(4, y, z, Blocks.STONE);
+		}
+		var fight = folderFight(helper, new Vec3(2.5, 1, 3.5), new Vec3(6.5, 1, 3.5));
+		Vec3 start = fight.folder.position();
+		helper.assertTrue(!fight.folder.hasLineOfSight(fight.player), "the stone screen hides the player");
+		fight.pulse(helper);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderChargeTicks() > 0 && fight.folder.hasLineOfSight(fight.player)
+				&& fight.folder.distanceToSqr(start) > 1, "the Folder paths around the screen and begins shooting after finding a clear angle"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 120, padding = 40)
+	public void folderPrioritizesStrongThenNearPulseWithoutInterruptingShot(GameTestHelper helper) {
+		folderArena(helper);
+		var fight = folderFight(helper, new Vec3(1.5, 1, 3.5), new Vec3(7.25, 1, 3.5));
+		var second = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(second::leave);
+		var other = second.player();
+		place(helper, other, new Vec3(3.5, 1, 6.5));
+		var level = helper.getLevel();
+		float health = fight.player.getHealth(), otherHealth = other.getHealth();
+		SensitivePulses.committed(fight.player, level, fight.player.position(), 12);
+		SensitivePulses.committed(other, level, other.position(), 2);
+		helper.assertTrue(fight.folder.getTarget() == fight.player, "a nearby weak pulse cannot override a strong pulse");
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderChargeTicks() >= 21, "aim is locked"))
+			.thenExecute(() -> {
+				SensitivePulses.committed(other, level, other.position(), 12);
+				SensitivePulses.committed(fight.player, level, fight.player.position(), 12);
+				helper.assertTrue(fight.folder.getTarget() == fight.player && fight.folder.folderChargeTicks() >= 21,
+					"even a stronger candidate waits for the ongoing shot");
+			})
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.getTarget() == other && fight.player.getHealth() < health
+				&& other.getHealth() == otherHealth, "the original bolt lands and the newer, nearer equal pulse selects the next target"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 100, padding = 40)
+	public void folderKeepsPendingArcherWhenChargedTargetLeaves(GameTestHelper helper) {
+		folderArena(helper);
+		var fight = folderFight(helper, new Vec3(1.5, 1, 3.5), new Vec3(7.25, 1, 3.5));
+		var archer = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(archer::leave);
+		place(helper, archer.player(), new Vec3(6.75, 1, 6.75));
+		fight.pulse(helper);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.folderChargeTicks() >= 21, "the original shot has locked aim"))
+			.thenExecute(() -> {
+				var level = helper.getLevel();
+				var arrow = new Arrow(level, archer.player(), new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+				helper.assertTrue(fight.folder.hurtServer(level, level.damageSources().arrow(arrow, archer.player()), 2),
+					"the second archer lands a shot during the charge");
+				helper.assertTrue(fight.folder.getTarget() == fight.player, "the queued archer does not break the current shot");
+				fight.player.setGameMode(GameType.CREATIVE);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(fight.folder.getTarget() == archer.player() && fight.folder.folderOpen(),
+				"when the original target becomes invalid, the active focus transfers to the queued archer"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 150, padding = 40)
+	public void folderBoltCanBeBlockedByFacingShield(GameTestHelper helper) {
+		folderArena(helper);
+		var fight = folderFight(helper, new Vec3(1.5, 1, 3.5), new Vec3(6.5, 1, 3.5));
+		var shield = new ItemStack(Items.SHIELD);
+		var player = fight.player;
+		float health = player.getHealth();
+		player.setItemSlot(EquipmentSlot.OFFHAND, shield);
+		player.lookAt(Anchor.EYES, fight.folder.getEyePosition());
+		player.startUsingItem(InteractionHand.OFF_HAND);
+		// This test connection sends no movement packets to advance vanilla item use.
+		for (int tick = 0; tick < 6; tick++) player.doTick();
+		fight.pulse(helper);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(player.getItemBlockingWith() != null, "the shield is fully raised"))
+			.thenWaitUntil(() -> helper.assertTrue(shield.getDamageValue() > 0, "the shield absorbs the incoming bolt"))
+			.thenExecute(() -> {
+				helper.assertTrue(player.getHealth() == health, "a bolt striking the raised shield does no player damage");
+				player.lookAt(Anchor.EYES, player.getEyePosition().add(player.position().subtract(fight.folder.position())));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(player.getHealth() < health && player.getItemBlockingWith() != null,
+				"the next bolt from behind hits even while the shield is raised"))
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 60, padding = 40)
+	public void folderKeepsFocusOpenWhileFloating(GameTestHelper helper) {
+		folderArena(helper);
+		for (BlockPos water : BlockPos.betweenClosed(new BlockPos(0, 1, 2), new BlockPos(3, 4, 5))) {
+			helper.setBlock(water, Blocks.WATER);
+		}
+		var fight = folderFight(helper, new Vec3(1.5, 1, 3.5), new Vec3(6.5, 1, 3.5));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(folderFloats(fight.folder), "the vanilla float goal is active in deep water"))
+			.thenExecute(() -> fight.pulse(helper))
+			.thenWaitUntil(() -> helper.assertTrue(folderFloats(fight.folder) && fight.folder.folderOpen()
+				&& fight.folder.folderChargeTicks() > 0, "the Folder charges with the focus open while swimming"))
+			.thenSucceed();
+	}
+
+	private static boolean folderFloats(SensitiveMob folder) {
+		return folder.getGoalSelector().getAvailableGoals().stream()
+			.anyMatch(goal -> goal.isRunning() && goal.getGoal() instanceof FloatGoal);
+	}
+
+	private static void folderArena(GameTestHelper helper) {
+		for (BlockPos floor : BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(7, 0, 7))) {
+			helper.setBlock(floor, Blocks.STONE);
+		}
+	}
+
+	private record FolderFight(SensitiveMob folder, ServerPlayer player) {
+		void pulse(GameTestHelper helper) {
+			SensitivePulses.committed(player, helper.getLevel(), player.position(), 4);
+		}
+	}
+
+	private static FolderFight folderFight(GameTestHelper helper, Vec3 mobPos, Vec3 playerPos) {
+		var connection = TestUtil.connect(helper);
+		helper.runBeforeTestEnd(connection::leave);
+		place(helper, connection.player(), playerPos);
+		var folder = spawn(helper, SensitiveKind.FOLDER, mobPos);
+		helper.runBeforeTestEnd(folder::discard);
+		return new FolderFight(folder, connection.player());
 	}
 
 	private static void place(GameTestHelper helper, ServerPlayer player, Vec3 position) {

@@ -30,8 +30,9 @@ public final class SensitivePulses {
 
 	public static void emit(ServerLevel level, Vec3 origin, UUID caster, boolean strong) {
 		int range = strong ? STRONG_RANGE : WEAK_RANGE;
-		for (SensitiveMob mob : level.getEntitiesOfClass(SensitiveMob.class, new AABB(origin, origin).inflate(range),
-				mob -> mob.isAlive() && mob.distanceToSqr(origin) <= range * range)) {
+		for (SensitiveMob mob : level.getEntitiesOfClass(SensitiveMob.class, new AABB(origin, origin).inflate(FolderCombat.AWARENESS),
+				mob -> mob.isAlive() && mob.distanceToSqr(origin) <= (mob.kind() == SensitiveKind.FOLDER
+					? FolderCombat.AWARENESS * FolderCombat.AWARENESS : range * range))) {
 			mob.hear(origin, caster, strong);
 		}
 	}

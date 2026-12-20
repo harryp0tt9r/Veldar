@@ -73,11 +73,14 @@ public class SensitiveMob extends PathfinderMob {
 	private static final int CRAWLER_FLIGHT_TICKS = 12;
 	private static final double AIR_DRAG = .91;
 	private static final double FLIGHT_DISTANCE_FACTOR = (1 - Math.pow(AIR_DRAG, CRAWLER_FLIGHT_TICKS)) / (1 - AIR_DRAG);
-	static final int WAVE_TICK = 20;
+	private static final EntityDataAccessor<Boolean> FOLDER_OPEN = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> FOLDER_BACKING = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Integer> FOLDER_CHARGE = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Integer> FOLDER_MELEE = SynchedEntityData.defineId(SensitiveMob.class, EntityDataSerializers.INT);
 	private static final int INVESTIGATION_DURATION = 60;
-	private static final double WAVE_RANGE_SQUARED = 36;
 	private static final double KNOCK_REACH_SQUARED = 0.8 * 0.8;
 	private final SensitiveKind kind;
+	private final @Nullable FolderCombat folderCombat;
 	private @Nullable Vec3 pulseOrigin;
 	private @Nullable UUID pulseCaster;
 	private boolean strongPulse;
@@ -93,12 +96,14 @@ public class SensitiveMob extends PathfinderMob {
 	SensitiveMob(EntityType<? extends SensitiveMob> type, Level level, SensitiveKind kind) {
 		super(type, level);
 		this.kind = kind;
+		folderCombat = kind == SensitiveKind.FOLDER ? new FolderCombat(this) : null;
 		// Mob's constructor calls registerGoals before the kind is assigned.
 		if (kind == SensitiveKind.FACELESS) goalSelector.addGoal(4, new KnockOnDoor());
 		if (kind.hostile()) {
 			if (kind == SensitiveKind.WATCHMAN) goalSelector.addGoal(1, new WatchmanCombat());
+			else if (folderCombat != null) goalSelector.addGoal(1, folderCombat);
 			else goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.1, false));
-			targetSelector.addGoal(1, new HurtByTargetGoal(this));
+			if (kind != SensitiveKind.FOLDER) targetSelector.addGoal(1, new HurtByTargetGoal(this));
 		}
 	}
 
@@ -152,6 +157,29 @@ public class SensitiveMob extends PathfinderMob {
 		return entityData.get(WATCHMAN_PULSE_YAW);
 	}
 
+	public boolean folderOpen() {
+		return entityData.get(FOLDER_OPEN);
+	}
+
+	public boolean folderBacking() {
+		return entityData.get(FOLDER_BACKING);
+	}
+
+	public int folderChargeTicks() {
+		return entityData.get(FOLDER_CHARGE);
+	}
+
+	public int folderMeleeTicks() {
+		return entityData.get(FOLDER_MELEE);
+	}
+
+	void folderPose(boolean open, boolean backing, int charge, int melee) {
+		entityData.set(FOLDER_OPEN, open);
+		entityData.set(FOLDER_BACKING, backing);
+		entityData.set(FOLDER_CHARGE, charge);
+		entityData.set(FOLDER_MELEE, melee);
+	}
+
 	@Override
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		super.defineSynchedData(builder);
@@ -160,6 +188,10 @@ public class SensitiveMob extends PathfinderMob {
 		builder.define(KNOCK, 0);
 		builder.define(CRAWLER_RECOVERY, 0);
 		builder.define(CRAWLER_STUNNED, false);
+		builder.define(FOLDER_OPEN, false);
+		builder.define(FOLDER_BACKING, false);
+		builder.define(FOLDER_CHARGE, 0);
+		builder.define(FOLDER_MELEE, 0);
 		builder.define(WATCHMAN_ATTACK, 0);
 		builder.define(WATCHMAN_PULSE_YAW, 0.0F);
 	}
@@ -181,6 +213,12 @@ public class SensitiveMob extends PathfinderMob {
 	}
 
 	void hear(Vec3 origin, UUID caster, boolean strong) {
+		if (folderCombat != null) {
+			if (!isNoAi() && level() instanceof ServerLevel server && server.getEntity(caster) instanceof ServerPlayer player) {
+				folderCombat.hear(server, player, origin, strong);
+			}
+			return;
+		}
 		boolean reacting = reactionTicks() > 0 && pulseOrigin != null;
 		if (kind == SensitiveKind.CRAWLER
 				&& (crawlerInFlight || remainingCrawlerRecovery() > 0
@@ -296,6 +334,12 @@ public class SensitiveMob extends PathfinderMob {
 
 	@Override
 	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+		if (folderCombat != null) {
+			boolean accepted = super.hurtServer(level, source, amount);
+			if (accepted && isAlive() && !isNoAi() && source.getEntity() instanceof LivingEntity attacker
+					&& FolderCombat.validTarget(this, attacker)) folderCombat.engage(attacker);
+			return accepted;
+		}
 		if (kind != SensitiveKind.CRAWLER || !isPhysicalAttack(source) || amount <= 0) {
 			return super.hurtServer(level, source, amount);
 		}
@@ -461,7 +505,7 @@ public class SensitiveMob extends PathfinderMob {
 
 		@Override
 		public boolean canUse() {
-			return kind != SensitiveKind.WATCHMAN
+			return kind != SensitiveKind.WATCHMAN && kind != SensitiveKind.FOLDER
 				&& (remainingReaction(level()) > 0 || (kind == SensitiveKind.CRAWLER && remainingCrawlerRecovery() > 0));
 		}
 
@@ -529,17 +573,6 @@ public class SensitiveMob extends PathfinderMob {
 						ServerPlayer caster = attackableCaster(level);
 						if (caster != null) setTarget(caster);
 						launchCrawler(pulseOrigin, caster);
-					}
-				}
-				case FOLDER -> {
-					if (ticks == WAVE_TICK) {
-						ServerPlayer target = attackableCaster(level);
-						if (target != null) {
-							setTarget(target);
-							if (distanceToSqr(target) <= WAVE_RANGE_SQUARED && doHurtTarget(level, target)) {
-								target.knockback(0.55, getX() - target.getX(), getZ() - target.getZ(), damageSources().mobAttack(SensitiveMob.this), 0);
-							}
-						}
 					}
 				}
 				case LOST -> {
@@ -750,7 +783,7 @@ public class SensitiveMob extends PathfinderMob {
 		setDeltaMovement(0, onGround() ? Math.min(y, 0) : y, 0);
 	}
 
-	private void holdAndFace(Vec3 point, float turnDegrees) {
+	void holdAndFace(Vec3 point, float turnDegrees) {
 		setSpeed(0);
 		setDeltaMovement(0, getDeltaMovement().y, 0);
 		Vec3 direction = point.subtract(position());

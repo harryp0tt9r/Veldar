@@ -18,14 +18,22 @@ import dev.veldar.Veldar;
 /** One sprite set per silhouette. Only tint and size travel with each emission. */
 public record Mote(Shape shape, int rgb, float scale) implements ParticleOptions {
 	public enum Shape {
-		FACET, STAR, LINK, THORN, FEATHER, CHIP, CINDER, ASH, SMOKE, WISP, INK, SPARK, SEAL;
+		FACET, STAR, LINK, THORN, FEATHER, CHIP, CINDER, ASH, SMOKE, WISP, INK, SPARK, SEAL, ETHER_BOLT(true), ETHER_TRAIL;
 
-		private final ParticleType<Mote> type = FabricParticleTypes.complex(
-			RecordCodecBuilder.mapCodec(instance -> instance.group(
-				Codec.intRange(0, 0xffffff).fieldOf("rgb").forGetter(Mote::rgb),
-				Codec.floatRange(.1F, 4F).fieldOf("scale").forGetter(Mote::scale)
-			).apply(instance, this::of)),
-			StreamCodec.composite(ByteBufCodecs.INT, Mote::rgb, ByteBufCodecs.FLOAT, Mote::scale, this::of));
+		private final ParticleType<Mote> type;
+
+		Shape() {
+			this(false);
+		}
+
+		Shape(boolean alwaysVisible) {
+			type = FabricParticleTypes.complex(alwaysVisible,
+				RecordCodecBuilder.mapCodec(instance -> instance.group(
+					Codec.intRange(0, 0xffffff).fieldOf("rgb").forGetter(Mote::rgb),
+					Codec.floatRange(.1F, 4F).fieldOf("scale").forGetter(Mote::scale)
+				).apply(instance, this::of)),
+				StreamCodec.composite(ByteBufCodecs.INT, Mote::rgb, ByteBufCodecs.FLOAT, Mote::scale, this::of));
+		}
 
 		public Mote of(int rgb, float scale) {
 			return new Mote(this, rgb & 0xffffff, Math.clamp(scale, .1F, 4F));
