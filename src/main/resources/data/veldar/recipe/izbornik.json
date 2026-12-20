@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " L ",
+    "IBI"
+  ],
+  "key": {
+    "L": "minecraft:lapis_lazuli",
+    "I": "minecraft:iron_nugget",
+    "B": "minecraft:book"
+  },
+  "result": {
+    "id": "veldar:izbornik",
+    "count": 1
+  }
+}

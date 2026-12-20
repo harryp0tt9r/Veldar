@@ -3,11 +3,14 @@ package dev.veldar.crafting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.recipebook.ServerPlaceRecipe;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -31,9 +34,11 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 
+import dev.veldar.Veldar;
 import dev.veldar.fx.Mote;
 import dev.veldar.fx.VeldarSound;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.izbornik.Knowledge;
 import dev.veldar.mana.ManaService;
 
 public final class WorkbenchMenu extends AbstractCraftingMenu {
@@ -48,6 +53,15 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 	public static final int NO_ETHER = 2;
 	public static final int MISSING_CRYSTALS = 3;
 
+	private static final ResourceKey<Recipe<?>> IZBORNIK_POWDER =
+		ResourceKey.create(Registries.RECIPE, Veldar.id("izbornik_crystal_powder"));
+	private static final Set<ResourceKey<Recipe<?>>> CUTTING_RECIPES = Set.of(
+		ResourceKey.create(Registries.RECIPE, Veldar.id("cut_rock_crystal")),
+		ResourceKey.create(Registries.RECIPE, Veldar.id("cut_morion")),
+		ResourceKey.create(Registries.RECIPE, Veldar.id("cut_amber")),
+		ResourceKey.create(Registries.RECIPE, Veldar.id("cut_jacinth")),
+		ResourceKey.create(Registries.RECIPE, Veldar.id("cut_serpentine"))
+	);
 	private static final int STATE_ID_MASK = 0x7fff;
 	private static final int MAX_STATE_AGE = STATE_ID_MASK / 2;
 
@@ -350,7 +364,9 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 		}
 
 		if (offer.kind() == Kind.MAGIC) {
-			if (!(offer.recipe().value() instanceof WorkbenchRecipe recipe)) return ItemStack.EMPTY;
+			if (!(offer.recipe().value() instanceof WorkbenchRecipe recipe) || !knowsRecipe(player, offer.recipe().id())) {
+				return ItemStack.EMPTY;
+			}
 			var consumption = recipe.consumption(magicInput);
 			if (consumption == null || !ManaService.spend(player, recipe.etherCenti(), null)) return ItemStack.EMPTY;
 			consumption.apply(magicInput);
@@ -432,13 +448,21 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 		return new Offer(Kind.LEGACY, null, result, READY, 0, slot);
 	}
 
+	private static boolean knowsRecipe(ServerPlayer player, ResourceKey<Recipe<?>> recipe) {
+		if (CUTTING_RECIPES.contains(recipe)) return Knowledge.canCut(Knowledge.samples(player));
+		return !recipe.equals(IZBORNIK_POWDER) || Knowledge.unlocked(Knowledge.samples(player), 3);
+	}
+
 	private Offers chooseOffers(ServerPlayer player, int ether) {
 		Offer pending = legacyOffer();
 		if (pending != null) return new Offers(pending, Offer.EMPTY);
 
 		ItemStack ordinary = ordinaryResult(player);
 		Offer primary = ordinary.isEmpty() ? Offer.EMPTY : new Offer(Kind.ORDINARY, ordinaryMatch, ordinary, READY, 0, -1);
-		if (magicMatch == null) return new Offers(primary, Offer.EMPTY);
+		// The inventory match is shared, but both preview and take verification use the acting player.
+		if (magicMatch == null || !knowsRecipe(player, magicMatch.id())) {
+			return new Offers(primary, Offer.EMPTY);
+		}
 
 		ItemStack magic = magicMatch.value().assemble(magicInput);
 		if (magic.isEmpty() || !StationRecipe.isOrdinary(magic) || !magic.isItemEnabled(player.level().enabledFeatures())

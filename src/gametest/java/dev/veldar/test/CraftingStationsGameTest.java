@@ -59,6 +59,7 @@ import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.izbornik.Knowledge;
 import dev.veldar.mana.ManaService;
 
 public final class CraftingStationsGameTest {
@@ -459,6 +460,75 @@ public final class CraftingStationsGameTest {
 			helper.assertValueEqual(menu.getSlot(CRYSTAL).getItem().getCount(), 2, "no socket consumed by the ordinary action");
 		} finally {
 			connection.leave();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void cuttingKnowledgeIsPersonalAndStaleOffersCannotCharge(GameTestHelper helper) {
+		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		try {
+			var learner = first.player();
+			var novice = second.player();
+			var menu = openWorkbench(helper, learner);
+			var other = openWorkbench(helper, novice);
+			int fourSamples = Knowledge.CUTTING & ~Knowledge.SERPENTINE;
+			Knowledge.study(learner, fourSamples);
+			Knowledge.study(novice, fourSamples);
+			ManaService.set(learner, 500);
+			ManaService.set(novice, 500);
+			for (CrystalKind kind : CrystalKind.values()) {
+				menu.getSlot(GRID).set(new ItemStack(kind.shard(), 2));
+				menu.getSlot(CRYSTAL).set(new ItemStack(kind.shard(), 10));
+				menu.broadcastChanges();
+				helper.assertFalse(menu.hasMagicPreview(), kind + " stays locked at four samples");
+				helper.assertTrue(menu.quickMoveStack(learner, MAGIC_RESULT).isEmpty(), kind + " cannot be shift-crafted");
+				helper.assertValueEqual(menu.getSlot(GRID).getItem().getCount(), 2, "locked result preserves the grid");
+				helper.assertValueEqual(menu.getSlot(CRYSTAL).getItem().getCount(), 10, "locked result preserves the socket");
+			}
+
+			menu.getSlot(GRID).set(new ItemStack(CrystalKind.AMBER.shard(), 2));
+			menu.getSlot(CRYSTAL).set(new ItemStack(CrystalKind.AMBER.shard(), 10));
+			menu.broadcastChanges();
+			int lockedState = menu.getStateId();
+			var level = helper.getLevel();
+			var cutAmber = level.recipeAccess().byKey(ResourceKey.create(Registries.RECIPE, Veldar.id("cut_amber"))).orElseThrow();
+			menu.handlePlacement(true, true, cutAmber, level, learner.getInventory());
+			resultPacket(learner, menu, lockedState);
+			helper.assertTrue(menu.getCarried().isEmpty(), "a packet targeting the hidden result cannot take it");
+			helper.assertValueEqual(ManaService.centi(learner), 500, "all denied attempts are free");
+
+			Knowledge.study(learner, Knowledge.SERPENTINE);
+			resultPacket(learner, menu, lockedState);
+			helper.assertTrue(menu.getSlot(MAGIC_RESULT).getItem().is(VeldarItems.CUT_AMBER), "the fifth sample publishes the offer");
+			resultPacket(learner, menu, lockedState);
+			helper.assertTrue(menu.getCarried().isEmpty(), "replaying the locked state cannot take the new offer");
+			helper.assertValueEqual(ManaService.centi(learner), 500, "stale packets spend no Ether");
+			helper.assertValueEqual(menu.getSlot(GRID).getItem().getCount(), 2, "denied placement and packets preserve the grid");
+			helper.assertValueEqual(menu.getSlot(CRYSTAL).getItem().getCount(), 10, "denied placement and packets preserve the socket");
+
+			other.broadcastChanges();
+			helper.assertFalse(other.hasMagicPreview(), "the shared inventory does not share the learner's knowledge");
+			helper.assertTrue(menu.quickMoveStack(novice, MAGIC_RESULT).isEmpty(), "another player cannot use the learner's menu");
+			resultPacket(novice, other, other.getStateId());
+			other.clicked(MAGIC_RESULT, 1, ContainerInput.PICKUP, novice);
+			other.clicked(MAGIC_RESULT, 0, ContainerInput.SWAP, novice);
+			other.clicked(MAGIC_RESULT, 1, ContainerInput.THROW, novice);
+			helper.assertTrue(other.getCarried().isEmpty() && novice.getInventory().countItem(VeldarItems.CUT_AMBER) == 0,
+				"the novice takes nothing by packet, right click, hotbar swap or throw");
+			helper.assertValueEqual(ManaService.centi(novice), 500, "the novice spends no Ether");
+
+			resultPacket(learner, menu, menu.getStateId());
+			helper.assertTrue(ItemStack.matches(menu.getCarried(), new ItemStack(VeldarItems.CUT_AMBER)),
+				"the current offer delivers the authentic cut crystal");
+			helper.assertValueEqual(ManaService.centi(learner), 400, "only the successful attempt costs Ether");
+			helper.assertValueEqual(menu.getSlot(GRID).getItem().getCount(), 1, "only the successful attempt consumed a grid shard");
+			helper.assertValueEqual(menu.getSlot(CRYSTAL).getItem().getCount(), 5, "only the successful attempt consumed socket shards");
+		} finally {
+			second.leave();
+			first.leave();
 		}
 		helper.succeed();
 	}

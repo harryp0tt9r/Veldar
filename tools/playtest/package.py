@@ -1,4 +1,4 @@
-"""Package the verified Gradle artifact for the second playtest."""
+"""Package the verified Gradle artifact for the local playtest."""
 
 import argparse
 import json
@@ -87,7 +87,7 @@ def main():
         if (api["id"], api["version"]) != ("fabric-api", fabric):
             parser.error(f"{api_paths[0]} has unexpected Fabric API metadata")
 
-    readme = f"""# Veldar {version} · Вторая игра с друзьями
+    readme = f"""# Veldar {version} · Свод 0.5 · Игра с друзьями
 
 Minecraft Java Edition {minecraft}, Java 25, Fabric Loader {loader}, Fabric API {fabric}.
 Сетевой протокол `{protocol}`. Проверенная ревизия `{revision}`.
@@ -108,6 +108,8 @@ Minecraft Java Edition {minecraft}, Java 25, Fabric Loader {loader}, Fabric API 
     entries = {
         "README.md": readme.encode(),
         "CHECKLIST.md": (ROOT / CHECKLIST).read_bytes(),
+        **{name: (ROOT / "docs" / name).read_bytes() for name in
+           ("IZBORNIK_0.5.2.md", "IZBORNIK_0.5.3.md")},
         "SHA256SUMS": checksums.encode(),
         **mods,
     }

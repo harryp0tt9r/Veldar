@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "facing=north,part=legacy": {
+      "model": "veldar:block/research_table"
+    },
+    "facing=north,part=left": {
+      "model": "veldar:block/research_desk_left"
+    },
+    "facing=north,part=right": {
+      "model": "veldar:block/research_desk_right"
+    },
+    "facing=east,part=legacy": {
+      "model": "veldar:block/research_table",
+      "y": 90
+    },
+    "facing=east,part=left": {
+      "model": "veldar:block/research_desk_left",
+      "y": 90
+    },
+    "facing=east,part=right": {
+      "model": "veldar:block/research_desk_right",
+      "y": 90
+    },
+    "facing=south,part=legacy": {
+      "model": "veldar:block/research_table",
+      "y": 180
+    },
+    "facing=south,part=left": {
+      "model": "veldar:block/research_desk_left",
+      "y": 180
+    },
+    "facing=south,part=right": {
+      "model": "veldar:block/research_desk_right",
+      "y": 180
+    },
+    "facing=west,part=legacy": {
+      "model": "veldar:block/research_table",
+      "y": 270
+    },
+    "facing=west,part=left": {
+      "model": "veldar:block/research_desk_left",
+      "y": 270
+    },
+    "facing=west,part=right": {
+      "model": "veldar:block/research_desk_right",
+      "y": 270
+    }
+  }
+}

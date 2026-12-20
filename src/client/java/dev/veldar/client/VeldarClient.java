@@ -16,6 +16,9 @@ import dev.veldar.crafting.CraftingStations;
 import dev.veldar.crafting.CrystalChargerRenderer;
 import dev.veldar.crafting.FoundryScreen;
 import dev.veldar.crafting.WorkbenchScreen;
+import dev.veldar.izbornik.BookScreen;
+import dev.veldar.izbornik.Izbornik;
+import dev.veldar.izbornik.ResearchTableScreen;
 import dev.veldar.crucible.CrucibleBlockEntities;
 import dev.veldar.crucible.CrucibleRenderer;
 import dev.veldar.crucible.PedestalRenderer;
@@ -37,6 +40,8 @@ public class VeldarClient implements ClientModInitializer {
 		ArtifactTooltip.register();
 		MenuScreens.register(CraftingStations.FOUNDRY_MENU, FoundryScreen::new);
 		MenuScreens.register(CraftingStations.WORKBENCH_MENU, WorkbenchScreen::new);
+		MenuScreens.register(Izbornik.TABLE_MENU, ResearchTableScreen::new);
+		MenuScreens.register(Izbornik.BOOK_MENU, BookScreen::new);
 		InfusionTooltip.register();
 		VoidTerrainModels.register();
 		ObeliskRenderer.registerOutline();

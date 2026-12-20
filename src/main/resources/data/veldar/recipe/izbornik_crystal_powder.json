@@ -1,0 +1,11 @@
+{
+  "type": "veldar:magical_workbench",
+  "materials": [
+    { "ingredient": "minecraft:sand" }
+  ],
+  "crystals": [
+    { "ingredient": "veldar:rock_crystal_shard" }
+  ],
+  "result": { "id": "veldar:crystal_powder", "count": 2 },
+  "ether_centi": 100
+}

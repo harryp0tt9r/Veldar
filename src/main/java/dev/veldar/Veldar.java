@@ -43,6 +43,9 @@ import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.izbornik.GuardSign;
+import dev.veldar.izbornik.Izbornik;
+import dev.veldar.izbornik.Knowledge;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
@@ -103,6 +106,9 @@ public class Veldar implements ModInitializer {
 		CrystalLoot.init();
 		CrucibleBlockEntities.init();
 		CraftingStations.init();
+		Knowledge.init();
+		Izbornik.init();
+		GuardSign.init();
 		// The table holds the registered items
 		Masters.bootstrap();
 		VeldarCreativeTab.init();

@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 
 import dev.veldar.Veldar;
 import dev.veldar.crystal.CrystalKind;
+import dev.veldar.izbornik.Izbornik;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 
@@ -63,6 +64,8 @@ public final class VeldarCreativeTab {
 				}
 				for (Svetets lamp : Svetets.values()) output.accept(lamp.item());
 				output.accept(VeldarItems.CLEANSING_FLOWER);
+				output.accept(Izbornik.BOOK);
+				output.accept(Izbornik.TABLE_ITEM);
 			})
 			.build());
 	}

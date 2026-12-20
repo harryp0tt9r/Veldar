@@ -97,6 +97,7 @@ import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.izbornik.Izbornik;
 import dev.veldar.item.VeldarTags;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterItems;
@@ -685,7 +686,7 @@ public class MasterItemsGameTest {
 		int worldCrystals = crafting + craftingItems.size();
 		int lamps = worldCrystals + 10;
 		int flowers = lamps + Svetets.values().length;
-		helper.assertValueEqual(items.size(), flowers + 1, Component.literal("ritual blocks, masters, crafting items, crystals, lamps and flower"));
+		helper.assertValueEqual(items.size(), flowers + 3, Component.literal("ritual blocks, masters, crafting items, crystals, lamps, flower and research tools"));
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
 		helper.assertTrue(items.get(1).is(VeldarItems.CRUCIBLE), "the crucible comes second");
 		helper.assertTrue(items.get(2).is(VeldarItems.PEDESTAL), "the pedestal comes third");
@@ -714,6 +715,8 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(items.subList(lamps, flowers).stream().map(ItemStack::getItem).toList(),
 			Arrays.stream(Svetets.values()).map(Svetets::item).toList(), Component.literal("Svettsy follow the world crystals"));
 		helper.assertTrue(items.get(flowers).is(VeldarItems.CLEANSING_FLOWER), "the cleansing flower follows the lamps");
+		helper.assertTrue(items.get(flowers + 1).is(Izbornik.BOOK), "the Izbornik follows the flower");
+		helper.assertTrue(items.get(flowers + 2).is(Izbornik.TABLE_ITEM), "the research table follows the Izbornik");
 		helper.assertTrue(asset("items/veladium_ingot.json") && asset("models/item/veladium_ingot.json")
 			&& asset("textures/item/veladium_ingot.png"), "the ingot has its complete visual resources");
 		helper.succeed();

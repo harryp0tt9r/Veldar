@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " P ",
+    "WWW",
+    "S S"
+  ],
+  "key": {
+    "P": "minecraft:paper",
+    "W": "#minecraft:planks",
+    "S": "minecraft:stick"
+  },
+  "result": {
+    "id": "veldar:research_table",
+    "count": 1
+  }
+}

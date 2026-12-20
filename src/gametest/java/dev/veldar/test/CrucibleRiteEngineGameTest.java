@@ -15,11 +15,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -32,16 +36,102 @@ import dev.veldar.crystal.CrystalKind;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.izbornik.BookMenu;
+import dev.veldar.izbornik.Izbornik;
+import dev.veldar.izbornik.Journal;
+import dev.veldar.izbornik.Knowledge;
+import dev.veldar.izbornik.ResearchTableBlock;
+import dev.veldar.izbornik.ResearchTableMenu;
 import dev.veldar.mana.ManaService;
 import dev.veldar.rite.crucible.CrucibleRiteCatalog;
 import dev.veldar.rite.crucible.CrucibleRiteReserve;
 import dev.veldar.rite.crucible.CrucibleRiteRules;
 import dev.veldar.rite.crucible.CrucibleRiteService;
+import dev.veldar.sensitive.SensitiveKind;
 
 public final class CrucibleRiteEngineGameTest {
 	private static final BlockPos CENTRE = new BlockPos(5, 1, 5);
 	private static final List<String> MASTERS = List.of("iron_heart", "night_hag", "storm_petrel", "starfall", "dry_wind",
 		"snake_tongue", "great_serpent", "windfall", "earth_rumble", "lodestar");
+
+	@GameTest
+	public void survivalResearchAndTwoSensitiveVictoriesSupplyStageTwo(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var connection = TestUtil.connect(helper);
+			var owner = connection.player();
+			owner.setGameMode(GameType.SURVIVAL);
+			try {
+				var book = new ItemStack(Izbornik.BOOK);
+				var desk = new BlockPos(2, 1, 2);
+				// Fixture supplies the crafted book, desk, and first research sample.
+				helper.setBlock(desk, ResearchTableBlock.state(Direction.NORTH, ResearchTableBlock.Part.LEFT));
+				helper.setBlock(desk.east(), ResearchTableBlock.state(Direction.NORTH, ResearchTableBlock.Part.RIGHT));
+				var level = helper.getLevel();
+				var deskPos = helper.absolutePos(desk);
+				owner.openMenu(level.getBlockState(deskPos).getMenuProvider(level, deskPos)).orElseThrow();
+				var research = (ResearchTableMenu) owner.containerMenu;
+				research.getSlot(0).set(book);
+				research.getSlot(ResearchTableMenu.FIRST_SAMPLE).set(new ItemStack(Items.OAK_LEAVES));
+				helper.assertTrue(research.clickMenuButton(owner, ResearchTableMenu.STUDY_BUTTON), "survival research commits");
+				helper.assertValueEqual(Knowledge.samples(owner), Knowledge.LEAVES, "research is recorded");
+				var studiedBook = research.getSlot(0).remove(1);
+				owner.closeContainer();
+				Vec3 combat = helper.absoluteVec(new Vec3(3.5, 1, 4.5));
+				owner.snapTo(combat.x, combat.y, combat.z);
+				owner.setItemInHand(InteractionHand.MAIN_HAND, studiedBook);
+				studiedBook.use(level, owner, InteractionHand.MAIN_HAND);
+				var journal = (BookMenu) owner.containerMenu;
+				helper.assertFalse(journal.sensitive(), "field observation starts locked");
+				helper.assertValueEqual(owner.getInventory().countItem(VeldarItems.RISEN_ASH), 0, "no ash issued by fixture");
+				var spawn = helper.absoluteVec(new Vec3(4.5, 1, 4.5));
+				for (int victory = 1; victory <= 2; victory++) {
+					// The fixture stages mobs and a lethal player-credited blow. Loot uses the live death path.
+					var mob = SensitiveKind.FACELESS.type().create(level, EntitySpawnReason.NATURAL);
+					mob.setNoAi(true);
+					mob.setPos(spawn);
+					level.addFreshEntity(mob);
+					try {
+						mob.tickCount = 10;
+						mob.tick();
+						journal.broadcastChanges();
+						helper.assertTrue(journal.sensitive(), "real encounter opens the field observation");
+						helper.assertTrue(journal.clickMenuButton(owner, Journal.ENCOUNTER), "field observation is bookmarkable");
+						helper.assertTrue(mob.hurtServer(level, level.damageSources().playerAttack(owner), 500)
+							&& !mob.isAlive(), "player defeats the Sensitive mob");
+						for (ItemEntity drop : level.getEntitiesOfClass(ItemEntity.class, new AABB(mob.blockPosition()).inflate(1))) {
+							drop.setNoPickUpDelay();
+							drop.playerTouch(owner);
+						}
+						helper.assertValueEqual(owner.getInventory().countItem(VeldarItems.RISEN_ASH), victory,
+							"each victory is the sole source of one ash");
+					} finally {
+						mob.discard();
+					}
+				}
+				owner.closeContainer();
+				ItemStack earned = ItemStack.EMPTY;
+				for (int slot = 0; slot < owner.getInventory().getContainerSize(); slot++) {
+					if (owner.getInventory().getItem(slot).is(VeldarItems.RISEN_ASH)) {
+						earned = owner.getInventory().removeItem(slot, 2);
+						break;
+					}
+				}
+				helper.assertValueEqual(earned.getCount(), 2, "the two looted ash form the ritual offering");
+				// The rite fixture supplies the genuine first-stage item, reserve, Ether and all non-ash costs.
+				try (Scene scene = new Scene(helper, "iron_heart", 30, 2, owner, null)) {
+					scene.useShippedRite(earned);
+					var memory = CrucibleTestUtil.pedestal(helper, CENTRE.south(2));
+					helper.assertValueEqual(memory.getItem().getCount(), 2, "Memory holds the looted ash");
+					scene.startAndComplete();
+					helper.assertTrue(memory.getItem().isEmpty(), "the rite consumes both looted ash");
+					helper.assertValueEqual(scene.entry().stage(), 2, "the same player attains stage II");
+				}
+			} finally {
+				connection.leave();
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
 
 	@GameTest
 	public void allTenSoloStageTwoSmokeAndExactStacks(GameTestHelper helper) {
@@ -885,6 +975,10 @@ public final class CrucibleRiteEngineGameTest {
 		}
 
 		private void useShippedRite() {
+			useShippedRite(ItemStack.EMPTY);
+		}
+
+		private void useShippedRite(ItemStack earnedMemory) {
 			var step = dev.veldar.ritual.Rituals.stage2(TestUtil.id(master)).orElseThrow();
 			List<Direction> directions = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
 			for (int i = 0; i < 4; i++) {
@@ -895,10 +989,13 @@ public final class CrucibleRiteEngineGameTest {
 				helper.assertTrue(pedestal.getItem().isEmpty(), "taking the old offering empties the pedestal");
 				owner.getInventory().clearContent();
 				var requirement = step.requirement(directions.get(i));
-				owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, shippedStack(requirement));
+				boolean useEarnedMemory = directions.get(i) == Direction.SOUTH && !earnedMemory.isEmpty();
+				ItemStack offering = useEarnedMemory ? earnedMemory : shippedStack(requirement);
+				int expectedCount = useEarnedMemory ? requirement.count() : requirement.count() + 2;
+				owner.setItemInHand(InteractionHand.MAIN_HAND, offering);
 				helper.assertTrue(CrucibleTestUtil.click(helper, owner, relative).consumesAction(), "shipped offering placed by hand");
 				helper.assertTrue(owner.getMainHandItem().isEmpty(), "complete shipped offering leaves the hand");
-				helper.assertValueEqual(pedestal.getItem().getCount(), requirement.count() + 2,
+				helper.assertValueEqual(pedestal.getItem().getCount(), expectedCount,
 					Component.literal("shipped offering count placed without direct mutation"));
 			}
 			owner.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, reserve30Growth());

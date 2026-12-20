@@ -11,9 +11,16 @@
 		"ItemRenderLayerAccessor",
 		"AbstractClientPlayerMixin",
 		"FirstPersonHandsAndItemsMixin",
+		"ReaderExtractionMixin",
+		"ReaderArmsMixin",
+		"ReaderItemLayerMixin",
+		"ReaderHandsMixin",
+		"ReaderHudMixin",
 		"StarRoadCameraMixin",
 		"StarRoadPositionMixin",
 		"GuiGraphicsExtractorMixin",
+		"BookGraphicsAccessor",
+		"BookItemInkMixin",
 		"VoidTerrainUpdateMixin"
 	],
 	"injectors": {

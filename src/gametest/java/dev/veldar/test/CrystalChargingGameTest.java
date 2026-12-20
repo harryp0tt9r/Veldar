@@ -28,6 +28,7 @@ import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.izbornik.Knowledge;
 import dev.veldar.mana.ManaService;
 
 public final class CrystalChargingGameTest {
@@ -44,6 +45,7 @@ public final class CrystalChargingGameTest {
 			var player = connection.player();
 			player.openMenu((MenuProvider) helper.getLevel().getBlockEntity(helper.absolutePos(STATION))).orElseThrow();
 			var menu = (WorkbenchMenu) player.containerMenu;
+			Knowledge.study(player, Knowledge.CUTTING);
 			for (CrystalKind kind : CrystalKind.values()) {
 				Item shard = kind.shard();
 				Item wrongShard = kind == CrystalKind.AMBER ? CrystalKind.MORION.shard() : CrystalKind.AMBER.shard();

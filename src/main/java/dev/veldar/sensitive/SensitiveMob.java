@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 import dev.veldar.fx.VeldarSound;
+import dev.veldar.izbornik.Knowledge;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -406,6 +407,7 @@ public class SensitiveMob extends PathfinderMob {
 			updateCrawlerTarget();
 			tryCrawlerPursuit(level);
 		}
+		if (isAlive() && !isLostDefender() && tickCount % 10 == 0) recordEncounter(level);
 		int ticks = remainingReaction(level);
 		entityData.set(REACTION, ticks);
 		if (kind == SensitiveKind.WATCHMAN && ticks > 0 && pulseOrigin != null) updateWatchmanPulseYaw(pulseOrigin);
@@ -413,6 +415,15 @@ public class SensitiveMob extends PathfinderMob {
 		if (ticks == 0 && (!investigates || !withinInvestigationWindow())) {
 			pulseOrigin = null;
 			pulseCaster = null;
+		}
+	}
+
+	private void recordEncounter(ServerLevel level) {
+		for (ServerPlayer player : level.players()) {
+			if (player.isAlive() && !player.isSpectator() && !Knowledge.sensitive(player)
+					&& distanceToSqr(player) <= 12 * 12 && player.hasLineOfSight(this)) {
+				Knowledge.observeSensitive(player);
+			}
 		}
 	}
 
