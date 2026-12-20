@@ -109,13 +109,13 @@ public class BindweedGameTest {
 		}, "great_serpent", "dry_wind");
 	}
 
-	@GameTest(setupTicks = 7)
+	@GameTest(setupTicks = 7, padding = 48)
 	public void unknownAndUnaffordableLeaveManaAndLockUntouchedThenXAlwaysReleases(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer player = miner(helper, 2);
 			try (BlockScene scene = new BlockScene(helper)) {
-				tunnel(scene, 10);
-				scene.set(10, 1, 2, Blocks.IRON_ORE);
+				tunnel(scene, 6);
+				scene.set(6, 1, 2, Blocks.IRON_ORE);
 				helper.assertValueEqual(target(player, true, "gold").status(), Status.ORE_UNAVAILABLE, "unknown gold is rejected on write");
 				// A choice made earlier under a different loadout may still be in the player save.
 				player.setAttached(VeldarAttachments.BINDWEED_TARGET, "gold");

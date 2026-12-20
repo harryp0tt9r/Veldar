@@ -59,9 +59,9 @@ public final class LightPillar {
 		ACTIVE.add(new Pillar(level.dimension(), base, clock.applyAsLong(level.getServer())));
 	}
 
-	// How many pillars burn now (tests)
-	public static int active() {
-		return ACTIVE.size();
+	// How many pillars burn at this rite's centre (tests)
+	public static long activeAt(ServerLevel level, Vec3 base) {
+		return ACTIVE.stream().filter(pillar -> pillar.level().equals(level.dimension()) && pillar.base().equals(base)).count();
 	}
 
 	public static void clear() {

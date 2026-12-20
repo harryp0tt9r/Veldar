@@ -4,6 +4,7 @@ import dev.veldar.sign.Feedback;
 import dev.veldar.sign.SignService;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -425,7 +426,7 @@ public class EtherRiteGameTest {
 			helper.assertTrue(signs.sign(p, Feedback.RITE.id) == null, "the countdown ends");
 			helper.assertValueEqual(signs.sign(p, Feedback.DONE.id).number(), 18, Component.literal("the new reserve"));
 			helper.assertTrue(CueLog.heard(p).isEmpty(), "and no cue");
-			helper.assertValueEqual(LightPillar.active(), 1, Component.literal("a light pillar is lit"));
+			helper.assertValueEqual(LightPillar.activeAt(s.level, Vec3.atBottomCenterOf(s.centre)), 1L, Component.literal("a light pillar is lit"));
 			helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
 				.anyMatch(packet -> packet.getSound().value().location().equals(VeldarSound.RITE_FINISH.id())), "and a sound");
 			// It does not count again after the hold
@@ -505,7 +506,7 @@ public class EtherRiteGameTest {
 			s.click(p);
 			s.tick(300);
 			helper.assertValueEqual(ManaRules.reserve(p), 18, Component.literal("still 18"));
-			helper.assertValueEqual(LightPillar.active(), 1, Component.literal("one pillar only"));
+			helper.assertValueEqual(LightPillar.activeAt(s.level, Vec3.atBottomCenterOf(s.centre)), 1L, Component.literal("one pillar only"));
 		}
 		helper.succeed();
 	}
@@ -557,7 +558,7 @@ public class EtherRiteGameTest {
 			helper.assertValueEqual(CueLog.heard(p), List.of(Cue.INTERRUPT), Component.literal("the break sounds"));
 			s.tick(300);
 			helper.assertTrue(!done(p) && ManaService.centi(p) == 700 && ManaRules.reserve(p) == 10, "nothing given, nothing spent");
-			helper.assertValueEqual(LightPillar.active(), 0, Component.literal("no pillar"));
+			helper.assertValueEqual(LightPillar.activeAt(s.level, Vec3.atBottomCenterOf(s.centre)), 0L, Component.literal("no pillar"));
 
 			// Exactly three blocks is within reach
 			p.snapTo(s.centre.getX() + 0.5, s.centre.getY(), s.centre.getZ() + 1.5);
@@ -860,7 +861,7 @@ public class EtherRiteGameTest {
 				double top = all.stream().mapToDouble(ClientboundLevelParticlesPacket::y).max().orElse(0.0);
 				double bottom = all.stream().mapToDouble(ClientboundLevelParticlesPacket::y).min().orElse(0.0);
 				helper.assertTrue(bottom < s.centre.getY() + 1.0 && top > s.centre.getY() + 20.0, "it climbs from the fire to a column: " + bottom + " to " + top);
-				helper.assertValueEqual(LightPillar.active(), 0, Component.literal("and is out after three seconds"));
+				helper.assertValueEqual(LightPillar.activeAt(s.level, Vec3.atBottomCenterOf(s.centre)), 0L, Component.literal("and is out after three seconds"));
 				helper.assertTrue(all.stream().allMatch(packet -> Math.hypot(packet.x() - (s.centre.getX() + 0.5), packet.z() - (s.centre.getZ() + 0.5)) < 1.0), "over the centre of the campfire");
 			} finally {
 				LightPillar.setClock(before);
@@ -1050,12 +1051,23 @@ public class EtherRiteGameTest {
 		helper.succeed();
 	}
 
-	@GameTest(maxTicks = 80)
+	@GameTest(maxTicks = 140)
 	public void abyssChecksHeightLightAndInventoryOffering(GameTestHelper helper) {
+		EtherRite rite = EtherRites.byOrder(3).orElseThrow();
 		Scene s = new Scene(helper, false, false, BASIN_CENTRE);
 		BlockPos centre = new BlockPos(s.centre.getX(), -17, s.centre.getZ());
+		Map<BlockPos, BlockState> original = new LinkedHashMap<>();
+		Runnable cleanup = () -> {
+			try {
+				s.close();
+			} finally {
+				original.forEach(s.level::setBlockAndUpdate);
+			}
+		};
+		helper.runBeforeTestEnd(cleanup);
 		// A sealed chamber allows exact block-light levels even in the flat, sunlit test world.
 		for (BlockPos pos : BlockPos.betweenClosed(centre.offset(-3, -1, -3), centre.offset(3, 3, 3))) {
+			original.put(pos.immutable(), s.level.getBlockState(pos));
 			int dx = Math.abs(pos.getX() - centre.getX());
 			int dz = Math.abs(pos.getZ() - centre.getZ());
 			int dy = pos.getY() - centre.getY();
@@ -1067,32 +1079,36 @@ public class EtherRiteGameTest {
 		// Two steps away so the catalyst masks the incoming block-light value at the intervening cell.
 		BlockPos lamp = centre.east().above();
 		s.put(lamp, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 6));
-		EtherRite rite = EtherRites.byOrder(3).orElseThrow();
-		helper.runAfterDelay(20, () -> {
-			try {
-				helper.assertValueEqual(s.level.getMaxLocalRawBrightness(centre), 6, Component.literal("vanilla reading includes the catalyst's own light"));
-				helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 6, Component.literal("level six source is two air steps away"));
-				helper.assertValueEqual(RiteStructure.check(s.level, centre, rite.pattern()), new RiteStructure.Missing(RiteStructure.Kind.LIGHT, -1), Component.literal("four light is too bright"));
-				s.put(centre.above(), Blocks.SCULK_CATALYST.defaultBlockState());
-				helper.assertTrue(RiteStructure.check(s.level, centre.above(), rite.pattern()).kind() == RiteStructure.Kind.HEIGHT, "Y = -16 is too high");
-				s.put(centre.above(), Blocks.AIR.defaultBlockState());
-				s.put(lamp, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 5));
-			} catch (RuntimeException | AssertionError e) {
-				s.close();
-				throw e;
-			}
-			helper.runAfterDelay(20, () -> {
-				try (s) {
-					helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 5, Component.literal("level five source is two air steps away"));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 6,
+				Component.literal("level six source is two air steps away")))
+			.thenExecute(() -> {
+				try {
+					helper.assertValueEqual(s.level.getMaxLocalRawBrightness(centre), 6, Component.literal("vanilla reading includes the catalyst's own light"));
+					helper.assertValueEqual(RiteStructure.check(s.level, centre, rite.pattern()), new RiteStructure.Missing(RiteStructure.Kind.LIGHT, -1), Component.literal("four light is too bright"));
+					s.put(centre.above(), Blocks.SCULK_CATALYST.defaultBlockState());
+					helper.assertTrue(RiteStructure.check(s.level, centre.above(), rite.pattern()).kind() == RiteStructure.Kind.HEIGHT, "Y = -16 is too high");
+					s.put(centre.above(), Blocks.AIR.defaultBlockState());
+					s.put(lamp, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 5));
+				} catch (RuntimeException | AssertionError e) {
+					cleanup.run();
+					throw e;
+				}
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(s.level.getBrightness(LightLayer.BLOCK, lamp), 5,
+				Component.literal("level five source is two air steps away")))
+			.thenExecute(() -> {
+				try {
 					helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()) == null, "three external light at Y = -17 is valid");
 					s.put(centre.north(2), Blocks.DEEPSLATE_TILES.defaultBlockState());
 					helper.assertTrue(RiteStructure.check(s.level, centre, rite.pattern()).kind() == RiteStructure.Kind.RING, "tiles do not replace bricks");
 					s.put(centre.north(2), Blocks.DEEPSLATE_BRICKS.defaultBlockState());
 					verifyAbyssPayment(s, centre);
+				} finally {
+					cleanup.run();
 				}
-				helper.succeed();
-			});
-		});
+			})
+			.thenSucceed();
 	}
 
 	private static void verifyAbyssPayment(Scene s, BlockPos centre) {

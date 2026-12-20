@@ -2,6 +2,7 @@ package dev.veldar.sensitive;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import dev.veldar.test.ObeliskTestUtil;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.test.TestUtil;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveManager;
 import eu.pb4.graves.grave.GraveState;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -227,7 +229,7 @@ public final class SensitiveSpawningGameTest {
 		}
 	}
 
-	@GameTest(maxTicks = 120, padding = 64)
+	@GameTest(maxTicks = 240, padding = 64)
 	public void crawlerUsesCaveSurfaceNightAndActiveObelisk(GameTestHelper helper) {
 		var level = helper.getLevel();
 		var server = level.getServer();
@@ -239,68 +241,86 @@ public final class SensitiveSpawningGameTest {
 		Map<BlockPos, BlockState> originalBlocks = new LinkedHashMap<>();
 		var connection = TestUtil.connect(level, Vec3.atBottomCenterOf(origin).add(0, 0, -30), "CrawlerHabitat");
 		var player = connection.player();
-		var chunk = ChunkPos.containing(obelisk);
-		// The cave can cross the test structure's chunk boundary while the player is 38 blocks north.
-		var caveChunk = ChunkPos.containing(cave);
+		var fixtureChunks = new LinkedHashSet<ChunkPos>();
+		for (BlockPos pos : List.of(origin, cave, outside, obelisk, soil, origin.north(30))) {
+			fixtureChunks.add(ChunkPos.containing(pos));
+		}
 		var chunks = level.getChunkSource();
+		var ticket = new TicketType(TicketType.NO_TIMEOUT,
+			TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION | TicketType.FLAG_KEEP_DIMENSION_ACTIVE);
+		int entityTickingRadius = 2;
 		Runnable cleanup = () -> {
 			try {
-				// Leaving destroys every grave owned by this test connection, including a failed placement.
+				// Leaving also removes the obelisk if the test fails before the final assertions.
 				connection.leave();
 			} finally {
 				try {
 					if (originalBlocks.containsKey(soil)) ObeliskCorruption.forgetGround(level, soil);
 					originalBlocks.forEach(level::setBlockAndUpdate);
 				} finally {
-					chunks.removeTicketWithRadius(TicketType.FORCED, chunk, 1);
-					chunks.removeTicketWithRadius(TicketType.FORCED, caveChunk, 1);
+					fixtureChunks.forEach(chunk -> chunks.removeTicketWithRadius(ticket, chunk, entityTickingRadius));
 				}
 			}
 		};
-		boolean scheduled = false;
+		helper.runBeforeTestEnd(cleanup);
 		try {
-			chunks.addTicketWithRadius(TicketType.FORCED, chunk, 1);
-			chunks.addTicketWithRadius(TicketType.FORCED, caveChunk, 1);
+			fixtureChunks.forEach(chunk -> chunks.addTicketWithRadius(ticket, chunk, entityTickingRadius));
 			player.setGameMode(GameType.SURVIVAL);
 			for (BlockPos pos : List.of(origin, outside, origin.north(30))) {
 				placeFixtureBlock(level, originalBlocks, pos.below(), Blocks.STONE.defaultBlockState());
+				placeFixtureBlock(level, originalBlocks, pos, Blocks.AIR.defaultBlockState());
 			}
 			for (BlockPos pos : BlockPos.betweenClosed(cave.offset(-2, -1, -2), cave.offset(2, 2, 2))) {
-				if (pos.getY() == cave.getY() - 1 || pos.getY() == cave.getY() + 2
-					|| Math.abs(pos.getX() - cave.getX()) == 2 || Math.abs(pos.getZ() - cave.getZ()) == 2) {
-					placeFixtureBlock(level, originalBlocks, pos, Blocks.STONE.defaultBlockState());
-				}
+				boolean shell = pos.getY() == cave.getY() - 1 || pos.getY() == cave.getY() + 2
+					|| Math.abs(pos.getX() - cave.getX()) == 2 || Math.abs(pos.getZ() - cave.getZ()) == 2;
+				placeFixtureBlock(level, originalBlocks, pos, (shell ? Blocks.STONE : Blocks.AIR).defaultBlockState());
 			}
 			placeFixtureBlock(level, originalBlocks, soil, Blocks.ROOTED_DIRT.defaultBlockState());
+			placeFixtureBlock(level, originalBlocks, soil.above(), Blocks.AIR.defaultBlockState());
 			originalBlocks.put(obelisk, level.getBlockState(obelisk));
 			originalBlocks.put(obelisk.above(), level.getBlockState(obelisk.above()));
-			var grave = ObeliskTestUtil.make(level, player, obelisk, level.getGameTime() - 36_000, new ItemStack(Items.APPLE));
-			grave.enableEngine();
-			helper.assertTrue(GraveManager.INSTANCE.checkFresh(server, grave) && grave.getState() == GraveState.ROOTED,
-				"the obelisk roots before it has blackened any ground");
-			assertCrawlerSite(helper, origin, player, 6_000, false, "daylight surface without powered ground");
-			assertCrawlerSite(helper, origin, player, 18_000, true, "nighttime surface");
-
-			helper.startSequence().thenIdle(60).thenExecute(() -> {
-				try {
-					helper.assertTrue(level.getBrightness(LightLayer.SKY, cave) < 8, "cave lighting settled");
-					helper.assertTrue(level.getBlockState(soil).is(VeldarBlocks.BLACKENED_EARTH), "the obelisk blackened nearby soil");
-					assertCrawlerSite(helper, cave, player, 6_000, true, "dark cave during daylight");
-					assertCrawlerSite(helper, origin, player, 6_000, true, "48 blocks from an active obelisk");
-					assertCrawlerSite(helper, outside, player, 6_000, false, "49 blocks from an active obelisk");
-					assertFolderSpawn(helper, origin, player, true);
-					assertFolderSpawn(helper, outside, player, false);
-					ObeliskCorruption.cleanse(level, grave);
-					assertCrawlerSite(helper, origin, player, 6_000, false, "48 blocks from a cleansed obelisk");
-					assertFolderSpawn(helper, origin, player, false);
-				} finally {
-					cleanup.run();
-				}
-			}).thenSucceed();
-			scheduled = true;
-		} finally {
-			if (!scheduled) cleanup.run();
+		} catch (RuntimeException | Error failure) {
+			cleanup.run();
+			throw failure;
 		}
+		var source = new Grave[1];
+		helper.startSequence().thenWaitUntil(() -> {
+			for (BlockPos pos : List.of(origin, outside, cave)) {
+				helper.assertTrue(level.isPositionEntityTicking(pos), "fixture spawn position is entity ticking: " + pos);
+			}
+			helper.assertTrue(ObeliskCorruption.ticking(level, obelisk) && ObeliskCorruption.ticking(level, soil),
+				"the obelisk and its soil are ticking");
+		}).thenExecute(() -> {
+			try {
+				assertCrawlerSite(helper, origin, player, 6_000, false, "daylight surface without powered ground");
+				assertCrawlerSite(helper, origin, player, 18_000, true, "nighttime surface");
+				var grave = ObeliskTestUtil.make(level, player, obelisk, level.getGameTime() - 36_000, new ItemStack(Items.APPLE));
+				source[0] = grave;
+				grave.enableEngine();
+				helper.assertTrue(GraveManager.INSTANCE.checkFresh(server, grave) && grave.getState() == GraveState.ROOTED,
+					"the obelisk roots before it has blackened any ground");
+			} catch (RuntimeException | Error failure) {
+				cleanup.run();
+				throw failure;
+			}
+		}).thenWaitUntil(() -> {
+			helper.assertTrue(level.getBrightness(LightLayer.SKY, cave) < 8
+				&& level.getBrightness(LightLayer.BLOCK, cave) <= 7, "cave lighting settled");
+			helper.assertTrue(level.getBlockState(soil).is(VeldarBlocks.BLACKENED_EARTH), "the obelisk blackened nearby soil");
+		}).thenExecute(() -> {
+			try {
+				assertCrawlerSite(helper, cave, player, 6_000, true, "dark cave during daylight");
+				assertCrawlerSite(helper, origin, player, 6_000, true, "48 blocks from an active obelisk");
+				assertCrawlerSite(helper, outside, player, 6_000, false, "49 blocks from an active obelisk");
+				assertFolderSpawn(helper, origin, player, true);
+				assertFolderSpawn(helper, outside, player, false);
+				ObeliskCorruption.cleanse(level, source[0]);
+				assertCrawlerSite(helper, origin, player, 6_000, false, "48 blocks from a cleansed obelisk");
+				assertFolderSpawn(helper, origin, player, false);
+			} finally {
+				cleanup.run();
+			}
+		}).thenSucceed();
 	}
 
 	private static void placeFixtureBlock(ServerLevel level, Map<BlockPos, BlockState> originals, BlockPos pos, BlockState state) {
@@ -323,6 +343,7 @@ public final class SensitiveSpawningGameTest {
 		var oldPoint = hearth.point();
 		var oldKeeper = hearth.keeper();
 		var feet = Vec3.atBottomCenterOf(pos);
+		var savedPosition = player.position();
 		try {
 			clocks.setTotalTicks(clock, time);
 			level.updateSkyBrightness();
@@ -342,7 +363,7 @@ public final class SensitiveSpawningGameTest {
 				}
 			}
 		} finally {
-			player.snapTo(feet.add(0, 0, -30));
+			player.snapTo(savedPosition);
 			hearth.restore(oldPoint, oldKeeper);
 			rules.set(GameRules.SPAWN_MONSTERS, monsters, server);
 			rules.set(GameRules.SPAWN_MOBS, mobSpawning, server);

@@ -294,7 +294,7 @@ public final class SensitiveMobGameTest {
 		}
 	}
 
-	@GameTest(maxTicks = 75)
+	@GameTest(maxTicks = 75, padding = 24)
 	public void watchmanSidestepAvoidsStrikeWhileSecondPulseTurnsPlates(GameTestHelper helper) {
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(7, 0, 6))) {
 			helper.setBlock(pos, Blocks.STONE);
