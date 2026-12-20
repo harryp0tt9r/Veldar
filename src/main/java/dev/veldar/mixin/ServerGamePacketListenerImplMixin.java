@@ -12,7 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
-import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.PositionMoveRotation;
@@ -67,13 +66,6 @@ public abstract class ServerGamePacketListenerImplMixin {
 		ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
 		if (CatchFall.leapMoved(player)) BeatenPath.breakSteps(player);
 		else Waymarks.moved(player);
-	}
-
-	@Inject(method = "handlePlayerInput", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/server/level/ServerPlayer;setLastClientInput(Lnet/minecraft/world/entity/player/Input;)V"))
-	private void veldar$jumpOnStarRoad(ServerboundPlayerInputPacket packet, CallbackInfo ci) {
-		ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
-		if (packet.input().jump() && !player.getLastClientInput().jump()) StarRoad.jump(player);
 	}
 
 	@Inject(method = "teleport(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;)V", at = @At("TAIL"))

@@ -416,6 +416,7 @@ public final class CatchFall {
 			fall.lastRaw = player.fallDistance;
 			FALLS.put(id, fall);
 		}
+		if (StarRoad.flying(player)) return;
 		boolean grounded = player.onGround();
 		fall.groundedRun = grounded ? fall.groundedRun + 1 : 0;
 		double dropped = fall.lastY - y;
@@ -484,34 +485,37 @@ public final class CatchFall {
 	 */
 	private static void lookahead(ServerPlayer player, Fall fall, double dropped, long now) {
 		CatchFallRules rules = rules();
-		Vec3 pad = nearestPad(player, rules.padRadius(), -LOOKAHEAD, OVER_FEET);
+		Pad pad = nearestPad(player, rules.padRadius(), -LOOKAHEAD, OVER_FEET);
 		if (pad == null) return;
-		double gap = player.getY() - pad.y;
+		double gap = player.getY() - pad.position().y;
 		double next = (dropped + 0.08) * 0.98;
 		if (gap - next > 0.05) return;
-		double height = fall.peak - pad.y;
+		double height = fall.peak - pad.position().y;
 		if (height < rules.bounceMin() || now - fall.lastBounce < rules.bouncePause()) return;
 		bounce(player, fall, pad, height, now, rules);
 	}
 
-	// The marks of Подхват and Скок are independent of the permanent stars.
+	// The marks of Подхват and Скок are independent of the pinned stars.
 	private static boolean isPad(Mark mark) {
 		return mark.power().equals(POWER);
 	}
 
 	// The live Падучая the player is standing on (or has just landed on), null when none
-	private static @Nullable Vec3 padUnder(ServerPlayer player) {
+	private record Pad(Vec3 position, @Nullable UUID ordinaryOwner) {}
+
+	private static @Nullable Pad padUnder(ServerPlayer player) {
 		return nearestPad(player, rules().padRadius(), -UNDER_FEET, OVER_FEET);
 	}
 
-	private static @Nullable Vec3 nearestPad(ServerPlayer player, double radius, double minDy, double maxDy) {
+	private static @Nullable Pad nearestPad(ServerPlayer player, double radius, double minDy, double maxDy) {
 		Mark mark = TrailMemory.nearest(player.level(), player.getX(), player.getY(), player.getZ(), radius, minDy, maxDy, CatchFall::isPad);
-		Vec3 permanent = StarRoad.nearestPad(player, radius, minDy, maxDy);
-		if (mark == null) return permanent;
-		if (permanent == null) return mark.pos();
+		Vec3 pinned = StarRoad.nearestPad(player, radius, minDy, maxDy);
 		Vec3 feet = player.position();
-		return permanent.subtract(feet).horizontalDistanceSqr() < mark.pos().subtract(feet).horizontalDistanceSqr()
-			? permanent : mark.pos();
+		if (pinned != null && (mark == null
+			|| pinned.subtract(feet).horizontalDistanceSqr() < mark.pos().subtract(feet).horizontalDistanceSqr())) {
+			return new Pad(pinned, null);
+		}
+		return mark == null ? null : new Pad(mark.pos(), mark.owner());
 	}
 
 	/**
@@ -519,19 +523,24 @@ public final class CatchFall {
 	 * the upward speed is set with the horizontal speed the client last reported, and sent to him; the tossed mark runs for
 	 * the flight and tossExtra ticks more, at most tossMax. The measuring starts again from here.
 	 */
-	private static void bounce(ServerPlayer player, Fall fall, Vec3 pad, double height, long now, CatchFallRules rules) {
+	private static void bounce(ServerPlayer player, Fall fall, Pad pad, double height, long now, CatchFallRules rules) {
 		double speed = rules.bounceSpeed(height);
+		boolean road = !fall.tossed(now) && fall.pendingLeap == null && StarRoad.launch(player, pad.position(), pad.ordinaryOwner());
 		clearLeap(player, fall);
 		player.resetFallDistance();
-		Vec3 known = player.getKnownMovement();
-		double drift = Math.sqrt(known.x * known.x + known.z * known.z);
-		double scale = drift > MAX_DRIFT ? MAX_DRIFT / drift : 1.0;
-		player.connection.send(impulse(player, new Vec3(known.x * scale, speed, known.z * scale)));
-		fall.tossedUntil = now + Math.min(rules.tossMax(), flightTicks(speed) + rules.tossExtra());
+		if (road) {
+			fall.tossedUntil = now + StarRoad.FLIGHT_TICKS + rules.tossExtra();
+		} else {
+			Vec3 known = player.getKnownMovement();
+			double drift = Math.sqrt(known.x * known.x + known.z * known.z);
+			double scale = drift > MAX_DRIFT ? MAX_DRIFT / drift : 1.0;
+			player.connection.send(impulse(player, new Vec3(known.x * scale, speed, known.z * scale)));
+			fall.tossedUntil = now + Math.min(rules.tossMax(), flightTicks(speed) + rules.tossExtra());
+		}
 		fall.lastBounce = now;
 		fall.peak = player.getY();
 		fall.airborne = true;
-		chime(player.level(), pad, height);
+		chime(player.level(), pad.position(), height);
 	}
 
 	private static ClientboundSetEntityMotionPacket impulse(ServerPlayer player, Vec3 velocity) {
@@ -568,7 +577,7 @@ public final class CatchFall {
 	private static void landing(ServerPlayer player, Fall fall, double height, long now, boolean leap) {
 		CatchFallRules rules = rules();
 		if (!leap && height < Math.min(rules.bounceMin(), rules.landingSmall())) return;
-		Vec3 pad = padUnder(player);
+		Pad pad = padUnder(player);
 		if (pad != null && height >= rules.bounceMin() && now - fall.lastBounce >= rules.bouncePause()) {
 			bounce(player, fall, pad, height, now, rules);
 			return;
@@ -629,7 +638,8 @@ public final class CatchFall {
 		List<Mark> mine = marksOf(owner);
 		// Room for one more: the oldest fade
 		for (int i = 0; i <= mine.size() - rules.maxMarks(); i++) TrailMemory.fade(mine.get(i));
-		Mark mark = TrailMemory.place(level, owner.getUUID(), POWER, big ? BIG : SMALL, at, big ? rules.bigTicks() : rules.smallTicks());
+		Mark mark = TrailMemory.place(level, owner.getUUID(), POWER, big ? BIG : SMALL, at,
+			LoadoutService.sounding(owner, StarRoad.POWER) != null ? StarRoadData.LIFETIME : big ? rules.bigTicks() : rules.smallTicks());
 		syncSign(owner);
 		return mark;
 	}

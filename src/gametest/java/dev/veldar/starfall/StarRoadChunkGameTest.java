@@ -2,12 +2,15 @@ package dev.veldar.starfall;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,7 +24,9 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.master.MasterService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.reserve.ReserveSources;
 import dev.veldar.power.DispatchReport;
@@ -34,7 +39,7 @@ import dev.veldar.test.TestUtil;
 
 public final class StarRoadChunkGameTest {
 	@GameTest
-	public void permanentStarsSurviveRelogAndCostNothingToRemove(GameTestHelper helper) {
+	public void pinnedStarsReplaceOldestExpireAndCostNothingToRemove(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			TestUtil.Connected connection = TestUtil.connect(helper);
 			ServerPlayer player = connection.player();
@@ -48,28 +53,46 @@ public final class StarRoadChunkGameTest {
 				player.snapTo(feet.x, feet.y, feet.z);
 				ReserveSources.awardAnchor(player);
 				List<GlobalPos> expected = new ArrayList<>();
+				for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 1, 0), new BlockPos(7, 1, 2))) {
+					helper.setBlock(pos, Blocks.STONE);
+				}
 				for (int i = 0; i < 4; i++) {
 					BlockPos target = helper.absolutePos(new BlockPos(2 + i, 1, 1));
-					helper.getLevel().setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
 					player.lookAt(Anchor.EYES, Vec3.atBottomCenterOf(target.above()).add(0, -.01, 0));
 					CooldownService.resetAll(player);
 					ManaService.fill(player);
 					int before = ManaService.centi(player);
 					var report = KeyPressHandler.handle(player, PowerKey.H);
-					if (i < 3) {
-						helper.assertTrue(report.fired().contains(StarRoad.POWER), "H sets new owned star: " + report.steps());
-						helper.assertTrue(ManaService.centi(player) < before, "accepted placement pays");
-						expected.add(GlobalPos.of(player.level().dimension(), target));
-					} else {
-						helper.assertTrue(report.outcome(StarRoad.POWER).orElseThrow() == DispatchReport.Outcome.REFUSED,
-							"fourth placement refused");
-						helper.assertValueEqual(ManaService.centi(player), before, Component.literal("nothing spent at cap"));
-					}
+					helper.assertTrue(report.fired().contains(StarRoad.POWER), "H sets new owned star: " + report.steps());
+					helper.assertValueEqual(before - ManaService.centi(player), 1100, "placement costs 11 Ether");
+					helper.assertValueEqual(CooldownService.remainingTicks(player, StarRoad.POWER), 200, "placement locks for 10 s");
+					expected.add(GlobalPos.of(player.level().dimension(), target));
+					if (expected.size() > 3) expected.removeFirst();
 				}
+				CooldownService.resetAll(player);
+				ManaService.fill(player);
+				int mana = ManaService.centi(player);
+				helper.assertValueEqual(KeyPressHandler.handle(player, PowerKey.H).outcome(StarRoad.POWER).orElseThrow(),
+					DispatchReport.Outcome.REFUSED, "duplicate pin is refused");
+				helper.assertValueEqual(ManaService.centi(player), mana, "refusal costs nothing");
+				helper.assertTrue(CooldownService.ready(player, StarRoad.POWER), "refusal starts no lock");
 				var roundtrip = StarRoadData.CODEC.parse(JsonOps.INSTANCE,
 					StarRoadData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow()).getOrThrow();
-				helper.assertValueEqual(data.stars(owner), expected, "all three stars mark the aimed blocks");
-				helper.assertValueEqual(roundtrip.stars(owner), expected, "three saved GlobalPos");
+				helper.assertValueEqual(data.stars(owner), expected, "fourth pin replaced the oldest");
+				helper.assertValueEqual(roundtrip.stars(owner), expected, "pinned points survive serialization");
+				long now = helper.getLevel().getServer().overworld().getGameTime();
+				roundtrip.expire(now + StarRoadData.LIFETIME - 1);
+				helper.assertValueEqual(roundtrip.stars(owner), expected, "unexpired pins remain");
+				roundtrip.expire(now + StarRoadData.LIFETIME);
+				helper.assertTrue(roundtrip.stars(owner).isEmpty(), "10 minutes expire all pins exactly once");
+
+				var legacyCodec = Codec.unboundedMap(UUIDUtil.STRING_CODEC, GlobalPos.CODEC.listOf());
+				var legacy = StarRoadData.CODEC.parse(JsonOps.INSTANCE,
+					legacyCodec.encodeStart(JsonOps.INSTANCE, Map.of(owner, expected)).getOrThrow()).getOrThrow();
+				legacy.expire(now);
+				helper.assertValueEqual(legacy.stars(owner), expected, "legacy positions get one ten-minute lifetime");
+				legacy.expire(now + StarRoadData.LIFETIME);
+				helper.assertTrue(legacy.stars(owner).isEmpty(), "legacy pins expire as well");
 
 				connection = ManaTestUtil.relog(helper, connection);
 				var returned = connection.player();
@@ -93,6 +116,96 @@ public final class StarRoadChunkGameTest {
 			}
 		}, "starfall");
 		helper.succeed();
+	}
+
+	@GameTest
+	public void fallingStartsOneFreeLinkOnlyForAdmittedPlayers(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var level = helper.getLevel();
+			var server = level.getServer();
+			var ownerConnection = TestUtil.connect(helper, "RoadOwner");
+			var guestConnection = TestUtil.connect(helper, "RoadGuest");
+			var owner = ownerConnection.player();
+			var guest = guestConnection.player();
+			var data = StarRoadData.get(server);
+			var ownerId = owner.getUUID();
+			var guestId = guest.getUUID();
+			BlockPos start = helper.absolutePos(new BlockPos(2, 1, 2));
+			BlockPos next = start.east(4);
+			BlockPos further = start.east(6);
+			BlockPos foreign = start.south(2);
+			var source = GlobalPos.of(level.dimension(), start);
+			var target = GlobalPos.of(level.dimension(), next);
+			var distant = GlobalPos.of(level.dimension(), further);
+			var foreignPoint = GlobalPos.of(level.dimension(), foreign);
+			long now = server.overworld().getGameTime();
+			try {
+				TestUtil.master(helper, "starfall", owner.nameAndId(), 3);
+				for (BlockPos block : BlockPos.betweenClosed(start.offset(-1, 0, -1), further.offset(1, 0, 3))) {
+					level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
+					for (int y = 1; y <= 6; y++) level.setBlockAndUpdate(block.above(y), Blocks.AIR.defaultBlockState());
+				}
+				data.add(ownerId, source, now);
+				data.add(ownerId, target, now);
+				data.add(ownerId, distant, now);
+				data.add(guestId, foreignPoint, now);
+
+				fall(guest, start);
+				helper.assertFalse(StarRoad.flying(guest), "unadmitted rider cannot follow the road");
+				helper.assertTrue(guest.getDeltaMovement().y > 0, "unadmitted rider still bounces");
+				MasterService.allow(server, TestUtil.id("starfall"), guest.nameAndId());
+
+				CombatClock.start(guest);
+				fall(guest, start);
+				helper.assertFalse(StarRoad.flying(guest), "combat bars admitted riders from the road");
+				helper.assertTrue(guest.getDeltaMovement().y > 0, "combat still permits the normal bounce");
+				CombatClock.clear(guest);
+
+				level.setBlockAndUpdate(next.above(), Blocks.LAVA.defaultBlockState());
+				fall(guest, start);
+				helper.assertFalse(StarRoad.flying(guest), "unsafe nearest destination rejects the link");
+				helper.assertTrue(guest.getDeltaMovement().y > 0, "unsafe destination leaves the ordinary bounce");
+				level.setBlockAndUpdate(next.above(), Blocks.AIR.defaultBlockState());
+
+				helper.assertTrue(StarRoad.pathClear(guest, Vec3.atBottomCenterOf(start.above(2)), Vec3.atBottomCenterOf(next.above())),
+					"test fixture has an unobstructed arc");
+				int before = ManaService.centi(guest);
+				fall(guest, start);
+				helper.assertTrue(StarRoad.flying(guest), "admitted guest follows the road without wearing the boots");
+				helper.assertTrue(CatchFall.tossed(guest), "the road keeps fall protection");
+				helper.assertValueEqual(ManaService.centi(guest), before, "link costs no Ether");
+
+				data.remove(ownerId, target);
+				data.remove(ownerId, distant);
+				fall(owner, start);
+				helper.assertFalse(StarRoad.flying(owner), "a closer foreign pin cannot be a destination");
+				helper.assertTrue(owner.getDeltaMovement().y > 0, "isolated pin still bounces its owner");
+				data.add(ownerId, target, now);
+				fall(owner, start);
+				helper.assertTrue(StarRoad.flying(owner), "the owner follows the same one-link road");
+			} finally {
+				CombatClock.clear(guest);
+				for (var point : data.stars(ownerId)) data.remove(ownerId, point);
+				for (var point : data.stars(guestId)) data.remove(guestId, point);
+				ownerConnection.leave();
+				guestConnection.leave();
+			}
+		}, "starfall");
+		helper.succeed();
+	}
+
+	private static void fall(ServerPlayer player, BlockPos floor) {
+		Vec3 feet = Vec3.atBottomCenterOf(floor.above());
+		player.setGameMode(GameType.SURVIVAL);
+		player.teleportTo(feet.x, feet.y + 6, feet.z);
+		CatchFall.forget(player);
+		player.setOnGround(false);
+		player.setDeltaMovement(Vec3.ZERO);
+		player.resetFallDistance();
+		CatchFall.tick(player);
+		player.snapTo(feet.x, feet.y + 1, feet.z);
+		player.fallDistance = 5;
+		CatchFall.tick(player);
 	}
 
 	@GameTest(maxTicks = 180)

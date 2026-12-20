@@ -26,6 +26,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import dev.veldar.Veldar;
 import dev.veldar.client.ClientSigns;
 import dev.veldar.client.ClientStarRoad;
+import dev.veldar.combat.CombatClock;
+import dev.veldar.starfall.CatchFall;
 import dev.veldar.client.VeldarKeys;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
@@ -50,13 +52,14 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 			start = prepare(world);
 			plant(context, world, start);
 			plant(context, world, start.south(9));
+			plant(context, world, start.south(14));
 			save = world.getWorldSave();
 		}
 		try (TestSingleplayerContext world = save.open()) {
 			world.getConnection().waitForChunksRender();
 			fly(context, world, start, start.south(9));
-			blockedFlights(context, world, start, start.south(9));
-			bounceWithoutBoots(context, world, start);
+			blockedFlights(context, world, start);
+			bounceInCombat(context, world, start);
 			relay(context, world, start.east(5));
 			flare(context, world, start.east(10));
 		}
@@ -101,18 +104,15 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void fly(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos end) {
-		stand(context, world, start);
-		lookAlongRoad(context, end);
-		shot(context, "stage8a_star_road_preview");
 		float health = context.computeOnClient(mc -> mc.player.getHealth());
-		jump(context);
+		drop(context, world, start);
 		context.waitFor(mc -> {
 			var feet = ClientStarRoad.cameraFeet(mc.player);
 			double cameraZ = mc.gameRenderer.mainCamera().position().z;
 			return feet != null && cameraZ > start.getZ() + 1
 				&& cameraZ < mc.player.getZ() - .025 && feet.z <= mc.player.getZ();
 		}, 60);
-		context.waitFor(mc -> mc.player.getY() > start.getY() + 1.3, 60);
+		shot(context, "stage8a_star_road_flight");
 		context.waitFor(mc -> mc.player.blockPosition().equals(end) && mc.player.onGround(), 100);
 		context.waitTicks(5);
 		check(context.computeOnClient(mc -> mc.player.getHealth() == health && mc.player.blockPosition().equals(end)),
@@ -121,17 +121,15 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 			"the landing returns the camera to ordinary movement");
 	}
 
-	private static void blockedFlights(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos end) {
+	private static void blockedFlights(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start) {
 		BlockPos fence = start.south();
 		BlockPos ceiling = start.south(2).above(3);
-		rejectJump(context, world, start, end, fence, Blocks.OAK_FENCE.defaultBlockState());
-		rejectJump(context, world, start, end, ceiling, Blocks.DEEPSLATE_TILES.defaultBlockState());
+		rejectLink(context, world, start, fence, Blocks.OAK_FENCE.defaultBlockState());
+		rejectLink(context, world, start, ceiling, Blocks.DEEPSLATE_TILES.defaultBlockState());
 
-		stand(context, world, start);
-		lookAlongRoad(context, end);
 		float health = context.computeOnClient(mc -> mc.player.getHealth());
-		jump(context);
-		context.waitFor(mc -> mc.player.getY() > start.getY() + 1.3, 40);
+		drop(context, world, start);
+		context.waitFor(mc -> ClientStarRoad.cameraFeet(mc.player) != null && mc.player.getZ() > start.getZ() + 1, 60);
 		BlockPos barrier = start.south(6);
 		world.getServer().runOnServer(server -> {
 			var level = world.getConnection().getServerPlayer().level();
@@ -147,45 +145,42 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 			"the camera stops with the interrupted flight");
 	}
 
-	private static void rejectJump(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos end,
+	private static void rejectLink(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start,
 			BlockPos obstacle, BlockState state) {
 		world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().level().setBlockAndUpdate(obstacle, state));
-		stand(context, world, start);
-		lookAlongRoad(context, end);
-		jump(context);
-		context.waitTicks(30);
-		check(context.computeOnClient(mc -> mc.player.blockPosition().equals(start) && mc.player.onGround()),
+		drop(context, world, start);
+		context.waitFor(mc -> mc.player.getY() < start.getY() + 1.8, 60);
+		context.waitFor(mc -> mc.player.getY() > start.getY() + 2.5, 60);
+		check(context.computeOnClient(mc -> mc.player.blockPosition().getZ() == start.getZ()
+			&& ClientStarRoad.cameraFeet(mc.player) == null),
 			"the road rejects the blocked arc at " + obstacle);
 		world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().level()
 			.setBlockAndUpdate(obstacle, Blocks.AIR.defaultBlockState()));
 	}
 
-	private static void lookAlongRoad(ClientGameTestContext context, BlockPos end) {
-		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(end).add(0, .3, 0)));
-		context.waitTicks(12);
-	}
-
-	private static void jump(ClientGameTestContext context) {
-		context.getInput().holdKey(options -> options.keyJump);
-		try {
-			context.waitTicks(4);
-		} finally {
-			context.getInput().releaseKey(options -> options.keyJump);
+	private static void drop(ClientGameTestContext context, TestSingleplayerContext world, BlockPos star) {
+		// Teleports intentionally preserve the bounce protection. Separate the two falls.
+		for (int tick = 0; tick < 140; tick += 2) {
+			if (!world.getServer().computeOnServer(server -> CatchFall.tossed(world.getConnection().getServerPlayer()))) break;
+			context.waitTicks(2);
 		}
-	}
-
-	private static void bounceWithoutBoots(ClientGameTestContext context, TestSingleplayerContext world, BlockPos star) {
-		float health = context.computeOnClient(mc -> mc.player.getHealth());
 		world.getServer().runOnServer(server -> {
 			var player = world.getConnection().getServerPlayer();
-			player.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
 			Vec3 at = Vec3.atBottomCenterOf(star.above(8));
 			player.teleportTo(at.x, at.y, at.z);
 		});
-		context.waitFor(mc -> mc.player.getY() > star.getY() + 5 && mc.player.getItemBySlot(EquipmentSlot.FEET).isEmpty(), 60);
+		context.waitFor(mc -> mc.player.getY() > star.getY() + 5, 60);
+	}
+
+	private static void bounceInCombat(ClientGameTestContext context, TestSingleplayerContext world, BlockPos star) {
+		float health = context.computeOnClient(mc -> mc.player.getHealth());
+		world.getServer().runOnServer(server -> CombatClock.start(world.getConnection().getServerPlayer()));
+		drop(context, world, star);
 		context.waitFor(mc -> mc.player.getY() < star.getY() + 1.8, 60);
 		context.waitFor(mc -> mc.player.getY() > star.getY() + 2.5, 60);
-		check(context.computeOnClient(mc -> mc.player.getHealth() == health), "a permanent star bounces a player without the boots safely");
+		check(context.computeOnClient(mc -> mc.player.getHealth() == health && mc.player.blockPosition().getZ() == star.getZ()),
+			"combat prevents the road and preserves the ordinary bounce");
+		world.getServer().runOnServer(server -> CombatClock.clear(world.getConnection().getServerPlayer()));
 	}
 
 	private static void relay(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start) {
