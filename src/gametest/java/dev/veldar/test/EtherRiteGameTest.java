@@ -425,7 +425,7 @@ public class EtherRiteGameTest {
 			helper.assertTrue(signs.sign(p, Feedback.RITE.id) == null, "the countdown ends");
 			helper.assertValueEqual(signs.sign(p, Feedback.DONE.id).number(), 18, Component.literal("the new reserve"));
 			helper.assertTrue(CueLog.heard(p).isEmpty(), "and no cue");
-			helper.assertValueEqual(LightPillar.active(), 1, Component.literal("a light pillar is lit"));
+			helper.assertValueEqual(LightPillar.activeAt(s.level, Vec3.atBottomCenterOf(s.centre)), 1L, Component.literal("a light pillar is lit"));
 			helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
 				.anyMatch(packet -> packet.getSound().value().location().equals(VeldarSound.RITE_FINISH.id())), "and a sound");
 			// It does not count again after the hold
@@ -505,7 +505,7 @@ public class EtherRiteGameTest {
 			s.click(p);
 			s.tick(300);
 			helper.assertValueEqual(ManaRules.reserve(p), 18, Component.literal("still 18"));
-			helper.assertValueEqual(LightPillar.active(), 1, Component.literal("one pillar only"));
+			helper.assertValueEqual(LightPillar.activeAt(s.level, Vec3.atBottomCenterOf(s.centre)), 1L, Component.literal("one pillar only"));
 		}
 		helper.succeed();
 	}
@@ -557,7 +557,7 @@ public class EtherRiteGameTest {
 			helper.assertValueEqual(CueLog.heard(p), List.of(Cue.INTERRUPT), Component.literal("the break sounds"));
 			s.tick(300);
 			helper.assertTrue(!done(p) && ManaService.centi(p) == 700 && ManaRules.reserve(p) == 10, "nothing given, nothing spent");
-			helper.assertValueEqual(LightPillar.active(), 0, Component.literal("no pillar"));
+			helper.assertValueEqual(LightPillar.activeAt(s.level, Vec3.atBottomCenterOf(s.centre)), 0L, Component.literal("no pillar"));
 
 			// Exactly three blocks is within reach
 			p.snapTo(s.centre.getX() + 0.5, s.centre.getY(), s.centre.getZ() + 1.5);
@@ -860,7 +860,7 @@ public class EtherRiteGameTest {
 				double top = all.stream().mapToDouble(ClientboundLevelParticlesPacket::y).max().orElse(0.0);
 				double bottom = all.stream().mapToDouble(ClientboundLevelParticlesPacket::y).min().orElse(0.0);
 				helper.assertTrue(bottom < s.centre.getY() + 1.0 && top > s.centre.getY() + 20.0, "it climbs from the fire to a column: " + bottom + " to " + top);
-				helper.assertValueEqual(LightPillar.active(), 0, Component.literal("and is out after three seconds"));
+				helper.assertValueEqual(LightPillar.activeAt(s.level, Vec3.atBottomCenterOf(s.centre)), 0L, Component.literal("and is out after three seconds"));
 				helper.assertTrue(all.stream().allMatch(packet -> Math.hypot(packet.x() - (s.centre.getX() + 0.5), packet.z() - (s.centre.getZ() + 0.5)) < 1.0), "over the centre of the campfire");
 			} finally {
 				LightPillar.setClock(before);
