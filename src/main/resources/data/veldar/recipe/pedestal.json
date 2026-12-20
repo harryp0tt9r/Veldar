@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BBB",
+    " B ",
+    "BBB"
+  ],
+  "key": {
+    "B": "minecraft:stone_bricks"
+  },
+  "result": {
+    "id": "veldar:pedestal",
+    "count": 4
+  }
+}

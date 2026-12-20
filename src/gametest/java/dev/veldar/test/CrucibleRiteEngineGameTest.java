@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -33,7 +34,9 @@ import dev.veldar.artifact.Artifacts;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.crystal.CrystalKind;
+import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.MasterEntry;
+import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.izbornik.BookMenu;
@@ -42,6 +45,7 @@ import dev.veldar.izbornik.Journal;
 import dev.veldar.izbornik.Knowledge;
 import dev.veldar.izbornik.ResearchTableBlock;
 import dev.veldar.izbornik.ResearchTableMenu;
+import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
 import dev.veldar.rite.crucible.CrucibleRiteCatalog;
 import dev.veldar.rite.crucible.CrucibleRiteReserve;
@@ -117,14 +121,34 @@ public final class CrucibleRiteEngineGameTest {
 					}
 				}
 				helper.assertValueEqual(earned.getCount(), 2, "the two looted ash form the ritual offering");
-				// The rite fixture supplies the genuine first-stage item, reserve, Ether and all non-ash costs.
+				// The fixture supplies the genuine first-stage item, ritual progress, armor and non-ash costs.
 				try (Scene scene = new Scene(helper, "iron_heart", 30, 2, owner, null)) {
 					scene.useShippedRite(earned);
 					var memory = CrucibleTestUtil.pedestal(helper, CENTRE.south(2));
 					helper.assertValueEqual(memory.getItem().getCount(), 2, "Memory holds the looted ash");
+					var instance = scene.entry().instance();
+					owner.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, false, false, false));
+					owner.setItemSlot(EquipmentSlot.HEAD, new ItemStack(VeldarItems.VELADIUM_HELMET));
+					owner.setItemSlot(EquipmentSlot.CHEST, new ItemStack(VeldarItems.VELADIUM_CHESTPLATE));
+					owner.setItemSlot(EquipmentSlot.LEGS, new ItemStack(VeldarItems.VELADIUM_LEGGINGS));
+					owner.setItemSlot(EquipmentSlot.FEET, new ItemStack(VeldarItems.VELADIUM_BOOTS));
+					helper.assertValueEqual(ManaRules.reserve(owner), 30, "Awakening and four worn pieces open II with zero camps");
+					ManaService.set(owner, 1100);
 					scene.startAndComplete();
 					helper.assertTrue(memory.getItem().isEmpty(), "the rite consumes both looted ash");
 					helper.assertValueEqual(scene.entry().stage(), 2, "the same player attains stage II");
+					helper.assertValueEqual(scene.entry().instance(), instance, "promotion preserves the genuine instance");
+					helper.assertValueEqual(ManaService.centi(owner), 0, "the solo rite spends exactly 11 Ether");
+					helper.assertValueEqual(ManaRules.reserve(owner), 38, "stage II awards eight while the master is on the Crucible");
+					var growth = VeldarAttachments.growth(owner);
+					var camps = Scene.reserve30Growth().camps();
+					for (int count = 0; count <= 2; count++) {
+						owner.setAttached(VeldarAttachments.MANA_GROWTH,
+							new ManaGrowth(true, true, true, false, camps.subList(0, count), true, growth.credits()));
+						helper.assertValueEqual(ManaRules.reserve(owner), 55 + 3 * count, "reserve with four Veladium pieces and " + count + " camps");
+					}
+					owner.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+					helper.assertValueEqual(ManaRules.reserve(owner), 58, "a second camp is insufficient without the fourth worn piece");
 				}
 			} finally {
 				connection.leave();

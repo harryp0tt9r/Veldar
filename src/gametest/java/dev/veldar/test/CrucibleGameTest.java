@@ -19,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 
@@ -285,6 +286,22 @@ public class CrucibleGameTest {
 		ingredients.set(6, new ItemStack(CrystalKind.JACINTH.shard()));
 		ingredients.set(7, new ItemStack(Items.DIRT));
 		helper.assertFalse(recipe.matches(CraftingInput.of(3, 3, ingredients), helper.getLevel()), "crucible recipe rejects an extra ingredient");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void stoneBricksCraftFourPedestals(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var recipes = level.getServer().getRecipeManager();
+		ItemStack brick = new ItemStack(Items.STONE_BRICKS);
+		CraftingInput input = CraftingInput.of(3, 3, List.of(
+			brick, brick, brick,
+			ItemStack.EMPTY, brick, ItemStack.EMPTY,
+			brick, brick, brick));
+		var recipe = recipes.getRecipeFor(RecipeType.CRAFTING, input, level).orElseThrow();
+		helper.assertTrue(recipe.id().identifier().equals(TestUtil.id("pedestal")), "crafting grid selects the pedestal recipe");
+		helper.assertTrue(ItemStack.matches(recipe.value().assemble(input), new ItemStack(VeldarItems.PEDESTAL, 4)),
+			"one craft supplies all four pedestals for the crucible");
 		helper.succeed();
 	}
 
