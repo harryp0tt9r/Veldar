@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -31,6 +32,8 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 	private static final Identifier ETHER = Veldar.id("textures/entity/sensitive_ether.png");
 
 	static final class State extends LivingEntityRenderState {
+		CameraRenderState camera;
+		LostLanternLighting.GroundCache lanternGround;
 		boolean trader;
 		int infection;
 		float reaction;
@@ -110,6 +113,9 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 			@Override
 			public void submit(PoseStack stack, SubmitNodeCollector collector, int light, State state, float yaw, float pitch) {
 				if (state.isInvisible) return;
+				if (kind == SensitiveKind.LOST) {
+					LostLanternLighting.submit(stack, collector, getParentModel(), state);
+				}
 				int resting = state.infection == 2 ? 0xffcee6dc : state.infection == 1 ? 0xffb6d0c5 : 0xffa4b8ad;
 				if (kind == SensitiveKind.FOLDER && state.folderOpen) resting = 0xff838f89;
 				int tint = ARGB.srgbLerp(state.flash, resting, 0xffeffff6);
@@ -117,6 +123,12 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 					light, OverlayTexture.NO_OVERLAY, tint, null, state.outlineColor);
 			}
 		});
+	}
+
+	@Override
+	public void submit(State state, PoseStack stack, SubmitNodeCollector collector, CameraRenderState camera) {
+		state.camera = camera;
+		super.submit(state, stack, collector, camera);
 	}
 
 	@Override
@@ -146,6 +158,7 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 			state.watchmanTicks = strike == 0 ? 0 : strike + partialTick;
 		}
 		if (mob.kind() == SensitiveKind.LOST) {
+			state.lanternGround = LostLanternLighting.groundCache(mob);
 			state.lostPhase = mob.lostPhase();
 			state.lostTicks = mob.lostPhaseTicks() + partialTick;
 		}

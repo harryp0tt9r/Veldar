@@ -1,5 +1,6 @@
 package dev.veldar.sensitive;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
 
@@ -88,6 +89,16 @@ final class SensitiveModel extends EntityModel<SensitiveRenderer.State> {
 		if (kind == SensitiveKind.FACELESS && state.swing > 0 && state.reaction == 0 && state.knock == 0) {
 			strike(state.swing);
 		}
+	}
+
+	void transformToLantern(PoseStack stack) {
+		root.translateAndRotate(stack);
+		body.translateAndRotate(stack);
+		var arm = body.getChild("arm1");
+		arm.translateAndRotate(stack);
+		var hand = arm.getChild("hand");
+		hand.translateAndRotate(stack);
+		hand.getChild("lamp").translateAndRotate(stack);
 	}
 
 	private void lost(SensitiveRenderer.State state, float step, float speed) {

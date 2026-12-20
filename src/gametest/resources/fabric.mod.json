@@ -116,6 +116,7 @@
 			"dev.veldar.sensitive.WatchmanClientGameTest",
 			"dev.veldar.sensitive.FolderClientGameTest",
 			"dev.veldar.sensitive.LostClientGameTest",
+			"dev.veldar.sensitive.LostLanternClientGameTest",
 			"dev.veldar.test.SensitiveGalleryClientGameTest",
 			"dev.veldar.test.CraftingStationsClientGameTest",
 			"dev.veldar.test.EtherConsumableClientGameTest",

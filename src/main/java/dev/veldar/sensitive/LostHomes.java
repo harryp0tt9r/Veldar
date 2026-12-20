@@ -14,6 +14,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -173,18 +174,22 @@ final class LostHomes {
 	}
 
 	private static boolean walkable(ServerLevel level, SensitiveMob mob, BlockPos feet) {
-		return loaded(level, feet) && level.isInWorldBounds(feet.below())
-			&& level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)
-			&& level.getWorldBorder().isWithinBounds(feet)
-			&& level.noCollision(mob, mob.getType().getSpawnAABB(Vec3.atBottomCenterOf(feet)))
-			&& !level.containsAnyLiquid(mob.getType().getSpawnAABB(Vec3.atBottomCenterOf(feet)));
+		BlockPos support = feet.below();
+		if (!loaded(level, feet) || !level.isInWorldBounds(support) || !level.getWorldBorder().isWithinBounds(feet)) {
+			return false;
+		}
+		var state = level.getBlockState(support);
+		// Generated abandoned camps use dirt paths, whose surface is one pixel below a full block.
+		if (!state.is(Blocks.DIRT_PATH) && !state.isFaceSturdy(level, support, Direction.UP)) return false;
+		var bounds = mob.getType().getSpawnAABB(Vec3.atBottomCenterOf(feet));
+		return level.noCollision(mob, bounds) && !level.containsAnyLiquid(bounds);
 	}
 
 	static boolean loaded(ServerLevel level, BlockPos pos) {
 		return level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null;
 	}
 
-	private static boolean loadedPath(ServerLevel level, Path path) {
+	static boolean loadedPath(ServerLevel level, Path path) {
 		for (int i = 0; i < path.getNodeCount(); i++) {
 			if (!loaded(level, path.getNodePos(i))) return false;
 		}

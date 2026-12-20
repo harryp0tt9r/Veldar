@@ -23,6 +23,7 @@ final class LostBehavior extends Goal {
 	private long retryFlee;
 	private long callUntil;
 	private LostHomes.@Nullable Entrance entrance;
+	private @Nullable BlockPos guideStart;
 	private @Nullable Vec3 stimulus;
 	private @Nullable UUID attacker;
 
@@ -90,6 +91,7 @@ final class LostBehavior extends Goal {
 	@Override
 	public void start() {
 		if (mob.lostPhase() == LostPhase.WANDER && entrance != null) {
+			guideStart = mob.blockPosition();
 			enter(LostPhase.GUIDE, 240);
 			if (!mob.getNavigation().moveTo(entrance.path(), 0.9)) finish();
 		}
@@ -157,9 +159,19 @@ final class LostBehavior extends Goal {
 	private void leaveDoor(ServerLevel level) {
 		if (entrance == null) return;
 		Vec3 door = Vec3.atCenterOf(entrance.threshold());
+		BlockPos fallback = guideStart;
 		finish();
 		nextGuide = now() + 600 + mob.getRandom().nextInt(200);
-		moveAway(level, door, 0.9);
+		Vec3 destination = DefaultRandomPos.getPosAway(mob, 9, 4, door);
+		if (destination != null && leaveBy(level, BlockPos.containing(destination))) return;
+		if (fallback != null) leaveBy(level, fallback);
+	}
+
+	private boolean leaveBy(ServerLevel level, BlockPos destination) {
+		if (!LostHomes.loaded(level, destination) || mob.blockPosition().equals(destination)) return false;
+		var path = mob.getNavigation().createPath(destination, 0);
+		return path != null && path.canReach() && LostHomes.loadedPath(level, path)
+			&& mob.getNavigation().moveTo(path, 0.9);
 	}
 
 	private void moveAway(ServerLevel level, Vec3 threat, double speed) {
@@ -178,6 +190,7 @@ final class LostBehavior extends Goal {
 	private void finish() {
 		enter(LostPhase.WANDER, 0);
 		entrance = null;
+		guideStart = null;
 		stimulus = null;
 		attacker = null;
 	}

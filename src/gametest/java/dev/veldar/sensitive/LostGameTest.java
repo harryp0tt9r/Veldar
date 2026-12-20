@@ -99,7 +99,8 @@ public final class LostGameTest {
 					observed[1] = true;
 					observed[2] |= lost.distanceToSqr(Vec3.atBottomCenterOf(door)) <= 6.25;
 				}
-				observed[3] |= observed[1] && lost.lostPhase() == LostPhase.WANDER;
+				observed[3] |= observed[1] && lost.lostPhase() == LostPhase.WANDER
+					&& lost.distanceToSqr(Vec3.atBottomCenterOf(door)) > 6.25;
 				observed[4] |= lost.distanceToSqr(start) > 1;
 			});
 		}
@@ -133,6 +134,10 @@ public final class LostGameTest {
 			var open = LostHomes.find(scene.level, lost);
 			helper.assertTrue(open != null && open.threshold().equals(threshold) && open.feet().equals(porch)
 				&& open.path().canReach(), "the real SwampHutPiece offers the open porch at the entrance");
+			scene.set(porch.below(), Blocks.DIRT_PATH.defaultBlockState());
+			var trail = LostHomes.find(scene.level, lost);
+			helper.assertTrue(trail != null && trail.feet().equals(porch) && trail.path().canReach(),
+				"a generated dirt path one pixel below a full block supports the approach");
 			scene.set(threshold, Blocks.SPRUCE_PLANKS.defaultBlockState());
 			scene.set(threshold.above(), Blocks.SPRUCE_PLANKS.defaultBlockState());
 			helper.assertTrue(LostHomes.find(scene.level, lost) == null,
