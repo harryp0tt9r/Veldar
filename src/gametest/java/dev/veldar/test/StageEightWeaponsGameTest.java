@@ -1,17 +1,22 @@
 package dev.veldar.test;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityProcessor;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntitySpawnRequest;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -36,7 +41,9 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.chase.Adder;
 import dev.veldar.chase.Atonement;
+import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.VeldarAttachments;
 import dev.veldar.drought.Census;
 import dev.veldar.drought.Drought;
 import dev.veldar.drought.Thirst;
@@ -48,8 +55,10 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerPreferences.Choice;
 import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Surety;
+import dev.veldar.rescue.Tocsin;
 import dev.veldar.sign.SignService;
 import dev.veldar.windfall.OnceHuman;
+import dev.veldar.windfall.OnceHumanApples.DailyDrops;
 
 public class StageEightWeaponsGameTest {
 	@GameTest
@@ -335,6 +344,189 @@ public class StageEightWeaponsGameTest {
 	}
 
 	@GameTest
+	public void windfallApplesFilterKillsAndRespectTheRealDayCap(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var source = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			var level = helper.getLevel();
+			ServerPlayer owner = source.player();
+			try {
+				owner.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", owner.nameAndId(), 3));
+				long day = LocalDate.now(ZoneOffset.UTC).toEpochDay();
+				owner.setAttached(VeldarAttachments.WINDFALL_APPLES, new DailyDrops(day - 1, 3));
+				CompoundTag tag = new CompoundTag();
+				tag.putString("id", "minecraft:zombie");
+				for (var reason : List.of(EntitySpawnReason.COMMAND, EntitySpawnReason.SPAWNER, EntitySpawnReason.TRIAL_SPAWNER)) {
+					var mob = (Zombie) EntityType.loadEntityRecursive(tag, level, new EntitySpawnRequest(reason, true), EntityProcessor.NOP);
+					try {
+						mob.tickCount = reason == EntitySpawnReason.COMMAND ? 99 : 100;
+						notifyWindfallKill(mob, owner);
+					} finally {
+						mob.discard();
+					}
+				}
+				helper.assertValueEqual(owner.getAttached(VeldarAttachments.WINDFALL_APPLES), new DailyDrops(day - 1, 3),
+					"young, regular spawner and trial spawner mobs drop no apples");
+				helper.assertValueEqual(souls(owner), 3, "the apple filters preserve soul collection");
+				Zombie mob = zombie(helper, 3.5, 1.5);
+				try {
+					mob.tickCount = 100;
+					for (String excluded : List.of(OnceHuman.RITUAL_RISEN, OnceHuman.VELDAR_BOSS)) {
+						mob.addTag(excluded);
+						notifyWindfallKill(mob, owner);
+						mob.removeTag(excluded);
+					}
+					helper.assertValueEqual(owner.getAttached(VeldarAttachments.WINDFALL_APPLES), new DailyDrops(day - 1, 3),
+						"ritual and boss mobs never drop apples");
+					for (int i = 1; i <= 4; i++) {
+						notifyWindfallKill(mob, owner);
+						helper.assertValueEqual(owner.getAttached(VeldarAttachments.WINDFALL_APPLES), new DailyDrops(day, Math.min(i, 3)),
+							"the new day allows only the first three successful rolls");
+					}
+				} finally {
+					mob.discard();
+				}
+			} finally {
+				source.leave();
+			}
+		}, "windfall");
+		helper.succeed();
+	}
+
+	// Start the kill event with a known successful drop roll, after vanilla loot has had its chance to consume randomness.
+	private static void notifyWindfallKill(Zombie mob, ServerPlayer owner) {
+		long seed = 0;
+		while (true) {
+			mob.getRandom().setSeed(seed);
+			if (mob.getRandom().nextFloat() < .03F) break;
+			seed++;
+		}
+		mob.getRandom().setSeed(seed);
+		ServerLivingEntityEvents.AFTER_DEATH.invoker().afterDeath(mob, owner.level().damageSources().playerAttack(owner));
+	}
+
+	@GameTest
+	public void mercyKeepsItsFloorAndHealsTheLowestEligibleAlly(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var source = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			var victim = ObeliskTestUtil.survivor(helper, 3.5, 1, 1.5);
+			ServerPlayer owner = source.player();
+			ServerPlayer ally = victim.player();
+			var level = helper.getLevel();
+			var world = level.getServer().getWorldData().overworldData();
+			long now = level.getGameTime();
+			try {
+				owner.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", owner.nameAndId(), 3));
+				full(owner);
+				for (int i = 0; i < 4; i++) killRisen(helper, owner);
+				helper.assertValueEqual(souls(owner), 3, "the fourth kill keeps the pool at three");
+				owner.setHealth(10);
+				ally.setHealth(5);
+				int floor = (ManaService.maxCenti(owner) + 9) / 10;
+				ManaService.set(owner, 599 + floor);
+				tickOnceHuman(helper);
+				helper.assertValueEqual(souls(owner), 3, "unaffordable Mercy keeps its soul");
+				helper.assertValueEqual(ally.getHealth(), 5F, "unaffordable Mercy leaves the ally alone");
+				ManaService.set(owner, 600 + floor);
+				CombatClock.start(owner);
+				tickOnceHuman(helper);
+				helper.assertValueEqual(souls(owner), 3, "combat silences the healer");
+				CombatClock.clear(owner);
+				tickOnceHuman(helper);
+				helper.assertValueEqual(ally.getHealth(), 9F, "Mercy chooses the lower health percentage");
+				helper.assertValueEqual(ManaService.centi(owner), floor, "Mercy spends six Ether at the exact floor");
+				helper.assertValueEqual(souls(owner), 2, "Mercy spends one soul");
+				ManaService.fill(owner);
+				world.setGameTime(now + 59);
+				tickOnceHuman(helper);
+				helper.assertValueEqual(souls(owner), 2, "Mercy waits its full three seconds");
+				world.setGameTime(now + 60);
+				CombatClock.start(ally);
+				tickOnceHuman(helper);
+				helper.assertValueEqual(owner.getHealth(), 14F, "Mercy can heal its owner and skips an ally in combat");
+				helper.assertValueEqual(ally.getHealth(), 9F, "combat silences Mercy for its recipient");
+				world.setGameTime(now + 1799);
+				ally.setHealth(20);
+				tickOnceHuman(helper);
+				helper.assertValueEqual(souls(owner), 1, "the soul still lives at 1799 ticks");
+				world.setGameTime(now + 1800);
+				tickOnceHuman(helper);
+				helper.assertValueEqual(souls(owner), 0, "the soul expires after ninety seconds");
+				killRisen(helper, owner);
+				ItemStack axe = owner.getMainHandItem();
+				owner.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+				tickOnceHuman(helper);
+				owner.setItemSlot(EquipmentSlot.MAINHAND, axe);
+				helper.assertValueEqual(souls(owner), 0, "reequipping the axe cannot restore the pool");
+			} finally {
+				world.setGameTime(now);
+				CombatClock.clear(owner);
+				CombatClock.clear(ally);
+				source.leave();
+				victim.leave();
+			}
+		}, "windfall");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void returnKeepsTheTotemAndTocsinTakesPriority(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var source = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			var victim = ObeliskTestUtil.survivor(helper, 3.5, 1, 1.5);
+			var level = helper.getLevel();
+			ServerPlayer owner = source.player();
+			ServerPlayer ward = victim.player();
+			try {
+				owner.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", owner.nameAndId(), 3));
+				ward.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", ward.nameAndId(), 3));
+				ward.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+				full(owner);
+				full(ward);
+				killRisen(helper, owner);
+				killRisen(helper, owner);
+				int before = ManaService.centi(owner);
+				ward.setHealth(1);
+				ward.hurtServer(level, level.damageSources().generic(), 20);
+				helper.assertTrue(Tocsin.edge(ward) != null, "Tocsin takes the lethal hit first");
+				helper.assertTrue(ward.getOffhandItem().is(Items.TOTEM_OF_UNDYING), "Tocsin keeps the totem");
+				helper.assertValueEqual(souls(owner), 2, "Tocsin takes no souls");
+				helper.assertValueEqual(ManaService.centi(owner), before, "Tocsin takes no Ether from the axe owner");
+
+				ward.removeAttached(VeldarAttachments.EDGE);
+				ward.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+				ward.damageCooldownTime = 0;
+				ManaService.set(owner, 799);
+				helper.assertTrue(ServerLivingEntityEvents.ALLOW_DEATH.invoker().allowDeath(ward,
+					level.damageSources().generic(), 20), "799 centi-Ether is insufficient");
+				helper.assertValueEqual(souls(owner), 2, "an unaffordable rescue keeps both souls");
+				ManaService.set(owner, 800);
+				CombatClock.start(ward);
+				helper.assertTrue(ServerLivingEntityEvents.ALLOW_DEATH.invoker().allowDeath(ward,
+					level.damageSources().generic(), 20), "combat on the ward disables Return");
+				CombatClock.clear(ward);
+				ward.hurtServer(level, level.damageSources().generic(), 20);
+				helper.assertValueEqual(ward.getHealth(), 2F, "Return raises the ward to one heart");
+				helper.assertValueEqual(ManaService.centi(owner), 0, "Return may use the last eight Ether");
+				helper.assertTrue(ward.getOffhandItem().is(Items.TOTEM_OF_UNDYING), "Return keeps the totem");
+				helper.assertValueEqual(ward.getAttached(VeldarAttachments.SOUL_RETURN_END), level.getGameTime() + 12_000,
+					"the ten-minute lock is stored on the ward");
+				helper.assertFalse(owner.hasAttached(VeldarAttachments.SOUL_RETURN_END), "the owner has no Return lock");
+				full(owner);
+				killRisen(helper, owner);
+				killRisen(helper, owner);
+				helper.assertTrue(ServerLivingEntityEvents.ALLOW_DEATH.invoker().allowDeath(ward,
+					level.damageSources().generic(), 20), "the ward's lock prevents a repeat rescue");
+				helper.assertValueEqual(souls(owner), 2, "the ward's lock preserves both new souls");
+			} finally {
+				CombatClock.clear(ward);
+				source.leave();
+				victim.leave();
+			}
+		}, "windfall", "iron_heart");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void returnDefersToSuretyAndRefusesPlayerDamage(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			var level = helper.getLevel();
@@ -407,6 +599,22 @@ public class StageEightWeaponsGameTest {
 	private static int souls(ServerPlayer owner) {
 		return SignService.signs(owner).stream().filter(sign -> sign.id().equals(OnceHuman.POWER))
 			.mapToInt(sign -> sign.number()).findFirst().orElse(0);
+	}
+
+	private static void killRisen(GameTestHelper helper, ServerPlayer owner) {
+		Zombie zombie = zombie(helper, 5.5, 1.5);
+		zombie.hurtServer(helper.getLevel(), helper.getLevel().damageSources().playerAttack(owner), 100);
+		zombie.discard();
+	}
+
+	private static void tickOnceHuman(GameTestHelper helper) {
+		try {
+			var tick = OnceHuman.class.getDeclaredMethod("tick", MinecraftServer.class);
+			tick.setAccessible(true);
+			tick.invoke(null, helper.getLevel().getServer());
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
 	}
 
 	private static Zombie zombie(GameTestHelper helper, double x, double z) {

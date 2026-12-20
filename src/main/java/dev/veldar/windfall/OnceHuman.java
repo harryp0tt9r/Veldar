@@ -14,12 +14,16 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 
 import dev.veldar.fx.VeldarSound;
 import dev.veldar.fx.Mote;
@@ -30,6 +34,7 @@ import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.HitSources;
 import dev.veldar.mana.ManaService;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerSlot;
@@ -41,6 +46,8 @@ import dev.veldar.sign.SignService;
 
 public final class OnceHuman {
 	public static final Identifier POWER = Veldar.id("once_human");
+	public static final String RITUAL_RISEN = "veldar:ritual_risen";
+	public static final String VELDAR_BOSS = "veldar:boss";
 	private static final Identifier MERCY = POWER.withSuffix("_mercy");
 	private static final Identifier RETURN = POWER.withSuffix("_return");
 	private static final int SOUL_TICKS = 1800;
@@ -67,6 +74,13 @@ public final class OnceHuman {
 
 	public static void init() {
 		ServerLivingEntityEvents.AFTER_DEATH.register(OnceHuman::killed);
+		ServerEntityEvents.EQUIPMENT_CHANGE.register((entity, slot, previous, current) -> {
+			if (!(entity instanceof ServerPlayer owner) || slot != EquipmentSlot.MAINHAND) return;
+			Pool pool = POOLS.get(owner.getUUID());
+			var artifact = Artifacts.data(current);
+			if (pool != null && (artifact == null || !pool.axe.equals(artifact.instance()))) clearSouls(owner);
+		});
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> clearSouls(player));
 		DeathSaves.register(DeathSaves.ORDER_RETURN, "return", OnceHuman::rescue);
 		VeldarScheduler.every(5, "once_human", OnceHuman::tick);
 		ServerPlayerEvents.LEAVE.register(player -> POOLS.remove(player.getUUID()));
@@ -83,8 +97,10 @@ public final class OnceHuman {
 	}
 
 	private static void killed(LivingEntity entity, DamageSource source) {
-		if (!(source.getEntity() instanceof ServerPlayer owner) || !CanAffect.risen(entity)
-			|| !HitSources.directMelee(source, owner) || CombatClock.inCombat(owner)) return;
+		if (entity instanceof ServerPlayer player) clearSouls(player);
+		if (!(source.getEntity() instanceof ServerPlayer owner) || !(entity instanceof Mob mob)
+			|| !CanAffect.risen(mob) || CanAffect.boss(mob) || mob.entityTags().contains(VELDAR_BOSS)
+			|| mob.entityTags().contains(RITUAL_RISEN) || !HitSources.directMelee(source, owner)) return;
 		LoadoutEntry entry = axe(owner);
 		if (entry == null) return;
 		Pool pool = POOLS.get(owner.getUUID());
@@ -99,6 +115,11 @@ public final class OnceHuman {
 		status(owner, pool, now);
 		Vec3 at = entity.position();
 		pool.level.sendParticles(Mote.SOUL, at.x, at.y + .9, at.z, 8, .2, .35, .2, .015);
+		OnceHumanApples.drop(owner, mob);
+	}
+
+	private static void clearSouls(ServerPlayer player) {
+		if (POOLS.remove(player.getUUID()) != null) SignService.remove(player, POWER);
 	}
 
 	private static boolean rescue(ServerPlayer ward, DamageSource source, float amount) {
@@ -114,7 +135,7 @@ public final class OnceHuman {
 			LoadoutEntry entry = axe(owner);
 			if (!valid(owner, pool, entry) || CombatClock.inCombat(owner)) continue;
 			prune(pool, now);
-			if (!spend(owner, entry, pool, 2, "return", 8, now)) continue;
+			if (!spend(owner, pool, 2, price(entry, "return", 8), now)) continue;
 			ward.setAttached(VeldarAttachments.SOUL_RETURN_END, now + RETURN_TICKS);
 			ward.setHealth(Math.min(2, ward.getMaxHealth()));
 			Surety.grace(ward, source);
@@ -156,15 +177,20 @@ public final class OnceHuman {
 			.filter(other -> other.isAlive() && !CombatClock.inCombat(other) && other.distanceToSqr(owner) <= RADIUS_SQR)
 			.filter(other -> other.getHealth() <= other.getMaxHealth() * .5F)
 			.min(Comparator.comparingDouble(other -> other.getHealth() / other.getMaxHealth())).orElse(null);
-		if (target == null || !spend(owner, entry, pool, 1, "mercy", 6, now)) return;
+		int price = price(entry, "mercy", 6);
+		if (target == null || (long) (ManaService.centi(owner) - price) * 10 < ManaService.maxCenti(owner)
+			|| !spend(owner, pool, 1, price, now)) return;
 		MERCY_LOCKS.put(owner.getUUID(), now + MERCY_TICKS);
 		target.heal(4);
 		SignService.set(target, MERCY, 60, 60, Sign.NO_NUMBER);
 		transfer(pool.level, owner, target);
 	}
 
-	private static boolean spend(ServerPlayer owner, LoadoutEntry entry, Pool pool, int souls, String action, int fallback, long now) {
-		int price = Math.max(0, Math.round(entry.power().param(action, fallback) * 100));
+	private static int price(LoadoutEntry entry, String action, int fallback) {
+		return Math.max(0, Math.round(entry.power().param(action, fallback) * 100));
+	}
+
+	private static boolean spend(ServerPlayer owner, Pool pool, int souls, int price, long now) {
 		if (pool.expiry.size() < souls || !ManaService.spend(owner, price, POWER)) return false;
 		for (int i = 0; i < souls; i++) pool.expiry.removeFirst();
 		status(owner, pool, now);

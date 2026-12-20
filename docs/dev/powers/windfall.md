@@ -22,9 +22,9 @@ The axe has no tree-felling mechanic: breaking a log with it follows the vanilla
 - Server tests cover both running goals, bounds, refusal, cost and the Berserk follow-up. The client test drives H and captures `smoke_sweep`.
 
 **Был человек** (step 0.6.5 «Милость и Вернуть», size M, 1 sign «Души»)
-- `AFTER_KILLED` with a check of the axe instance and the tag `#veldar:risen`; `RuntimeState` (souls per player); a pass once every 10 ticks over `PlayerLookup.around`; `LivingEntity.heal`; `sendParticles`; the apple counter (real-time days); the mob's `tickCount < 100` at death (the filter "younger than 5 s"). Risen with the mark «обряд» (raised at the Горнило) give no souls and no drops.
-- «Вернуть» is the second consumer of the shared death-rescue node (`ALLOW_DEATH`; order: Порука, then «Вернуть»; one rescue per death). The node is built in step 0.2.6 together with Набат.
-- Велдар is an ordinary zombie by type, but a boss by tag: `CanAffect` and the risen condition look at the tag, not at the type. Test: no apple drops from Велдар.
+- `OnceHuman` collects souls in `AFTER_DEATH` from direct melee kills with the sounding axe. Pools are in server memory and tied to the axe instance and level. For the future rite, mark its enemies with `veldar:ritual_risen`. Bosses in `#veldar:bosses` and the future Велдар zombie marked `veldar:boss` also give no soul or apple.
+- `OnceHumanApples` tracks successful drops on a persistent player attachment by UTC day. Regular and trial spawners stamp their risen with a persistent entity tag. Apple drops also check age and the mob loot gamerule.
+- `DeathSaves` tries Набат, Порука and «Вернуть» before the vanilla totem check. Active Порука reserves the attempt. The cooldown for «Вернуть» is stored on the saved player.
 - Sensitivity test: Милость does not lower Эфир below 10%, «Вернуть» does.
 
 ### Settings

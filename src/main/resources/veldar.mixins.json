@@ -11,6 +11,7 @@
 		"BundleContentsMixin",
 		"EndPlatformFeatureMixin",
 		"EntityMixin",
+		"EntityTypeMixin",
 		"GrindstoneMenuMixin",
 		"HopperBlockEntityMixin",
 		"IngredientMixin",

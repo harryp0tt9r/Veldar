@@ -14,6 +14,7 @@ import dev.veldar.Veldar;
 import dev.veldar.hearth.HearthNames;
 import dev.veldar.power.PowerPreferences;
 import dev.veldar.rumble.EarthworksArea;
+import dev.veldar.windfall.OnceHumanApples.DailyDrops;
 
 /**
  * Player attachments (§2.7 with A57): the toggles and the Ether (0.2.2) are saved and copied on death; the runtime state
@@ -50,6 +51,8 @@ public final class VeldarAttachments {
 		builder -> builder.persistent(LodgeDebtState.CODEC));
 	public static final AttachmentType<Long> SOUL_RETURN_END = AttachmentRegistry.create(Veldar.id("soul_return_end"),
 		builder -> builder.persistent(Codec.LONG).copyOnDeath());
+	public static final AttachmentType<DailyDrops> WINDFALL_APPLES = AttachmentRegistry.create(Veldar.id("windfall_apples"),
+		builder -> builder.persistent(DailyDrops.CODEC).copyOnDeath());
 
 	public static final AttachmentType<RuntimeState> RUNTIME = AttachmentRegistry.create(Veldar.id("runtime"),
 		builder -> builder.initializer(RuntimeState::new).copyOnDeath());
