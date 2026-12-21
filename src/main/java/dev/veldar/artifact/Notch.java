@@ -26,7 +26,7 @@ public record Notch(String kind, List<String> args, int day, Optional<UUID> who,
 	public static final int MAX_ARG = 32, MAX_ARGS = 3;
 	public static final String ISSUED = "issued", FRAMED = "framed", UNKNOWN = "unknown";
 	// The first Ether rite (0.2.5): its text carries the day itself, «Пробуждение: день N»
-	public static final String AWAKENING = "awakening", SATURATION = "saturation", ABYSS = "abyss";
+	public static final String AWAKENING = "awakening", SATURATION = "saturation", ABYSS = "abyss", ASCENSION = "ascension";
 	public static final String SMITH = "smith";
 
 	public static final Codec<Notch> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -81,7 +81,7 @@ public record Notch(String kind, List<String> args, int day, Optional<UUID> who,
 
 	// Whether the text already says the day, so a tooltip line does not add «(день N)» to it
 	public boolean selfDated() {
-		return AWAKENING.equals(kind) || SATURATION.equals(kind) || ABYSS.equals(kind);
+		return AWAKENING.equals(kind) || SATURATION.equals(kind) || ABYSS.equals(kind) || ASCENSION.equals(kind);
 	}
 
 	// Monotonic day number of the server: overworld game time / 24000

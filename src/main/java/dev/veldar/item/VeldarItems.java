@@ -76,21 +76,22 @@ public final class VeldarItems {
 	public static final Item CHIME = register("chime", Item::new, new Item.Properties());
 	public static final Item TEAR = register("tear", Item::new, new Item.Properties());
 	public static final Item CRYSTAL_POWDER = register("crystal_powder", Item::new, new Item.Properties());
-	public static final Item SMALL_FOUNDRY = craftingStation("small_foundry", VeldarBlocks.SMALL_FOUNDRY);
-	public static final Item MAGICAL_WORKBENCH = craftingStation("magical_workbench", VeldarBlocks.MAGICAL_WORKBENCH);
+	public static final Item VELADIUM_BLOCK = blockItem("veladium_block", VeldarBlocks.VELADIUM_BLOCK);
+	public static final Item SMALL_FOUNDRY = blockItem("small_foundry", VeldarBlocks.SMALL_FOUNDRY);
+	public static final Item MAGICAL_WORKBENCH = blockItem("magical_workbench", VeldarBlocks.MAGICAL_WORKBENCH);
 
 	public static final Item CUT_JACINTH = cutCrystal("cut_jacinth");
 	public static final Item CUT_SERPENTINE = cutCrystal("cut_serpentine");
 	public static final Item CUT_ROCK_CRYSTAL = cutCrystal("cut_rock_crystal");
 	public static final Item CUT_MORION = cutCrystal("cut_morion");
 	public static final Item CUT_AMBER = cutCrystal("cut_amber");
-	public static final Item CRYSTAL_CHARGER = craftingStation("crystal_charger", VeldarBlocks.CRYSTAL_CHARGER);
+	public static final Item CRYSTAL_CHARGER = blockItem("crystal_charger", VeldarBlocks.CRYSTAL_CHARGER);
 
 	private static Item cutCrystal(String path) {
 		return register(path, CutCrystalItem::new, new Item.Properties());
 	}
 
-	private static Item craftingStation(String path, Block block) {
+	private static Item blockItem(String path, Block block) {
 		return register(path, properties -> new BlockItem(block, properties), new Item.Properties().useBlockDescriptionPrefix());
 	}
 

@@ -170,30 +170,36 @@ public final class RiteService {
 		EtherRite rite = null;
 		for (EtherRite candidate : sorted()) {
 			if (!state.is(candidate.pattern().centre())) continue;
+			if (candidate.pattern().spire().isPresent()
+				&& !level.getBlockState(pos.below()).is(candidate.pattern().spire().get().blocks())) continue;
 			if (rite == null || (growth.has(rite.order()) && !growth.has(candidate.order()))) rite = candidate;
 		}
 		if (rite == null) return InteractionResult.PASS;
 		if (growth.has(rite.order())) {
-			refuse(player);
+			refuse(player, rite);
 			return InteractionResult.SUCCESS;
 		}
-		if (!growth.canDo(rite.order())) return InteractionResult.PASS;
+		if (!growth.canDo(rite.order())) {
+			if (rite.pattern().spire().isEmpty()) return InteractionResult.PASS;
+			refuse(player, rite);
+			return InteractionResult.SUCCESS;
+		}
 		RiteStructure.Missing missing = RiteStructure.check(level, pos, rite.pattern());
 		if (missing != null) {
 			missingPart(player, missing);
 			return InteractionResult.SUCCESS;
 		}
 		if (holding(player)) {
-			refuse(player);
+			refuse(player, rite);
 			return InteractionResult.SUCCESS;
 		}
 		// «Присесть внутри строения»: the player's block lies in the field the corners span (a rite from outside it is no rite)
 		if (!inside(player, pos, rite.pattern())) {
-			refuse(player);
+			refuse(player, rite);
 			return InteractionResult.SUCCESS;
 		}
 		if (rite.offering().isPresent() && rite.offering().get().payment(player, pos) == null) {
-			refuseOffering(player);
+			refuseOffering(player, rite);
 			return InteractionResult.SUCCESS;
 		}
 		begin(player, rite, pos);
@@ -221,15 +227,15 @@ public final class RiteService {
 		}
 	}
 
-	private static void refuse(ServerPlayer player) {
+	private static void refuse(ServerPlayer player, EtherRite rite) {
 		if (!lineAllowed(player)) return;
 		Feedback.REFUSED.show(player);
-		Cues.play(player, Cue.REFUSE);
+		if (rite.pattern().spire().isEmpty()) Cues.play(player, Cue.REFUSE);
 	}
 
-	private static void refuseOffering(ServerPlayer player) {
+	private static void refuseOffering(ServerPlayer player, EtherRite rite) {
 		if (!lineAllowed(player)) return;
-		Cues.play(player, Cue.REFUSE);
+		if (rite.pattern().spire().isEmpty()) Cues.play(player, Cue.REFUSE);
 		Feedback.EMPTY.show(player);
 	}
 
@@ -247,7 +253,9 @@ public final class RiteService {
 		long now = now(player.level().getServer());
 		HOLDS.put(player.getUUID(), new Hold(player, rite, centre, now));
 		SignService.set(player, Feedback.RITE.id, rite.holdTicks(), rite.holdTicks(), secondsOf(rite.holdTicks()));
-		player.level().playSound(null, centre, VeldarSound.RITE_START.event(), SoundSource.BLOCKS, 1.0F, 0.8F);
+		if (rite.pattern().spire().isEmpty()) {
+			player.level().playSound(null, centre, VeldarSound.RITE_START.event(), SoundSource.BLOCKS, 1.0F, 0.8F);
+		}
 	}
 
 	private static int secondsOf(int ticks) {
@@ -303,7 +311,7 @@ public final class RiteService {
 		if (hold == null) return false;
 		SignService.remove(player, Feedback.RITE.id);
 		Feedback.STOPPED.show(player);
-		Cues.play(player, Cue.INTERRUPT);
+		if (hold.rite.pattern().spire().isEmpty()) Cues.play(player, Cue.INTERRUPT);
 		return true;
 	}
 
@@ -331,8 +339,10 @@ public final class RiteService {
 		SignService.remove(player, Feedback.RITE.id);
 		Feedback.DONE.show(player, reserve);
 		ServerLevel level = player.level();
-		LightPillar.start(level, Vec3.atBottomCenterOf(centre));
-		level.playSound(null, centre, VeldarSound.RITE_FINISH.event(), SoundSource.BLOCKS, 1.4F, 1.3F);
+		if (rite.pattern().spire().isEmpty()) {
+			LightPillar.start(level, Vec3.atBottomCenterOf(centre));
+			level.playSound(null, centre, VeldarSound.RITE_FINISH.event(), SoundSource.BLOCKS, 1.4F, 1.3F);
+		}
 		Veldar.LOGGER.info("[Veldar] обряд Эфира {}: {} прошёл, резерв {}", rite.id(), player.getPlainTextName(), reserve);
 		return true;
 	}
@@ -343,6 +353,7 @@ public final class RiteService {
 			case 1 -> Notch.AWAKENING;
 			case 2 -> Notch.SATURATION;
 			case 3 -> Notch.ABYSS;
+			case 4 -> Notch.ASCENSION;
 			default -> null;
 		};
 		if (kind == null) return;

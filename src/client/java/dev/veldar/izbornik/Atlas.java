@@ -25,6 +25,7 @@ final class Atlas {
 			case 9 -> new Point(346, 112);
 			case 10 -> new Point(419, 162);
 			case 21 -> new Point(355, 174);
+			case 37 -> new Point(410, 114);
 
 			case 19 -> new Point(77, -105);
 			case 20 -> new Point(77, -1);
@@ -46,6 +47,7 @@ final class Atlas {
 			case 55 -> new Point(445, -18);
 			case 56 -> new Point(634, 8);
 			case 57 -> new Point(645, 71);
+			case 58 -> new Point(513, -52);
 			case 60 -> new Point(638, 115);
 			case 70 -> new Point(630, 215);
 			case 74 -> new Point(534, 216);

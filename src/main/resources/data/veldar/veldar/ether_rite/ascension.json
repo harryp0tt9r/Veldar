@@ -1,0 +1,24 @@
+{
+  "order": 4,
+  "gain": 6,
+  "hold_ticks": 300,
+  "break_distance": 3,
+  "pattern": {
+    "centre": "#minecraft:candles",
+    "spire": {
+      "blocks": "#veldar:ether_rite_spire",
+      "height": 3,
+      "above_y": 150
+    }
+  },
+  "offering": {
+    "all_shards": [
+      "veldar:jacinth_shard",
+      "veldar:serpentine_shard",
+      "veldar:rock_crystal_shard",
+      "veldar:morion_shard",
+      "veldar:amber_shard"
+    ],
+    "shard_count": 4
+  }
+}

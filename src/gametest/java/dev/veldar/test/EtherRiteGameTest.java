@@ -218,12 +218,12 @@ public class EtherRiteGameTest {
 		helper.assertValueEqual(rite.pattern().pillar().location(), TestUtil.id("rite_pillar"), Component.literal("our stone tag"));
 		helper.assertValueEqual(rite.pattern().topper().location(), Identifier.withDefaultNamespace("candles"), Component.literal("the candles of the vanilla tag"));
 		helper.assertValueEqual(EtherRites.gain(1), 8, Component.literal("the gain of rite 1"));
-		// What a reload reads from the jar's files includes all three rites from the release
+		// What a reload reads from the jar's files includes all four rites from the release
 		Map<Integer, EtherRite> read = EtherRites.read(helper.getLevel().getServer().getResourceManager());
-		helper.assertTrue(read.size() == 3 && read.get(1) != null && read.get(1).equals(rite), "the reload reads the shipped file: " + read);
+		helper.assertTrue(read.size() == 4 && read.get(1) != null && read.get(1).equals(rite), "the reload reads the shipped file: " + read);
 		helper.assertValueEqual(EtherRites.gain(2), 6, Component.literal("the gain of saturation"));
 		helper.assertValueEqual(EtherRites.gain(3), 6, Component.literal("the gain of abyss"));
-		helper.assertValueEqual(EtherRites.gain(4), 0, Component.literal("ascension is not shipped"));
+		helper.assertValueEqual(EtherRites.gain(4), 6, Component.literal("the gain of ascension"));
 		// A file with a gain out of range, or without a pattern, is no rite
 		Identifier id = TestUtil.id("bad");
 		String good = "{\"order\":1,\"gain\":8,\"hold_ticks\":200,\"break_distance\":3,\"pattern\":{\"centre\":\"#minecraft:campfires\",\"lit\":true,"
@@ -1184,4 +1184,94 @@ public class EtherRiteGameTest {
 		return entity;
 	}
 
+
+	@GameTest(skyAccess = true)
+	public void ascensionChecksSpirePaysFiveKindsAndPersists(GameTestHelper helper) {
+		try (Scene s = new Scene(helper, false, true, BASIN_CENTRE)) {
+			var pattern = EtherRites.byOrder(4).orElseThrow().pattern();
+			BlockPos candle = new BlockPos(s.centre.getX(), 153, s.centre.getZ());
+			var alloy = dev.veldar.item.VeldarBlocks.VELADIUM_BLOCK.defaultBlockState();
+			for (int down = 1; down <= 3; down++) s.put(candle.below(down), alloy);
+			s.put(candle, Blocks.CANDLE.defaultBlockState());
+			helper.assertValueEqual(RiteStructure.check(s.level, candle, pattern),
+				new RiteStructure.Missing(RiteStructure.Kind.SPIRE_HEIGHT, -1), "spire base at Y=150 is rejected");
+			s.put(candle, alloy);
+			candle = candle.above();
+			s.put(candle, Blocks.CANDLE.defaultBlockState());
+			helper.assertTrue(RiteStructure.check(s.level, candle, pattern) == null, "spire base at Y=151 is valid");
+			s.put(candle.below(2), Blocks.IRON_BLOCK.defaultBlockState());
+			helper.assertValueEqual(RiteStructure.check(s.level, candle, pattern),
+				new RiteStructure.Missing(RiteStructure.Kind.SPIRE, -1), "every block must be Veladium");
+			s.put(candle.below(2), alloy);
+			BlockPos roof = candle.above(2);
+			s.put(roof, Blocks.GLASS.defaultBlockState());
+			helper.assertValueEqual(RiteStructure.check(s.level, candle, pattern),
+				new RiteStructure.Missing(RiteStructure.Kind.SKY, -1), "glass covers the sky");
+			s.put(roof, Blocks.AIR.defaultBlockState());
+
+			ServerPlayer player = s.player().player();
+			player.snapTo(candle.getX() + 0.5, candle.getY() - 2, candle.getZ() + 1.5);
+			var growth = ManaGrowth.EMPTY.with(1).with(2);
+			player.setAttached(VeldarAttachments.MANA_GROWTH, growth);
+			CrystalKind[] kinds = CrystalKind.values();
+			List<ItemStack> offerings = new ArrayList<>();
+			for (int i = 0; i < kinds.length; i++) {
+				ItemStack stack = new ItemStack(kinds[i].shard(), 5);
+				offerings.add(stack);
+				player.getInventory().setItem(10 + i, stack);
+			}
+			s.click(player, candle, InteractionHand.MAIN_HAND);
+			helper.assertFalse(RiteService.holding(player), "abyss is required");
+			player.setAttached(VeldarAttachments.MANA_GROWTH, growth.with(3));
+			ManaService.fill(player);
+			int ether = ManaService.centi(player);
+			int lastSlot = 10 + kinds.length - 1;
+			ItemStack last = offerings.getLast();
+			player.getInventory().setItem(lastSlot, ItemStack.EMPTY);
+			s.click(player, candle, InteractionHand.MAIN_HAND);
+			helper.assertFalse(RiteService.holding(player), "the other four kinds cannot cover the fifth");
+			player.getInventory().setItem(lastSlot, last);
+			s.click(player, candle, InteractionHand.MAIN_HAND);
+			helper.assertTrue(RiteService.holding(player), "the normal use callback starts the spire");
+			s.tick(299);
+			helper.assertTrue(RiteService.holding(player) && offerings.stream().allMatch(stack -> stack.getCount() == 5),
+				"nothing is paid before tick 300");
+			s.put(roof, Blocks.STONE.defaultBlockState());
+			s.tick(1);
+			helper.assertFalse(RiteService.holding(player) || VeldarAttachments.growth(player).ascension(), "a roof cancels the hold");
+			helper.assertTrue(offerings.stream().allMatch(stack -> stack.getCount() == 5), "a broken hold leaves every shard");
+			s.put(roof, Blocks.AIR.defaultBlockState());
+			s.click(player, candle, InteractionHand.MAIN_HAND);
+			player.getInventory().setItem(lastSlot, ItemStack.EMPTY);
+			s.tick(300);
+			helper.assertTrue(!VeldarAttachments.growth(player).ascension()
+				&& offerings.stream().allMatch(stack -> stack.getCount() == 5), "incomplete payment at the end leaves all stacks intact");
+
+			last.setCount(3);
+			player.getInventory().setItem(lastSlot, last);
+			var extra = new ItemStack(last.getItem(), 2);
+			player.getInventory().setItem(lastSlot + 1, extra);
+			s.click(player, candle, InteractionHand.MAIN_HAND);
+			s.tick(300);
+			helper.assertTrue(offerings.stream().limit(kinds.length - 1).allMatch(stack -> stack.getCount() == 1)
+				&& last.isEmpty() && extra.getCount() == 1, "exactly four of each kind, including a split stack");
+			helper.assertValueEqual(VeldarAttachments.growth(player), growth.with(3).with(4), "only the ascension flag was added");
+			helper.assertTrue(ManaRules.reserve(player) == 36 && ManaService.centi(player) == ether, "six reserve without refilling Ether");
+			s.click(player, candle, InteractionHand.MAIN_HAND);
+			helper.assertFalse(RiteService.holding(player), "the completed rite refuses repeat");
+			TestUtil.Connected returned = ManaTestUtil.relogKeepingInventory(helper, s.players.removeLast());
+			s.players.add(returned);
+			helper.assertValueEqual(VeldarAttachments.growth(returned.player()), growth.with(3).with(4), "the saved attachment retains all four rites");
+			helper.assertValueEqual(ManaRules.reserve(returned.player()), 36, "reloading the player preserves exactly one award");
+			returned.player().setShiftKeyDown(true);
+			for (int i = 0; i < kinds.length; i++) {
+				returned.player().getInventory().setItem(10 + i, new ItemStack(kinds[i].shard(), 4));
+			}
+			helper.assertTrue(s.click(returned.player(), candle, InteractionHand.MAIN_HAND).consumesAction(),
+				"the candle recognizes the returning player");
+			s.tick(300);
+			helper.assertFalse(RiteService.holding(returned.player()), "a stored completion refuses another attempt");
+		}
+		helper.succeed();
+	}
 }

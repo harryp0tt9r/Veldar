@@ -22,6 +22,11 @@ public final class RiteTexts {
 	// The hold: the countdown on the action bar (the start, the break and the end are sounds)
 	public static final String COUNTDOWN = "veldar.rite.countdown";
 
+	public static final String SPIRE_NAME = "veldar.rite.spire.name";
+	public static final String SPIRE_PLAN = "veldar.rite.spire.plan";
+	public static final String SPIRE_CANDLE = "veldar.rite.spire.candle";
+	public static final String SPIRE_OFFERING = "veldar.rite.spire.offering";
+
 	public static final String WELL_PLAN = "veldar.rite.well.plan";
 	public static final String PIT_PLAN = "veldar.rite.pit.plan";
 	public static final String WELL_TOPS = "veldar.rite.well.tops";
@@ -41,10 +46,10 @@ public final class RiteTexts {
 	public static final List<String> KEYS = List.of(PLAN_HEADER, PLAN_CENTRE, PLAN_PILLARS, PLAN_TOPPERS, MISSING_CENTRE, MISSING_PILLAR,
 		MISSING_TOPPER, CORNER_NE, CORNER_SE, CORNER_SW, CORNER_NW, CORNER_OTHER, COUNTDOWN,
 		WELL_PLAN, PIT_PLAN, WELL_TOPS, OPEN_SKY, BELOW_Y, MAX_LIGHT, WATER_REQUIRED, CATALYST_REQUIRED, RING_REQUIRED,
-		WELL_OFFERING, PIT_OFFERING, NAMED_COUNTDOWN, COMPLETED, WELL_NAME, PIT_NAME);
+		WELL_OFFERING, PIT_OFFERING, NAMED_COUNTDOWN, COMPLETED, WELL_NAME, PIT_NAME, SPIRE_NAME, SPIRE_PLAN, SPIRE_CANDLE, SPIRE_OFFERING);
 
 	public static Component name(EtherRite rite) {
-		return Component.translatable(rite.pattern().waterSource() ? WELL_NAME : PIT_NAME);
+		return Component.translatable(rite.pattern().spire().isPresent() ? SPIRE_NAME : rite.pattern().waterSource() ? WELL_NAME : PIT_NAME);
 	}
 
 	private RiteTexts() {

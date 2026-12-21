@@ -675,7 +675,8 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(tab.getDisplayName().getString(), "Наследие Велдаров", Component.literal("tab title"));
 		tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
 		List<ItemStack> items = List.copyOf(tab.getDisplayItems());
-		var craftingItems = List.of(VeldarItems.VELADIUM_INGOT, VeldarItems.VELADIUM_HELMET, VeldarItems.VELADIUM_CHESTPLATE,
+		var craftingItems = List.of(VeldarItems.VELADIUM_INGOT, VeldarItems.VELADIUM_BLOCK,
+			VeldarItems.VELADIUM_HELMET, VeldarItems.VELADIUM_CHESTPLATE,
 			VeldarItems.VELADIUM_LEGGINGS, VeldarItems.VELADIUM_BOOTS, VeldarItems.CRYSTAL_POWDER,
 			VeldarItems.RISEN_ASH, VeldarItems.SENSITIVE_THREAD, VeldarItems.SHELL_FRAGMENT, VeldarItems.GUARD_BUCKLE,
 			VeldarItems.ETHER_LENS, VeldarItems.SMOLDERING_WICK, VeldarItems.CHIME, VeldarItems.TEAR,

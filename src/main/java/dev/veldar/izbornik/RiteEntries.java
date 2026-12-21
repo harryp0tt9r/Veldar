@@ -31,7 +31,8 @@ public final class RiteEntries {
 		entries.add(page(52, Items.CAMPFIRE, 0, 50, 1, 53, 54, 55, 56, 57));
 		entries.add(page(53, Items.CAMPFIRE, 0, 52, 2, 54));
 		entries.add(page(54, Items.WATER_BUCKET, 0, 53, 2, 9, 30, 55));
-		entries.add(page(55, Items.SCULK_CATALYST, 0, 54, 2, 9, 12));
+		entries.add(page(55, Items.SCULK_CATALYST, 0, 54, 2, 9, 12, 58));
+		entries.add(page(58, Items.CANDLE, 0, 55, 3, 37, 11, 12, 13, 14, 15));
 		entries.add(page(56, Items.SOUL_CAMPFIRE, 0, 52, 1));
 		entries.add(page(57, Items.RESPAWN_ANCHOR, 0, 52, 1));
 		entries.add(master(60, "iron_heart"));

@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.Block;
  * cannot drift apart. The awakening has corner pillars, while the well and the pit have a square perimeter.
  */
 public record RitePattern(TagKey<Block> centre, boolean lit, Optional<Pillars> pillars, Optional<Ring> ring,
-		boolean waterSource, boolean openSky, Optional<Integer> belowY, Optional<Integer> maxLight) {
+		boolean waterSource, boolean openSky, Optional<Integer> belowY, Optional<Integer> maxLight, Optional<Spire> spire) {
 	private static final Codec<TagKey<Block>> BLOCK_TAG = TagKey.hashedCodec(Registries.BLOCK);
 
 	public record Pillars(List<Corner> corners, TagKey<Block> pillar, int pillarHeight, TagKey<Block> topper) {
@@ -35,7 +35,7 @@ public record RitePattern(TagKey<Block> centre, boolean lit, Optional<Pillars> p
 
 	public RitePattern(TagKey<Block> centre, boolean lit, List<Corner> corners, TagKey<Block> pillar, int pillarHeight, TagKey<Block> topper) {
 		this(centre, lit, Optional.of(new Pillars(corners, pillar, pillarHeight, topper)), Optional.empty(),
-			false, false, Optional.empty(), Optional.empty());
+			false, false, Optional.empty(), Optional.empty(), Optional.empty());
 	}
 
 	/** A pillar's place: blocks east (x) and south (z) of the centre. */
@@ -61,11 +61,30 @@ public record RitePattern(TagKey<Block> centre, boolean lit, Optional<Pillars> p
 		Codec.INT.optionalFieldOf("below_y").forGetter(RitePattern::belowY),
 		Codec.intRange(0, 15).optionalFieldOf("max_light").forGetter(RitePattern::maxLight)
 	).apply(i, (centre, ring, water, sky, below, light) ->
-		new RitePattern(centre, false, Optional.empty(), Optional.of(ring), water, sky, below, light)));
+		new RitePattern(centre, false, Optional.empty(), Optional.of(ring), water, sky, below, light, Optional.empty())));
 
-	public static final Codec<RitePattern> CODEC = Codec.either(PILLAR_CODEC, RING_CODEC)
+	public record Spire(TagKey<Block> blocks, int height, int aboveY) {
+		private static final Codec<Spire> CODEC = RecordCodecBuilder.create(i -> i.group(
+			BLOCK_TAG.fieldOf("blocks").forGetter(Spire::blocks),
+			Codec.intRange(1, 8).fieldOf("height").forGetter(Spire::height),
+			Codec.INT.fieldOf("above_y").forGetter(Spire::aboveY)
+		).apply(i, Spire::new));
+	}
+
+	private static final Codec<RitePattern> SPIRE_CODEC = RecordCodecBuilder.create(i -> i.group(
+		BLOCK_TAG.fieldOf("centre").forGetter(RitePattern::centre),
+		Spire.CODEC.fieldOf("spire").forGetter(p -> p.spire.orElseThrow())
+	).apply(i, (centre, spire) ->
+		new RitePattern(centre, false, Optional.empty(), Optional.empty(), false, true,
+			Optional.empty(), Optional.empty(), Optional.of(spire))));
+
+	private static final Codec<RitePattern> LEGACY_CODEC = Codec.either(PILLAR_CODEC, RING_CODEC)
 		.xmap(shape -> shape.map(pillars -> pillars, ring -> ring), pattern -> pattern.pillars.isPresent()
 			? Either.left(pattern) : Either.right(pattern));
+
+	public static final Codec<RitePattern> CODEC = Codec.either(LEGACY_CODEC, SPIRE_CODEC)
+		.xmap(shape -> shape.map(legacy -> legacy, spire -> spire), pattern -> pattern.spire.isPresent()
+			? Either.right(pattern) : Either.left(pattern));
 
 	public List<Corner> corners() {
 		return pillars.orElseThrow().corners();
@@ -84,6 +103,7 @@ public record RitePattern(TagKey<Block> centre, boolean lit, Optional<Pillars> p
 	}
 
 	public int reach() {
+		if (spire.isPresent()) return 1;
 		if (ring.isPresent()) return ring.get().radius();
 		int reach = 0;
 		for (Corner corner : corners()) reach = Math.max(reach, Math.max(Math.abs(corner.x), Math.abs(corner.z)));

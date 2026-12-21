@@ -29,7 +29,7 @@ public final class RiteStructure {
 		// The pillar at a corner is lower than it should be or not of the right stone
 		PILLAR,
 		// Nothing of the topper's tag on top of the pillar
-		TOPPER, RING, RING_TOP, SKY, HEIGHT, LIGHT
+		TOPPER, RING, RING_TOP, SKY, HEIGHT, LIGHT, SPIRE, SPIRE_HEIGHT
 	}
 
 	/** The first part that is wrong: its kind, and the corner (an index into the pattern's corners) for a pillar and a topper. */
@@ -54,6 +54,7 @@ public final class RiteStructure {
 		if (pattern.maxLight().isPresent() && tooBright(level, centre, middle, pattern.maxLight().get())) {
 			return new Missing(Kind.LIGHT, -1);
 		}
+		if (pattern.spire().isPresent()) return checkSpire(level, centre, pattern.spire().get());
 		if (pattern.ring().isPresent()) return checkRing(level, centre, pattern.ring().get());
 		List<RitePattern.Corner> corners = pattern.corners();
 		for (int i = 0; i < corners.size(); i++) {
@@ -62,6 +63,14 @@ public final class RiteStructure {
 				if (!level.getBlockState(centre.offset(corner.x(), up, corner.z())).is(pattern.pillar())) return new Missing(Kind.PILLAR, i);
 			}
 			if (!level.getBlockState(centre.offset(corner.x(), pattern.pillarHeight(), corner.z())).is(pattern.topper())) return new Missing(Kind.TOPPER, i);
+		}
+		return null;
+	}
+
+	private static @Nullable Missing checkSpire(ServerLevel level, BlockPos candle, RitePattern.Spire spire) {
+		if (candle.getY() - spire.height() <= spire.aboveY()) return new Missing(Kind.SPIRE_HEIGHT, -1);
+		for (int down = 1; down <= spire.height(); down++) {
+			if (!level.getBlockState(candle.below(down)).is(spire.blocks())) return new Missing(Kind.SPIRE, -1);
 		}
 		return null;
 	}
@@ -138,7 +147,11 @@ public final class RiteStructure {
 	 */
 	public static List<Component> plan(RitePattern pattern, @Nullable Missing missing) {
 		List<Component> lines = new java.util.ArrayList<>();
-		if (pattern.ring().isPresent()) {
+		if (pattern.spire().isPresent()) {
+			var spire = pattern.spire().get();
+			lines.add(Component.translatable(RiteTexts.SPIRE_PLAN, spire.height(), spire.aboveY()));
+			lines.add(Component.translatable(RiteTexts.OPEN_SKY));
+		} else if (pattern.ring().isPresent()) {
 			lines.add(Component.translatable(pattern.waterSource() ? RiteTexts.WELL_PLAN : RiteTexts.PIT_PLAN, pattern.field(), pattern.field()));
 			if (pattern.ring().get().cornerTop().isPresent()) lines.add(Component.translatable(RiteTexts.WELL_TOPS));
 			if (pattern.openSky()) lines.add(Component.translatable(RiteTexts.OPEN_SKY));
@@ -156,7 +169,10 @@ public final class RiteStructure {
 
 	public static Component missingLine(RitePattern pattern, Missing missing) {
 		return switch (missing.kind()) {
-			case CENTRE -> Component.translatable(pattern.ring().isEmpty() ? RiteTexts.MISSING_CENTRE
+			case SPIRE, SPIRE_HEIGHT -> Component.translatable(RiteTexts.SPIRE_PLAN,
+				pattern.spire().orElseThrow().height(), pattern.spire().orElseThrow().aboveY());
+			case CENTRE -> Component.translatable(pattern.spire().isPresent() ? RiteTexts.SPIRE_CANDLE
+				: pattern.ring().isEmpty() ? RiteTexts.MISSING_CENTRE
 				: pattern.waterSource() ? RiteTexts.WATER_REQUIRED : RiteTexts.CATALYST_REQUIRED);
 			case RING -> Component.translatable(RiteTexts.RING_REQUIRED, pattern.field(), pattern.field());
 			case RING_TOP -> Component.translatable(RiteTexts.WELL_TOPS);

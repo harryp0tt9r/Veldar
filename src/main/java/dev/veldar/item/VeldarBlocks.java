@@ -35,6 +35,11 @@ public final class VeldarBlocks {
 		new dev.veldar.crucible.PedestalBlock(BlockBehaviour.Properties.of().setId(PEDESTAL_KEY).mapColor(MapColor.STONE)
 			.strength(2.0F, 6.0F).sound(VeldarSound.BASALT).pushReaction(PushReaction.IMMOVEABLE)));
 
+	private static final ResourceKey<Block> VELADIUM_BLOCK_KEY = ResourceKey.create(Registries.BLOCK, Veldar.id("veladium_block"));
+	public static final Block VELADIUM_BLOCK = Registry.register(BuiltInRegistries.BLOCK, VELADIUM_BLOCK_KEY,
+		new Block(BlockBehaviour.Properties.of().setId(VELADIUM_BLOCK_KEY).mapColor(MapColor.METAL)
+			.strength(5.0F, 6.0F).sound(VeldarSound.BRONZE).requiresCorrectToolForDrops()));
+
 	public static final Block SMALL_FOUNDRY = craftingStation("small_foundry", true);
 	public static final Block MAGICAL_WORKBENCH = craftingStation("magical_workbench", false);
 

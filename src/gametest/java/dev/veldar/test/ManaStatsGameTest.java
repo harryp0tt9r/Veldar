@@ -197,7 +197,7 @@ public class ManaStatsGameTest {
 				expect(helper, server, console, "veldar mana " + anya + " growth abyss on", prefix + "обряд abyss - on, резерв теперь 10.");
 				expect(helper, server, console, "veldar mana " + anya + " growth ascension on", prefix + "обряд ascension - on, резерв теперь 10.");
 				helper.assertValueEqual(VeldarAttachments.growth(p), new ManaGrowth(false, true, true, true), Component.literal("four rites, three flags"));
-				expect(helper, server, console, "veldar mana " + anya + " growth awakening on", prefix + "обряд awakening - on, резерв теперь 30.");
+				expect(helper, server, console, "veldar mana " + anya + " growth awakening on", prefix + "обряд awakening - on, резерв теперь 36.");
 
 				ManaService.fill(p);
 				expect(helper, server, console, "veldar mana " + anya + " growth clear", prefix + "рост очищен, резерв теперь 10.");

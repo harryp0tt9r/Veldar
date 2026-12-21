@@ -909,6 +909,34 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void ascensionOpensStageThreeWithoutCamps(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 60, 2)) {
+				scene.prepareThirdRite(dev.veldar.ritual.Rituals.stage3(TestUtil.id("dry_wind")).orElseThrow());
+				CrucibleRiteRules.resetReserveForTest();
+				ServerPlayer owner = scene.owner;
+				owner.setItemSlot(EquipmentSlot.HEAD, new ItemStack(VeldarItems.VELADIUM_HELMET));
+				owner.setItemSlot(EquipmentSlot.CHEST, new ItemStack(VeldarItems.VELADIUM_CHESTPLATE));
+				owner.setItemSlot(EquipmentSlot.LEGS, new ItemStack(VeldarItems.VELADIUM_LEGGINGS));
+				owner.setItemSlot(EquipmentSlot.FEET, new ItemStack(VeldarItems.VELADIUM_BOOTS));
+				var growth = ManaGrowth.EMPTY.with(1).with(2).with(3).withAnchor()
+					.withCredit(new ReserveCredit(CrucibleRiteReserve.STAGE_2.id(), scene.entry().instance()));
+				owner.setAttached(VeldarAttachments.MANA_GROWTH, growth);
+				ManaService.set(owner, 3100);
+				helper.assertValueEqual(ManaRules.reserve(owner), 55, "reserve before ascension with one pledged master and no camps");
+				helper.assertFalse(CrucibleRiteService.start(owner, scene.crucible), "cannot start at 55");
+				owner.setAttached(VeldarAttachments.MANA_GROWTH, growth.with(4));
+				helper.assertValueEqual(ManaRules.reserve(owner), 61, "six permanent points open the gate");
+				helper.assertTrue(CrucibleRiteService.start(owner, scene.crucible), "the shipped promotion accepts reserve 61 and 31 Ether");
+				scene.tick(160);
+				helper.assertValueEqual(scene.entry().stage(), 3, "the same master reaches III");
+				helper.assertValueEqual(ManaRules.reserve(owner), 73, "the ascent to III awards another twelve points");
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void stageThreeRisesWithoutLootOrPersistence(GameTestHelper helper) {
 		var level = helper.getLevel();
 		var server = level.getServer();

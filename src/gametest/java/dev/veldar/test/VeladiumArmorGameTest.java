@@ -199,6 +199,32 @@ public class VeladiumArmorGameTest {
 	}
 
 	@GameTest
+	public void craftAndUnpackVeladiumBlocks(GameTestHelper helper) {
+		TestUtil.Connected connection = TestUtil.connect(helper);
+		try {
+			var player = connection.player();
+			BlockPos table = new BlockPos(1, 1, 1);
+			helper.setBlock(table, Blocks.CRAFTING_TABLE);
+			CraftingMenu menu = new CraftingMenu(1, player.getInventory(),
+				ContainerLevelAccess.create(helper.getLevel(), helper.absolutePos(table)));
+			for (var slot : menu.getInputGridSlots()) slot.set(new ItemStack(VeldarItems.VELADIUM_INGOT, 3));
+			for (int batch = 0; batch < 3; batch++) {
+				helper.assertTrue(menu.quickMoveStack(player, CraftingMenu.RESULT_SLOT).is(VeldarItems.VELADIUM_BLOCK),
+					"the vanilla table crafts the spire material");
+			}
+			helper.assertValueEqual(player.getInventory().countItem(VeldarItems.VELADIUM_BLOCK), 3, "27 ingots make three blocks");
+			helper.assertTrue(menu.getInputGridSlots().stream().allMatch(slot -> slot.getItem().isEmpty()), "no ingots remain in the grid");
+			int slot = player.getInventory().findSlotMatchingItem(new ItemStack(VeldarItems.VELADIUM_BLOCK));
+			menu.getInputGridSlots().getFirst().set(player.getInventory().removeItem(slot, 1));
+			menu.quickMoveStack(player, CraftingMenu.RESULT_SLOT);
+			helper.assertValueEqual(player.getInventory().countItem(VeldarItems.VELADIUM_INGOT), 9, "one block returns nine ingots");
+		} finally {
+			connection.leave();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
 	public void craftEachPieceOnACraftingTable(GameTestHelper helper) {
 		TestUtil.Connected connection = TestUtil.connect(helper);
 		var player = connection.player();

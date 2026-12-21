@@ -123,7 +123,7 @@ public final class Journal {
 			case 0, 1, 2, 3 -> List.of(18);
 			case 7 -> List.of(6);
 			case 9 -> List.of(7, 8);
-			case 10, 21 -> List.of(9);
+			case 10, 21, 37 -> List.of(9);
 			case 16 -> List.of(0, 1, 2, 3, 7);
 			case 18 -> List.of(17);
 			case 19 -> List.of(11);
@@ -136,6 +136,7 @@ public final class Journal {
 			case 53, 56, 57 -> List.of(52);
 			case 54 -> List.of(53, 30, 9);
 			case 55 -> List.of(54, 9);
+			case 58 -> List.of(55, 37);
 			case 60 -> List.of(51, 9);
 			case 70 -> List.of(60, 74);
 			case 111, 113 -> List.of(110);

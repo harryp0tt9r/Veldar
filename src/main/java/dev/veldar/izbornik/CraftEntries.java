@@ -33,6 +33,7 @@ public final class CraftEntries {
 		pages.add(recipe(7, CRAFT, "crystal_powder", 0, 6, List.of(16), "powder"));
 		pages.add(recipe(8, CRAFT, "small_foundry", 0, -1, List.of(9), "foundry"));
 		pages.add(recipe(9, CRAFT, "veladium_ingot", 0, 8, List.of()));
+		pages.add(recipe(37, CRAFT, "veladium_block", 0, 9, List.of(58), "alloy_block"));
 		pages.add(recipe(10, CRAFT, "crucible", 0, 9, List.of(50)));
 		pages.add(recipe(16, CRAFT, "izbornik_crystal_powder", Knowledge.LEAVES | Knowledge.LOGS
 			| Knowledge.PLANKS | Knowledge.CRYSTAL, 3, List.of(7), "bonus"));
