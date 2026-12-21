@@ -102,9 +102,10 @@ public final class Census implements PowerEffect {
 		if (target == null) return EffectResult.refused();
 		Identifier species = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
 		int stacks = 2 + Math.min(2, counts(ctx.stack()).getOrDefault(species, 0) / 100);
+		float radius = ctx.power().param("census_radius", 12F);
 		var level = player.level();
 		int affected = Drought.layAtLeast(target, stacks) ? 1 : 0;
-		for (Mob mob : Drought.ashTargets(level, target, 12, candidate ->
+		for (Mob mob : Drought.ashTargets(level, target, radius, candidate ->
 			candidate.getType().equals(target.getType()) && CanAffect.enemy(candidate))) {
 			if (affected >= TARGET_LIMIT) break;
 			if (Drought.layAtLeast(mob, stacks)) affected++;

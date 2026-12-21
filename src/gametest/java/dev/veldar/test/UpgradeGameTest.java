@@ -180,11 +180,13 @@ public class UpgradeGameTest {
 				helper.assertTrue(result.errors().size() >= 2, "malformed JSON and codec errors are collected: " + result.errors());
 				helper.assertTrue(result.errors().stream().anyMatch(e -> e.contains("malformed.json")), "malformed file named");
 				helper.assertTrue(result.errors().stream().anyMatch(e -> e.contains("bad_codec.json")), "codec file named");
-				helper.assertValueEqual(result.table().availableTuning(MASTER), List.of(ALPHA, ZETA), Component.literal("valid neighbours survive"));
+				helper.assertValueEqual(result.table().availableTuning(MASTER), List.of(ALPHA, ZETA, TestUtil.id("census_radius")),
+					Component.literal("valid neighbours survive"));
 				helper.assertValueEqual(TestUtil.registry(helper).entry(MASTER), beforeReload, Component.literal("reload does not change entry"));
 				MasterService.promoteAll(server, MASTER, PromoteSource.ADMIN, false);
 				UpgradeAdditions additions = Upgrades.additions(TestUtil.registry(helper).entry(MASTER));
 				helper.assertValueEqual(additions.params().get("shared"), 30.0F, Component.literal("published table supplies merged additions"));
+				helper.assertValueEqual(additions.params().get("census_radius"), 18.0F, Component.literal("shipped tuning supplies the extended radius"));
 				helper.assertValueEqual(additions.grants().size(), 4, Component.literal("all valid additions published"));
 				helper.assertTrue(result.table().tuning(MASTER, Identifier.parse("veldar-test:bad_codec")).isEmpty(),
 					"bad file contributes no partial tuning");

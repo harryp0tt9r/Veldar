@@ -924,6 +924,7 @@ public class CommandsGameTest {
 		Identifier master = TestUtil.id("dry_wind");
 		Identifier alpha = Identifier.parse("veldar-test:alpha");
 		Identifier zeta = Identifier.parse("veldar-test:zeta");
+		Identifier radius = TestUtil.id("census_radius");
 		try {
 			TestUtil.withMasters(helper, () -> {
 				UpgradeLoader.reloadFrom(server.getResourceManager(), server.registryAccess());
@@ -940,7 +941,7 @@ public class CommandsGameTest {
 				helper.assertTrue(masters.contains("dry_wind"), "master suggestions: " + masters);
 				List<String> tuning = dispatcher.getCompletionSuggestions(dispatcher.parse("veldar tune dry_wind ", console)).join().getList()
 					.stream().map(Suggestion::getText).toList();
-				helper.assertValueEqual(tuning, List.of("all", alpha.toString(), zeta.toString()), Component.literal("tuning suggestions"));
+				helper.assertValueEqual(tuning, List.of("all", alpha.toString(), zeta.toString(), radius.toString()), Component.literal("tuning suggestions"));
 				for (String command : List.of("veldar tune dry_wind veldar-test:alpha", "veldar tune dry_wind veldar-test:alpha force",
 						"veldar tune dry_wind all", "veldar tune dry_wind all force")) {
 					helper.assertTrue(TestUtil.parses(server, console, command), command + " parses");
@@ -972,13 +973,14 @@ public class CommandsGameTest {
 				CommandSourceStack permitted = p.createCommandSourceStack();
 				helper.assertTrue(VeldarPermissions.isAdmin(permitted), "veldar:admin permission grants tune");
 				expect(helper, server, permitted, "veldar tune dry_wind veldar-test:zeta force", "[Наследие] Суховей: доводка veldar-test:zeta получена.");
+				expect(helper, server, permitted, "veldar tune dry_wind veldar:census_radius", "[Наследие] Суховей: доводка veldar:census_radius получена.");
 				MasterEntry complete = registry.entry(master);
 				expectFailure(helper, server, console, "veldar tune dry_wind all force", "Суховей: все доступные доводки уже получены.");
 				helper.assertValueEqual(registry.entry(master), complete, Component.literal("repeated all changes nothing"));
 
 				TestUtil.master(helper, "dry_wind", TestUtil.player(), 3);
 				expect(helper, server, op, "veldar tune dry_wind all", "[Наследие] Суховей: все доступные доводки получены.");
-				helper.assertValueEqual(registry.entry(master).tuning(), Set.of(alpha, zeta), Component.literal("all acquires every published tuning"));
+				helper.assertValueEqual(registry.entry(master).tuning(), Set.of(alpha, zeta, radius), Component.literal("all acquires every published tuning"));
 				helper.assertValueEqual(registry.entry(TestUtil.id("great_serpent")), other, Component.literal("all leaves another master alone"));
 			}, "dry_wind", "great_serpent", "lodestar");
 		} finally {

@@ -52,6 +52,7 @@ import dev.veldar.data.VeldarAttachments;
 import dev.veldar.drought.Census;
 import dev.veldar.drought.Drought;
 import dev.veldar.drought.Thirst;
+import dev.veldar.item.VeldarComponents;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.power.AbilityPreferencesService;
@@ -103,6 +104,109 @@ public class StageEightWeaponsGameTest {
 			}
 		}, "dry_wind");
 		helper.succeed();
+	}
+
+	@GameTest
+	public void censusRadiusFollowsTheStageThreeInstance(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var connected = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			ServerPlayer player = connected.player();
+			try {
+				ItemStack sword = TestUtil.roundTripNbt(helper, TestUtil.master(helper, "dry_wind", player.nameAndId(), 3));
+				helper.assertFalse(sword.has(VeldarComponents.CENSUS), "legacy sword has no census component");
+				player.setItemSlot(EquipmentSlot.MAINHAND, sword);
+				censusBoundary(helper, player, 12);
+				tune(helper, "dry_wind", "census_radius");
+				censusBoundary(helper, player, 18);
+				player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", player.nameAndId(), 3));
+				censusBoundary(helper, player, 12);
+			} finally {
+				connected.leave();
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	private static void censusBoundary(GameTestHelper helper, ServerPlayer player, int radius) {
+		Zombie center = testMob(helper, EntityTypes.ZOMBIE, 6.5, 1.5);
+		Zombie edge = testMob(helper, EntityTypes.ZOMBIE, 6.5 + radius, 1.5);
+		Zombie outside = testMob(helper, EntityTypes.ZOMBIE, 6.625 + radius, 1.5);
+		try {
+			helper.assertTrue(castCensus(player, center).fired().contains(Census.POWER), "H selects the aimed zombie");
+			helper.assertValueEqual(Drought.activeStacks(center), 2, "an uncounted species receives two stacks");
+			helper.assertValueEqual(Drought.activeStacks(edge), 2, "the radius includes its edge at " + radius);
+			helper.assertValueEqual(Drought.activeStacks(outside), 0, "the radius excludes the mob just outside " + radius);
+		} finally {
+			center.discard();
+			edge.discard();
+			outside.discard();
+		}
+	}
+
+	@GameTest
+	public void censusTuningKeepsAimExclusionsAndBudget(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var connected = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			ServerPlayer player = connected.player();
+			List<Mob> mobs = new ArrayList<>();
+			try {
+				player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "dry_wind", player.nameAndId(), 3));
+				tune(helper, "dry_wind", "census_radius");
+				var center = testMob(helper, EntityTypes.ZOMBIE, 25, 1.5);
+				mobs.add(center);
+				var boss = testMob(helper, EntityTypes.WARDEN, 3.5, 4.5);
+				mobs.add(boss);
+				var villager = testMob(helper, EntityTypes.VILLAGER, 6.5, 4.5);
+				mobs.add(villager);
+				// Keep the long aim ray above the structures of other GameTests.
+				mobs.forEach(mob -> mob.snapTo(mob.position().add(0, 8, 0)));
+				// Start far enough that the near face of the zombie's hitbox is beyond 24.
+				player.snapTo(helper.absoluteVec(new Vec3(0.5, 9, 1.5)));
+				full(player);
+				int full = ManaService.centi(player);
+				for (Mob refused : List.of(center, boss, villager)) {
+					helper.assertTrue(castCensus(player, refused).fired().isEmpty(), "H rejects " + refused.getType());
+					helper.assertValueEqual(Drought.activeStacks(refused), 0, "refused target receives no stacks");
+					helper.assertValueEqual(ManaService.centi(player), full, "refusal is free");
+					helper.assertTrue(CooldownService.ready(player, Census.POWER), "refusal starts no cooldown");
+				}
+				player.snapTo(helper.absoluteVec(new Vec3(3.5, 9, 1.5)));
+				var otherSpecies = testMob(helper, EntityTypes.HUSK, 25, 3.5);
+				mobs.add(otherSpecies);
+				otherSpecies.snapTo(otherSpecies.position().add(0, 8, 0));
+				List<Zombie> neighbors = new ArrayList<>();
+				for (int i = 1; i <= 8; i++) {
+					Zombie neighbor = testMob(helper, EntityTypes.ZOMBIE, 25 + i, 1.5);
+					neighbor.snapTo(neighbor.position().add(0, 8, 0));
+					neighbors.add(neighbor);
+					mobs.add(neighbor);
+				}
+				var report = castCensus(player, center);
+				helper.assertTrue(report.fired().contains(Census.POWER), "the same aimed zombie is now within reach: " + report.steps());
+				helper.assertValueEqual(report.line(), "", "no action bar text");
+				helper.assertTrue(report.chat().isEmpty(), "no chat text");
+				helper.assertTrue(SignService.has(player, Census.POWER.withSuffix("_applied")), "success uses a sign");
+				helper.assertValueEqual(ManaService.centi(player), full - 2000, "H costs 20 Ether");
+				helper.assertValueEqual(CooldownService.remainingTicks(player, Census.POWER), 400, "H starts a 20-second cooldown");
+				helper.assertValueEqual(Drought.activeStacks(center), 2, "the aimed mob counts toward the limit");
+				for (Zombie neighbor : neighbors.subList(0, 7)) {
+					helper.assertValueEqual(Drought.activeStacks(neighbor), 2, "the closest same-species mobs receive stacks");
+				}
+				helper.assertValueEqual(Drought.activeStacks(neighbors.getLast()), 0, "the ninth zombie exceeds the cap");
+				helper.assertValueEqual(Drought.activeStacks(otherSpecies), 0, "a different species in range receives no stacks");
+			} finally {
+				mobs.forEach(Mob::discard);
+				connected.leave();
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	private static DispatchReport castCensus(ServerPlayer player, Mob target) {
+		CooldownService.resetAll(player);
+		full(player);
+		player.lookAt(Anchor.EYES, target.getBoundingBox().getCenter());
+		return KeyPressHandler.handle(player, PowerKey.H);
 	}
 
 	@GameTest

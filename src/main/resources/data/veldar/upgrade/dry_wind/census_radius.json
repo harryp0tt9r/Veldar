@@ -1,0 +1,8 @@
+{
+  "master": "veldar:dry_wind",
+  "tuning": "veldar:census_radius",
+  "required_stage": 3,
+  "params": {
+    "census_radius": 18
+  }
+}
