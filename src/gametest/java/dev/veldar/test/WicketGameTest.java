@@ -221,8 +221,8 @@ public class WicketGameTest {
 			List<String> effects = effects(s.player());
 			DispatchReport report = s.press();
 			helper.assertValueEqual(steps(report), List.of("wicket FIRED"), Component.literal("Z through the real dispatcher"));
-			helper.assertValueEqual(ManaService.centi(s.player()), before - 1200, Component.literal("12 Ether"));
-			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), WICKET), 2400, Component.literal("120 seconds at stage 2"));
+			helper.assertValueEqual(ManaService.centi(s.player()), before - 1800, Component.literal("18 Ether"));
+			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), WICKET), 0, Component.literal("no recast lock at stage II"));
 			helper.assertTrue(Wicket.wicketActive(s.player().getUUID()) && Wicket.otsvetActive(s.player().getUUID()), "both states on self");
 			helper.assertValueEqual(Wicket.wicketEnd(s.player().getUUID()), s.now + 160, Component.literal("160 ticks"));
 			helper.assertValueEqual(Wicket.otsvetEnd(s.player().getUUID()), s.now + 400, Component.literal("400 ticks"));
@@ -272,7 +272,7 @@ public class WicketGameTest {
 	}
 
 	@GameTest
-	public void manaAndCooldownRefusalsSpendAndStartNothing(GameTestHelper helper) {
+	public void repeatsWithEtherAndRefusesWithoutIt(GameTestHelper helper) {
 		scene(helper, s -> {
 			ManaService.set(s.player(), 0);
 			DispatchReport poor = s.press();
@@ -283,10 +283,13 @@ public class WicketGameTest {
 			s.press();
 			int mana = ManaService.centi(s.player());
 			long wicketEnd = Wicket.wicketEnd(s.player().getUUID());
-			DispatchReport locked = s.press();
-			helper.assertValueEqual(steps(locked), List.of("wicket ON_COOLDOWN"), Component.literal("cooldown refusal"));
-			helper.assertValueEqual(ManaService.centi(s.player()), mana, Component.literal("second press spends nothing"));
-			helper.assertValueEqual(Wicket.wicketEnd(s.player().getUUID()), wicketEnd, Component.literal("state not replaced"));
+			DispatchReport repeated = s.press();
+			helper.assertValueEqual(steps(repeated), List.of("wicket FIRED"), Component.literal("second press fires"));
+			helper.assertValueEqual(ManaService.centi(s.player()), mana - 1800, Component.literal("the repeat costs another eighteen Ether"));
+			helper.assertValueEqual(Wicket.wicketEnd(s.player().getUUID()), wicketEnd, Component.literal("the same tick gives the same deadline"));
+			int low = ManaService.set(s.player(), 1799);
+			helper.assertValueEqual(steps(s.press()), List.of("wicket NO_MANA"), Component.literal("third press is unaffordable"));
+			helper.assertValueEqual(ManaService.centi(s.player()), low, Component.literal("refusal takes nothing"));
 			helper.assertValueEqual(Wicket.states(), 2, Component.literal("no duplicates"));
 		});
 		helper.succeed();

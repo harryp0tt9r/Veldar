@@ -1,0 +1,8 @@
+{
+  "master": "veldar:earth_rumble",
+  "tuning": "veldar:radunitsa_absorb",
+  "required_stage": 3,
+  "params": {
+    "max_absorb": 8
+  }
+}

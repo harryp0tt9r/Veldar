@@ -31,7 +31,6 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.mana.ManaService;
 import dev.veldar.petrel.BeatenPath;
@@ -53,12 +52,10 @@ public class WaymarksLeapGameTest {
 	@GameTest
 	public void onePressFiresBothPowers(GameTestHelper helper) {
 		withWalker(helper, player -> {
-			ManaService.set(player, 2400);
+			ManaService.set(player, 5300);
 			DispatchReport report = KeyPressHandler.handle(player, PowerKey.Z);
 			helper.assertValueEqual(report.fired(), List.of(WAYMARKS, LEAP), Component.literal("leggings then boots"));
-			helper.assertValueEqual(ManaService.centi(player), 0, Component.literal("exactly 18 + 6 Ether was spent"));
-			helper.assertValueEqual(CooldownService.remainingTicks(player, WAYMARKS), 3600, Component.literal("road cooldown"));
-			helper.assertValueEqual(CooldownService.remainingTicks(player, LEAP), 120, Component.literal("leap lock"));
+			helper.assertValueEqual(ManaService.centi(player), 2200, Component.literal("exactly 22 + 9 Ether was spent above the event reserve"));
 			helper.assertTrue(player.getDeltaMovement().y > 0, "Z launched the player");
 			helper.assertTrue(Math.abs(player.getAttributeValue(Attributes.STEP_HEIGHT)
 				- player.getAttributeBaseValue(Attributes.STEP_HEIGHT)) < 1E-7, "pending Leap suppresses the raised step");
@@ -67,22 +64,20 @@ public class WaymarksLeapGameTest {
 	}
 
 	@GameTest
-	public void earlierThirdPowerLeavesLeapForNextPress(GameTestHelper helper) {
+	public void earlierThirdPowerLeavesLeapOutsideFirstDispatch(GameTestHelper helper) {
 		withWalker(helper, player -> {
 			player.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", player.nameAndId(), 2));
-			ManaService.set(player, 3600);
+			ManaService.set(player, 4900);
 			DispatchReport report = KeyPressHandler.handle(player, PowerKey.Z);
 			helper.assertValueEqual(report.fired(), List.of(WICKET, WAYMARKS), Component.literal("helmet wins the first slot"));
 			helper.assertTrue(report.outcome(LEAP).isEmpty(), "after two successes the dispatcher never visits the boots");
-			helper.assertValueEqual(ManaService.centi(player), 600, Component.literal("only 12 + 18 Ether was spent"));
-			helper.assertValueEqual(CooldownService.remainingTicks(player, WICKET), 2400, Component.literal("helmet cooldown"));
-			helper.assertValueEqual(CooldownService.remainingTicks(player, WAYMARKS), 3600, Component.literal("road cooldown"));
-			helper.assertTrue(CooldownService.ready(player, LEAP), "no lock for the unvisited boots");
+			helper.assertValueEqual(ManaService.centi(player), 900, Component.literal("only 18 + 22 Ether was spent"));
 			helper.assertValueEqual(player.getDeltaMovement(), Vec3.ZERO, Component.literal("no launch on the first press"));
+			player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+			player.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
 			helper.assertValueEqual(KeyPressHandler.handle(player, PowerKey.Z).fired(), List.of(LEAP),
-				Component.literal("the earlier cooldowns leave the remaining slot and Ether to the boots"));
+				Component.literal("the boots fire once the other powers no longer reserve Ether"));
 			helper.assertValueEqual(ManaService.centi(player), 0, Component.literal("the boots paid their own price"));
-			helper.assertValueEqual(CooldownService.remainingTicks(player, LEAP), 120, Component.literal("only now the lock starts"));
 			assertNoRecordedRoad(helper, player);
 		});
 	}
@@ -90,13 +85,11 @@ public class WaymarksLeapGameTest {
 	@GameTest
 	public void onlyFirstPowerCanPay(GameTestHelper helper) {
 		withWalker(helper, player -> {
-			ManaService.set(player, 1800);
+			ManaService.set(player, 2200);
 			DispatchReport report = KeyPressHandler.handle(player, PowerKey.Z);
 			helper.assertValueEqual(report.fired(), List.of(WAYMARKS), Component.literal("the leggings spend the remaining Ether"));
 			helper.assertTrue(report.outcome(LEAP).orElseThrow() == DispatchReport.Outcome.NO_MANA, "the boots see the new balance");
 			helper.assertValueEqual(ManaService.centi(player), 0, Component.literal("only one debit"));
-			helper.assertValueEqual(CooldownService.remainingTicks(player, WAYMARKS), 3600, Component.literal("road cooldown"));
-			helper.assertTrue(CooldownService.ready(player, LEAP), "the refusal starts no lock");
 			helper.assertValueEqual(player.getDeltaMovement(), Vec3.ZERO, Component.literal("no impulse was applied"));
 			assertNoRecordedRoad(helper, player);
 			helper.assertTrue(Math.abs(1.0 - player.getAttributeValue(Attributes.STEP_HEIGHT)) < 1E-7,
@@ -133,7 +126,7 @@ public class WaymarksLeapGameTest {
 			Vec3 from = helper.absoluteVec(new Vec3(2.5, 1, 2.5));
 			walker.snapTo(from.x, from.y, from.z);
 			runWalker(helper, walker, leggings, boots, player -> {
-				ManaService.set(player, 2400);
+				ManaService.set(player, 5300);
 				helper.assertValueEqual(KeyPressHandler.handle(player, PowerKey.Z).fired(), List.of(WAYMARKS, LEAP),
 					Component.literal("the decoded artifacts activate without reissue"));
 				helper.assertTrue(player.getDeltaMovement().y > 0, "the old boots launch the player");

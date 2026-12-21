@@ -62,8 +62,8 @@ public class SmokeGameTest {
 			s.press(PowerKey.H, Smoke.POWER, Outcome.FIRED);
 			helper.assertTrue(melee.veldar$attackCooldown() == 12 && zombie.getTarget() == s.player && goal.isRunning(),
 				"only the current melee attack timer moved");
-			helper.assertTrue(ManaService.centi(s.player) == mana - 1100 && CooldownService.remainingTicks(s.player, Smoke.POWER) == 300,
-				"the real H press spent eleven Ether and started a 15 second lock");
+			helper.assertTrue(ManaService.centi(s.player) == mana - 1200 && CooldownService.remainingTicks(s.player, Smoke.POWER) == 0,
+				"the real H press spent twelve Ether and left no recast lock");
 			for (int tick = 0; tick < 11; tick++) zombie.getGoalSelector().tickRunningGoals(true);
 			helper.assertTrue(s.player.getHealth() == 20, "no blow during the smoke window");
 			zombie.getGoalSelector().tickRunningGoals(true);

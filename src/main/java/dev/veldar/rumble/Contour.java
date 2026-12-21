@@ -34,7 +34,6 @@ import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.Columns;
 import dev.veldar.block.PlacedBlocks;
 import dev.veldar.combat.CombatClock;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.sensitive.SensitivePulses;
 import dev.veldar.item.VeldarTags;
 import dev.veldar.mana.ManaService;
@@ -192,7 +191,7 @@ public final class Contour implements PowerEffect {
 				job.last();
 				if (!preview.valid(player) || !validAnchor(player, preview.anchor)
 					|| !preview.work.equals(plan(player, preview.anchor, player.getOffhandItem()))
-					|| !CooldownService.ready(player, POWER) || ManaService.shortfall(player, ctx.grant(), cost) != null
+					|| ManaService.shortfall(player, ctx.grant(), cost) != null
 					|| !ManaService.spend(player, cost * 100, POWER)) return List.of();
 				paid = true;
 				// Validate the whole plan before the first edit. Each placement still passes the normal item-use hooks.
@@ -220,7 +219,6 @@ public final class Contour implements PowerEffect {
 					if (paid) ManaService.refund(player, cost * 100, POWER);
 					if (how != BlockBreaker.End.GONE) SignService.set(player, POWER.withSuffix("_refused"), 40, 40, Sign.NO_NUMBER);
 				} else {
-					CooldownService.start(ctx);
 					SensitivePulses.committed(player, preview.level, Vec3.atCenterOf(preview.anchor), cost);
 					SignService.set(player, DONE, 50, 50, changed);
 				}

@@ -228,7 +228,7 @@ public final class MemoryHooks {
 	/** Damage a player took (CombatEvents.afterDamage): the Железное Сердце's hit, from another entity, above 0. */
 	public static void damageTaken(ServerPlayer victim, DamageSource source, float damage) {
 		Entity attacker = source.getEntity();
-		if (attacker instanceof SensitiveMob sensitive && sensitive.isLostDefender()) return;
+		if (attacker instanceof SensitiveMob sensitive && (sensitive.isLostDefender() || sensitive.isRitualRisen())) return;
 		if (damage > 0.0F && attacker != null && attacker != victim && (attacker instanceof Mob || attacker instanceof Player)) {
 			noteMetered(victim, IRON_HEART);
 		}
@@ -262,7 +262,7 @@ public final class MemoryHooks {
 
 	// Kills and arrows count on an enemy or a player: no chicken or armor stand farm
 	private static boolean counts(LivingEntity victim) {
-		if (victim instanceof SensitiveMob sensitive && sensitive.isLostDefender()) return false;
+		if (victim instanceof SensitiveMob sensitive && (sensitive.isLostDefender() || sensitive.isRitualRisen())) return false;
 		return victim instanceof Player || CanAffect.enemy(victim);
 	}
 

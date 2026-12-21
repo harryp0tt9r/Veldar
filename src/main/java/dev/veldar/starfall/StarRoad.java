@@ -55,6 +55,7 @@ import dev.veldar.upgrade.Upgrades;
 public final class StarRoad implements PowerEffect {
 	public static final Identifier POWER = Veldar.id("star_road");
 	private static final Identifier BOUNCE = POWER.withSuffix("_bounce");
+	private static final Identifier SECOND_LINK = POWER.withSuffix("_second_link");
 	private static final Identifier MASTER = Veldar.id("starfall");
 	private static final Identifier STARS = POWER.withSuffix("_stars");
 	private static final double REACH = 24;
@@ -73,10 +74,12 @@ public final class StarRoad implements PowerEffect {
 		final Vec3 from;
 		int age;
 		boolean advancing;
+		final boolean secondLink;
 		Vec3 lastPosition;
 
-		Flight(Route route, Vec3 from) {
+		Flight(Route route, Vec3 from, boolean secondLink) {
 			this.route = route;
+			this.secondLink = secondLink;
 			this.from = from;
 			this.lastPosition = from;
 		}
@@ -216,7 +219,7 @@ public final class StarRoad implements PowerEffect {
 		if (!data.stars(owner).containsAll(List.of(route.source(), route.destination()))
 			|| !route.destination().equals(aimed(player, data.stars(owner), route.source()))
 			|| !landing(player, route.destination()) || !pathClear(player, player.position(), center(route.destination()))) return;
-		start(player, route);
+		start(player, route, false);
 	}
 
 	static boolean flying(ServerPlayer player) {
@@ -241,18 +244,22 @@ public final class StarRoad implements PowerEffect {
 		}
 		if (owner == null || !boots.grants(owner) || !landing(rider, source)) return false;
 
-		GlobalPos destination = points(data, level, owner, true)
-			.filter(point -> point.dimension().equals(level.dimension()) && !point.equals(source))
-			.filter(point -> center(point).distanceToSqr(center(source)) <= REACH * REACH)
-			.min(Comparator.comparingDouble(point -> center(point).distanceToSqr(center(source)))).orElse(null);
+		GlobalPos destination = nearest(points(data, level, owner, true), source);
 		Vec3 from = rider.position();
 		if (destination == null || !landing(rider, destination) || !arcClear(rider, from, center(destination))) return false;
-		start(rider, new Route(owner, source, destination, boots.instance(), true));
+		start(rider, new Route(owner, source, destination, boots.instance(), true), false);
 		return true;
 	}
 
-	private static void start(ServerPlayer player, Route route) {
-		FLIGHTS.put(player.getUUID(), new Flight(route, player.position()));
+	private static @Nullable GlobalPos nearest(Stream<GlobalPos> points, GlobalPos source) {
+		Vec3 at = center(source);
+		return points.filter(point -> point.dimension().equals(source.dimension()) && !point.equals(source))
+			.filter(point -> center(point).distanceToSqr(at) <= REACH * REACH)
+			.min(Comparator.comparingDouble(point -> center(point).distanceToSqr(at))).orElse(null);
+	}
+
+	private static void start(ServerPlayer player, Route route, boolean secondLink) {
+		FLIGHTS.put(player.getUUID(), new Flight(route, player.position(), secondLink));
 		BeatenPath.breakSteps(player);
 	}
 
@@ -296,7 +303,24 @@ public final class StarRoad implements PowerEffect {
 		} finally {
 			flight.advancing = false;
 		}
-		if (flight.age == FLIGHT_TICKS) clear(player);
+		if (flight.age == FLIGHT_TICKS && !continueFlight(player, data, flight)) clear(player);
+	}
+
+	private static boolean continueFlight(ServerPlayer player, StarRoadData data, Flight flight) {
+		if (flight.secondLink) return false;
+		MasterEntry boots = MasterRegistry.get(player.level().getServer()).entry(MASTER);
+		if (boots == null || !boots.instance().equals(flight.route.boots())
+			|| !Upgrades.table().hasTuning(MASTER, boots, SECOND_LINK)) return false;
+		Route route = flight.route;
+		Stream<GlobalPos> remaining = points(data, player.level(), route.owner(), route.bounce())
+			.filter(point -> !point.equals(route.source()));
+		GlobalPos destination = route.bounce() ? nearest(remaining, route.destination())
+			: aimed(player, remaining.toList(), route.destination());
+		if (destination == null || !landing(player, destination)
+			|| !arcClear(player, player.position(), center(destination))) return false;
+		if (route.bounce()) CatchFall.protectRoadContinuation(player);
+		start(player, new Route(route.owner(), route.destination(), destination, route.boots(), route.bounce()), true);
+		return true;
 	}
 
 	private static boolean validRider(ServerPlayer player, Route route) {

@@ -73,7 +73,7 @@ public final class SensitiveSpawning {
 		var players = level.players().stream().filter(SensitiveSpawning::eligible).toList();
 		if (players.isEmpty()) return;
 		var population = new ArrayList<SensitiveMob>();
-		level.getEntities(EntityTypeTest.forClass(SensitiveMob.class), SensitiveMob::isAlive, population);
+		level.getEntities(EntityTypeTest.forClass(SensitiveMob.class), mob -> mob.isAlive() && !mob.isRitualRisen(), population);
 		for (SensitiveMob mob : population) {
 			slots.releasePersistentSlot(mob, now);
 		}

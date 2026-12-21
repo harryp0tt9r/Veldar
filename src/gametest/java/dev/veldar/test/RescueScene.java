@@ -33,7 +33,6 @@ import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.combat.CombatClock;
-import dev.veldar.combat.HeavyHit;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.rescue.LodgeDebt;
@@ -42,8 +41,8 @@ import dev.veldar.rescue.Tocsin;
 /**
  * What the tests of the Железное Сердце share (0.2.6): a wearer of the chestplate, a real survival player of the player
  * list (a FakePlayer cannot be damaged) at stage 1, and any number of other survival players beside him; pvp on, the
- * difficulty fixed at normal (a mob's hit scales with it), the combat clock saved, and the clocks of the edge and of the
- * heavy-hit lock on a counter the test moves by hand. close puts everything back and everyone leaves. The clocks and the
+ * difficulty fixed at normal (a mob's hit scales with it), the combat clock saved, and the edge clock on a counter the
+ * test moves by hand. Closing restores the fixtures and logs out all test players. The clock and the
  * rules are global, so a scene is taken and given back inside one synchronous step.
  */
 final class RescueScene implements AutoCloseable {
@@ -58,7 +57,6 @@ final class RescueScene implements AutoCloseable {
 	private final Difficulty difficulty;
 	private final Map<UUID, Long> combat = CombatClock.snapshot();
 	private final ToLongFunction<MinecraftServer> edgeClock;
-	private final ToLongFunction<MinecraftServer> lockClock;
 	// The signs the server told: the clock of the signs is the scene's too
 	final SignTestUtil.Rig signs = new SignTestUtil.Rig(server -> now);
 
@@ -85,7 +83,6 @@ final class RescueScene implements AutoCloseable {
 		difficulty = server.getWorldData().getDifficulty();
 		server.setDifficulty(Difficulty.NORMAL, true);
 		edgeClock = Tocsin.setClock(s -> now);
-		lockClock = HeavyHit.setClock(s -> now);
 		wearer = add(2.5, 2.5);
 		ItemStack worn = chest.apply(w());
 		if (!keepEnchantments) worn.set(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
@@ -184,7 +181,6 @@ final class RescueScene implements AutoCloseable {
 		server.setDifficulty(difficulty, true);
 		CombatClock.restore(combat);
 		Tocsin.setClock(edgeClock);
-		HeavyHit.setClock(lockClock);
 		signs.close();
 	}
 }

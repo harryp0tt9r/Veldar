@@ -192,7 +192,7 @@ public class TocsinGameTest {
 	/**
 	 * A hit that would kill leaves 1 health and puts the wearer on the edge, and nothing else changes in the world: the
 	 * debt is the excess of the hit over the health, the term is 40 s, movement is down 30% through a modifier of our own
-	 * id, the 20-minute cooldown starts at once, the power is free (the Ether is untouched and uncounted) and the player has
+	 * id, eight Ether is paid, and the player has
 	 * no vanilla effect. He is told on the action bar; the bell rings at volume 3 and a ring of 48 red dust points lies six
 	 * blocks round him.
 	 */
@@ -218,9 +218,9 @@ public class TocsinGameTest {
 					"movement down 30%: " + slow);
 				helper.assertTrue(Math.abs(speed.getValue() - speed.getBaseValue() * 0.7) < 1.0E-9, "and the speed is 70%: " + speed.getValue());
 
-				helper.assertValueEqual(CooldownService.remainingTicks(w, TOCSIN), 24000, Component.literal("20 minutes from the moment he is on the edge"));
-				helper.assertValueEqual(ManaService.centi(w), ether, Component.literal("free: the Ether is untouched"));
-				helper.assertValueEqual(ManaStats.spentCenti(w.getUUID(), TOCSIN), 0L, Component.literal("and nothing is counted"));
+				helper.assertTrue(CooldownService.ready(w, TOCSIN), "no recast lock");
+				helper.assertValueEqual(ManaService.centi(w), ether - 800, Component.literal("the edge cost eight Ether"));
+				helper.assertValueEqual(ManaStats.spentCenti(w.getUUID(), TOCSIN), 800L, Component.literal("eight Ether accounted"));
 				helper.assertTrue(w.getActiveEffects().isEmpty(), "no vanilla effect: " + w.getActiveEffects());
 
 				List<Object> sent = s.wearer.sent();
@@ -574,7 +574,7 @@ public class TocsinGameTest {
 				r.setShiftKeyDown(true);
 				float[][] cases = {{5, 6}, {15, 6}, {19, 6}};
 				for (float[] row : cases) {
-					CooldownService.resetAll(w);
+					ManaService.fill(w);
 					LodgeDebt.clear(w);
 					s.lethal(1.0F, 1.0F + row[0]);
 					helper.assertValueEqual(edge(w).debt(), row[0], Component.literal("the debt to start with"));
@@ -979,7 +979,7 @@ public class TocsinGameTest {
 				helper.assertTrue(s.signs.sign(w, SignIds.TOCSIN) == null && s.signs.sign(w, SignIds.LODGE_DEBT) != null, "the bell is off and the chain hangs");
 				helper.assertTrue(overlays(s.wearer.sent()).isEmpty(), "no line");
 				helper.assertValueEqual(CueLog.heard(w), List.of(Cue.ACK, Cue.DONE), Component.literal("the Lodge's debt laid on, then the debt paid"));
-				helper.assertFalse(CooldownService.ready(w, TOCSIN), "the cooldown goes on");
+				helper.assertTrue(CooldownService.ready(w, TOCSIN), "the next edge has no recast lock");
 			}
 			// Fractions
 			try (RescueScene s = new RescueScene(helper)) {
@@ -1181,7 +1181,7 @@ public class TocsinGameTest {
 				helper.assertTrue(e.rescuer().isEmpty(), "no rescuer");
 				helper.assertTrue(hasModifier(w, Attributes.MOVEMENT_SPEED, SLOW), "the slowdown is back");
 				helper.assertValueEqual(s.signs.sign(w, SignIds.TOCSIN), new Sign(SignIds.TOCSIN, TERM, TERM - 202, 12), Component.literal("the bell sign is back with the ticks left"));
-				helper.assertFalse(CooldownService.ready(w, TOCSIN), "the cooldown keeps running");
+				helper.assertTrue(CooldownService.ready(w, TOCSIN), "reconnect adds no recast lock");
 				helper.assertFalse(LodgeDebt.active(w), "no «Долг Ложа» before an outcome");
 				helper.assertValueEqual(w.getMaxHealth(), 20.0F, Component.literal("the maximum is whole"));
 				s.passes(TERM - 202 - 2);
@@ -1551,7 +1551,7 @@ public class TocsinGameTest {
 				helperC.player().setShiftKeyDown(true);
 				DamageSource blow = s.level.damageSources().playerAttack(attackerC.player());
 				for (float[] row : new float[][] {{2, 2}, {19, 1}}) {
-					CooldownService.resetAll(w);
+					ManaService.fill(w);
 					LodgeDebt.clear(w);
 					w.setHealth(1.0F);
 					RescueScene.hit(w, blow, 1.0F + row[0]);
@@ -1569,7 +1569,7 @@ public class TocsinGameTest {
 
 				// The short term, and a debt left at it kills
 				helperC.player().setShiftKeyDown(false);
-				CooldownService.resetAll(w);
+				ManaService.fill(w);
 				LodgeDebt.clear(w);
 				w.setHealth(1.0F);
 				RescueScene.hit(w, blow, 3.0F);
@@ -1594,12 +1594,12 @@ helper.assertTrue(edge(w) == null && !w.isAlive(), "the term at 400: the debt of
 					RescueScene.hit(w, s.level.damageSources().arrow(arrow, shooter), 30.0F);
 					helper.assertTrue(edge(w) != null && edge(w).pvp(), "a player's arrow: PvP");
 					w.removeAttached(VeldarAttachments.EDGE);
-					CooldownService.resetAll(w);
+					ManaService.fill(w);
 					Zombie zombie = s.zombie(3.0);
 					RescueScene.hit(w, s.level.damageSources().mobAttack(zombie), 30.0F);
 					helper.assertTrue(edge(w) != null && !edge(w).pvp(), "a zombie's blow: not PvP");
 					w.removeAttached(VeldarAttachments.EDGE);
-					CooldownService.resetAll(w);
+					ManaService.fill(w);
 					RescueScene.hit(w, s.level.damageSources().arrow(arrow, zombie), 30.0F);
 					helper.assertTrue(edge(w) != null && !edge(w).pvp(), "a skeleton's kind of arrow: not PvP");
 				} finally {
@@ -1630,18 +1630,18 @@ helper.assertTrue(edge(w) == null && !w.isAlive(), "the term at 400: the debt of
 				helper.assertTrue(edge(w) != null && !edge(w).pvp(), "a zombie's spear: not PvP");
 				helper.assertValueEqual(edge(w).deadline(), s.now + TERM, Component.literal("the long edge"));
 				Tocsin.release(w);
-				CooldownService.resetAll(w);
+				ManaService.fill(w);
 
 				RescueScene.hit(w, RescueScene.typed(s.level, DamageTypes.MACE_SMASH, zombie), 30.0F);
 				helper.assertTrue(edge(w) != null && !edge(w).pvp(), "a mob's mace smash: not PvP");
 				Tocsin.release(w);
-				CooldownService.resetAll(w);
+				ManaService.fill(w);
 
 				RescueScene.hit(w, RescueScene.typed(s.level, DamageTypes.SPEAR, enemy), 30.0F);
 				helper.assertTrue(edge(w) != null && edge(w).pvp(), "a player's spear: PvP");
 				helper.assertValueEqual(edge(w).deadline(), s.now + PVP_TERM, Component.literal("the short edge"));
 				Tocsin.release(w);
-				CooldownService.resetAll(w);
+				ManaService.fill(w);
 
 				RescueScene.hit(w, s.level.damageSources().mace(enemy), 30.0F);
 				helper.assertTrue(edge(w) != null && edge(w).pvp(), "a player's mace smash: PvP");
@@ -1706,29 +1706,25 @@ helper.assertTrue(edge(w) == null && !w.isAlive(), "the term at 400: the debt of
 		helper.succeed();
 	}
 
-	/**
-	 * While the power cools down a lethal hit kills normally: a second one after the first edge is over, and at the tier
-	 * of the memory the cooldown is 15 minutes where it is 20 without.
-	 */
 	@GameTest
-	public void cooldownStartsOnTheEdgeAndBlocksTheNextOne(GameTestHelper helper) {
+	public void recoveredWearerCanPayForTheNextEdgeImmediately(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (RescueScene s = new RescueScene(helper)) {
 				ServerPlayer w = s.w();
-				TestUtil.Connected helperC = s.add(3.5, 2.5);
-				helperC.player().setShiftKeyDown(true);
+				TestUtil.Connected rescuer = s.add(3.5, 2.5);
+				rescuer.player().setShiftKeyDown(true);
+				ChillTestUtil.credits(w, 40);
+				ManaService.set(w, 2399);
 				s.lethal(1.0F, 5.0F);
 				s.passes(42);
 				helper.assertTrue(w.isAlive() && edge(w) == null, "rescued");
-				helper.assertFalse(CooldownService.ready(w, TOCSIN), "the cooldown is running");
-				helper.assertTrue(CooldownService.remainingTicks(w, TOCSIN) > 23000, "from the moment of the edge, not of its end");
-				helper.assertTrue(s.lethal(10.0F, 50.0F), "a second lethal hit");
-				helper.assertFalse(w.isAlive(), "kills normally during the cooldown");
-			}
-			try (RescueScene s = new RescueScene(helper, player -> ManaTestUtil.tiered(helper, "iron_heart", player.nameAndId(), 1, 2))) {
-				s.lethal(5.0F, 9.0F);
-				helper.assertTrue(s.w().isAlive() && edge(s.w()) != null, "on the edge at memory tier 2");
-				helper.assertValueEqual(CooldownService.remainingTicks(s.w(), TOCSIN), 18000, Component.literal("tier 2: 15 minutes"));
+				s.lethal(1.0F, 5.0F);
+				helper.assertTrue(w.isAlive() && edge(w) != null, "the next edge opens immediately");
+				helper.assertValueEqual(ManaService.centi(w), 799, "the two edges each cost eight Ether");
+				Tocsin.release(w);
+				s.lethal(1.0F, 5.0F);
+				helper.assertFalse(w.isAlive(), "799 centi-Ether cannot pay for a third edge");
+				helper.assertValueEqual(ManaService.centi(w), 799, "an unpaid edge takes nothing");
 			}
 		}, "iron_heart");
 		helper.succeed();

@@ -60,46 +60,34 @@ public class PriceQuoteGameTest {
 		return report;
 	}
 
-	/**
-	 * Вьюн (the Полоз pickaxe at stage 2, price 6) uses signs for the shortfall and the lock. Ordinary cooldowns still quote.
-	 */
 	@GameTest
-	public void bindweedUsesSignsAndOrdinaryCooldownsStillQuote(GameTestHelper helper) {
-		TestUtil.withMasters(helper, () -> {
-			FakePlayer p = ManaTestUtil.survivor(helper);
+	public void masterPowerRepeatsAndQuotesOnlyAnEtherRefusal(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> TestUtil.withStub(PATROL, () -> {
+			FakePlayer player = ManaTestUtil.survivor(helper);
 			try (Recorder recorder = new Recorder()) {
-				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
-				ManaService.set(p, 399);
-				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "REFUSED", Component.literal("the self-funded road refuses"));
-				helper.assertTrue(recorder.payloads().isEmpty(), "Bindweed refusal sends no flask quote");
-				var refused = SignService.signs(p).getFirst();
-				helper.assertValueEqual(refused.id(), SignIds.BINDWEED_REFUSED, "the shortfall displays the refusal sign");
-				helper.assertValueEqual(refused.number(), 6, "its number is the search price");
-
-				ManaService.set(p, 600);
-				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "FIRED", Component.literal("it works"));
-				helper.assertValueEqual(recorder.payloads(), List.of(), Component.literal("a press that works says nothing"));
-
-				ManaService.set(p, 1000);
-				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "ON_COOLDOWN", Component.literal("the lock runs"));
-				helper.assertTrue(SignService.has(p, SignIds.BINDWEED_WAIT), "the lock shows the wait icon");
-				helper.assertTrue(recorder.payloads().isEmpty(), "Bindweed on cooldown sends no quote");
-
-				TestUtil.withStub(PATROL, () -> {
-					p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-					p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
-					helper.assertValueEqual(press(helper, p, PowerKey.X).outcome(PATROL).orElseThrow(), DispatchReport.Outcome.FIRED,
-						"a normal activation");
-					helper.assertValueEqual(press(helper, p, PowerKey.X).outcome(PATROL).orElseThrow(), DispatchReport.Outcome.ON_COOLDOWN,
-						"a normal cooldown");
-					helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(200, PriceQuotePayload.COOLDOWN)),
-						"the ordinary quote still shows the price without a refusal flash");
-				});
+				player.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", player.nameAndId(), 1));
+				ManaService.set(player, 900);
+				// Even a timer left in the display or server store cannot gate this master power.
+				var stack = player.getItemBySlot(EquipmentSlot.HEAD);
+				var timed = new dev.veldar.power.PowerGrant(PATROL, dev.veldar.power.GrantSource.FUSION,
+					PowerKey.X, 0, List.of(), 0, 400, java.util.Map.of());
+				CooldownService.start(dev.veldar.power.PowerContext.of(player, stack, timed));
+				helper.assertTrue(!CooldownService.ready(player, PATROL), "stale timer present");
+				for (int remaining : new int[]{500, 100}) {
+					helper.assertValueEqual(press(helper, player, PowerKey.X).outcome(PATROL).orElseThrow(),
+						DispatchReport.Outcome.FIRED, "each accepted press applies immediately");
+					helper.assertValueEqual(ManaService.centi(player), remaining, "one price per press");
+				}
+				helper.assertTrue(recorder.payloads().isEmpty(), "accepted presses need no price quote");
+				helper.assertValueEqual(press(helper, player, PowerKey.X).outcome(PATROL).orElseThrow(),
+					DispatchReport.Outcome.NO_MANA, "the next press refuses for Ether");
+				helper.assertValueEqual(ManaService.centi(player), 100, "a refused press spends nothing");
+				helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(400, PriceQuotePayload.REFUSED)),
+					"the client receives the price of the refused press");
 			} finally {
-				SignService.forget(p.getUUID());
-				ManaTestUtil.done(p);
+				ManaTestUtil.done(player);
 			}
-		}, "great_serpent", "night_hag");
+		}), "night_hag");
 		helper.succeed();
 	}
 
@@ -117,11 +105,11 @@ public class PriceQuoteGameTest {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 				ManaService.set(p, 1300);
 				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "REMAINDER", Component.literal("the rule"));
-				helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(200, PriceQuotePayload.REFUSED)), Component.literal("its price"));
+				helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(400, PriceQuotePayload.REFUSED)), Component.literal("its price"));
 				recorder.quotes.clear();
 				ManaService.set(p, 100);
 				helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "NO_MANA", Component.literal("short by price"));
-				helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(200, PriceQuotePayload.REFUSED)), Component.literal("the same price"));
+				helper.assertValueEqual(recorder.payloads(), List.of(new PriceQuotePayload(400, PriceQuotePayload.REFUSED)), Component.literal("the same price"));
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -144,7 +132,7 @@ public class PriceQuoteGameTest {
 					p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
 					CooldownService.resetAll(p);
 					helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "FIRED", Component.literal("free, it works"));
-					helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "ON_COOLDOWN", Component.literal("free, cooling"));
+					helper.assertValueEqual(press(helper, p, PowerKey.X).steps().getFirst().outcome().name(), "FIRED", Component.literal("the repeat is also free"));
 				});
 				helper.assertValueEqual(recorder.payloads(), List.of(), Component.literal("a free power has no price to quote"));
 			} finally {

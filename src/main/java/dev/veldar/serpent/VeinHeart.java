@@ -1,20 +1,16 @@
 package dev.veldar.serpent;
 
 import java.util.ArrayDeque;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.ToLongFunction;
 
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -55,17 +51,14 @@ public final class VeinHeart {
 	public static final double QUIET_RADIUS = 8.0;
 
 	/** Legacy visual and cap parameters are still accepted by the power table. */
-	public record Rules(int maxBlocks, int weakMaxBlocks, int pullTicks, int pauseTicks, int threadTicks) {
+	public record Rules(int maxBlocks, int weakMaxBlocks, int pullTicks, int threadTicks) {
 		public static Rules of(PowerDef def) {
 			return new Rules(Math.max(1, Math.round(def.param("max_blocks", 8F))), Math.max(0, Math.round(def.param("weak_max_blocks", 3F))),
-				Math.max(1, Math.round(def.param("pull_ticks", 2F))), Math.max(0, Math.round(def.param("pause_ticks", 50F))),
+				Math.max(1, Math.round(def.param("pull_ticks", 2F))),
 				Math.max(0, Math.round(def.param("thread_ticks", 60F))));
 		}
 	}
 
-	private static volatile ToLongFunction<MinecraftServer> clock = MinecraftServer::getTickCount;
-	// The tick each player's pause ends; players with a vein being pulled now
-	private static final Map<UUID, Long> PAUSE_END = new HashMap<>();
 	private static final Set<UUID> PULLING = new HashSet<>();
 
 	private VeinHeart() {
@@ -73,52 +66,24 @@ public final class VeinHeart {
 
 	public static void init() {
 		PlayerBlockBreakEvents.AFTER.register(VeinHeart::afterBreak);
-		ServerPlayerEvents.LEAVE.register(player -> {
-			PAUSE_END.remove(player.getUUID());
-			PULLING.remove(player.getUUID());
-		});
+		ServerPlayerEvents.LEAVE.register(player -> PULLING.remove(player.getUUID()));
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> forget());
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> forget());
 	}
 
-	// Replaces the clock of the pause (the server tick counter by default), for tests; returns the one that was there
-	public static ToLongFunction<MinecraftServer> setClock(@Nullable ToLongFunction<MinecraftServer> replacement) {
-		ToLongFunction<MinecraftServer> before = clock;
-		clock = replacement != null ? replacement : MinecraftServer::getTickCount;
-		return before;
-	}
-
-	/** Tests only: forgets the pauses and the veins being pulled. */
+	/** Forgets the veins being pulled. */
 	public static void forget() {
-		PAUSE_END.clear();
 		PULLING.clear();
 	}
 
-	/** Tests only: forgets one player's pause and the vein he is pulling. */
 	public static void forget(ServerPlayer player) {
-		PAUSE_END.remove(player.getUUID());
 		PULLING.remove(player.getUUID());
-	}
-
-	/** Tests only: whether this player's pause is running. */
-	public static boolean paused(ServerPlayer player, Rules rules) {
-		return paused(player.getUUID(), now(player.level().getServer()), rules);
 	}
 
 	/** @deprecated The vein no longer leaves a standing heart or draws a strand to it. */
 	@Deprecated(forRemoval = true)
 	public static int threads() {
 		return 0;
-	}
-
-	private static long now(MinecraftServer server) {
-		return clock.applyAsLong(server);
-	}
-
-	// A pause end in the future by more than a pause is a clock that started over: long past
-	private static boolean paused(UUID id, long now, Rules rules) {
-		Long end = PAUSE_END.get(id);
-		return end != null && end > now && end - now <= rules.pauseTicks();
 	}
 
 	private static Rules rules(LoadoutEntry entry) {
@@ -136,13 +101,11 @@ public final class VeinHeart {
 		if (PlacedBlocks.contains(level, pos)) return;
 		Rules rules = rules(entry);
 		UUID id = breaker.getUUID();
-		long now = now(serverLevel.getServer());
-		if (PULLING.contains(id) || paused(id, now, rules)) return;
+		if (PULLING.contains(id)) return;
 		Pull pull = new Pull(breaker, serverLevel, rules, pos, state);
 		pull.expand(pos);
 		if (pull.pending.isEmpty()) return;
 		PULLING.add(id);
-		PAUSE_END.put(id, now + rules.pauseTicks());
 		BlockBreaker.submit(breaker, entry.instance(), rules.pullTicks(), rules.pullTicks(), pull);
 	}
 

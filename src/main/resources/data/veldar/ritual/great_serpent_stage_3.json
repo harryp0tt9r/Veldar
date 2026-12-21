@@ -1,0 +1,16 @@
+{
+  "master": "veldar:great_serpent",
+  "step": 3,
+  "reserve_gate": 60,
+  "mana_percent": 50,
+  "shards_enabled": true,
+  "shards": [
+    { "item": "veldar:serpentine_shard", "count": 12 },
+    { "item": "veldar:amber_shard", "count": 12 },
+    { "item": "veldar:jacinth_shard", "count": 12 }
+  ],
+  "gift": { "item": "minecraft:ancient_debris", "count": 1 },
+  "alloy": { "item": "veldar:veladium_ingot", "count": 4 },
+  "memory": { "item": "veldar:tear", "count": 1 },
+  "hand": { "item": "minecraft:written_book", "count": 1, "signed_by_owner": true }
+}

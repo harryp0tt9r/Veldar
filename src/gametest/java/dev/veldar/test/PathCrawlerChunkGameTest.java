@@ -102,7 +102,7 @@ public class PathCrawlerChunkGameTest {
 						helper.assertTrue(chunks.getChunkNow(there.x(), there.z()) == null, "the trail did not reload the destination");
 						helper.assertFalse(Bindweed.active(player), "unloading ends the session");
 						helper.assertFalse(SignService.has(player, SignIds.BINDWEED), "unloading clears the sign");
-						helper.assertFalse(CooldownService.ready(player, Bindweed.POWER), "unloading starts the lock");
+						helper.assertTrue(CooldownService.ready(player, Bindweed.POWER), "unloading leaves the next search available");
 						helper.assertTrue(spent >= 600, "search payment remains accounted for");
 						helper.assertValueEqual(ManaStats.spentCenti(player.getUUID(), Bindweed.POWER), spent,
 							"no further road payment after unload");

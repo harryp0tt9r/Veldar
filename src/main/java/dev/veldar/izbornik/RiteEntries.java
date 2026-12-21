@@ -16,6 +16,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
 import dev.veldar.item.VeldarItems;
+import dev.veldar.rite.crucible.SecondTuning;
 
 /** The book describes the built-in data. Datapacks can replace the server's ritual table. */
 public final class RiteEntries {
@@ -87,11 +88,30 @@ public final class RiteEntries {
 	}
 
 	private static Entry master(int id, String name, Integer... tuning) {
-		JsonObject definition = resource("ritual/" + name + "_stage_2");
-		Item master = item("veldar:" + name);
+		Identifier masterId = Identifier.parse("veldar:" + name);
+		Item master = item(masterId.toString());
 		List<Component> lines = new ArrayList<>();
-		lines.add(line("master.reserve", definition.get("reserve_gate").getAsInt(), definition.get("mana_percent").getAsInt()));
 		List<Integer> links = new ArrayList<>();
+		appendPromotion("ritual/" + name + "_stage_2", "master.reserve", lines, links);
+		appendPromotion("ritual/" + name + "_stage_3", "master.reserve_iii", lines, links);
+
+		var second = SecondTuning.find(masterId).orElseThrow();
+		lines.add(line("master.tuning_ii"));
+		for (var shard : second.shards()) {
+			lines.add(line("master.shard", shard.count(), item(shard.item().toString()).getDefaultInstance().getHoverName()));
+		}
+		lines.add(line("master.alloy", 1, VeldarItems.VELADIUM_INGOT.getDefaultInstance().getHoverName()));
+		lines.add(line("master.tuning_memory", VeldarItems.SENSITIVE_THREAD.getDefaultInstance().getHoverName(),
+			VeldarItems.CHIME.getDefaultInstance().getHoverName()));
+		lines.add(line("master.tuning_effect." + name));
+		links.add(9);
+		links.addAll(List.of(tuning));
+		return new Entry(id, 3, master, master.getDefaultInstance().getHoverName(), lines, links, Knowledge.CRUCIBLE, 51);
+	}
+
+	private static void appendPromotion(String file, String title, List<Component> lines, List<Integer> links) {
+		JsonObject definition = resource(file);
+		lines.add(line(title, definition.get("reserve_gate").getAsInt(), definition.get("mana_percent").getAsInt()));
 		for (var shard : definition.getAsJsonArray("shards")) {
 			JsonObject cost = shard.getAsJsonObject();
 			String itemId = cost.get("item").getAsString();
@@ -107,12 +127,15 @@ public final class RiteEntries {
 		}
 		for (String role : List.of("gift", "alloy", "memory", "hand")) {
 			JsonObject cost = definition.getAsJsonObject(role);
-			String key = cost.has("poison") && cost.get("poison").getAsBoolean() ? "poison" : role;
-			lines.add(line("master." + key, cost.get("count").getAsInt(), item(cost.get("item").getAsString()).getDefaultInstance().getHoverName()));
+			if (cost.has("ominous") && cost.get("ominous").getAsBoolean()) {
+				lines.add(line("master.ominous"));
+			} else if (cost.has("weakness") && cost.get("weakness").getAsBoolean()) {
+				lines.add(line("master.weakness"));
+			} else {
+				String key = cost.has("poison") && cost.get("poison").getAsBoolean() ? "poison" : role;
+				lines.add(line("master." + key, cost.get("count").getAsInt(), item(cost.get("item").getAsString()).getDefaultInstance().getHoverName()));
+			}
 		}
-		links.add(9);
-		links.addAll(List.of(tuning));
-		return new Entry(id, 3, master, master.getDefaultInstance().getHoverName(), lines, links, Knowledge.CRUCIBLE, 51);
 	}
 
 	private static Item item(String id) {

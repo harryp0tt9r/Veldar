@@ -547,8 +547,8 @@ public class CombatGameTest {
 					helper.assertValueEqual(steps(after), List.of("leap FIRED"), Component.literal("fires after the clock"));
 					assertCues(helper, after, "the launch has no generic cue");
 					helper.assertFalse(SignService.has(p, SignIds.LEAP_REFUSED), "a successful leap clears the refusal");
-					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 120, Component.literal("the cooldown starts"));
-					helper.assertValueEqual(ManaService.centi(p), before - 600, Component.literal("the price is paid"));
+					helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("no recast timer"));
+					helper.assertValueEqual(ManaService.centi(p), before - 900, Component.literal("the price is paid"));
 				} finally {
 					ManaTestUtil.done(p);
 				}
@@ -576,8 +576,8 @@ public class CombatGameTest {
 					helper.assertValueEqual(ManaService.centi(p), before, Component.literal("no Ether spent"));
 					CombatClock.clear(p);
 					helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("hearth_path FIRED"), Component.literal("fires out of combat"));
-					helper.assertValueEqual(CooldownService.remainingTicks(p, HEARTH_PATH), 3600, Component.literal("the hour"));
-					helper.assertValueEqual(ManaService.centi(p), before - 800, Component.literal("eight Ether"));
+					helper.assertValueEqual(CooldownService.remainingTicks(p, HEARTH_PATH), 0, Component.literal("no recast timer"));
+					helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("the cost is capped by this player’s full reserve"));
 				} finally {
 					PowerEffects.register(HEARTH_PATH, realEffect);
 					ManaTestUtil.done(p);
@@ -606,7 +606,7 @@ public class CombatGameTest {
 					DispatchReport report = press(helper, p, PowerKey.Z);
 					helper.assertValueEqual(steps(report), List.of("bulwark FIRED"), Component.literal("steps"));
 					helper.assertTrue(Bulwark.protects(p, ally.player()), "the wearer can shield an ally while in combat");
-					helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 3000, Component.literal("cooldown"));
+					helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 0, Component.literal("no recast timer"));
 					helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("the price (cut to the reserve) is paid"));
 				} finally {
 					ally.leave();
@@ -689,7 +689,7 @@ public class CombatGameTest {
 					// A cooldown: Скок fired once is on it; the flask is full again, so only the cooldown can speak
 					helper.assertValueEqual(steps(press(helper, p, PowerKey.Z)), List.of("leap FIRED"), Component.literal("fires out of combat"));
 					ManaService.fill(p);
-					helper.assertValueEqual(steps(press(helper, p, PowerKey.Z)), List.of("leap ON_COOLDOWN"), Component.literal("out of combat: the cooldown speaks"));
+					helper.assertValueEqual(steps(press(helper, p, PowerKey.Z)), List.of("leap FIRED"), Component.literal("out of combat: a master is ready again"));
 					CombatClock.start(p);
 					helper.assertTrue(CombatClock.silences(p, Powers.def(LEAP).orElseThrow()), "the flag and the clock silence");
 					assertSilenced(helper, press(helper, p, PowerKey.Z), "over the cooldown");

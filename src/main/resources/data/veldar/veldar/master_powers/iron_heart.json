@@ -2,11 +2,12 @@
 	"grants": [
 		{
 			"power": "veldar:tocsin",
+			"mana": 8,
+			"mana_class": "reaction",
 			"source": "master",
 			"key": "none",
 			"priority": 10,
-			"min_stage": 1,
-			"cooldown": 24000
+			"min_stage": 1
 		},
 		{
 			"power": "veldar:heavy_hit",
@@ -23,8 +24,7 @@
 			"key": "z",
 			"priority": 20,
 			"min_stage": 2,
-			"cooldown": 3000,
-			"mana": 14,
+			"mana": 18,
 			"mana_class": "event"
 		},
 		{
@@ -33,8 +33,7 @@
 			"key": "h",
 			"priority": 30,
 			"min_stage": 3,
-			"cooldown": 7200,
-			"mana": 12,
+			"mana": 24,
 			"mana_class": "event"
 		}
 	]

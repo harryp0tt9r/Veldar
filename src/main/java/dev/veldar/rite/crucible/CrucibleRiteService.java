@@ -55,6 +55,9 @@ import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.protect.Protection;
 import dev.veldar.ritual.RitualShardCost;
+import dev.veldar.sensitive.RitualRisen;
+import dev.veldar.sensitive.SensitiveMob;
+import dev.veldar.upgrade.Upgrades;
 import dev.veldar.rumble.WideDig;
 import dev.veldar.serpent.Tunnel;
 
@@ -73,7 +76,6 @@ public final class CrucibleRiteService {
 	private static final Identifier SETTLE_BEFORE_LEAVE = Veldar.id("crucible_settle_before_leave");
 	private static final Map<GlobalPos, Rite> RITES = new HashMap<>();
 	private static final Map<GlobalPos, Claim> CLAIMS = new HashMap<>();
-	private static final Map<UUID, AbortFlag> FLAGS = new HashMap<>();
 	private static final Set<UUID> COMPLETED = new LinkedHashSet<>();
 
 	private CrucibleRiteService() {
@@ -127,6 +129,18 @@ public final class CrucibleRiteService {
 	}
 
 	public static InteractionResult tuneFromPedestals(ServerPlayer player, CrucibleBlockEntity crucible) {
+		ArtifactData data = Artifacts.data(crucible.getItem());
+		if (data != null && data.master().isPresent()) {
+			Identifier master = data.master().orElseThrow();
+			ServerLevel level = player.level();
+			MasterEntry entry = MasterRegistry.get(level.getServer()).entry(master);
+			Optional<CrucibleRiteCatalog.Definition> second = SecondTuning.find(master);
+			var south = pedestalOn(crucible.pedestals(level), Direction.SOUTH);
+			if (entry != null && entry.stage() == 3 && second.isPresent() && south != null
+				&& second.orElseThrow().offerings().get(Direction.SOUTH).matcher().test(south.pedestal().getItem(), player)) {
+				return start(player, crucible, second.orElseThrow()) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+			}
+		}
 		TuningOffering recipe = tuningFor(crucible.getItem());
 		if (recipe == null) return InteractionResult.PASS;
 		var layout = crucible.pedestals(player.level());
@@ -200,50 +214,76 @@ public final class CrucibleRiteService {
 	}
 
 	public static boolean start(ServerPlayer owner, CrucibleBlockEntity crucible) {
-		if (!(crucible.getLevel() instanceof ServerLevel level)) return false;
-		GlobalPos centre = GlobalPos.of(level.dimension(), crucible.getBlockPos());
+		ArtifactData data = Artifacts.data(crucible.getItem());
+		if (data == null || data.master().isEmpty()) return refuse(owner, "owner");
+		Identifier master = data.master().orElseThrow();
+		MasterEntry entry = MasterRegistry.get(owner.level().getServer()).entry(master);
+		if (entry == null) return refuse(owner, "owner");
+		return CrucibleRiteCatalog.find(master, entry.stage())
+			.map(definition -> start(owner, crucible, definition)).orElseGet(() -> refuse(owner, "data"));
+	}
+
+	private static boolean start(ServerPlayer owner, CrucibleBlockEntity crucible, CrucibleRiteCatalog.Definition definition) {
+		ServerLevel level = owner.level();
+		BlockPos pos = crucible.getBlockPos();
+		if (crucible.getLevel() != level || crucible.isRemoved() || level.getBlockEntity(pos) != crucible
+			|| !near(owner, pos, OWNER_RADIUS)) return refuse(owner, "owner");
+		GlobalPos centre = GlobalPos.of(level.dimension(), pos);
 		if (RITES.containsKey(centre)) return true;
 		ItemStack centreStack = crucible.getItem();
 		ArtifactData data = Artifacts.data(centreStack);
-		if (data == null || data.master().isEmpty() || !crucible.isMasterOwner(centreStack, owner.getUUID())) {
+		Identifier master = definition.master();
+		MasterRegistry registry = MasterRegistry.get(level.getServer());
+		MasterEntry entry = registry.entry(master);
+		if (data == null || data.master().filter(master::equals).isEmpty() || entry == null
+			|| !crucible.isMasterOwner(centreStack, owner.getUUID()) || !canComplete(owner, entry, definition)
+			|| definition.requiredStage() >= 2 && (data.schema() > ArtifactSchema.CURRENT
+				|| AccessService.originalMasterEntry(centreStack, data, registry) == null)) {
 			return refuse(owner, "owner");
 		}
-		Identifier masterId = data.master().orElseThrow();
-		MasterEntry entry = MasterRegistry.get(level.getServer()).entry(masterId);
-		if (entry == null || entry.stage() != 1) {
-			return refuse(owner, "owner");
-		}
-		Optional<CrucibleRiteCatalog.Definition> found = CrucibleRiteCatalog.find(masterId);
-		if (found.isEmpty()) return refuse(owner, "data");
-		CrucibleRiteCatalog.Definition definition = found.orElseThrow();
 		int reserve = CrucibleRiteRules.reserve(owner);
 		if (reserve < definition.reserveGate()) return refuse(owner, "reserve");
 		if (CrucibleRiteShards.plan(crucible, owner.getUUID(), definition.shards(), false).isEmpty()) {
 			return refuse(owner, "shards");
 		}
 		int price = definition.price(reserve);
-		CrucibleRitePayment payment = CrucibleRitePayment.of(initialPayers(level, crucible.getBlockPos(), owner, entry), price);
+		CrucibleRitePayment payment = CrucibleRitePayment.of(initialPayers(level, pos, owner, entry), price);
 		if (!payment.canPay()) return refuse(owner, "ether");
-		List<CrucibleBlockEntity.PedestalAt> layout = crucible.pedestals(level);
+		List<PedestalAt> layout = ritePedestals(crucible, level, definition);
 		if (!offeringsMatch(layout, definition, owner, null)) return refuse(owner, "pedestals");
-		if (!CrucibleRiteReserve.available(owner, entry.instance())) return refuse(owner, "reward");
-		if (!MasterService.ritePreflight(level.getServer(), masterId, entry.instance(), owner.getUUID(), entry.revision())) {
-			return refuse(owner, "owner");
-		}
 
 		UUID nonce = UUID.randomUUID();
-		List<BlockPos> positions = layout.stream().map(CrucibleBlockEntity.PedestalAt::pos).toList();
+		List<BlockPos> positions = layout.stream().map(PedestalAt::pos).toList();
 		if (!tryClaim(centre, nonce, positions)) return refuse(owner, "busy");
+		List<CrucibleRiteCatalog.Offering> offerings = layout.stream()
+			.map(at -> definition.offerings().get(at.direction())).toList();
 		List<ItemStack> snapshots = layout.stream().map(at -> at.pedestal().getItem().copy()).toList();
-		Rite rite = new Rite(centre, nonce, owner, masterId, data.instance(), entry.instance(), entry.revision(), definition,
-			price, payment, positions, snapshots,
-			level.getGameTime());
+		Rite rite = new Rite(centre, nonce, owner, master, data.instance(), entry.instance(), entry.revision(), definition,
+			price, payment, positions, offerings, snapshots, level.getGameTime());
 		RITES.put(centre, rite);
 		crucible.invalidateStrike();
 		CrucibleLighting.set(level, centre.pos(), true);
-		for (BlockPos pos : positions) CrucibleLighting.set(level, pos, true);
-		FLAGS.remove(owner.getUUID());
+		for (BlockPos pedestal : positions) CrucibleLighting.set(level, pedestal, true);
+		if (definition.requiredStage() >= 2) Feedback.WAIT.show(owner);
 		return true;
+	}
+
+	private static boolean canComplete(ServerPlayer owner, MasterEntry entry, CrucibleRiteCatalog.Definition definition) {
+		if (!entry.isOwner(owner.getUUID()) || entry.stage() != definition.requiredStage()) return false;
+		Identifier tuning = definition.tuning();
+		if (tuning != null) {
+			return !entry.tuning().contains(tuning) && Upgrades.table().tuning(definition.master(), tuning)
+				.filter(upgrade -> upgrade.requiredStage() <= entry.stage()).isPresent();
+		}
+		int targetStage = definition.requiredStage() + 1;
+		return CrucibleRiteReserve.available(owner, entry.instance(), targetStage)
+			&& MasterService.ritePreflight(owner.level().getServer(), definition.master(), entry.instance(), owner.getUUID(),
+				entry.revision(), targetStage);
+	}
+
+	private static List<PedestalAt> ritePedestals(CrucibleBlockEntity crucible, ServerLevel level,
+			CrucibleRiteCatalog.Definition definition) {
+		return crucible.pedestals(level).stream().filter(at -> definition.offerings().containsKey(at.direction())).toList();
 	}
 
 	public static void tick(CrucibleBlockEntity crucible) {
@@ -252,7 +292,7 @@ public final class CrucibleRiteService {
 		if (SmallCrucibleRites.tick(level, centre)) return;
 		Rite rite = RITES.get(centre);
 		if (rite == null) return;
-		AbortFlag flag = FLAGS.get(rite.owner.getUUID());
+		AbortFlag flag = rite.abortFlag;
 		if (flag != null) {
 			if (flag == AbortFlag.PVP) Feedback.STOPPED.show(rite.owner);
 			finishAbort(rite, flag == AbortFlag.PVP ? null : flag.messageKey());
@@ -278,20 +318,23 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
+		if (rite.elapsed == 20 && rite.definition.requiredStage() == 2 && rite.definition.tuning() == null) {
+			rite.risen.addAll(RitualRisen.spawn(level, rite.centre.pos(), online));
+		}
 		runVisual(rite, crucible, level);
 	}
 
 	private static void runVisual(Rite rite, CrucibleBlockEntity crucible, ServerLevel level) {
-		if (rite.elapsed < BEAM_END_TICK) {
+		if (rite.elapsed < rite.pedestals.size() * 20) {
 			int index = rite.elapsed / 20;
 			CrucibleVisuals.sendRitePull(crucible, level, rite.pedestals.get(index), rite.elapsed % 20);
 			if (rite.elapsed % 20 == 19) {
 				setHidden(rite, index, true);
 				CrucibleLighting.set(level, rite.pedestals.get(index), false);
 			}
-		} else if (rite.elapsed < 120) {
+		} else if (rite.elapsed >= BEAM_END_TICK && rite.elapsed < 120) {
 			CrucibleVisuals.sendRiteEther(crucible, level, rite.owner, rite.elapsed - BEAM_END_TICK);
-		} else {
+		} else if (rite.elapsed >= 120) {
 			CrucibleVisuals.sendRiteRise(crucible, level, rite.elapsed - 120);
 		}
 	}
@@ -320,13 +363,15 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
-		Notch learnedHand = new Notch("learned_hand", List.of(Integer.toString(Notch.day(level.getServer()) + 1)),
-			Notch.day(level.getServer()), Optional.of(online.getUUID()), true);
-		ItemStack notchProbe = crucible.getItem().copy();
-		if (!validPedestals(rite, crucible, online)
-			|| !CrucibleRiteReserve.available(online, rite.registryInstance)
-			|| !MasterService.ritePreflight(level.getServer(), rite.master, rite.registryInstance, online.getUUID(), rite.revision)
-			|| !Artifacts.addNotch(notchProbe, learnedHand)) {
+		int targetStage = rite.definition.requiredStage() + 1;
+		Identifier tuning = rite.definition.tuning();
+		String notchKey = tuning != null ? "second_tuning" : targetStage == 3 ? "remembers" : "learned_hand";
+		int day = Notch.day(level.getServer());
+		Notch notch = new Notch(notchKey, List.of(Integer.toString(day + 1)), day, Optional.of(online.getUUID()), true);
+		ItemStack centre = crucible.getItem();
+		ItemStack notchProbe = centre.copy();
+		if (!validPedestals(rite, crucible, online) || !canComplete(online, current, rite.definition)
+			|| !Artifacts.addNotch(notchProbe, notch)) {
 			finishAbort(rite, null);
 			return;
 		}
@@ -335,18 +380,19 @@ public final class CrucibleRiteService {
 		trimCompleted();
 		for (int i = 0; i < rite.pedestals.size(); i++) {
 			BlockEntity entity = level.getBlockEntity(rite.pedestals.get(i));
-			((PedestalBlockEntity) entity).consumeForRite(rite.nonce, rite.definition.offerings().get(i).count());
+			((PedestalBlockEntity) entity).consumeForRite(rite.nonce, rite.offerings.get(i).count());
 		}
 		payment.spend();
 		shards.orElseThrow().spend(crucible, online.getUUID());
-		MasterService.PromoteResult promoted = MasterService.promoteRite(level.getServer(), rite.master, rite.registryInstance,
-			online.getUUID(), rite.revision);
-		if (promoted.status() != MasterService.PromoteStatus.CHANGED) {
+		MasterService.PromoteResult promoted = tuning != null
+			? MasterService.promote(level.getServer(), rite.master, tuning, MasterService.PromoteSource.RITE, false)
+			: MasterService.promoteRite(level.getServer(), rite.master, rite.registryInstance,
+				online.getUUID(), rite.revision, targetStage);
+		if (!promoted.changed()) {
 			throw new IllegalStateException("preflighted crucible promotion did not change: " + promoted.status());
 		}
-		CrucibleRiteReserve.award(online, rite.registryInstance);
-		ItemStack centre = crucible.getItem();
-		if (!Artifacts.addNotch(centre, learnedHand)) {
+		if (tuning == null) CrucibleRiteReserve.award(online, rite.registryInstance, targetStage);
+		if (!Artifacts.addNotch(centre, notch)) {
 			throw new IllegalStateException("preflighted crucible notch did not fit");
 		}
 		Reconciler.reconcile(centre, online, MasterRegistry.get(level.getServer()));
@@ -368,24 +414,30 @@ public final class CrucibleRiteService {
 		if (data == null || data.master().isEmpty() || !data.master().orElseThrow().equals(rite.master)
 			|| !data.instance().equals(rite.instance) || stack.getCount() != 1
 			|| !crucible.isMasterOwner(stack, online.getUUID())) return false;
-		MasterEntry entry = MasterRegistry.get(level.getServer()).entry(rite.master);
-		return entry != null && entry.stage() == 1 && entry.revision() == rite.revision && entry.isOwner(online.getUUID());
+		MasterRegistry registry = MasterRegistry.get(level.getServer());
+		MasterEntry entry = registry.entry(rite.master);
+		if (rite.definition.requiredStage() >= 2 && (data.schema() > ArtifactSchema.CURRENT
+			|| AccessService.originalMasterEntry(stack, data, registry) == null)) return false;
+		return entry != null && entry.stage() == rite.definition.requiredStage() && entry.revision() == rite.revision
+			&& entry.instance().equals(rite.registryInstance) && entry.isOwner(online.getUUID());
 	}
 
 	private static boolean validPedestals(Rite rite, CrucibleBlockEntity crucible, ServerPlayer online) {
 		if (!(crucible.getLevel() instanceof ServerLevel level)) return false;
-		List<CrucibleBlockEntity.PedestalAt> layout = crucible.pedestals(level);
-		if (layout.size() != 4) return false;
-		for (int i = 0; i < 4; i++) if (!layout.get(i).pos().equals(rite.pedestals.get(i))) return false;
+		List<PedestalAt> layout = ritePedestals(crucible, level, rite.definition);
+		if (layout.size() != rite.pedestals.size()) return false;
+		for (int i = 0; i < layout.size(); i++) if (!layout.get(i).pos().equals(rite.pedestals.get(i))) return false;
 		return offeringsMatch(layout, rite.definition, online, rite.snapshots);
 	}
 
 	private static boolean offeringsMatch(List<CrucibleBlockEntity.PedestalAt> layout,
 			CrucibleRiteCatalog.Definition definition, ServerPlayer owner, @Nullable List<ItemStack> snapshots) {
-		if (layout.size() != 4) return false;
-		for (int i = 0; i < 4; i++) {
-			ItemStack stack = layout.get(i).pedestal().getItem();
-			if (!definition.offerings().get(i).matches(stack, owner)) return false;
+		if (layout.size() != definition.offerings().size()) return false;
+		for (int i = 0; i < layout.size(); i++) {
+			PedestalAt at = layout.get(i);
+			ItemStack stack = at.pedestal().getItem();
+			if (Protection.needsKeeping(stack) || !owner.level().mayInteract(owner, at.pos())
+				|| !definition.offerings().get(at.direction()).matches(stack, owner)) return false;
 			if (snapshots != null && !ItemStack.matches(snapshots.get(i), stack)) return false;
 		}
 		return true;
@@ -486,6 +538,10 @@ public final class CrucibleRiteService {
 		if (!(crucible.getLevel() instanceof ServerLevel level)) return false;
 		Rite rite = RITES.get(GlobalPos.of(level.dimension(), crucible.getBlockPos()));
 		if (rite == null) return false;
+		if (!rite.owner.getUUID().equals(player.getUUID())) {
+			Feedback.WAIT.show(player);
+			return true;
+		}
 		if (rite.elapsed < BEAM_END_TICK) {
 			Feedback.STOPPED.show(player);
 			finishAbort(rite, null);
@@ -518,6 +574,7 @@ public final class CrucibleRiteService {
 	}
 
 	private static void finish(Rite rite) {
+		rite.risen.forEach(SensitiveMob::discard);
 		ServerLevel centreLevel = rite.owner.level().getServer().getLevel(rite.centre.dimension());
 		if (centreLevel != null) {
 			BlockPos pos = rite.centre.pos();
@@ -531,7 +588,6 @@ public final class CrucibleRiteService {
 		RITES.remove(rite.centre);
 		for (int i = 0; i < rite.pedestals.size(); i++) setHidden(rite, i, false);
 		releaseClaims(rite.centre, rite.nonce, rite.pedestals);
-		FLAGS.remove(rite.owner.getUUID());
 	}
 
 	private static void setHidden(Rite rite, int index, boolean hidden) {
@@ -546,7 +602,7 @@ public final class CrucibleRiteService {
 	private static void flag(ServerPlayer player, AbortFlag flag) {
 		for (Rite rite : RITES.values()) {
 			if (rite.owner.getUUID().equals(player.getUUID())) {
-				FLAGS.merge(player.getUUID(), flag, (pending, next) -> pending == AbortFlag.PVP ? pending : next);
+				if (rite.abortFlag != AbortFlag.PVP) rite.abortFlag = flag;
 			} else {
 				rite.activeHelpers.remove(player);
 			}
@@ -555,11 +611,11 @@ public final class CrucibleRiteService {
 
 	private static void onLeave(ServerPlayer player) {
 		UUID id = player.getUUID();
-		AbortFlag reason = FLAGS.getOrDefault(id, AbortFlag.LOGOUT);
 		// The integrated server closes when its local owner leaves. Treat Save and Quit like a server stop.
 		boolean closingWorld = player.level().getServer().isSingleplayerOwner(player.nameAndId());
 		for (Rite rite : List.copyOf(RITES.values())) {
 			if (rite.owner.getUUID().equals(id)) {
+				AbortFlag reason = rite.abortFlag == null ? AbortFlag.LOGOUT : rite.abortFlag;
 				finishAbort(rite, closingWorld ? null : reason.messageKey());
 			} else {
 				rite.activeHelpers.remove(player);
@@ -597,7 +653,7 @@ public final class CrucibleRiteService {
 			.filter(entry -> entry.getValue().nonce.equals(rite.nonce))
 			.map(Map.Entry::getKey).sorted(Comparator.comparing(GlobalPos::toString)).toList();
 		return Optional.of(new DebugState(rite.nonce, rite.phase(), rite.elapsed, claims,
-			Optional.ofNullable(FLAGS.get(rite.owner.getUUID())).map(Enum::name)));
+			Optional.ofNullable(rite.abortFlag).map(Enum::name)));
 	}
 
 	public static boolean abort(ServerLevel level, BlockPos pos) {
@@ -626,7 +682,6 @@ public final class CrucibleRiteService {
 		for (Rite rite : List.copyOf(RITES.values())) finishAbort(rite, null);
 		RITES.clear();
 		CLAIMS.clear();
-		FLAGS.clear();
 		COMPLETED.clear();
 	}
 
@@ -669,13 +724,16 @@ public final class CrucibleRiteService {
 		private final CrucibleRitePayment initialPayment;
 		private final List<ServerPlayer> activeHelpers;
 		private final List<BlockPos> pedestals;
+		private final List<CrucibleRiteCatalog.Offering> offerings;
 		private final List<ItemStack> snapshots;
+		private final List<SensitiveMob> risen = new ArrayList<>();
 		private final long startTick;
 		private int elapsed;
+		private @Nullable AbortFlag abortFlag;
 
 		private Rite(GlobalPos centre, UUID nonce, ServerPlayer owner, Identifier master, UUID instance, UUID registryInstance, int revision,
 				CrucibleRiteCatalog.Definition definition, int price, CrucibleRitePayment initialPayment,
-				List<BlockPos> pedestals, List<ItemStack> snapshots, long startTick) {
+				List<BlockPos> pedestals, List<CrucibleRiteCatalog.Offering> offerings, List<ItemStack> snapshots, long startTick) {
 			this.centre = centre;
 			this.nonce = nonce;
 			this.owner = owner;
@@ -688,6 +746,7 @@ public final class CrucibleRiteService {
 			this.initialPayment = initialPayment;
 			this.activeHelpers = new ArrayList<>(initialPayment.players().subList(1, initialPayment.players().size()));
 			this.pedestals = List.copyOf(pedestals);
+			this.offerings = List.copyOf(offerings);
 			this.snapshots = snapshots.stream().map(ItemStack::copy).toList();
 			this.startTick = startTick;
 		}

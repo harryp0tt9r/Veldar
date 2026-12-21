@@ -16,7 +16,6 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.BlockGuards;
 import dev.veldar.block.PlacedBlocks;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerContext;
@@ -25,6 +24,30 @@ import dev.veldar.power.Powers;
 import dev.veldar.test.TestUtil;
 
 public class VeinWindowGameTest {
+	@GameTest
+	public void valuableSearchPrefersDistantExposedOreOverNearbyAndBuriedOre(GameTestHelper helper) {
+		var level = helper.getLevel();
+		BlockPos iron = helper.absolutePos(new BlockPos(2, 2, 3));
+		BlockPos diamond = iron.east(3);
+		BlockPos emerald = diamond.north(2);
+		for (var side : net.minecraft.core.Direction.values()) {
+			level.setBlockAndUpdate(emerald.relative(side), Blocks.STONE.defaultBlockState());
+		}
+		level.setBlockAndUpdate(iron, Blocks.IRON_ORE.defaultBlockState());
+		level.setBlockAndUpdate(iron.south(), Blocks.AIR.defaultBlockState());
+		level.setBlockAndUpdate(diamond, Blocks.DIAMOND_ORE.defaultBlockState());
+		level.setBlockAndUpdate(diamond.south(), Blocks.AIR.defaultBlockState());
+		level.setBlockAndUpdate(emerald, Blocks.EMERALD_ORE.defaultBlockState());
+		var ores = BindweedOres.snapshot().matching(entry -> List.of("iron", "diamond", "emerald").contains(entry.getKey()));
+		Vec3 origin = Vec3.atCenterOf(iron.south());
+		var ordinary = new BindweedSearch(level, origin, 8, ores, false).endpoints();
+		helper.assertValueEqual(ordinary.apply(iron.south()).vein().pos(), iron, "the ordinary search still prefers proximity");
+		var tuned = new BindweedSearch(level, origin, 8, ores, true).endpoints();
+		helper.assertValueEqual(tuned.apply(diamond.south()).vein().pos(), diamond,
+			"the most valuable exposed ore takes precedence over the closer iron and the buried emerald");
+		helper.succeed();
+	}
+
 	@GameTest
 	public void windowRechecksOreProtectionBeforeOpeningTheNaturalWall(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
@@ -71,7 +94,6 @@ public class VeinWindowGameTest {
 					helper.assertTrue(level.getBlockState(wall).is(Blocks.STONE) && level.getBlockState(ore).is(Blocks.IRON_ORE),
 						"the new claim on the ore behind the screen prevents opening it");
 					helper.assertValueEqual(ManaService.centi(player), before, "refusing the window costs no Ether");
-					helper.assertTrue(CooldownService.ready(player, VeinWindow.POWER), "refusing the window starts no cooldown");
 				} finally {
 					BlockGuards.unregister(guard);
 				}
@@ -81,8 +103,7 @@ public class VeinWindowGameTest {
 				BlockBreaker.runPasses(List.of(player), 1);
 				helper.assertTrue(level.getBlockState(wall).isAir() && level.getBlockState(ore).is(Blocks.IRON_ORE),
 					"only the one screen block broke through the normal block job");
-				helper.assertTrue(ManaService.centi(player) < before && !CooldownService.ready(player, VeinWindow.POWER),
-					"accepted break charges and locks");
+				helper.assertTrue(ManaService.centi(player) < before, "accepted break charges Ether");
 			} finally {
 				connection.leave();
 			}

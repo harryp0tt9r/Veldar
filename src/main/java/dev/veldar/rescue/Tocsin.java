@@ -32,14 +32,14 @@ import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.DamageHooks;
 import dev.veldar.combat.HeavyHit;
 import dev.veldar.combat.HitSources;
-import dev.veldar.cooldown.CooldownService;
+import dev.veldar.mana.ManaService;
 import dev.veldar.data.EdgeState;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.power.Ambience;
 import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
-import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerDef;
+import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKind;
 import dev.veldar.power.Powers;
 import dev.veldar.scheduler.VeldarScheduler;
@@ -52,12 +52,12 @@ import dev.veldar.text.Cues.Cue;
 /**
  * Набат, stage 1 of the Железное Сердце chestplate (docs/powers/iron_heart.md, docs/dev/powers/iron_heart.md): a lethal
  * hit leaves 1 health and puts the wearer «на краю» for forty seconds (twenty when a player struck), time for a friend to
- * lift him or for him to heal the debt off. A passive that is free: it never asks for Ether and never calls a drop.
+ * lift him or for him to heal the debt off. Entering the edge costs Ether.
  * <p>
  * <b>Entering.</b> The first saver of DeathSaves (it runs before the totem, which is not spent). It saves when the chest
  * piece sounds (worn, granted, stage 1 or more: strangers and invalid or blank masters get nothing), the combat clock is not running
- * (the power is silent in combat) and the cooldown is ready; it starts the 20-minute cooldown (15 at memory tier 2, from the
- * table) at once. While the power cools down, or the death is the void, /kill or the debt, the hit kills as usual. The
+ * (the power is silent in combat) and the price can be paid. If there is too little Ether, or the death is the void,
+ * /kill or the debt, the hit kills as usual. The
  * debt starts as the excess of the hit over the health and absorption the player had, up to the cap minus one: the first
  * hit never kills.
  * <p>
@@ -221,13 +221,19 @@ public final class Tocsin {
 
 	// ----- Entering the edge
 
+	public static int etherPrice(PowerGrant grant) {
+		// Old master packs had no price on the grant.
+		return grant.mana() > 0 ? grant.mana() : 8;
+	}
+
 	/** The death saver: true when the player was put on the edge in place of dying. */
 	private static boolean save(ServerPlayer player, DamageSource source, float amount) {
 		if (onEdge(player)) return false;
 		LoadoutEntry entry = LoadoutService.sounding(player, POWER);
 		if (entry == null) return false;
 		if (CombatClock.silences(player, entry.power())) return false;
-		if (!CooldownService.ready(player, POWER)) return false;
+		int price = etherPrice(entry.grant()) * 100;
+		if (!ManaService.spend(player, price, POWER)) return false;
 		TocsinRules rules = rules();
 		long now = now(player.level().getServer());
 		boolean pvp = HitSources.byOtherPlayer(source, player);
@@ -239,7 +245,6 @@ public final class Tocsin {
 		player.setAttached(VeldarAttachments.EDGE, edge);
 		player.setHealth(1.0F);
 		slow(player, rules);
-		CooldownService.start(PowerContext.of(player, entry));
 		pulse(player);
 		SignService.set(player, SignIds.TOCSIN, term, term, Mth.ceil(debt));
 		Veldar.LOGGER.info("[Veldar] Набат: {} на краю, долг {}{}", player.getPlainTextName(), Mth.ceil(debt), pvp ? ", удар игрока" : "");

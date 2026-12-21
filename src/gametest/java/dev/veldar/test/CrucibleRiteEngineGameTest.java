@@ -21,7 +21,9 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -47,6 +49,9 @@ import dev.veldar.izbornik.ResearchTableBlock;
 import dev.veldar.izbornik.ResearchTableMenu;
 import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
+import dev.veldar.mana.reserve.CampId;
+import dev.veldar.mana.reserve.ReserveCredit;
+import dev.veldar.mana.reserve.ReserveSources;
 import dev.veldar.rite.crucible.CrucibleRiteCatalog;
 import dev.veldar.rite.crucible.CrucibleRiteReserve;
 import dev.veldar.rite.crucible.CrucibleRiteRules;
@@ -821,6 +826,169 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void stageThreePromotesEveryShippedMasterThroughTheBlock(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			for (String name : MASTERS) {
+				try (Scene scene = new Scene(helper, name, 60, 2)) {
+					var step = dev.veldar.ritual.Rituals.stage3(TestUtil.id(name)).orElseThrow();
+					scene.prepareThirdRite(step);
+					var original = scene.entry();
+					var gifts = scene.pedestals.stream().map(pedestal -> pedestal.getItem().copy()).toList();
+					var stock = scene.crucible.getStock(scene.owner.getUUID());
+					int realReserve = ManaRules.reserve(scene.owner);
+
+					CrucibleRiteRules.bindReserveForTest(player -> 59);
+					helper.assertFalse(CrucibleTestUtil.click(helper, scene.owner, CENTRE).consumesAction(), name + " needs reserve 60");
+					CrucibleRiteRules.bindReserveForTest(player -> 60);
+					ManaService.set(scene.owner, 2900);
+					CrucibleTestUtil.click(helper, scene.owner, CENTRE);
+					helper.assertTrue(scene.inactive(), name + " refuses at 29 ether");
+					scene.assertStock(stock);
+
+					ManaService.set(scene.owner, 3000);
+					helper.assertTrue(CrucibleTestUtil.click(helper, scene.owner, CENTRE).consumesAction(), name + " starts at 30 ether");
+					UUID nonce = scene.state().nonce();
+					scene.tick(159);
+					helper.assertValueEqual(scene.entry().stage(), 2, Component.literal(name + " remains II until commit"));
+					scene.assertStock(stock);
+					scene.tick(1);
+					helper.assertTrue(scene.inactive(), name + " released all claims");
+					helper.assertValueEqual(scene.entry().stage(), 3, Component.literal(name + " promoted"));
+					helper.assertValueEqual(scene.entry().instance(), original.instance(), Component.literal(name + " original instance"));
+					helper.assertValueEqual(scene.entry().allowed(), original.allowed(), Component.literal(name + " keeps access"));
+					helper.assertValueEqual(scene.entry().tuning(), original.tuning(), Component.literal(name + " keeps tuning"));
+					helper.assertTrue(Artifacts.notches(scene.crucible.getItem()).entries().stream()
+						.anyMatch(notch -> notch.kind().equals("remembers")), name + " records remembers");
+					helper.assertValueEqual(ManaService.centi(scene.owner), 0, Component.literal(name + " exact ether debit"));
+					helper.assertValueEqual(ManaRules.reserve(scene.owner), realReserve + 12, Component.literal(name + " gains reserve"));
+					stock.forEach(stack -> stack.shrink(12));
+					scene.assertStock(stock);
+					for (int i = 0; i < gifts.size(); i++) {
+						ItemStack remainder = gifts.get(i);
+						remainder.shrink(step.requirement(scene.pedestalDirection(scene.pedestals.get(i))).count());
+						helper.assertTrue(ItemStack.matches(scene.pedestals.get(i).getItem(), remainder), name + " exact offering " + i);
+					}
+					helper.assertFalse(CrucibleRiteService.commitNonceForTest(helper.getLevel(), helper.absolutePos(CENTRE), nonce),
+						name + " cannot award again");
+				}
+			}
+		}, MASTERS.toArray(String[]::new));
+		helper.succeed();
+	}
+
+	@GameTest
+	public void stageThreeUsesOneMasterAndTheRealReserveCalculation(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 60, 2)) {
+				scene.prepareThirdRite(dev.veldar.ritual.Rituals.stage3(TestUtil.id("dry_wind")).orElseThrow());
+				CrucibleRiteRules.resetReserveForTest();
+				ServerPlayer owner = scene.owner;
+				owner.setItemSlot(EquipmentSlot.HEAD, new ItemStack(VeldarItems.VELADIUM_HELMET));
+				owner.setItemSlot(EquipmentSlot.CHEST, new ItemStack(VeldarItems.VELADIUM_CHESTPLATE));
+				owner.setItemSlot(EquipmentSlot.LEGS, new ItemStack(VeldarItems.VELADIUM_LEGGINGS));
+				owner.setItemSlot(EquipmentSlot.FEET, new ItemStack(VeldarItems.VELADIUM_BOOTS));
+				owner.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, true, true, false)
+					.withAnchor().withCredit(new ReserveCredit(CrucibleRiteReserve.STAGE_2.id(), scene.entry().instance())));
+				ManaService.fill(owner);
+				helper.assertValueEqual(ManaRules.reserve(owner), 55, "the three Ether rites, anchor, armor and stage II award");
+				ReserveSources.awardCamp(owner, new CampId(Level.OVERWORLD, new ChunkPos(37, 0)));
+				helper.assertValueEqual(ManaRules.reserve(owner), 58, "one camp leaves the reserve below the gate");
+				helper.assertFalse(CrucibleRiteService.start(owner, scene.crucible), "58 cannot start the rite");
+				ReserveSources.awardCamp(owner, new CampId(Level.OVERWORLD, new ChunkPos(74, 0)));
+				helper.assertValueEqual(ManaRules.reserve(owner), 61, "a second camp opens the gate without the master's memory");
+				ManaService.set(owner, 3000);
+				helper.assertFalse(CrucibleRiteService.start(owner, scene.crucible), "50% of 61 rounds above 30");
+				ManaService.set(owner, 3100);
+				helper.assertTrue(CrucibleRiteService.start(owner, scene.crucible), "31 Ether suffices");
+				scene.tick(160);
+				helper.assertValueEqual(scene.entry().stage(), 3, "completed on the production reserve path");
+				helper.assertValueEqual(ManaRules.reserve(owner), 73, "one 12-point award");
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void stageThreeRisesWithoutLootOrPersistence(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		var previousDifficulty = level.getDifficulty();
+		var connection = TestUtil.connect(helper);
+		try {
+			TestUtil.withMasters(helper, () -> {
+				try (Scene scene = new Scene(helper, "dry_wind", 60, 2, connection.player(), null)) {
+					server.setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+					// Keep the arena small and within the test's loaded chunks.
+					for (int x = -7; x <= 7; x++) {
+						for (int z = -7; z <= 7; z++) {
+							BlockPos floor = CENTRE.offset(x, -1, z);
+							double distance = CENTRE.below().distSqr(floor);
+							if (distance >= 25 && distance <= 49) helper.setBlock(floor, Blocks.STONE);
+						}
+					}
+					scene.prepareThirdRite(dev.veldar.ritual.Rituals.stage3(TestUtil.id("dry_wind")).orElseThrow());
+					ManaService.set(scene.owner, 3000);
+					helper.assertTrue(CrucibleTestUtil.click(helper, scene.owner, CENTRE).consumesAction(), "the stage III trial starts");
+					scene.tick(20);
+					AABB arena = new AABB(helper.absolutePos(CENTRE)).inflate(9);
+					var risen = level.getEntitiesOfClass(dev.veldar.sensitive.SensitiveMob.class, arena,
+						dev.veldar.sensitive.SensitiveMob::isRitualRisen);
+					helper.assertTrue(risen.size() >= 3 && risen.size() <= 6, "the open arena hosts three to six ritual attackers");
+					for (var attacker : risen) {
+						helper.assertTrue(attacker.getTarget() == scene.owner, "the attacker targets the rite leader");
+						helper.assertFalse(attacker.shouldDropExperience(), "the attacker has no experience reward");
+						helper.assertFalse(attacker.canUsePortal(false), "the attacker cannot leave through a portal");
+						var save = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+							net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+						helper.assertFalse(attacker.save(save), "the attacker is excluded from saves");
+					}
+					var attacker = risen.getFirst();
+					helper.assertTrue(attacker.hurtServer(level, level.damageSources().playerAttack(scene.owner), 100),
+						"the leader can defeat the attacker");
+					helper.assertTrue(level.getEntitiesOfClass(ItemEntity.class, attacker.getBoundingBox().inflate(1)).isEmpty(),
+						"the attacker has no item drops");
+					helper.assertTrue(CrucibleRiteService.abort(level, helper.absolutePos(CENTRE)), "cancel the trial");
+					helper.assertTrue(risen.stream().allMatch(dev.veldar.sensitive.SensitiveMob::isRemoved),
+						"cancellation clears the temporary attackers");
+				}
+			}, "dry_wind");
+		} finally {
+			server.setDifficulty(previousDifficulty, true);
+			connection.leave();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void stageThreeJointPaymentAndPaidAbort(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 60, 2)) {
+				scene.prepareThirdRite(dev.veldar.ritual.Rituals.stage3(TestUtil.id("dry_wind")).orElseThrow());
+				ServerPlayer ally = scene.addHelpers(1).get(1);
+				var stock = scene.crucible.getStock(scene.owner.getUUID());
+				var gifts = scene.pedestals.stream().map(pedestal -> pedestal.getItem().copy()).toList();
+				ManaService.set(scene.owner, 3000);
+				helper.assertTrue(CrucibleTestUtil.click(helper, scene.owner, CENTRE).consumesAction(), "joint stage III");
+				helper.assertTrue(CrucibleRiteService.shiftCancel(ally, scene.crucible), "the helper receives a busy result");
+				helper.assertFalse(scene.inactive(), "only the owner can cancel a shared rite");
+				scene.owner.snapTo(scene.owner.getX() + 8, scene.owner.getY(), scene.owner.getZ());
+				scene.tick(1);
+				helper.assertTrue(scene.inactive(), "moving away interrupts the rite");
+				helper.assertValueEqual(scene.entry().stage(), 2, Component.literal("stage unchanged after paid abort"));
+				helper.assertValueEqual(ManaService.centi(scene.owner), 2200, Component.literal("owner pays 8 of the half price"));
+				helper.assertValueEqual(ManaService.centi(ally), 1100, Component.literal("assistant pays 7 of the half price"));
+				stock.forEach(stack -> stack.shrink(6));
+				scene.assertStock(stock);
+				for (int i = 0; i < gifts.size(); i++) {
+					helper.assertTrue(ItemStack.matches(scene.pedestals.get(i).getItemForRender(), gifts.get(i)),
+						"gifts intact and visible after failure");
+				}
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void completedNonceReplayIsNoOp(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
@@ -909,6 +1077,74 @@ public final class CrucibleRiteEngineGameTest {
 		}, "dry_wind");
 		owner.getInventory().clearContent();
 		allowed.getInventory().clearContent();
+		helper.succeed();
+	}
+
+	@GameTest
+	public void secondTuningConsumesOnlyOnceThroughCrouchedInteraction(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 60, 2)) {
+				var master = TestUtil.id("dry_wind");
+				TestUtil.registry(helper).setStage(master, 3);
+				var original = scene.entry();
+				var owner = scene.owner;
+				var shard = CrystalKind.JACINTH.shard();
+				scene.crucible.setStock(owner.getUUID(), List.of(new ItemStack(shard, 8)));
+
+				BlockPos east = CENTRE.relative(Direction.EAST, 2);
+				BlockPos south = CENTRE.relative(Direction.SOUTH, 2);
+				scene.pedestals.get(1).takeItem();
+				scene.pedestals.get(2).takeItem();
+				owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.VELADIUM_INGOT, 2));
+				helper.assertTrue(CrucibleTestUtil.click(helper, owner, east).consumesAction(), "east offering placed");
+				owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.SENSITIVE_THREAD, 8));
+				helper.assertTrue(CrucibleTestUtil.click(helper, owner, south).consumesAction(), "south offering placed");
+
+				setCrouching(owner, true);
+				ManaService.set(owner, 1199);
+				CrucibleTestUtil.click(helper, owner, CENTRE);
+				helper.assertTrue(scene.inactive(), "insufficient ether refuses the rite");
+				ManaService.set(owner, 1800);
+				helper.assertTrue(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "the second tuning starts");
+				helper.assertFalse(scene.inactive(), "second tuning runs on the altar");
+				scene.tick(CrucibleRiteService.DURATION_TICKS - 1);
+				helper.assertTrue(scene.entry().tuning().isEmpty(), "nothing is installed before commit");
+				helper.assertValueEqual(ManaService.centi(owner), 1800, Component.literal("ether stays until commit"));
+				scene.tick(1);
+
+				helper.assertTrue(scene.inactive(), "second tuning committed and released claims");
+				helper.assertValueEqual(scene.entry().stage(), 3, Component.literal("stage unchanged"));
+				helper.assertValueEqual(scene.entry().instance(), original.instance(), Component.literal("instance unchanged"));
+				helper.assertTrue(scene.entry().tuning().contains(TestUtil.id("census_radius")), "the shipped census upgrade is installed");
+				helper.assertValueEqual(ManaService.centi(owner), 600, Component.literal("20 percent of 60 ether"));
+				scene.assertStock(List.of(new ItemStack(shard, 2)));
+				helper.assertValueEqual(scene.pedestals.get(1).getItem().getCount(), 1, Component.literal("one ingot spent"));
+				helper.assertValueEqual(scene.pedestals.get(2).getItem().getCount(), 4, Component.literal("four thread spent"));
+				helper.assertValueEqual(scene.awards, 0, Component.literal("tuning awards no reserve"));
+
+				ManaService.set(owner, 1800);
+				scene.crucible.setStock(owner.getUUID(), List.of(new ItemStack(shard, 8)));
+				CrucibleTestUtil.click(helper, owner, CENTRE);
+				helper.assertTrue(scene.inactive(), "the same tuning cannot be purchased again");
+				helper.assertValueEqual(ManaService.centi(owner), 1800, Component.literal("repeat spends no ether"));
+				scene.assertStock(List.of(new ItemStack(shard, 8)));
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void everySecondTuningReferencesAStageThreeUpgrade(GameTestHelper helper) {
+		for (String name : MASTERS) {
+			var master = TestUtil.id(name);
+			var definition = dev.veldar.rite.crucible.SecondTuning.find(master).orElseThrow();
+			var step = dev.veldar.upgrade.Upgrades.table().tuning(master, definition.tuning()).orElseThrow();
+			var promotion = dev.veldar.ritual.Rituals.table().stage3(master).orElseThrow();
+			helper.assertValueEqual(definition.shards().getFirst().item(), promotion.shards().get(1).item(),
+				Component.literal(name + " uses the master's second shard"));
+			helper.assertValueEqual(step.requiredStage(), 3, Component.literal(name + " tuning is stage III only"));
+			helper.assertValueEqual(definition.price(72), 15, Component.literal(name + " rounded tuning price"));
+		}
 		helper.succeed();
 	}
 
@@ -1007,7 +1243,20 @@ public final class CrucibleRiteEngineGameTest {
 		}
 
 		private void useShippedRite(ItemStack earnedMemory) {
-			var step = dev.veldar.ritual.Rituals.stage2(TestUtil.id(master)).orElseThrow();
+			useShippedRite(dev.veldar.ritual.Rituals.stage2(TestUtil.id(master)).orElseThrow(), earnedMemory);
+		}
+
+		private void prepareThirdRite(dev.veldar.ritual.RitualStep step) {
+			TestUtil.registry(helper).setStage(step.master(), 2);
+			useShippedRite(step, ItemStack.EMPTY);
+			ManaGrowth growth = reserve30Growth().with(2).with(3).withAnchor().withCredit(
+				new dev.veldar.mana.reserve.ReserveCredit(CrucibleRiteReserve.STAGE_2.id(), entry().instance()));
+			owner.setAttached(VeldarAttachments.MANA_GROWTH, growth);
+			ManaService.reserveChanged(owner);
+			CrucibleRiteRules.bindReserveForTest(player -> 60);
+		}
+
+		private void useShippedRite(dev.veldar.ritual.RitualStep step, ItemStack earnedMemory) {
 			List<Direction> directions = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
 			for (int i = 0; i < 4; i++) {
 				PedestalBlockEntity pedestal = pedestals.get(i);
@@ -1018,8 +1267,8 @@ public final class CrucibleRiteEngineGameTest {
 				owner.getInventory().clearContent();
 				var requirement = step.requirement(directions.get(i));
 				boolean useEarnedMemory = directions.get(i) == Direction.SOUTH && !earnedMemory.isEmpty();
-				ItemStack offering = useEarnedMemory ? earnedMemory : shippedStack(requirement);
-				int expectedCount = useEarnedMemory ? requirement.count() : requirement.count() + 2;
+				ItemStack offering = useEarnedMemory ? earnedMemory : shippedStack(requirement, step.step());
+				int expectedCount = offering.getCount();
 				owner.setItemInHand(InteractionHand.MAIN_HAND, offering);
 				helper.assertTrue(CrucibleTestUtil.click(helper, owner, relative).consumesAction(), "shipped offering placed by hand");
 				helper.assertTrue(owner.getMainHandItem().isEmpty(), "complete shipped offering leaves the hand");
@@ -1049,12 +1298,20 @@ public final class CrucibleRiteEngineGameTest {
 			}
 		}
 
-		private ItemStack shippedStack(dev.veldar.ritual.RitualRequirement requirement) {
+		private ItemStack shippedStack(dev.veldar.ritual.RitualRequirement requirement, int stage) {
 			ItemStack stack = requirement.poison()
 				? net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.TIPPED_ARROW,
 					net.minecraft.world.item.alchemy.Potions.POISON)
 				: new ItemStack(BuiltInRegistries.ITEM.get(requirement.item()).orElseThrow().value());
-			stack.setCount(requirement.count() + 2);
+			if (requirement.weakness()) {
+				stack = net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.SPLASH_POTION,
+					net.minecraft.world.item.alchemy.Potions.WEAKNESS);
+			}
+			if (requirement.ominous()) {
+				stack = net.minecraft.world.entity.raid.Raid.getOminousBannerInstance(owner.registryAccess()
+					.lookupOrThrow(net.minecraft.core.registries.Registries.BANNER_PATTERN));
+			}
+			stack.setCount(stage == 3 ? Math.min(stack.getMaxStackSize(), requirement.count() + 2) : requirement.count() + 2);
 			if (requirement.signedByOwner()) {
 				stack.set(DataComponents.WRITTEN_BOOK_CONTENT, new net.minecraft.world.item.component.WrittenBookContent(
 					net.minecraft.server.network.Filterable.passThrough("Рука"), owner.getGameProfile().name(), 0, List.of(), true));

@@ -84,6 +84,9 @@ final class BindweedSearch {
 		if (ores.isEmpty()) return null;
 
 		Vein best = null;
+		double bestDistance = Double.POSITIVE_INFINITY;
+		Vein bestExposed = null;
+		double bestExposedDistance = Double.POSITIVE_INFINITY;
 		double limit = radius * radius;
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		for (Section section : sections(limit)) {
@@ -108,14 +111,28 @@ final class BindweedSearch {
 						if (distance > limit) continue;
 						BindweedOres.Ore ore = ores.get(blocks.getBlockState(x, y, z).getBlock());
 						if (ore == null || !level.getWorldBorder().isWithinBounds(pos.set(blockX, blockY, blockZ))) continue;
-						if (best != null && distance == limit && (!preferValuable || ore.value() <= best.kind().value())) continue;
-						best = new Vein(pos.immutable(), ore);
-						limit = distance;
+						if (distance < bestDistance) {
+							best = new Vein(pos.immutable(), ore);
+							bestDistance = distance;
+							if (!preferValuable) limit = distance;
+						}
+						if (preferValuable && (bestExposed == null || ore.value() > bestExposed.kind().value()
+							|| ore.value() == bestExposed.kind().value() && distance < bestExposedDistance) && exposed(pos)) {
+							bestExposed = new Vein(pos.immutable(), ore);
+							bestExposedDistance = distance;
+						}
 					}
 				}
 			}
 		}
-		return best;
+		return bestExposed == null ? best : bestExposed;
+	}
+
+	private boolean exposed(BlockPos ore) {
+		for (Direction face : FACES) {
+			if (PathCrawler.isAir(level, ore.relative(face))) return true;
+		}
+		return false;
 	}
 
 	private ArrayList<Section> sections(double maxDistanceSquared) {

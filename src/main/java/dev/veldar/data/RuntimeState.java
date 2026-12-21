@@ -48,8 +48,6 @@ public final class RuntimeState {
 	private boolean strikePending;
 	private float strikeDealt;
 	private float strikeLife;
-	// The server tick the heavy-hit rider is locked until; 0 before the first cut
-	private long heavyHitLockEnd;
 	private Bindweed.@Nullable Session bindweed;
 	private int adderChargeEnd;
 	private @Nullable UUID adderSession;
@@ -193,11 +191,4 @@ public final class RuntimeState {
 		return excess;
 	}
 
-	public long heavyHitLockEnd() {
-		return heavyHitLockEnd;
-	}
-
-	public void lockHeavyHit(long until) {
-		this.heavyHitLockEnd = until;
-	}
 }

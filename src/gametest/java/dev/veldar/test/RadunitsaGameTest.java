@@ -42,35 +42,34 @@ public class RadunitsaGameTest {
 			registry.restore(id, MasterEntry.CODEC.parse(ops, saved).getOrThrow());
 			var stack = ItemStack.CODEC.parse(ops, ItemStack.CODEC.encodeStart(ops, old).getOrThrow()).getOrThrow();
 			scene.w().setItemSlot(EquipmentSlot.MAINHAND, stack);
-			expectHit(scene, scene.level.damageSources().fall(), 8, 2, 400);
+			expectHit(scene, scene.level.damageSources().fall(), 8, 2, 800);
 			helper.assertTrue(Artifacts.data(stack).instance().equals(before.instance()), "the original shovel instance survives");
 			helper.assertTrue(registry.entry(id).tuning().contains(Radunitsa.POWER), "the tuning survives serialization");
 		});
 	}
 
 	@GameTest
-	public void lightsRechargeSeparatelyAndRepulseCostsNothingExtra(GameTestHelper helper) {
+	public void consecutiveAbsorptionsSpendEtherAndRepulseCostsNothingExtra(GameTestHelper helper) {
 		withShovel(helper, 3, scene -> {
 			helper.assertTrue(tune(scene), "tuned");
+			var player = scene.w();
 			var zombie = scene.zombie(8);
 			var hit = scene.level.damageSources().mobAttack(zombie);
+			int floor = (ManaService.maxCenti(player) + 9) / 10;
+			ManaService.set(player, floor + 2400);
 			expectHit(scene, hit, 2, 2, 0);
-			expectHit(scene, hit, 8, 2, 400);
-			helper.assertTrue(zombie.getDeltaMovement().dot(zombie.position().subtract(scene.w().position())) > 0.5,
+			expectHit(scene, hit, 8, 2, 800);
+			helper.assertTrue(zombie.getDeltaMovement().dot(zombie.position().subtract(player.position())) > 0.5,
 				"Repulse moves the attacker away from the wearer");
 			helper.assertTrue(zombie.getHealth() == zombie.getMaxHealth(), "Repulse deals no damage");
+			assertLights(scene, 2);
+			expectHit(scene, hit, 3, 0, 800);
 			assertLights(scene, 1);
-			scene.now += 100;
-			expectHit(scene, hit, 3, 0, 400);
-			assertLights(scene, 0);
-			scene.now += 299;
-			expectHit(scene, hit, 8, 8, 0);
-			scene.now++;
-			expectHit(scene, hit, 8, 2, 400);
+			expectHit(scene, hit, 8, 2, 800);
 			assertLights(scene, 0);
 			expectHit(scene, hit, 8, 8, 0);
-			scene.now += 100;
-			expectHit(scene, hit, 8, 2, 400);
+			ManaService.set(player, floor + 800);
+			expectHit(scene, hit, 8, 2, 800);
 			assertLights(scene, 0);
 		});
 	}
@@ -86,7 +85,7 @@ public class RadunitsaGameTest {
 			var start = helper.absoluteVec(new Vec3(3.5, 1, 2.5));
 			zombie.snapTo(start.x, start.y, start.z);
 			zombie.setOnGround(true);
-			expectHit(scene, scene.level.damageSources().mobAttack(zombie), 8, 2, 400);
+			expectHit(scene, scene.level.damageSources().mobAttack(zombie), 8, 2, 800);
 			for (int tick = 0; tick < 20; tick++) zombie.tick();
 			double distance = zombie.position().subtract(start).horizontalDistance();
 			helper.assertTrue(distance >= 2 && distance <= 3, "grounded Repulse distance was " + distance);
@@ -106,12 +105,12 @@ public class RadunitsaGameTest {
 				expectHit(scene, source, 8, 8, 0);
 			}
 			int floor = (ManaService.maxCenti(scene.w()) + 9) / 10;
-			ManaService.set(scene.w(), floor + 399);
+			ManaService.set(scene.w(), floor + 799);
 			expectHit(scene, sources.fall(), 8, 8, 0);
 			helper.assertTrue(SignService.has(scene.w(), SignIds.RADUNITSA_SHORTFALL), "shortfall lights the HUD sign");
-			ManaService.set(scene.w(), floor + 400);
-			expectHit(scene, sources.fall(), 8, 2, 400);
-			assertLights(scene, 1);
+			ManaService.set(scene.w(), floor + 800);
+			expectHit(scene, sources.fall(), 8, 2, 800);
+			assertLights(scene, 0);
 		});
 	}
 
@@ -122,49 +121,44 @@ public class RadunitsaGameTest {
 			var sources = scene.level.damageSources();
 			var zombie = scene.zombie(8);
 			var arrow = new Arrow(scene.level, zombie, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
-			expectHit(scene, sources.explosion(zombie, zombie), 8, 2, 400);
+			expectHit(scene, sources.explosion(zombie, zombie), 8, 2, 800);
 			helper.assertTrue(zombie.getDeltaMovement().equals(Vec3.ZERO), "no Repulse for a blast");
 			zombie.setPos(scene.w().position().add(7, 0, 0));
-			expectHit(scene, sources.arrow(arrow, zombie), 8, 2, 400);
+			expectHit(scene, sources.arrow(arrow, zombie), 8, 2, 800);
 			helper.assertTrue(zombie.getDeltaMovement().equals(Vec3.ZERO), "no Repulse past 6 blocks");
-			scene.now += 400;
+			ManaService.fill(scene.w());
 			zombie.setPos(scene.w().position().add(6, 0, 0));
-			expectHit(scene, sources.arrow(arrow, zombie), 8, 2, 400);
+			expectHit(scene, sources.arrow(arrow, zombie), 8, 2, 800);
 			helper.assertTrue(zombie.getDeltaMovement().x > 0.5, "Repulse still applies at 6 blocks");
 			var boss = scene.spawn(EntityTypes.WARDEN);
-			expectHit(scene, sources.mobAttack(boss), 8, 2, 400);
+			expectHit(scene, sources.mobAttack(boss), 8, 2, 800);
 			helper.assertTrue(boss.getDeltaMovement().equals(Vec3.ZERO), "the boss stays where it stands");
-			scene.now += 400;
+			ManaService.fill(scene.w());
 			var villager = scene.spawn(EntityTypes.VILLAGER);
 			var golem = scene.spawn(EntityTypes.IRON_GOLEM);
 			// Use a villager as the source to exercise eligibility without relying on villagers attacking in vanilla.
-			expectHit(scene, sources.mobAttack(villager), 8, 2, 400);
-			expectHit(scene, sources.mobAttack(golem), 8, 2, 400);
+			expectHit(scene, sources.mobAttack(villager), 8, 2, 800);
+			expectHit(scene, sources.mobAttack(golem), 8, 2, 800);
 			helper.assertTrue(villager.getDeltaMovement().equals(Vec3.ZERO) && golem.getDeltaMovement().equals(Vec3.ZERO),
 				"Repulse excludes villagers and golems");
-			scene.now += 400;
+			ManaService.fill(scene.w());
 			var wolf = scene.spawn(EntityTypes.WOLF);
 			wolf.tame(scene.w());
-			expectHit(scene, sources.mobAttack(wolf), 8, 2, 400);
+			expectHit(scene, sources.mobAttack(wolf), 8, 2, 800);
 			helper.assertTrue(wolf.getDeltaMovement().equals(Vec3.ZERO), "Repulse excludes pets");
 			var bee = scene.spawn(EntityTypes.BEE);
-			expectHit(scene, sources.sting(bee), 8, 2, 400);
+			expectHit(scene, sources.sting(bee), 8, 2, 800);
 		});
 	}
 
 	private static void withShovel(GameTestHelper helper, int stage, Consumer<RescueScene> run) {
 		TestUtil.withMasters(helper, () -> {
 			try (var scene = new RescueScene(helper, player -> ItemStack.EMPTY)) {
-				var previous = Radunitsa.setClock(server -> scene.now);
-				try {
-					scene.w().setItemSlot(EquipmentSlot.MAINHAND,
-						TestUtil.master(helper, "earth_rumble", scene.w().nameAndId(), stage));
-					ChillTestUtil.credits(scene.w(), 40);
-					ManaService.fill(scene.w());
-					run.accept(scene);
-				} finally {
-					Radunitsa.setClock(previous);
-				}
+				scene.w().setItemSlot(EquipmentSlot.MAINHAND,
+					TestUtil.master(helper, "earth_rumble", scene.w().nameAndId(), stage));
+				ChillTestUtil.credits(scene.w(), 40);
+				ManaService.fill(scene.w());
+				run.accept(scene);
 			}
 		}, "earth_rumble");
 		helper.succeed();

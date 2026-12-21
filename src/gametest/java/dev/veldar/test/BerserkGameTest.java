@@ -197,7 +197,7 @@ public class BerserkGameTest {
 	// ----- The press
 
 	/**
-	 * X with the stage-1 axe in the hand: the rage runs for 200 ticks, the roar and the sign tell it, the Ether takes 3, the lock is 20 s,
+	 * X with the stage-1 axe in the hand: the rage runs for 200 ticks, the roar and the sign tell it, the Ether takes five,
 	 * the attack speed is up by a quarter (ADD_MULTIPLIED_TOTAL) and the sign «Ярость» hangs with the 10 s as its ring.
 	 */
 	@GameTest
@@ -207,8 +207,8 @@ public class BerserkGameTest {
 			helper.assertValueEqual(steps(report), List.of("berserk FIRED"), Component.literal("X fired the Берсерк"));
 			helper.assertValueEqual(report.line(), "", Component.literal("no line: the roar and the sign tell it"));
 			helper.assertValueEqual(report.cues(), List.of(), Component.literal("and no refusal cue"));
-			helper.assertValueEqual(ManaService.centi(s.player()), 700, Component.literal("3 Ether"));
-			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), BERSERK), 400, Component.literal("the lock of 20 s"));
+			helper.assertValueEqual(ManaService.centi(s.player()), 500, Component.literal("5 Ether"));
+			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), BERSERK), 0, Component.literal("no recast lock"));
 			helper.assertTrue(Berserk.raging(s.player()), "the rage runs");
 			helper.assertValueEqual(Berserk.endTick(s.player().getUUID()), s.now + 200, Component.literal("for 10 s"));
 			AttributeModifier modifier = s.player().getAttribute(Attributes.ATTACK_SPEED).getModifier(Berserk.SPEED);
@@ -221,16 +221,17 @@ public class BerserkGameTest {
 		helper.succeed();
 	}
 
-	/** A second press inside the lock is the lock's: nothing taken, the rage not started over. */
+	/** A paid second press refreshes the ten-second rage. */
 	@GameTest
-	public void aSecondPressIsLocked(GameTestHelper helper) {
+	public void aSecondPressRefreshesTheRage(GameTestHelper helper) {
 		scene(helper, s -> {
 			s.press();
 			s.advance(50);
 			DispatchReport again = s.press();
-			helper.assertValueEqual(steps(again), List.of("berserk ON_COOLDOWN"), Component.literal("the lock"));
-			helper.assertValueEqual(ManaService.centi(s.player()), 700, Component.literal("took nothing more"));
-			helper.assertValueEqual(Berserk.endTick(s.player().getUUID()), s.now - 50 + 200, Component.literal("the same end"));
+			helper.assertValueEqual(steps(again), List.of("berserk FIRED"), Component.literal("second use"));
+			helper.assertValueEqual(ManaService.centi(s.player()), 0, Component.literal("five more Ether was paid"));
+			helper.assertValueEqual(Berserk.endTick(s.player().getUUID()), s.now + 200, Component.literal("refreshed deadline"));
+			helper.assertValueEqual(steps(s.press()), List.of("berserk NO_MANA"), Component.literal("the third use cannot pay"));
 		});
 		helper.succeed();
 	}

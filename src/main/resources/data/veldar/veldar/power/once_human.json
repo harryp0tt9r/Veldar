@@ -1,7 +1,7 @@
 {
 	"kind": "passive",
 	"params": {
-		"mercy": 6,
-		"return": 8
+		"mercy": 8,
+		"return": 16
 	}
 }

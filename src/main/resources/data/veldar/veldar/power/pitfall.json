@@ -12,7 +12,6 @@
 		"delay_ticks": 10,
 		"hold_ticks": 240,
 		"close_ticks": 20,
-		"refund_cooldown": 200,
 		"damage": 10,
 		"wear": 20,
 		"player_margin": 2,

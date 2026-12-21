@@ -34,7 +34,7 @@ import dev.veldar.power.table.PowerTables;
 import dev.veldar.text.Texts;
 
 /**
- * Cooldowns of the powers (§5.4 with A57). The truth is a map in server memory, player UUID -> CooldownState (power id
+ * Cooldowns available to non-master grants. The truth is a map in server memory, player UUID -> CooldownState (power id
  * -> end in overworld game time): one cooldown per player and power id, whatever stack carries the power. It survives
  * relog and death within one server run, is never written to disk and is cleared when the server stops. The display
  * copy is the player's vanilla ItemCooldowns on the group veldar:power/<path>, which no stack owns, so the cooldown
@@ -78,9 +78,10 @@ public final class CooldownService {
 	 * grant is an event (a work power's lock is never cut, PowerGrant.cutByMemoryTier) and the stage is at most 1 (0.2.14: from
 	 * stage 2 the power is stronger and the cut is gone), never below the floor; the tier,
 	 * the factor and the floor are the numbers of power_rules.json (docs: tier 2 cuts a quarter, all reductions stop at
-	 * 60%). The 0.7 helpers shorten and lengthen here too. At least one tick.
+	 * 60%). Timed grants return at least one tick. Untimed grants return zero.
 	 */
 	public static int duration(PowerContext ctx) {
+		if (!ctx.grant().hasCooldown()) return 0;
 		PowerRules rules = PowerTables.server().rules();
 		double reduce = 1.0;
 		if (ctx.grant().cutByMemoryTier() && MemoryRules.tier(ctx.stack()) >= rules.memoryTier() && stage(ctx) <= 1) reduce *= rules.memoryFactor();

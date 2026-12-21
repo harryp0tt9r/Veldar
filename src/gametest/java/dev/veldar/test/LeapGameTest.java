@@ -31,7 +31,6 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import dev.veldar.fx.VeldarSound;
 import dev.veldar.Veldar;
 import dev.veldar.combat.CombatClock;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.petrel.Waymarks;
 import dev.veldar.power.DispatchReport.Outcome;
@@ -44,7 +43,7 @@ import dev.veldar.trail.TrailMemory;
 
 public class LeapGameTest {
 	private static final Identifier LEAP = Veldar.id("leap");
-	private static final int PRICE = 600;
+	private static final int PRICE = 900;
 
 	private static void withScene(GameTestHelper helper, Consumer<FallScene> test) {
 		TestUtil.withMasters(helper, () -> {
@@ -78,7 +77,6 @@ public class LeapGameTest {
 		s.wearer.sent();
 		eq(s, press(player), outcome, "dispatch refused");
 		eq(s, ManaService.centi(player), centi, "Ether preserved");
-		eq(s, CooldownService.remainingTicks(player, LEAP), 0, "lock preserved");
 		eq(s, player.getDeltaMovement(), before, "motion preserved");
 		eq(s, player.fallDistance, raw, "fall state preserved");
 		s.helper.assertTrue(s.wearer.sent().stream().noneMatch(ClientboundSetEntityMotionPacket.class::isInstance), "no impulse sent");
@@ -136,8 +134,7 @@ public class LeapGameTest {
 		s.wearer.sent();
 		int before = ManaService.centi(s.w());
 		eq(s, press(s.w()), Outcome.FIRED, "stage-two boots answer to Z");
-		eq(s, ManaService.centi(s.w()), before - PRICE, "one press pays 6 Ether");
-		eq(s, CooldownService.remainingTicks(s.w(), LEAP), 120, "six second work lock");
+		eq(s, ManaService.centi(s.w()), before - PRICE, "one press pays 9 Ether");
 		return s.wearer.sent();
 	}
 
@@ -163,7 +160,7 @@ public class LeapGameTest {
 	}
 
 	@GameTest
-	public void refusalPreservesPriceLockAndMotion(GameTestHelper helper) {
+	public void refusalPreservesEtherAndMotion(GameTestHelper helper) {
 		withScene(helper, s -> {
 			ServerPlayer player = s.w();
 			equip(s, 1);
@@ -203,7 +200,7 @@ public class LeapGameTest {
 			s.helper.assertTrue(sent.stream().anyMatch(ClientboundLevelParticlesPacket.class::isInstance), "gold takeoff arc");
 			s.helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
 				.anyMatch(packet -> packet.getSound().value().equals(VeldarSound.STAR_LEAP.event())), "takeoff rush");
-			eq(s, press(player), Outcome.ON_COOLDOWN, "immediate duplicate press cannot replace the flight");
+			eq(s, press(player), Outcome.NO_MANA, "the empty flask cannot pay for a replacement flight");
 			for (int i = 0; i < 10; i++) tick(s);
 			move(s, 0.1, 0.0, true);
 			move(s, 0.2, 0.2, false);
@@ -235,11 +232,11 @@ public class LeapGameTest {
 			player.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", player.nameAndId(), 2));
 			ChillTestUtil.credits(player, 40);
 			startMoves(s);
-			ManaService.set(player, 2400);
+			ManaService.set(player, 5300);
 			try {
 				var report = PowerDispatcher.dispatch(player, PowerKey.Z, LoadoutService.get(player));
 				eq(s, report.fired(), List.of(Waymarks.POWER, LEAP), "both powers fire on fresh ground");
-				eq(s, ManaService.centi(player), 0, "the press pays separately for the run and the leap");
+				eq(s, ManaService.centi(player), 2200, "the press pays separately for the run and the leap");
 				acknowledge(s, s.wearer.sent());
 				move(s, 1, 0.2, false);
 				move(s, 2, 0.0, true);
@@ -252,7 +249,7 @@ public class LeapGameTest {
 				eq(s, TrailMemory.marksOf(s.server, player.getUUID()).stream().filter(mark -> mark.power().equals(Waymarks.POWER))
 					.map(mark -> BlockPos.containing(mark.pos())).toList(), List.of(BlockPos.containing(s.baseX, s.ground, s.baseZ + 4)),
 					"a genuine grounded step publishes the reached cell");
-				eq(s, ManaService.centi(player), 0, "the landing and recording carry no extra charge");
+				eq(s, ManaService.centi(player), 2200, "the landing and recording carry no extra charge");
 			} finally {
 				Waymarks.removeRoad(player.getUUID());
 			}
@@ -264,6 +261,8 @@ public class LeapGameTest {
 		withScene(helper, s -> {
 			startMoves(s);
 			ServerPlayer player = s.w();
+			player.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, dev.veldar.data.VeldarAttachments.growth(player).withAnchor());
+			ManaService.fill(player);
 			var enemy = s.spawn(EntityTypes.ZOMBIE, 1.0, 1.0);
 			launch(s);
 			// Feed movement samples directly at ravine scale. The fixture's empty arena has a low ceiling.
@@ -273,11 +272,11 @@ public class LeapGameTest {
 			sampleRavine(s, 1.0, 4.0, false);
 			sampleRavine(s, 1.0, 0.0, true);
 			eq(s, CatchFall.marksOf(player).getFirst().kind(), CatchFall.SMALL, "Skok leaves a small star even after a deep descent");
-			eq(s, ManaService.centi(player), 700, "no extra 9 percent for the deep descent");
+			eq(s, ManaService.centi(player), 900, "no extra 9 percent for the deep descent");
 			s.helper.assertTrue(enemy.getHealth() < 20.0F, "the ring strikes an enemy on a landing from at least five blocks");
 			s.client(s.wearer, 6.0, 2.0).fall(6.0);
 			eq(s, CatchFall.marksOf(player).size(), 2, "subsequent ordinary fall still plants a star");
-			eq(s, ManaService.centi(player), 635, "ordinary fall pays 5 percent of 13 separately");
+			eq(s, ManaService.centi(player), 810, "ordinary fall pays 5 percent of 18 separately");
 		});
 	}
 
@@ -302,7 +301,7 @@ public class LeapGameTest {
 			move(s, 5, 0.0, true);
 			tick(s);
 			eq(s, CatchFall.marksOf(player).size(), 0, "the bounced flight cannot spend the cancelled leap");
-			eq(s, ManaService.centi(player), 700, "no extra drop");
+			eq(s, ManaService.centi(player), 400, "no extra drop");
 		});
 	}
 
@@ -320,7 +319,6 @@ public class LeapGameTest {
 			eq(s, CatchFall.marksOf(player), List.of(oldest, next, last), "decorations preserve all three ordinary stars");
 			launch(s);
 			move(s, 1, 1.0, false);
-			CooldownService.resetAll(player);
 			ManaService.fill(player);
 			launch(s);
 			move(s, 2, 1.2, false);
@@ -347,9 +345,8 @@ public class LeapGameTest {
 			tick(s);
 			eq(s, CatchFall.marksOf(player).size(), 0, "a teleport ends the paid flight");
 			s.helper.assertFalse(player.isIgnoringFallDamageFromCurrentImpulse(), "teleport clears leap's impulse context");
-			eq(s, ManaService.centi(player), 700, "the original paid press remains charged");
+			eq(s, ManaService.centi(player), 400, "the original paid press remains charged");
 
-			CooldownService.resetAll(player);
 			ManaService.fill(player);
 			launch(s);
 			move(s, 4, 1.0, false);

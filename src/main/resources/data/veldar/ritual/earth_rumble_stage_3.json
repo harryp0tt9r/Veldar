@@ -1,0 +1,16 @@
+{
+  "master": "veldar:earth_rumble",
+  "step": 3,
+  "reserve_gate": 60,
+  "mana_percent": 50,
+  "shards_enabled": true,
+  "shards": [
+    { "item": "veldar:jacinth_shard", "count": 12 },
+    { "item": "veldar:morion_shard", "count": 12 },
+    { "item": "veldar:amber_shard", "count": 12 }
+  ],
+  "gift": { "item": "minecraft:sculk_catalyst", "count": 1 },
+  "alloy": { "item": "veldar:veladium_ingot", "count": 4 },
+  "memory": { "item": "veldar:tear", "count": 1 },
+  "hand": { "item": "minecraft:written_book", "count": 1, "signed_by_owner": true }
+}

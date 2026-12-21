@@ -12,7 +12,7 @@ import net.minecraft.util.ExtraCodecs;
 
 /**
  * How one source grants a power: the key, the priority among grants on the same key (lower first), extra conditions,
- * the minimum stage of the source, the base cooldown in ticks (0 = none) and parameter overrides of the def. The slot
+ * the minimum stage of the source, the base cooldown for non-master sources in ticks (0 = none) and parameter overrides of the def. The slot
  * is not a field: it comes from the stack (PowerSlot.of). mana and manaClass are the Ether price and its cost class
  * (0.2.1: data only, charged from 0.2.2); no class means the free class 0. requiresTuning additionally limits the
  * grant to a genuine master with that tuning currently available (0.3.2).
@@ -37,6 +37,8 @@ public record PowerGrant(Identifier power, GrantSource source, PowerKey key, int
 	public PowerGrant {
 		conditions = List.copyOf(conditions);
 		params = Map.copyOf(params);
+		// Accept the legacy field in old packs without reintroducing a recast lock.
+		if (source == GrantSource.MASTER) cooldownTicks = 0;
 	}
 
 	// The pre-0.3.2 shape: no tuning requirement

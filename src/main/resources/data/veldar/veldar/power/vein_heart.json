@@ -4,7 +4,6 @@
 		"max_blocks": 8,
 		"weak_max_blocks": 3,
 		"pull_ticks": 2,
-		"pause_ticks": 50,
 		"thread_ticks": 60
 	},
 	"drip": {

@@ -103,7 +103,7 @@ public class StageEightContourGameTest {
 				"the exact fill emptied the offhand and the cut still happened");
 			helper.assertTrue(player.getOffhandItem().isEmpty(), "one dirt used");
 			helper.assertTrue(level.getBlockState(scene.building()).is(Blocks.STONE_BRICKS), "building stayed intact");
-			helper.assertValueEqual(ManaService.centi(player), scene.mana() - 400, "one payment for the plot");
+			helper.assertValueEqual(ManaService.centi(player), scene.mana() - 800, "one payment for the plot");
 		});
 		helper.succeed();
 	}
@@ -125,7 +125,7 @@ public class StageEightContourGameTest {
 			helper.assertTrue(player.level().getBlockState(scene.low()).is(Blocks.DIRT), "the accepted replacement stack placed dirt");
 			helper.assertTrue(player.getOffhandItem().isEmpty(), "the actual hand was charged");
 			helper.assertValueEqual(detached.getCount(), 1, "the detached stack was untouched");
-			helper.assertValueEqual(ManaService.centi(player), scene.mana() - 400, "one payment for the plot");
+			helper.assertValueEqual(ManaService.centi(player), scene.mana() - 800, "one payment for the plot");
 		});
 		helper.succeed();
 	}

@@ -63,7 +63,7 @@ public class PowersGameTest {
 			helper.assertValueEqual(Powers.grants(framed), List.of(), Component.literal("player artifact: no crystals yet"));
 			helper.assertValueEqual(Powers.grants(new ItemStack(TestUtil.def("great_serpent").item())), List.of(), Component.literal("blank master"));
 			helper.assertValueEqual(Powers.grants(new ItemStack(Items.NETHERITE_PICKAXE)), List.of(), Component.literal("plain pickaxe"));
-			helper.assertValueEqual(Powers.grant(genuine, TestUtil.id("bindweed")).map(PowerGrant::cooldownTicks), Optional.of(160),
+			helper.assertValueEqual(Powers.grant(genuine, TestUtil.id("bindweed")).map(PowerGrant::cooldownTicks), Optional.of(0),
 				Component.literal("the stack's bindweed grant"));
 			helper.assertValueEqual(Powers.grant(genuine, TestUtil.id("smoke")), Optional.empty(), Component.literal("no smoke on the pickaxe"));
 		}, "great_serpent");

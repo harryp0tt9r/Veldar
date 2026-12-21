@@ -7,8 +7,7 @@
 			"conditions": ["sneaking"],
 			"priority": 5,
 			"min_stage": 1,
-			"cooldown": 1200,
-			"mana": 8,
+			"mana": 12,
 			"mana_class": "event"
 		},
 		{
@@ -17,8 +16,7 @@
 			"key": "x",
 			"priority": 10,
 			"min_stage": 1,
-			"cooldown": 160,
-			"mana": 3,
+			"mana": 5,
 			"mana_class": "work"
 		},
 		{
@@ -43,8 +41,7 @@
 			"key": "h",
 			"priority": 30,
 			"min_stage": 3,
-			"cooldown": 100,
-			"mana": 4,
+			"mana": 8,
 			"mana_class": "work"
 		}
 	]

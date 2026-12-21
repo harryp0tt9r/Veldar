@@ -1,6 +1,6 @@
 package dev.veldar.test;
 
-import static dev.veldar.test.ThirdPowerClientTestSupport.awaitCooldown;
+import static dev.veldar.test.ThirdPowerClientTestSupport.pressAndExpect;
 import static dev.veldar.test.ThirdPowerClientTestSupport.check;
 import static dev.veldar.test.ThirdPowerClientTestSupport.give;
 import static dev.veldar.test.ThirdPowerClientTestSupport.shot;
@@ -29,7 +29,6 @@ import dev.veldar.client.ClientStarRoad;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.starfall.CatchFall;
 import dev.veldar.client.VeldarKeys;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
@@ -63,6 +62,7 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 				Veldar.id("star_road_bounce"), MasterService.PromoteSource.ADMIN, false).changed());
 			check(tuned, "bounce travel opens on the same boots");
 			fly(context, world, start, start.south(9));
+			chainBounce(context, world, start);
 			blockedFlights(context, world, start);
 			bounceInCombat(context, world, start);
 			relay(context, world, start.east(5));
@@ -95,7 +95,6 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 		BlockPos footing = starFeet.below();
 		world.getServer().runOnServer(server -> {
 			var player = world.getConnection().getServerPlayer();
-			CooldownService.resetAll(player);
 			ManaService.fill(player);
 		});
 		stand(context, world, starFeet.north(3));
@@ -104,8 +103,7 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.FEET).is(VeldarItems.STARFALL)
 			&& mc.hitResult instanceof BlockHitResult hit && hit.getDirection() == Direction.UP
 			&& hit.getBlockPos().equals(footing), 60);
-		context.getInput().pressKey(VeldarKeys.THIRD);
-		awaitCooldown(context, world, "star_road");
+		pressAndExpect(context, world, VeldarKeys.THIRD, "star_road");
 	}
 
 	private static void jumpOnBaseRoad(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos end) {
@@ -139,6 +137,17 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 			"the persisted stars carry the player safely to the selected landing");
 		check(context.computeOnClient(mc -> ClientStarRoad.cameraFeet(mc.player) == null),
 			"the landing returns the camera to ordinary movement");
+	}
+
+	private static void chainBounce(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start) {
+		world.getServer().runOnServer(server -> check(MasterService.promote(server, Veldar.id("starfall"),
+			Veldar.id("star_road_second_link"), MasterService.PromoteSource.ADMIN, false).changed(),
+			"the second tuning enables a two-link road"));
+		drop(context, world, start);
+		context.waitFor(mc -> mc.player.blockPosition().equals(start.south(14)) && mc.player.onGround(), 120);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> ClientStarRoad.cameraFeet(mc.player) == null),
+			"the third pin ends the chain");
 	}
 
 	private static void blockedFlights(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start) {
@@ -222,8 +231,7 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 			context.getInput().releaseKey(options -> options.keyUp);
 		}
 		context.waitTicks(6);
-		context.getInput().pressKey(VeldarKeys.THIRD);
-		awaitCooldown(context, world, "relay");
+		pressAndExpect(context, world, VeldarKeys.THIRD, "relay");
 		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(sign -> sign.sign().id().equals(Veldar.id("relay"))), 60);
 		context.getInput().lookAt(180F, 35F);
 		shot(context, "stage8a_relay_on_waymarks");
@@ -255,8 +263,7 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 		}
 		stand(context, world, start);
 		context.getInput().lookAt(28F, 0F);
-		context.getInput().pressKey(VeldarKeys.THIRD);
-		awaitCooldown(context, world, "flare");
+		pressAndExpect(context, world, VeldarKeys.THIRD, "flare");
 		context.waitTicks(18);
 		shot(context, "stage8a_flare_to_second_hearth");
 		world.getServer().runOnServer(server -> {

@@ -30,7 +30,6 @@ import dev.veldar.artifact.Artifacts;
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.block.Columns;
 import dev.veldar.block.PlacedBlocks;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.sensitive.SensitivePulses;
 import dev.veldar.item.VeldarTags;
 import dev.veldar.mana.ManaService;
@@ -121,7 +120,7 @@ public final class VeinWindow implements PowerEffect {
 			@Override
 			public BlockBreaker.Verdict before(BlockBreaker.Job job, BlockBreaker.Target target) {
 				if (FOUND.get(player) != found || !holding(player, found) || !aimed(player, endpoint) || wall(player, found) == null
-					|| !CooldownService.ready(player, POWER) || ManaService.shortfall(player, ctx.grant(), cost) != null) {
+					|| ManaService.shortfall(player, ctx.grant(), cost) != null) {
 					return BlockBreaker.Verdict.STOP;
 				}
 				paid = ManaService.spend(player, cost * 100, POWER);
@@ -132,7 +131,6 @@ public final class VeinWindow implements PowerEffect {
 			public void broken(BlockBreaker.Job job, BlockBreaker.Target target) {
 				opened = true;
 				forget(player);
-				CooldownService.start(ctx);
 				SensitivePulses.committed(player, job.level(), Vec3.atCenterOf(target.pos()), cost);
 				SignService.set(player, OPENED, 45, 45, Sign.NO_NUMBER);
 			}

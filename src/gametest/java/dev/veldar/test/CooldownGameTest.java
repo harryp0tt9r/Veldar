@@ -78,7 +78,7 @@ public class CooldownGameTest {
 	}
 
 	private static PowerContext ctx(ServerPlayer player, ItemStack stack, Identifier power) {
-		return PowerContext.of(player, stack, grant(stack, power));
+		return PowerContext.of(player, stack, timed(grant(stack, power)));
 	}
 
 	// The display copy: the power's group cools down in the player's vanilla ItemCooldowns
@@ -106,7 +106,7 @@ public class CooldownGameTest {
 		helper.assertValueEqual(Texts.duration(CooldownService.remainingTicks(p, BINDWEED)).getString(), "8 с", Component.literal("remaining time"));
 
 		// A three-tick grant of another power: ready again after it ran out, and the next write drops it
-		PowerGrant shortGrant = new PowerGrant(ADDER, grant(pick[0], BINDWEED).source(), grant(pick[0], BINDWEED).key(), 10, List.of(), 0, 3, Map.of());
+		PowerGrant shortGrant = new PowerGrant(ADDER, GrantSource.FUSION, grant(pick[0], BINDWEED).key(), 10, List.of(), 0, 3, Map.of());
 		helper.assertValueEqual(CooldownService.start(PowerContext.of(p, pick[0], shortGrant)), 3, Component.literal("short length"));
 		// A player with only the short one: once it ran out, the next write removes the player from the store
 		FakePlayer brief = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
@@ -197,13 +197,13 @@ public class CooldownGameTest {
 			helper.assertValueEqual(CooldownService.duration(ctx(p, chest, bulwark)), 3000, Component.literal("not the primary counter"));
 			// Rounded up: 103 x 0.75 = 77.25 gives 78, where rounding to the nearest or down would give 77
 			chest.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set(MemoryCounter.HITS_TAKEN, memory.t2()));
-			PowerGrant odd = new PowerGrant(bulwark, GrantSource.MASTER, PowerKey.Z, 20, List.of(), 2, 103, Map.of(), 14, Optional.of(ManaClass.EVENT));
+			PowerGrant odd = new PowerGrant(bulwark, GrantSource.FUSION, PowerKey.Z, 20, List.of(), 2, 103, Map.of(), 14, Optional.of(ManaClass.EVENT));
 			helper.assertValueEqual(CooldownService.duration(PowerContext.of(p, chest, odd)), 78, Component.literal("ceil(0.75 x 103)"));
 			helper.assertValueEqual(CooldownService.start(PowerContext.of(p, chest, odd)), 78, Component.literal("start uses the duration"));
 			// The stored length follows: a short cooldown at tier 2
 			helper.assertValueEqual(CooldownService.remainingTicks(p, bulwark), 78, Component.literal("stored remaining"));
 			// The same length as a lock is not cut, whatever the tier
-			PowerGrant lock = new PowerGrant(bulwark, GrantSource.MASTER, PowerKey.Z, 20, List.of(), 2, 103, Map.of(), 14, Optional.of(ManaClass.WORK));
+			PowerGrant lock = new PowerGrant(bulwark, GrantSource.FUSION, PowerKey.Z, 20, List.of(), 2, 103, Map.of(), 14, Optional.of(ManaClass.WORK));
 			helper.assertValueEqual(CooldownService.duration(PowerContext.of(p, chest, lock)), 103, Component.literal("a lock at tier 2"));
 			// Вьюн's own lock on a pickaxe at tier 2: its 160 ticks stay
 			ItemStack pick = TestUtil.master(helper, "great_serpent", p.nameAndId());
@@ -484,8 +484,8 @@ public class CooldownGameTest {
 		helper.assertFalse(VeldarPermissions.isAdmin(p.createCommandSourceStack()), "the plain source is no admin");
 		helper.assertTrue(CooldownService.ready(p, BULWARK), "nothing started for a plain player");
 
-		expectReply(helper, server, admin, "veldar dev cooldown bulwark", true, "Перезарядка «Заслон»: 1 мин 53 с.");
-		helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 2250, Component.literal("started with the carried stack (tier 2)"));
+		expectReply(helper, server, admin, "veldar dev cooldown bulwark", false, "У вас нет вещи с этой силой и перезарядкой.");
+		helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 0, Component.literal("a master grant cannot start a cooldown"));
 		expectReply(helper, server, empty.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER),
 			"veldar dev cooldown bulwark", false, "У вас нет вещи с этой силой и перезарядкой.");
 		helper.assertTrue(CooldownService.ready(empty, BULWARK), "nothing carries it: refused");
@@ -509,7 +509,7 @@ public class CooldownGameTest {
 			Component.literal("the separate root contains only crucible diagnostics"));
 		helper.assertValueEqual(crucibleRoot.getChild("crucible").getChildren().stream().map(CommandNode::getName).sorted().toList(),
 			List.of("abort", "seed", "state"), Component.literal("crucible debug actions"));
-		helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 2250, Component.literal("the gone reset did nothing"));
+		helper.assertValueEqual(CooldownService.remainingTicks(p, BULWARK), 0, Component.literal("the gone reset did nothing"));
 
 		// Registry writes say what happened; a write that changed nothing is a refusal
 		TestUtil.registry(helper).restore(TestUtil.id("night_hag"), null);
@@ -535,9 +535,22 @@ public class CooldownGameTest {
 		helper.assertValueEqual(TestUtil.command(server, source, command), new TestUtil.Reply(succeeds, List.of(line)), Component.literal(command));
 	}
 
+	// Exercise the generic timer with synthetic, non-master grants.
+	static PowerGrant timed(PowerGrant grant) {
+		int ticks = switch (grant.power().getPath()) {
+			case "bindweed" -> 160;
+			case "adder" -> 200;
+			case "bulwark" -> 3000;
+			case "hearth_path" -> 3600;
+			default -> throw new IllegalArgumentException(grant.power().toString());
+		};
+		return new PowerGrant(grant.power(), GrantSource.FUSION, grant.key(), grant.priority(), grant.conditions(),
+			grant.minStage(), ticks, grant.params(), grant.mana(), grant.manaClass());
+	}
+
 	// The grant of the table for a power, whatever stack the context names
 	private static PowerGrant grantOf(Identifier power) {
-		return Powers.masterGrants(power.getPath().equals("bindweed") ? TestUtil.id("great_serpent") : TestUtil.id("snake_tongue")).stream()
-			.filter(g -> g.power().equals(power)).findFirst().orElseThrow();
+		return timed(Powers.masterGrants(power.equals(BINDWEED) ? TestUtil.id("great_serpent") : TestUtil.id("snake_tongue")).stream()
+			.filter(g -> g.power().equals(power)).findFirst().orElseThrow());
 	}
 }

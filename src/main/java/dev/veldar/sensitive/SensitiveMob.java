@@ -94,6 +94,7 @@ public class SensitiveMob extends PathfinderMob {
 	private final @Nullable FolderCombat folderCombat;
 	private final @Nullable LostBehavior lostBehavior;
 	private LostDefenders.@Nullable Assignment lostAssignment;
+	private RitualRisen.@Nullable Assignment ritualAssignment;
 	private int lostPhaseStarted;
 	private @Nullable Vec3 pulseOrigin;
 	private @Nullable UUID pulseCaster;
@@ -160,40 +161,52 @@ public class SensitiveMob extends PathfinderMob {
 		setTarget(attacker);
 	}
 
+	public boolean isRitualRisen() {
+		return ritualAssignment != null;
+	}
+
+	void assignRitual(RitualRisen.Assignment assignment, ServerPlayer owner) {
+		ritualAssignment = assignment;
+		setTrader(false);
+		setTarget(owner);
+	}
+
 	@Override
 	public boolean canAttack(LivingEntity target) {
-		return (lostAssignment == null || lostAssignment.accepts(this, target)) && super.canAttack(target);
+		return (lostAssignment == null || lostAssignment.accepts(this, target))
+			&& (ritualAssignment == null || ritualAssignment.accepts(target)) && super.canAttack(target);
 	}
 
 	@Override
 	public void setTarget(@Nullable LivingEntity target) {
-		if (target == null || lostAssignment == null || lostAssignment.accepts(this, target)) super.setTarget(target);
+		if (target == null || (lostAssignment == null || lostAssignment.accepts(this, target))
+			&& (ritualAssignment == null || ritualAssignment.accepts(target))) super.setTarget(target);
 	}
 
 	@Override
 	public boolean canUsePortal(boolean allowPassengers) {
-		return !isLostDefender() && super.canUsePortal(allowPassengers);
+		return !isLostDefender() && !isRitualRisen() && super.canUsePortal(allowPassengers);
 	}
 
 	@Override
 	public @Nullable Entity teleport(TeleportTransition transition) {
-		if (isLostDefender() && level() != transition.newLevel()) return null;
+		if ((isLostDefender() || isRitualRisen()) && level() != transition.newLevel()) return null;
 		return super.teleport(transition);
 	}
 
 	@Override
 	public boolean saveAsPassenger(ValueOutput output) {
-		return !isLostDefender() && super.saveAsPassenger(output);
+		return !isLostDefender() && !isRitualRisen() && super.saveAsPassenger(output);
 	}
 
 	@Override
 	protected void dropAllDeathLoot(ServerLevel level, DamageSource source) {
-		if (!isLostDefender()) super.dropAllDeathLoot(level, source);
+		if (!isLostDefender() && !isRitualRisen()) super.dropAllDeathLoot(level, source);
 	}
 
 	@Override
 	public boolean shouldDropExperience() {
-		return !isLostDefender() && super.shouldDropExperience();
+		return !isLostDefender() && !isRitualRisen() && super.shouldDropExperience();
 	}
 
 	public boolean trader() {
@@ -400,6 +413,10 @@ public class SensitiveMob extends PathfinderMob {
 			discard();
 			return;
 		}
+		if (ritualAssignment != null && level() instanceof ServerLevel level && !ritualAssignment.tick(level, this)) {
+			discard();
+			return;
+		}
 		Vec3 before = kind == SensitiveKind.CRAWLER ? position() : null;
 		super.tick();
 		if (!(level() instanceof ServerLevel level)) return;
@@ -417,7 +434,7 @@ public class SensitiveMob extends PathfinderMob {
 			updateCrawlerTarget();
 			tryCrawlerPursuit(level);
 		}
-		if (isAlive() && !isLostDefender() && tickCount % 10 == 0) recordEncounter(level);
+		if (isAlive() && !isLostDefender() && !isRitualRisen() && tickCount % 10 == 0) recordEncounter(level);
 		int ticks = remainingReaction(level);
 		entityData.set(REACTION, ticks);
 		if (kind == SensitiveKind.WATCHMAN && ticks > 0 && pulseOrigin != null) updateWatchmanPulseYaw(pulseOrigin);

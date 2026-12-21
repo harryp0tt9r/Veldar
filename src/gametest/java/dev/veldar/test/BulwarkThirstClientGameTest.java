@@ -289,7 +289,7 @@ public final class BulwarkThirstClientGameTest implements FabricClientGameTest {
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			Skeleton archer = (Skeleton) player.level().getEntity(id);
-			check(CooldownService.remainingTicks(player, Smoke.POWER) > 0, "H interrupted the draw and started the lock");
+			check(CooldownService.remainingTicks(player, Smoke.POWER) == 0, "H interrupted the draw without a recast lock");
 			check(Berserk.raging(player), "H left Berserk running");
 			check(archer.getHealth() < archer.getMaxHealth(), "the follow-up attack hit the archer");
 			archer.discard();

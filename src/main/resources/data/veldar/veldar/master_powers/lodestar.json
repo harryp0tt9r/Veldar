@@ -6,8 +6,7 @@
 			"key": "x",
 			"priority": 10,
 			"min_stage": 1,
-			"cooldown": 3600,
-			"mana": 8,
+			"mana": 14,
 			"mana_class": "event"
 		},
 		{
@@ -16,7 +15,7 @@
 			"key": "none",
 			"priority": 20,
 			"min_stage": 2,
-			"mana": 2,
+			"mana": 4,
 			"mana_class": "event"
 		},
 		{
@@ -25,8 +24,7 @@
 			"key": "h",
 			"priority": 30,
 			"min_stage": 3,
-			"cooldown": 1200,
-			"mana": 11,
+			"mana": 14,
 			"mana_class": "event"
 		}
 	]

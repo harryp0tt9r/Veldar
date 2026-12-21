@@ -50,11 +50,9 @@ import dev.veldar.text.Texts;
 /**
  * What a press of X, Z or H does (§6.3, Skript KEY:39-78). One gate per loadout entry: the slot still holds the entry's
  * instance and the grant's conditions hold (else SKIPPED); access re-checked live (stranger, invalid or blank master) and the stage (each
- * refused without a cooldown); a TOGGLE flips; an ACTIVE effect's combat silence (0.2.3: a power with silent_in_combat
- * does not answer while the player's combat clock runs: «молчит в бою», no cooldown, no Ether), precheck, then the
- * cooldown, the Ether (0.2.2: the price, then the remainder rule for a work power), then apply, and a success spends the
- * price and starts the cooldown. A refusal spends nothing and starts nothing; of the refusals the cooldown is said first,
- * then the Ether, then the remainder rule.
+ * refused before applying it). A TOGGLE flips its state. An ACTIVE checks combat silence, the effect's precheck and
+ * available Ether before applying. A successful application spends the price. Only non-master grants can start a
+ * recast timer. The work-power remainder rule still applies after the initial price check.
  * <p>
  * X: the main-hand entries by priority, the first that is not skipped decides whatever its outcome; then the worn X
  * entries by priority, where refusals (a stranger, an invalid or blank master, a stage too low, a power silent in combat) are silent and
@@ -338,11 +336,11 @@ public final class PowerDispatcher {
 			if (CombatClock.silences(player, ctx.power())) {
 				return new Gate(Outcome.SILENCED, ctx.stack(), access, Notice.cue(Cue.REFUSE));
 			}
-			// A refusal of the precheck comes before the cooldown (Skript: «Последний Очаг ещё не разожжён»)
+			// Check the effect's prerequisites before checking payment.
 			EffectResult precheck = effect.precheck(ctx);
 			if (precheck.status() == EffectResult.Status.REFUSED) return new Gate(Outcome.REFUSED, ctx.stack(), access, precheck.notice().orElse(null));
 			boolean freeUse = effect.freeUse(ctx);
-			if (!freeUse && !CooldownService.ready(player, power)) {
+			if (!freeUse && ctx.grant().hasCooldown() && !CooldownService.ready(player, power)) {
 				// The flask shows what the power would cost (the price quote of 0.2.5); a press that works says nothing
 				if (power.equals(Bindweed.POWER)) {
 					Bindweed.waitSign(player);

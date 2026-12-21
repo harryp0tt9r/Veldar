@@ -101,8 +101,8 @@ public final class GuideGameTest {
 				helper.assertTrue(left.blockPosition().distSqr(scene.hearth) > 16 && standing.blockPosition().distSqr(scene.hearth) > 16,
 					"the one who left and the one who did not crouch stay");
 				helper.assertValueEqual(guide.totalExperience, 20, Component.literal("one 30 XP charge"));
-				helper.assertValueEqual(ManaService.centi(guide), before - 1000, Component.literal("one base trip and one companion"));
-				helper.assertTrue(CooldownService.remainingTicks(guide, HearthPath.POWER) > 0, "the baseline cooldown starts once");
+				helper.assertValueEqual(ManaService.centi(guide), before - 1800, Component.literal("one base trip and one companion"));
+				helper.assertTrue(CooldownService.ready(guide, HearthPath.POWER), "travel starts no recast timer");
 				helper.assertTrue(CooldownService.ready(volunteer, HearthPath.POWER), "the passenger receives no cooldown");
 				helper.assertTrue(SignService.has(guide, TestUtil.id("hearth_arrived"))
 					&& SignService.has(volunteer, TestUtil.id("hearth_arrived")), "arrival icons");
@@ -144,7 +144,8 @@ public final class GuideGameTest {
 				ServerPlayer guide = scene.guide;
 				ServerPlayer first = scene.a.player();
 				ServerPlayer second = scene.b.player();
-				guide.giveExperiencePoints(50);
+				guide.giveExperiencePoints(100);
+				ManaService.set(guide, 2100);
 				int before = ManaService.centi(guide);
 				scene.press();
 				first.setShiftKeyDown(true);
@@ -153,15 +154,15 @@ public final class GuideGameTest {
 				helper.assertTrue(guide.blockPosition().equals(scene.hearth.above()), "the base trip succeeds");
 				helper.assertTrue(first.blockPosition().distSqr(scene.hearth) <= 16, "first volunteer is paid for");
 				helper.assertTrue(second.blockPosition().distSqr(scene.hearth) > 16, "second volunteer stays");
-				helper.assertValueEqual(guide.totalExperience, 20, Component.literal("no XP for the second volunteer"));
-				helper.assertValueEqual(ManaService.centi(guide), before - 1000, Component.literal("no Ether for the second volunteer"));
+				helper.assertValueEqual(guide.totalExperience, 70, Component.literal("no XP for the second volunteer"));
+				helper.assertValueEqual(ManaService.centi(guide), before - 1800, Component.literal("no Ether for the second volunteer"));
 			}
 		}, "lodestar");
 		helper.succeed();
 	}
 
 	@GameTest
-	public void personalAnchorIsBoundByUseAndSharesTheHearthCooldown(GameTestHelper helper) {
+	public void personalAnchorIsBoundByUseAndCanRepeatImmediately(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (Travel scene = new Travel(helper)) {
 				ServerPlayer guide = scene.guide;
@@ -209,10 +210,7 @@ public final class GuideGameTest {
 
 				guide.setShiftKeyDown(false);
 				scene.press();
-				helper.assertFalse(ChannelService.running(guide), "the ordinary route shares the cooldown");
-				CooldownService.resetAll(guide);
-				ManaService.fill(guide);
-				scene.press();
+				helper.assertTrue(ChannelService.running(guide), "the ordinary route starts immediately after personal travel");
 				ticks(guide, 50);
 				helper.assertTrue(guide.blockPosition().equals(scene.hearth.above()), "ordinary X still reaches the Hearth");
 			}
@@ -277,11 +275,11 @@ public final class GuideGameTest {
 				helper.assertTrue(ChannelService.running(guide), "explicit Hearth selection ignores crouching");
 				ticks(guide, 50);
 				helper.assertTrue(guide.blockPosition().equals(scene.hearth.above()), "arrived over the lit Hearth");
-				helper.assertValueEqual(ManaService.centi(guide), before - 800, Component.literal("normal price"));
+				helper.assertValueEqual(ManaService.centi(guide), before - 1400, Component.literal("normal price"));
 				guide.setShiftKeyDown(false);
 				ManaService.fill(guide);
 				scene.press();
-				helper.assertFalse(ChannelService.running(guide), "menu and X share a cooldown");
+				helper.assertTrue(ChannelService.running(guide), "X can repeat the menu trip immediately");
 			}
 		}, "lodestar");
 		helper.succeed();

@@ -583,9 +583,7 @@ public class CatchFallGameTest {
 	/**
 	 * The chain ends by itself: 20 blocks give a throw of 1.1 that rises 7.02, a fall of that height gives 0.7105 that rises
 	 * 3.21, a fall of that gives 0.5963 and 2.34, and 2.34 is under 3 so the player is not thrown again and lands painlessly on
-	 * the pad because the tossed mark still lives. The numbers are the docs'. The third throw comes 20 ticks after the second:
-	 * the lookahead one tick early is refused by the pause, and the landing a tick later throws him from the ground. No two
-	 * throws are less than 20 ticks apart.
+	 * the pad because the tossed mark still lives. The numbers are the docs'. Each throw requires a new fall from at least three blocks.
 	 */
 	@GameTest
 	public void theChainEndsByItself(GameTestHelper helper) {
@@ -613,7 +611,7 @@ public class CatchFallGameTest {
 				near(helper, client.thrown.get(0).y, first, EPS, "first throw");
 				near(helper, client.thrown.get(1).y, second, 1.0E-3, "second throw");
 				near(helper, client.thrown.get(2).y, third, 1.0E-3, "third throw");
-				for (int i = 1; i < when.size(); i++) helper.assertTrue(when.get(i) - when.get(i - 1) >= 20, "the pause: " + when);
+				for (int i = 1; i < when.size(); i++) helper.assertTrue(when.get(i) > when.get(i - 1), "one throw per fall: " + when);
 				helper.assertValueEqual(player.getHealth(), HEALTH, Component.literal("painless to the end"));
 				helper.assertValueEqual(TrailMemory.all(s.server).size(), 1, Component.literal("no Падучая came of it"));
 			}
@@ -622,11 +620,10 @@ public class CatchFallGameTest {
 	}
 
 	/**
-	 * The pause is exactly 20 ticks: a second throw 19 ticks after the first is refused (the player lands on a second pad
-	 * unharmed because he is still tossed), one 20 ticks after is allowed. Both on a lag landing, so the tick is chosen.
+	 * A separate fall can bounce again before the first tossed mark expires.
 	 */
 	@GameTest
-	public void thePauseIsTwentyTicks(GameTestHelper helper) {
+	public void aSecondFallCanBounceBeforeTheTossedMarkExpires(GameTestHelper helper) {
 		for (int gap : new int[] {19, 20}) {
 			TestUtil.withMasters(helper, () -> {
 				try (FallScene s = new FallScene(helper, false)) {
@@ -645,7 +642,7 @@ public class CatchFallGameTest {
 					second.ledge(10.0);
 					second.lagLand().tick();
 					helper.assertValueEqual(s.now - thrownAt, (long) gap, Component.literal("the landing is " + gap + " ticks on"));
-					helper.assertValueEqual(second.thrown.size(), gap >= 20 ? 1 : 0, Component.literal("a throw " + gap + " ticks after the last"));
+					helper.assertValueEqual(second.thrown.size(), 1, Component.literal("a throw " + gap + " ticks after the last"));
 					helper.assertValueEqual(player.getHealth(), HEALTH, Component.literal("painless either way"));
 				}
 			}, "starfall");

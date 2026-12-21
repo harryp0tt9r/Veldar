@@ -1,0 +1,8 @@
+{
+  "master": "veldar:snake_tongue",
+  "tuning": "veldar:atonement_radius",
+  "required_stage": 3,
+  "params": {
+    "atonement_radius": 4
+  }
+}

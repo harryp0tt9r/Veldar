@@ -86,7 +86,7 @@ public class ManaCostGameTest {
 	 * starts its lock; the client is told once, flagged spent; the accounting has the press.
 	 */
 	@GameTest
-	public void successSpendsAndStartsTheCooldown(GameTestHelper helper) {
+	public void successSpendsImmediately(GameTestHelper helper) {
 		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = ManaTestUtil.survivor(helper);
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
@@ -95,11 +95,11 @@ public class ManaCostGameTest {
 				rig.clear();
 				DispatchReport report = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(report), List.of("bindweed FIRED"), Component.literal("steps"));
-				helper.assertValueEqual(ManaService.centi(p), 400, Component.literal("6 of 10 spent"));
-				helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 160, Component.literal("the lock started"));
-				helper.assertValueEqual(rig.payloads(), List.of(new ManaPayload(400, 1000, 8, (byte) 0, ManaPayload.FLAG_SPENT)),
+				helper.assertValueEqual(ManaService.centi(p), 200, Component.literal("8 of 10 spent"));
+				helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 0, Component.literal("no recast timer"));
+				helper.assertValueEqual(rig.payloads(), List.of(new ManaPayload(200, 1000, 8, (byte) 1, ManaPayload.FLAG_SPENT)),
 					Component.literal("one payload, flagged spent"));
-				helper.assertValueEqual(ManaStats.spentCenti(p.getUUID(), BINDWEED), 600L, Component.literal("accounting"));
+				helper.assertValueEqual(ManaStats.spentCenti(p.getUUID(), BINDWEED), 800L, Component.literal("accounting"));
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -122,7 +122,7 @@ public class ManaCostGameTest {
 				helper.assertValueEqual(steps(report), List.of("bindweed NO_MANA"), Component.literal("steps"));
 				assertCues(helper, report, "the refusal has no audio or text");
 				helper.assertTrue(SignService.signs(p).stream().anyMatch(sign -> sign.id().equals(SignIds.BINDWEED_REFUSED)
-					&& sign.number() == 6), "the refusal sign shows the cost in Ether");
+					&& sign.number() == 8), "the refusal sign shows the cost in Ether");
 				helper.assertValueEqual(ManaService.centi(p), 399, Component.literal("nothing taken"));
 				helper.assertTrue(CooldownService.ready(p, BINDWEED), "no cooldown");
 				helper.assertValueEqual(rig.payloads(), List.of(), Component.literal("nothing told"));
@@ -130,8 +130,8 @@ public class ManaCostGameTest {
 				helper.assertTrue(report.fired().isEmpty(), "nothing fired");
 
 				// Exactly the price is enough
-				ManaService.set(p, 600);
-				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("bindweed FIRED"), Component.literal("6 of 6"));
+				ManaService.set(p, 800);
+				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("bindweed FIRED"), Component.literal("8 of 8"));
 				helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("spent to zero"));
 			} finally {
 				ManaTestUtil.done(p);
@@ -203,16 +203,16 @@ public class ManaCostGameTest {
 				helper.assertTrue(CooldownService.ready(p, PATROL), "no cooldown");
 
 				// 14: 12 are left after the price
-				ManaService.set(p, 1400);
+				ManaService.set(p, 2200);
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("patrol FIRED"), Component.literal("exactly the kept amount"));
-				helper.assertValueEqual(ManaService.centi(p), 1200, Component.literal("14 - 2"));
-				helper.assertValueEqual(CooldownService.remainingTicks(p, PATROL), 400, Component.literal("the lock"));
+				helper.assertValueEqual(ManaService.centi(p), 1800, Component.literal("22 - 4"));
+				helper.assertValueEqual(CooldownService.remainingTicks(p, PATROL), 0, Component.literal("no recast timer"));
 
 				// On cooldown: the cooldown is said, not the Ether, however little there is
 				ManaService.set(p, 100);
 				DispatchReport cooling = press(helper, p, PowerKey.X);
-				helper.assertValueEqual(steps(cooling), List.of("patrol ON_COOLDOWN"), Component.literal("the cooldown first"));
-				assertCues(helper, cooling, "the cooldown", Cue.REFUSE);
+				helper.assertValueEqual(steps(cooling), List.of("patrol NO_MANA"), Component.literal("the next press also checks Ether"));
+				assertCues(helper, cooling, "not enough Ether after the repeat", Cue.NOT_ENOUGH);
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -229,10 +229,10 @@ public class ManaCostGameTest {
 				addTierThreeMaster(helper, p, 19);
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
-				ManaService.set(p, 1200);
+				ManaService.set(p, 1800);
 				DispatchReport report = press(helper, p, PowerKey.Z);
 				helper.assertValueEqual(steps(report), List.of("wicket FIRED", "bulwark NO_MANA"), Component.literal("the Калитка first, the Заслон cannot pay"));
-				helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("the Калитка took its 12"));
+				helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("the Калитка took its 18"));
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -301,11 +301,11 @@ public class ManaCostGameTest {
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.FEET, TestUtil.master(helper, "starfall", p.nameAndId(), 2));
 				ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
-				CooldownService.start(PowerContext.of(p, chest, grant(chest, "bulwark")));
+				CooldownService.start(PowerContext.of(p, chest, CooldownGameTest.timed(grant(chest, "bulwark"))));
 				ManaService.set(p, 500);
 				DispatchReport mixed = press(helper, p, PowerKey.Z);
-				helper.assertValueEqual(steps(mixed), List.of("wicket NO_MANA", "bulwark ON_COOLDOWN", "waymarks NO_MANA", "leap NO_MANA"), Component.literal("mixed"));
-				assertCues(helper, mixed, "lacks, then the cooling piece", Cue.NOT_ENOUGH, Cue.REFUSE);
+				helper.assertValueEqual(steps(mixed), List.of("wicket NO_MANA", "bulwark NO_MANA", "waymarks NO_MANA", "leap NO_MANA"), Component.literal("mixed"));
+				assertCues(helper, mixed, "the stale timer does not affect the outcome", Cue.NOT_ENOUGH);
 				CooldownService.resetAll(p);
 
 				// A remainder refusal: the Скок may not take the Ether the Калитка needs; it sounds the same cue
@@ -335,18 +335,18 @@ public class ManaCostGameTest {
 			try {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 3));
 				ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
-				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 13, Component.literal("14 cut to the reserve of 13"));
-				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 12, Component.literal("12 fits the reserve of 13"));
+				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 13, Component.literal("18 cut to the reserve of 13"));
+				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 13, Component.literal("24 cut to the reserve of 13"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "tocsin")), 0, Component.literal("no class: free"));
 				helper.assertValueEqual(ManaService.cost(p, grant(chest, "heavy_hit")), 0, Component.literal("a drop is paid by drip"));
 				addTierThreeMaster(helper, p, 22);
-				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 14, Component.literal("14 within a reserve of 22"));
-				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 12, Component.literal("12"));
+				helper.assertValueEqual(ManaService.cost(p, grant(chest, "bulwark")), 18, Component.literal("18 within a reserve of 22"));
+				helper.assertValueEqual(ManaService.cost(p, grant(chest, "surety")), 22, Component.literal("24 capped at 22"));
 
 				ItemStack hoe = TestUtil.master(helper, "earth_rumble", p.nameAndId(), 3);
 				helper.assertValueEqual(ManaService.cost(p, TEST_REACTION), 0, Component.literal("a reaction is paid when it triggers"));
-				helper.assertValueEqual(ManaService.cost(p, grant(hoe, "radunitsa")), 4, Component.literal("the contour is a work power"));
-				helper.assertValueEqual(ManaService.cost(p, grant(hoe, "trench")), 3, Component.literal("a work power"));
+				helper.assertValueEqual(ManaService.cost(p, grant(hoe, "radunitsa")), 8, Component.literal("the contour is a work power"));
+				helper.assertValueEqual(ManaService.cost(p, grant(hoe, "trench")), 5, Component.literal("a work power"));
 
 				// A price of 0 in a class, and the multiplier hook: at least 1 above 0, up with a bigger factor, cut to the reserve
 				ItemStack hag = TestUtil.master(helper, "night_hag", p.nameAndId(), 1);
@@ -359,13 +359,13 @@ public class ManaCostGameTest {
 					helper.assertValueEqual(ManaService.cost(p, patrol), 1, Component.literal("2 x 0.1: at least 1"));
 					helper.assertValueEqual(ManaService.cost(p, free), 0, Component.literal("a free power stays free"));
 					ManaHooks.setCostMultiplier((player, g) -> 1.5);
-					helper.assertValueEqual(ManaService.cost(p, patrol), 3, Component.literal("2 x 1.5"));
+					helper.assertValueEqual(ManaService.cost(p, patrol), 6, Component.literal("4 x 1.5"));
 					ManaHooks.setCostMultiplier((player, g) -> 100.0);
 					helper.assertValueEqual(ManaService.cost(p, patrol), 22, Component.literal("200 cut to the reserve of 22"));
 				} finally {
 					ManaHooks.setCostMultiplier(before);
 				}
-				helper.assertValueEqual(ManaService.cost(p, patrol), 2, Component.literal("the hook is neutral again"));
+				helper.assertValueEqual(ManaService.cost(p, patrol), 4, Component.literal("the hook is neutral again"));
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -389,21 +389,22 @@ public class ManaCostGameTest {
 			ManaHooks.CostMultiplier before = ManaHooks.setCostMultiplier(null);
 			try {
 				addTierThreeMaster(helper, p, 19);
+				p.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, new dev.veldar.data.ManaGrowth(true, true, true, false));
 				PowerGrant flare = grant(TestUtil.master(helper, "lodestar", p.nameAndId(), 3), "flare");
 				PowerGrant bulwark = grant(TestUtil.master(helper, "iron_heart", p.nameAndId(), 3), "bulwark");
 				PowerGrant patrol = grant(TestUtil.master(helper, "night_hag", p.nameAndId(), 1), "patrol");
-				helper.assertValueEqual(List.of(flare.mana(), bulwark.mana(), patrol.mana()), List.of(11, 14, 2), Component.literal("the shipped prices"));
+				helper.assertValueEqual(List.of(flare.mana(), bulwark.mana(), patrol.mana()), List.of(14, 18, 4), Component.literal("the shipped prices"));
 
 				ManaHooks.setCostMultiplier((player, g) -> 0.85);
-				helper.assertValueEqual(ManaService.cost(p, flare), 9, Component.literal("11 x 0.85 = 9.35"));
-				helper.assertValueEqual(ManaService.cost(p, bulwark), 12, Component.literal("14 x 0.85 = 11.9"));
-				helper.assertValueEqual(ManaService.cost(p, patrol), 2, Component.literal("2 x 0.85 = 1.7"));
+				helper.assertValueEqual(ManaService.cost(p, flare), 12, Component.literal("14 x 0.85 = 11.9"));
+				helper.assertValueEqual(ManaService.cost(p, bulwark), 15, Component.literal("18 x 0.85 = 15.3"));
+				helper.assertValueEqual(ManaService.cost(p, patrol), 3, Component.literal("4 x 0.85 = 3.4"));
 				ManaHooks.setCostMultiplier((player, g) -> 1.25);
-				helper.assertValueEqual(ManaService.cost(p, patrol), 3, Component.literal("2 x 1.25 = 2.5: halves up"));
-				helper.assertValueEqual(ManaService.cost(p, bulwark), 18, Component.literal("14 x 1.25 = 17.5"));
-				helper.assertValueEqual(ManaService.cost(p, flare), 14, Component.literal("11 x 1.25 = 13.75"));
+				helper.assertValueEqual(ManaService.cost(p, patrol), 5, Component.literal("4 x 1.25 = 5"));
+				helper.assertValueEqual(ManaService.cost(p, bulwark), 23, Component.literal("18 x 1.25 = 22.5"));
+				helper.assertValueEqual(ManaService.cost(p, flare), 18, Component.literal("14 x 1.25 = 17.5"));
 				ManaHooks.setCostMultiplier((player, g) -> 1.5);
-				helper.assertValueEqual(ManaService.cost(p, flare), 17, Component.literal("11 x 1.5 = 16.5: up, as the Тишь says"));
+				helper.assertValueEqual(ManaService.cost(p, flare), 21, Component.literal("14 x 1.5 = 21"));
 			} finally {
 				ManaHooks.setCostMultiplier(before);
 				ManaTestUtil.done(p);
@@ -421,7 +422,7 @@ public class ManaCostGameTest {
 			try {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("patrol FIRED"), Component.literal("fired"));
-				helper.assertValueEqual(ManaService.centi(p), 1000, Component.literal("3 of 13 spent"));
+				helper.assertValueEqual(ManaService.centi(p), 700, Component.literal("6 of 13 spent"));
 			} finally {
 				ManaHooks.setCostMultiplier(before);
 				ManaTestUtil.done(p);
@@ -472,22 +473,22 @@ public class ManaCostGameTest {
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
 
 				ManaService.Remainder both = ManaService.remainder(p);
-				helper.assertValueEqual(both, new ManaService.Remainder(1400, REMAINDER_EVENT), Component.literal("the event, the larger of the two"));
+				helper.assertValueEqual(both, new ManaService.Remainder(1800, REMAINDER_EVENT), Component.literal("the event, the larger of the two"));
 
 				ManaService.set(p, 1600);
 				DispatchReport held = press(helper, p, PowerKey.X);
-				helper.assertValueEqual(steps(held), List.of("obkop SKIPPED", "trench REMAINDER"), Component.literal("the Ров keeps the Заслон's 14"));
+				helper.assertValueEqual(steps(held), List.of("obkop SKIPPED", "trench REMAINDER"), Component.literal("the Ров keeps the Заслон's 18"));
 				assertCues(helper, held, "the event kept", Cue.NOT_ENOUGH);
 
 				// The Заслон cooling down: only the reaction's 4 are kept
-				CooldownService.start(PowerContext.of(p, p.getItemBySlot(EquipmentSlot.CHEST), grant(p.getItemBySlot(EquipmentSlot.CHEST), "bulwark")));
+				p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
 				helper.assertValueEqual(ManaService.remainder(p), new ManaService.Remainder(400, RADUNITSA), Component.literal("the reaction alone"));
-				ManaService.set(p, 600);
+				ManaService.set(p, 800);
 				DispatchReport reaction = press(helper, p, PowerKey.X);
-				helper.assertValueEqual(steps(reaction), List.of("obkop SKIPPED", "trench REMAINDER"), Component.literal("6 - 3 = 3 < 4"));
+				helper.assertValueEqual(steps(reaction), List.of("obkop SKIPPED", "trench REMAINDER"), Component.literal("8 - 5 = 3 < 4"));
 				assertCues(helper, reaction, "the reaction kept", Cue.NOT_ENOUGH);
-				ManaService.set(p, 700);
-				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("obkop SKIPPED", "trench FIRED"), Component.literal("7 - 3 = 4"));
+				ManaService.set(p, 900);
+				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("obkop SKIPPED", "trench FIRED"), Component.literal("9 - 5 = 4"));
 				helper.assertValueEqual(ManaService.centi(p), 400, Component.literal("left with the reaction's 4"));
 
 				// The flag off: nothing is kept
@@ -495,8 +496,8 @@ public class ManaCostGameTest {
 				TestUtil.withTable(table -> new PowerTable(table.defs(), table.masters(), new PowerRules(2, 0.75, 0.60, 200, 0.30, 0.10, true, false),
 					table.revision()), () -> {
 					helper.assertTrue(ManaService.remainder(p) == null, "no remainder");
-					ManaService.set(p, 300);
-					helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("obkop SKIPPED", "trench FIRED"), Component.literal("the Ров takes the last 3"));
+					ManaService.set(p, 500);
+					helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("obkop SKIPPED", "trench FIRED"), Component.literal("the Ров takes the last 5"));
 					helper.assertValueEqual(ManaService.centi(p), 0, Component.literal("down to 0"));
 				});
 			} finally {
@@ -520,9 +521,9 @@ public class ManaCostGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 				ManaService.set(p, 1500);
-				helper.assertValueEqual(ManaService.remainder(p), new ManaService.Remainder(1200, WICKET), Component.literal("the Калитка is kept"));
+				helper.assertValueEqual(ManaService.remainder(p), new ManaService.Remainder(1800, WICKET), Component.literal("the Калитка is kept"));
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("bindweed FIRED"), Component.literal("Вьюн goes under the line"));
-				helper.assertValueEqual(ManaService.centi(p), 900, Component.literal("15 - 6, below the Калитка's 12"));
+				helper.assertValueEqual(ManaService.centi(p), 700, Component.literal("15 - 8, below the Калитка's 18"));
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -541,7 +542,7 @@ public class ManaCostGameTest {
 			try {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 1));
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("patrol FIRED"), Component.literal("fired"));
-				helper.assertValueEqual(ManaService.centi(p), 1100, Component.literal("2 of 13 spent in creative"));
+				helper.assertValueEqual(ManaService.centi(p), 900, Component.literal("4 of 13 spent in creative"));
 			} finally {
 				ManaTestUtil.done(p);
 			}

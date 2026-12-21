@@ -105,15 +105,15 @@ public class ChannelGameTest {
 		helper.assertTrue(channel != null, "a channel runs");
 		helper.assertValueEqual(channel.duration(), 50, Component.literal("2.5 seconds"));
 		helper.assertValueEqual(channel.age(), 0, Component.literal("not a tick yet"));
-		helper.assertValueEqual(channel.charged(), 800, Component.literal("the 8 Ether it took"));
+		helper.assertValueEqual(channel.charged(), 1400, Component.literal("the 8 Ether it took"));
 		helper.assertValueEqual(channel.held(), held, Component.literal("how it started"));
-		helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 800L, Component.literal("the accounting has the spend"));
+		helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 1400L, Component.literal("the accounting has the spend"));
 	}
 
 	// An end without a completion: the whole price back, no cooldown, nowhere new, the accounting clean
 	private static void gaveBack(GameTestHelper helper, ChannelScene s, String what) {
 		helper.assertTrue(s.channel() == null, what + ": no channel runs");
-		helper.assertValueEqual(s.ether(), 1000, Component.literal(what + ": exactly the 8 Ether came back, once"));
+		helper.assertValueEqual(s.ether(), 1600, Component.literal(what + ": exactly the 8 Ether came back, once"));
 		helper.assertValueEqual(s.cooldown(), 0, Component.literal(what + ": no cooldown"));
 		helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 0L, Component.literal(what + ": a refund is not a spend"));
 	}
@@ -184,11 +184,12 @@ public class ChannelGameTest {
 		try {
 			ItemStack star = TestUtil.master(helper, "lodestar", p.nameAndId(), 1);
 			p.setItemSlot(EquipmentSlot.MAINHAND, star);
+			p.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, new dev.veldar.data.ManaGrowth(true, false, false, false));
 			ManaService.fill(p);
 			int full = ManaService.centi(p);
 			PowerContext ctx = PowerContext.of(p, star, Powers.grant(star, HEARTH_PATH).orElseThrow());
 			helper.assertValueEqual(ChannelService.start(ctx, mine).status(), EffectResult.Status.PENDING, Component.literal("started"));
-			helper.assertValueEqual(ManaService.centi(p), full - 800, Component.literal("eight Ether at the start"));
+			helper.assertValueEqual(ManaService.centi(p), full - 1400, Component.literal("eight Ether at the start"));
 			helper.assertValueEqual(CooldownService.remainingTicks(p, HEARTH_PATH), 0, Component.literal("no cooldown yet"));
 			helper.assertTrue(ChannelService.running(p), "the channel runs");
 			helper.assertValueEqual(ChannelService.of(p).age(), 0, Component.literal("age"));
@@ -198,7 +199,7 @@ public class ChannelGameTest {
 					helper.assertTrue(channel != null, "still running after 4 ticks");
 					helper.assertTrue(channel.age() >= 2 && channel.age() < 8, "the scheduler aged it: " + channel.age());
 					helper.assertValueEqual(calls[0], channel.age(), Component.literal("one run of the behaviour per tick"));
-					helper.assertValueEqual(ManaService.centi(p), full - 800, Component.literal("the price stays taken"));
+					helper.assertValueEqual(ManaService.centi(p), full - 1400, Component.literal("the price stays taken"));
 					helper.assertValueEqual(CooldownService.remainingTicks(p, HEARTH_PATH), 0, Component.literal("no cooldown before the end"));
 				} catch (RuntimeException e) {
 					cleanup.run();
@@ -211,9 +212,9 @@ public class ChannelGameTest {
 						helper.assertValueEqual(calls[1], 1, Component.literal("completed once"));
 						helper.assertTrue(p.position().distanceToSqr(start) < 1.0E-6, "this behaviour moves nobody");
 						int left = CooldownService.remainingTicks(p, HEARTH_PATH);
-						helper.assertTrue(left > 3500 && left <= 3600, "the hour began at the end: " + left);
-						helper.assertValueEqual(ManaService.centi(p), full - 800, Component.literal("the price was not taken twice"));
-						helper.assertValueEqual(ManaStats.spentCenti(p.getUUID(), HEARTH_PATH), 800L, Component.literal("one spend"));
+						helper.assertTrue(left == 0, "no timer after completion: " + left);
+						helper.assertValueEqual(ManaService.centi(p), full - 1400, Component.literal("the price was not taken twice"));
+						helper.assertValueEqual(ManaStats.spentCenti(p.getUUID(), HEARTH_PATH), 1400L, Component.literal("one spend"));
 					} finally {
 						cleanup.run();
 					}
@@ -252,26 +253,28 @@ public class ChannelGameTest {
 			helper.assertValueEqual(s.player.getYRot(), 33.0F, Component.literal("the rotation is kept"));
 			helper.assertValueEqual(s.player.getXRot(), 12.0F, Component.literal("the pitch is kept"));
 			helper.assertValueEqual(s.player.fallDistance, 0.0, Component.literal("the fall is forgotten"));
-			helper.assertValueEqual(s.cooldown(), 2700, Component.literal("the hour, cut by the tier of the live stack: 135 s"));
+			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no recast timer"));
 			helper.assertValueEqual(s.ether(), 200, Component.literal("the price was not taken twice"));
-			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 800L, Component.literal("one spend"));
+			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 1400L, Component.literal("one spend"));
 			helper.assertValueEqual(cues(s), List.of(), Component.literal("the arrival says nothing more than its sounds"));
 			helper.assertTrue(s.player.getActiveEffects().isEmpty(), "no vanilla effect");
 			// The star is a power now on cooldown: the next press says so and starts nothing
 			DispatchReport again = s.pressX();
-			helper.assertValueEqual(steps(again), List.of("hearth_path ON_COOLDOWN"), Component.literal("cooling down"));
+			helper.assertValueEqual(steps(again), List.of("hearth_path NO_MANA"), Component.literal("only Ether prevents the immediate repeat"));
 			helper.assertTrue(s.channel() == null, "no second channel");
+			ManaService.fill(s.player);
+			helper.assertValueEqual(steps(s.pressX()), List.of("hearth_path FIRED"), Component.literal("replenished Ether allows an immediate repeat"));
 		}
 		helper.succeed();
 	}
 
 	/** Without a memory tier the cooldown is the hour of the table; it is cut by the tier of the stack in the hand when the channel ends. */
 	@GameTest
-	public void theCooldownReadsTheLiveStack(GameTestHelper helper) {
+	public void memoryReachedDuringTravelDoesNotStartTimer(GameTestHelper helper) {
 		try (ChannelScene s = new ChannelScene(helper, 0)) {
 			s.pressX();
 			s.ticks(50);
-			helper.assertValueEqual(s.cooldown(), 3600, Component.literal("an hour at tier 0"));
+			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no recast timer"));
 		}
 		try (ChannelScene s = new ChannelScene(helper, 0)) {
 			s.pressX();
@@ -283,7 +286,7 @@ public class ChannelGameTest {
 			s.player.setItemSlot(EquipmentSlot.MAINHAND, grown);
 			s.ticks(30);
 			helper.assertTrue(s.channel() == null, "completed");
-			helper.assertValueEqual(s.cooldown(), 2700, Component.literal("the live stack's tier cuts it: 135 s"));
+			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no recast timer"));
 		}
 		helper.succeed();
 	}
@@ -344,13 +347,13 @@ public class ChannelGameTest {
 			s.ticks(1);
 			helper.assertTrue(s.channel() == null, "done at the 50th");
 			atArrival(helper, s, "the arrival");
-			helper.assertValueEqual(s.cooldown(), 2700, Component.literal("the cooldown starts"));
+			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no recast timer"));
 			helper.assertTrue(s.player.isUsingItem(), "the key is still down: the star stays raised");
 			s.drain();
 			s.player.releaseUsingItem();
 			helper.assertValueEqual(cues(s), List.of(), Component.literal("letting go after the arrival says nothing"));
 			helper.assertValueEqual(s.ether(), 200, Component.literal("and gives nothing back"));
-			helper.assertValueEqual(s.cooldown(), 2700, Component.literal("or takes the cooldown away"));
+			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no recast timer"));
 		}
 		helper.succeed();
 	}
@@ -418,7 +421,7 @@ public class ChannelGameTest {
 			helper.assertTrue(other.use(s.level, s.player, InteractionHand.OFF_HAND).consumesAction(), "the use goes on");
 			helper.assertTrue(s.player.isUsingItem() && s.player.getUsedItemHand() == InteractionHand.OFF_HAND, "the offhand star is raised");
 			helper.assertTrue(s.channel() == null, "no channel");
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("no Ether taken"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("no Ether taken"));
 			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no cooldown"));
 			helper.assertValueEqual(cues(s), List.of(), Component.literal("silent"));
 			helper.assertTrue(VeldarAttachments.runtime(s.player).lastReport() == null, "no press was made");
@@ -435,7 +438,7 @@ public class ChannelGameTest {
 			DispatchReport report = s.hold();
 			refused(helper, s, report, "REFUSED", Cue.REFUSE);
 			helper.assertTrue(s.player.isUsingItem(), "the star is raised");
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("nothing spent"));
 		}
 		helper.succeed();
 	}
@@ -512,7 +515,7 @@ public class ChannelGameTest {
 			s.player.kill(s.level);
 			helper.assertTrue(!s.player.isAlive(), "dead");
 			helper.assertTrue(s.channel() == null, "no channel for the dead");
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("the price came back"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("the price came back"));
 			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no cooldown"));
 			helper.assertTrue(cues(s).isEmpty(), "no cue for the dead");
 		}
@@ -528,7 +531,7 @@ public class ChannelGameTest {
 			s.relog();
 			// Before anything asks the channel of the new entity (which would give a stale one back by itself)
 			helper.assertTrue(!ChannelService.snapshot().containsKey(who), "nothing of the channel is kept after the leave");
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("what was saved was the flask with the price back"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("what was saved was the flask with the price back"));
 			helper.assertTrue(s.channel() == null, "the new entity has no channel");
 			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no cooldown"));
 		}
@@ -635,7 +638,7 @@ public class ChannelGameTest {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			HearthData.get(s.server).clear();
 			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("nothing spent"));
 		}
 		helper.succeed();
 	}
@@ -645,7 +648,7 @@ public class ChannelGameTest {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			s.level.setBlockAndUpdate(s.hearth, Blocks.AIR.defaultBlockState());
 			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("nothing spent"));
 		}
 		helper.succeed();
 	}
@@ -659,7 +662,7 @@ public class ChannelGameTest {
 			nether.setBlockAndUpdate(at, VeldarBlocks.LAST_HEARTH.defaultBlockState());
 			HearthData.get(s.server).set(GlobalPos.of(Level.NETHER, at), Grant.of(s.player));
 			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("nothing spent"));
 		} finally {
 			nether.setBlockAndUpdate(at, before);
 		}
@@ -675,7 +678,7 @@ public class ChannelGameTest {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			s.level.setBlockAndUpdate(s.hearth.above(), Blocks.STONE.defaultBlockState());
 			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("nothing spent"));
 			s.level.setBlockAndUpdate(s.hearth.above(), Blocks.AIR.defaultBlockState());
 			s.level.setBlockAndUpdate(s.hearth.above(2), Blocks.OAK_FENCE.defaultBlockState());
 			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
@@ -696,11 +699,11 @@ public class ChannelGameTest {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			s.level.setBlockAndUpdate(s.hearth.above(), Blocks.LAVA.defaultBlockState());
 			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("nothing spent"));
 			s.level.setBlockAndUpdate(s.hearth.above(), Blocks.AIR.defaultBlockState());
 			s.level.setBlockAndUpdate(s.hearth.above(2), Blocks.LAVA.defaultBlockState());
 			refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("nothing spent"));
 		}
 		helper.succeed();
 	}
@@ -717,7 +720,7 @@ public class ChannelGameTest {
 				border.setCenter(s.hearth.getX() + 300.5, s.hearth.getZ() + 0.5);
 				border.setSize(20.0);
 				refused(helper, s, s.pressX(), "REFUSED", Cue.REFUSE);
-				helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
+				helper.assertValueEqual(s.ether(), 1600, Component.literal("nothing spent"));
 			} finally {
 				border.setCenter(x, z);
 				border.setSize(size);
@@ -732,7 +735,7 @@ public class ChannelGameTest {
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			CombatClock.start(s.player);
 			refused(helper, s, s.pressX(), "SILENCED", Cue.REFUSE);
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("nothing spent"));
+			helper.assertValueEqual(s.ether(), 1600, Component.literal("nothing spent"));
 			refused(helper, s, s.hold(), "SILENCED", Cue.REFUSE);
 			CombatClock.clear(s.player);
 			helper.assertValueEqual(steps(s.pressX()), List.of("hearth_path FIRED"), Component.literal("out of combat it starts"));
@@ -881,7 +884,7 @@ public class ChannelGameTest {
 			helper.assertTrue(s.channel() != null && s.channel() != first, "a new channel stands in the place of the first");
 			helper.assertValueEqual(s.channel().age(), 0, Component.literal("it starts from nothing"));
 			helper.assertValueEqual(s.ether(), 200, Component.literal("the player has paid once: the first price came back, the second was taken"));
-			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 800L, Component.literal("one spend in the accounting"));
+			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 1400L, Component.literal("one spend in the accounting"));
 		}
 		helper.succeed();
 	}
@@ -897,11 +900,12 @@ public class ChannelGameTest {
 			ServerLevel nether = s.server.getLevel(Level.NETHER);
 			FakePlayer next = FakePlayer.get(nether, s.player.getGameProfile());
 			try {
+				next.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, new dev.veldar.data.ManaGrowth(true, false, false, false));
 				ManaService.set(next, 100);
 				started(helper, s, s.pressX(), false);
 				helper.assertTrue(next != s.player && next.getUUID().equals(s.player.getUUID()), "the same player, another entity");
 				helper.assertTrue(ChannelService.of(next) == null, "the new entity has no channel");
-				helper.assertValueEqual(ManaService.centi(next), 900, Component.literal("the price came back to the new entity"));
+				helper.assertValueEqual(ManaService.centi(next), 1500, Component.literal("the price came back to the new entity"));
 				helper.assertTrue(!ChannelService.snapshot().containsKey(s.player.getUUID()), "and the old channel is not kept");
 				helper.assertValueEqual(s.ether(), 200, Component.literal("the old entity is left as it was"));
 			} finally {
@@ -963,7 +967,7 @@ public class ChannelGameTest {
 			helper.assertTrue(s.channel() == null, "over at 5");
 			helper.assertValueEqual(calls, List.of("started", "tick 1", "tick 2", "tick 3", "tick 4", "tick 5", "recheck", "complete", "arrived"),
 				Component.literal("the hooks in order"));
-			helper.assertValueEqual(s.cooldown(), 2700, Component.literal("the cooldown of the grant at the completion"));
+			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no recast timer"));
 			helper.assertValueEqual(s.ether(), 200, Component.literal("paid once"));
 		}
 		helper.succeed();
@@ -1014,7 +1018,7 @@ public class ChannelGameTest {
 			s.ticks(5);
 			ManaService.fill(s.player);
 			s.pressX();
-			helper.assertValueEqual(s.ether(), 1000, Component.literal("the second press cancelled, the flask is the reserve of 10"));
+			helper.assertValueEqual(s.ether(), ManaService.maxCenti(s.player), Component.literal("the refund is capped by the current reserve"));
 			helper.assertTrue(s.channel() == null, "cancelled");
 		}
 		helper.succeed();
@@ -1033,10 +1037,10 @@ public class ChannelGameTest {
 				for (boolean byHit : new boolean[] {false, true}) {
 					ManaHooks.setCostMultiplier((player, grant) -> 0.5);
 					helper.assertValueEqual(steps(s.pressX()), List.of("hearth_path FIRED"), Component.literal("started at the half price"));
-					helper.assertValueEqual(s.channel().charged(), 400, Component.literal("it took 4 Ether"));
-					helper.assertValueEqual(s.ether(), 600, Component.literal("and the flask shows it"));
+					helper.assertValueEqual(s.channel().charged(), 700, Component.literal("it took 4 Ether"));
+					helper.assertValueEqual(s.ether(), 900, Component.literal("and the flask shows it"));
 					ManaHooks.setCostMultiplier((player, grant) -> 2.0);
-					helper.assertValueEqual(ManaService.cost(s.channel().context()), 16, Component.literal("the price is 16 by now"));
+					helper.assertValueEqual(ManaService.cost(s.channel().context()), ManaService.maxCenti(s.player) / 100, Component.literal("the doubled price is capped by the reserve"));
 					if (byHit) {
 						s.player.damageCooldownTime = 0;
 						helper.assertTrue(s.player.hurtServer(s.level, s.level.damageSources().generic(), 1.0F), "the hit lands");
@@ -1044,7 +1048,7 @@ public class ChannelGameTest {
 						helper.assertValueEqual(steps(s.pressX()), List.of("hearth_path REFUSED"), Component.literal("a second X, whatever it would cost now"));
 					}
 					helper.assertTrue(s.channel() == null, "ended");
-					helper.assertValueEqual(s.ether(), 1000, Component.literal((byHit ? "the hit" : "the second X") + " gave back the 4 it took, not 16"));
+					helper.assertValueEqual(s.ether(), 1600, Component.literal((byHit ? "the hit" : "the second X") + " refunded the original price"));
 					helper.assertValueEqual(s.cooldown(), 0, Component.literal("no cooldown"));
 					helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 0L, Component.literal("a refund is not a spend"));
 				}
@@ -1065,13 +1069,13 @@ public class ChannelGameTest {
 			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 0L, Component.literal("a cancelled channel counts as nothing"));
 			s.pressX();
 			s.ticks(50);
-			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 800L, Component.literal("a completed one counts"));
+			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 1400L, Component.literal("a completed one counts"));
 			CooldownService.resetAll(s.player);
-			ManaService.set(s.player, 1000);
+			ManaService.set(s.player, 1600);
 			s.pressX();
-			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 1600L, Component.literal("the next one adds"));
+			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 2800L, Component.literal("the next one adds"));
 			s.pressX();
-			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 800L, Component.literal("and its cancel takes only its own back"));
+			helper.assertValueEqual(ManaStats.spentCenti(s.player.getUUID(), HEARTH_PATH), 1400L, Component.literal("and its cancel takes only its own back"));
 		}
 		helper.succeed();
 	}
@@ -1096,7 +1100,7 @@ public class ChannelGameTest {
 			s.ticks(1);
 			helper.assertTrue(s.channel() == null, "done");
 			atArrival(helper, s, "carried");
-			helper.assertValueEqual(s.cooldown(), 2700, Component.literal("the cooldown of the new table"));
+			helper.assertValueEqual(s.cooldown(), 0, Component.literal("no recast timer"));
 		}
 		try (ChannelScene s = new ChannelScene(helper, 3)) {
 			s.pressX();

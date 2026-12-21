@@ -96,7 +96,7 @@ public class BindweedGameTest {
 						helper.assertTrue(SignService.has(player, SignIds.BINDWEED_ARRIVED), "arrival shows the confirmation icon");
 						helper.assertValueEqual(spent(player), 850L, "there is no debit on the arrival pass or afterwards");
 						helper.assertTrue(scene.is(target, Blocks.DEEPSLATE_IRON_ORE), "arrival preserves the ore");
-						helper.assertTrue(CooldownService.remainingTicks(player, Bindweed.POWER) >= 158, "arrival starts the eight-second lock");
+						helper.assertTrue(CooldownService.ready(player, Bindweed.POWER), "arrival leaves the next search available");
 					} finally {
 						done(scene, player);
 					}
@@ -133,7 +133,7 @@ public class BindweedGameTest {
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED_STOPPED);
 				helper.assertFalse(Bindweed.active(player), "X cancelled despite the hand change and throttle");
 				helper.assertValueEqual(spent(player), 600L, "the cancelled search is not refunded");
-				helper.assertValueEqual(CooldownService.remainingTicks(player, Bindweed.POWER), 160, "the lock lasts eight seconds");
+				helper.assertValueEqual(CooldownService.remainingTicks(player, Bindweed.POWER), 0, "the next search is available immediately");
 				helper.assertFalse(SignService.has(player, SignIds.BINDWEED), "release clears the sign");
 			} finally {
 				done(player);
@@ -266,7 +266,6 @@ public class BindweedGameTest {
 				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 9, "changing the target leaves the active path in place");
 				helper.assertValueEqual(spent(player), 600L, "neither choice spent any Ether");
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED_STOPPED);
-				CooldownService.resetAll(player);
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 4, "the next search picks coal");
 			} finally {
@@ -286,9 +285,8 @@ public class BindweedGameTest {
 				choose(helper, player, "iron");
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED_EMPTY);
 				helper.assertValueEqual(spent(player), 200L, "ore 33 blocks away is out of radius despite its reachable face");
-				helper.assertValueEqual(CooldownService.remainingTicks(player, Bindweed.POWER), 160, "empty search still starts the lock");
+				helper.assertValueEqual(CooldownService.remainingTicks(player, Bindweed.POWER), 0, "the empty search leaves the next search available");
 
-				CooldownService.resetAll(player);
 				scene.set(34, 1, 2, Blocks.IRON_ORE);
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				helper.assertValueEqual(spent(player), 800L, "ore exactly 32 blocks away starts the normal trail");
@@ -353,7 +351,7 @@ public class BindweedGameTest {
 				helper.runAfterDelay(301, () -> {
 					try {
 						helper.assertFalse(Bindweed.active(player), "15 seconds without progress ends the road");
-						helper.assertTrue(CooldownService.remainingTicks(player, Bindweed.POWER) >= 158, "idle starts the lock");
+						helper.assertTrue(CooldownService.ready(player, Bindweed.POWER), "idle leaves the next search available");
 						helper.assertValueEqual(spent(player), 1325L, "only the prior 29 half-second passes were paid");
 					} finally {
 						done(scene, player);
@@ -387,7 +385,7 @@ public class BindweedGameTest {
 					try {
 						helper.assertFalse(Bindweed.active(player), "the trail stops on a newly blocked cell");
 						helper.assertValueEqual(spent(player), 975L, "route safety is checked before the next debit");
-						helper.assertTrue(CooldownService.remainingTicks(player, Bindweed.POWER) >= 158, "the broken route starts the lock");
+						helper.assertTrue(CooldownService.ready(player, Bindweed.POWER), "a broken route leaves the next search available");
 					} finally {
 						ManaHooks.setCostMultiplier(normal);
 						done(scene, player);
@@ -442,22 +440,22 @@ public class BindweedGameTest {
 				helper.assertValueEqual(spent(player), 0L, "a tuning requiring stage three is unavailable at stage two");
 
 				registry.setStage(master, 3);
+				helper.assertValueEqual(target(player, true, "gold").status(), Status.OK, "the stage-two ore bonus remains available");
 				choose(helper, player, null);
 				player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.DIAMOND));
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
-				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 4, "nearby gold wins over the farther diamond");
-				helper.assertValueEqual(spent(player), 800L, "the nearer ore's tier determines the price");
+				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 41, "free search prefers the farther exposed diamond over nearby gold");
+				helper.assertValueEqual(spent(player), 1200L, "the open search pays for the exposed high-tier destination");
 				Bindweed.cancel(player);
-				CooldownService.resetAll(player);
 				ManaService.fill(player);
 				choose(helper, player, "diamond");
 				press(helper, player, DispatchReport.Outcome.FIRED, SignIds.BINDWEED);
 				helper.assertValueEqual(SignService.signs(player).getFirst().number(), 41, "stage three reaches diamond around 40 blocks away");
-				helper.assertValueEqual(spent(player), 2000L, "the specific high-tier cast costs twelve");
+				helper.assertValueEqual(spent(player), 2400L, "the specific high-tier cast also costs twelve");
 				helper.runAfterDelay(41, () -> {
 					try {
 						helper.assertTrue(Bindweed.active(player), "the long trail stays live");
-						helper.assertValueEqual(spent(player), 2075L, "two seconds of stage-three road cost 0.75");
+						helper.assertValueEqual(spent(player), 2475L, "two seconds of stage-three road cost 0.75");
 					} finally {
 						cleanUp.run();
 					}
@@ -800,7 +798,6 @@ public class BindweedGameTest {
 				helper.assertFalse(chat.stream().anyMatch(ClientboundSystemChatPacket::overlay), reason + " has no action bar notice");
 			} finally {
 				Bindweed.cancel(player);
-				CooldownService.resetAll(player);
 				if (!departed) connected.leave();
 			}
 		}, "great_serpent");
@@ -811,7 +808,7 @@ public class BindweedGameTest {
 		helper.assertFalse(Bindweed.active(player), reason + " removed the trail");
 		helper.assertFalse(SignService.has(player, SignIds.BINDWEED), reason + " removed the sign");
 		helper.assertValueEqual(spent(player), paid, reason + " honours completed payments");
-		helper.assertTrue(CooldownService.remainingTicks(player, Bindweed.POWER) >= 158, reason + " started the lock");
+		helper.assertTrue(CooldownService.ready(player, Bindweed.POWER), reason + " left the next search available");
 	}
 
 	private static FakePlayer miner(GameTestHelper helper, int stage) {

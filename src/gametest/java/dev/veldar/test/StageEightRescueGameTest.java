@@ -41,15 +41,20 @@ import eu.pb4.graves.other.PlayerAdditions;
 public class StageEightRescueGameTest {
 	@GameTest
 	public void ownPetSavedOnceAndOwnerPaysHealth(GameTestHelper helper) {
-		pet(helper, 16, true);
+		pet(helper, 16, 12, 6, false, true);
 	}
 
 	@GameTest
 	public void lowOwnerHealthDoesNotPayOrSave(GameTestHelper helper) {
-		pet(helper, 5, false);
+		pet(helper, 5, 12, 6, false, false);
 	}
 
-	private static void pet(GameTestHelper helper, int health, boolean saved) {
+	@GameTest
+	public void tunedSuretyDiscountsTheCappedHealthDebit(GameTestHelper helper) {
+		pet(helper, 20, 48, 10, true, true);
+	}
+
+	private static void pet(GameTestHelper helper, int health, int damage, int debit, boolean tuned, boolean saved) {
 		TestUtil.withMasters(helper, () -> {
 			var level = helper.getLevel();
 			TestUtil.Connected owner = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
@@ -57,6 +62,11 @@ public class StageEightRescueGameTest {
 			Wolf wolf = EntityTypes.WOLF.create(level, EntitySpawnReason.COMMAND);
 			try {
 				player.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", player.nameAndId(), 3));
+				if (tuned) {
+					helper.assertTrue(dev.veldar.master.MasterService.promote(level.getServer(), TestUtil.id("iron_heart"),
+						TestUtil.id("surety_health_cost"), dev.veldar.master.MasterService.PromoteSource.ADMIN, false).changed(),
+						"the stage-three tuning is active on the genuine plate");
+				}
 				wolf.tame(player);
 				Vec3 at = helper.absoluteVec(new Vec3(4.5, 1, 1.5));
 				wolf.snapTo(at.x, at.y, at.z);
@@ -70,22 +80,22 @@ public class StageEightRescueGameTest {
 				helper.assertTrue(CooldownService.ready(player, Surety.POWER), "refusal leaves the cooldown ready");
 				ManaService.set(player, before);
 				helper.assertTrue(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Surety.POWER), "H vows to own pet");
-				helper.assertValueEqual(ManaService.centi(player), before - 1200, "the pledge costs exactly 12 Ether");
+				helper.assertValueEqual(ManaService.centi(player), before - 2400, "the pledge costs exactly 24 Ether");
 				helper.assertTrue(SignService.has(player, Surety.POWER), "compact vow sign");
 				ManaService.set(player, 0);
 				player.setHealth(health);
 				wolf.setHealth(1);
-				wolf.hurtServer(level, level.damageSources().generic(), 12);
+				wolf.hurtServer(level, level.damageSources().generic(), damage);
 				helper.assertValueEqual(wolf.isAlive(), saved, Component.literal("lethal strike outcome"));
 				if (saved) {
 					helper.assertFalse(SignService.has(player, Surety.POWER), "the vow was consumed");
 					helper.assertValueEqual(wolf.getHealth(), 4F, "the pet recovers four health");
-					helper.assertValueEqual(player.getHealth(), health - 6F, "owner paid half the hit");
+					helper.assertValueEqual(player.getHealth(), (float) (health - debit), "owner pays the expected health debit");
 					helper.assertValueEqual(player.getMaxHealth(), 12F, "the debt cuts four hearts");
 					helper.assertValueEqual(LodgeDebt.remaining(player), 12000, "the debt lasts ten minutes");
 					helper.assertTrue(ServerLivingEntityEvents.ALLOW_DEATH.invoker().allowDeath(wolf,
 						level.damageSources().generic(), 12), "even an eligible second death cannot spend the pledge again");
-					helper.assertFalse(CooldownService.ready(player, Surety.POWER), "the spent pledge stays on cooldown");
+					helper.assertTrue(CooldownService.ready(player, Surety.POWER), "a spent pledge leaves no recast lock");
 					wolf.damageCooldownTime = 0;
 					wolf.hurtServer(level, level.damageSources().genericKill(), 1000);
 					helper.assertFalse(wolf.isAlive(), "unpreventable source still kills the saved pet");
@@ -174,7 +184,7 @@ public class StageEightRescueGameTest {
 					ServerEntityEvents.EQUIPMENT_CHANGE.invoker().onChange(owner, EquipmentSlot.CHEST, armor, ItemStack.EMPTY);
 					owner.setItemSlot(EquipmentSlot.CHEST, armor);
 					helper.assertFalse(Surety.protecting(ward), "putting the same chestplate back on cannot resume the pledge");
-					helper.assertFalse(CooldownService.ready(owner, Surety.POWER), "armor removal does not refund the cooldown");
+					helper.assertTrue(CooldownService.ready(owner, Surety.POWER), "a fresh pledge can be paid for");
 
 					CooldownService.resetAll(owner);
 					full(owner);
@@ -309,7 +319,7 @@ public class StageEightRescueGameTest {
 				player.setItemSlot(EquipmentSlot.HEAD, helmet);
 				Grave original = candleGrave(helper, fallen, lower, level.getGameTime());
 				castCandle(helper, player, lower, 160.125, 0);
-				castCandle(helper, player, lower, 160, 16);
+				castCandle(helper, player, lower, 160, 20);
 				ObeliskTestUtil.clear(server, original);
 
 				Grave remote = candleGrave(helper, fallen, lower, level.getGameTime());
@@ -318,7 +328,7 @@ public class StageEightRescueGameTest {
 					TestUtil.id("candle_thread_reach"), MasterService.PromoteSource.ADMIN, false).changed(),
 					"the stage-III tuning opens on the loaded helmet");
 				castCandle(helper, player, lower, 240.125, 0);
-				castCandle(helper, player, lower, 240, 16);
+				castCandle(helper, player, lower, 240, 20);
 				ObeliskTestUtil.clear(server, remote);
 
 				Grave expired = candleGrave(helper, fallen, lower, level.getGameTime() - 36_000);
@@ -361,8 +371,8 @@ public class StageEightRescueGameTest {
 		helper.assertValueEqual(report.fired().contains(Candle.POWER), price > 0,
 			"Candle at " + distance + " blocks: " + report.steps());
 		helper.assertValueEqual(mana - ManaService.centi(player), 100 * price, "Candle keeps the distance price cap");
-		helper.assertValueEqual(CooldownService.remainingTicks(player, Candle.POWER), price > 0 ? 900 : 0,
-			"only a successful Candle starts the 45-second cooldown");
+		helper.assertValueEqual(CooldownService.remainingTicks(player, Candle.POWER), 0,
+			"Candle leaves no recast lock");
 	}
 
 	private static void full(ServerPlayer player) {

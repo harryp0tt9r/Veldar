@@ -54,10 +54,9 @@ public final class Atonement {
 	private static final Identifier REFUSED = POWER.withSuffix("_refused");
 	private static final int CHARGE_TTL = 100;
 	private static final int FIELD_TICKS = 60;
-	private static final double RADIUS = 3;
+	private static final float BASE_RADIUS = 3;
 	private static final double PROTECTED_RANGE = 8;
 	private static final int DEFLECTION_LIMIT = 4;
-	private static final int DEFLECTION_PAUSE = 10;
 	public static final String OFFHAND = "atonement_offhand";
 	private static final Mote GREEN = Mote.Shape.THORN.of(0x8DBB8F, 1.45F);
 	private static final AttachmentType<Boolean> PASS_THROUGH = AttachmentRegistry.create(POWER.withSuffix("_tuned_pass_through"),
@@ -65,13 +64,11 @@ public final class Atonement {
 	private static final AttachmentType<Shot> SHOT = AttachmentRegistry.create(Veldar.id("atonement_shot"));
 	private static final AttachmentType<Boolean> DEFLECTED = AttachmentRegistry.create(Veldar.id("atonement_deflected"));
 	private static final Map<UUID, Field> FIELDS = new HashMap<>();
-	private static final Map<UUID, Long> LOCKS = new HashMap<>();
-	private static final Map<UUID, Long> DEFLECTION_LOCKS = new HashMap<>();
 
 	private record Shot(ServerPlayer owner, UUID bow, ServerLevel level, long end, boolean offhand) {
 	}
 
-	private record Field(ServerPlayer owner, UUID bow, ServerLevel level, Vec3 point, long end, boolean offhand) {
+	private record Field(ServerPlayer owner, UUID bow, ServerLevel level, Vec3 point, long end, boolean offhand, double radius) {
 	}
 
 	private Atonement() {
@@ -80,11 +77,7 @@ public final class Atonement {
 	public static void init() {
 		VeldarScheduler.every(1, "atonement", Atonement::tick);
 		ServerPlayerEvents.LEAVE.register(Atonement::forget);
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
-			FIELDS.clear();
-			LOCKS.clear();
-			DEFLECTION_LOCKS.clear();
-		});
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> FIELDS.clear());
 	}
 
 	public static void tag(LivingEntity shooter, ItemStack weapon, Projectile projectile) {
@@ -122,7 +115,7 @@ public final class Atonement {
 		long now = level.getGameTime();
 		if (arrow.getOwner() != owner || arrow.level() != level || owner.level() != level || !owner.isAlive()
 			|| owner.isRemoved() || owner.isSpectator() || now >= shot.end() || !Toggles.state(owner, POWER)
-			|| LOCKS.getOrDefault(owner.getUUID(), Long.MIN_VALUE) > now || !level.hasChunkAt(BlockPos.containing(at))) return;
+			|| !level.hasChunkAt(BlockPos.containing(at))) return;
 		LoadoutEntry entry = liveBow(owner, shot.bow());
 		if (entry == null) return;
 		int price = Math.max(1, entry.grant().mana()) * 100;
@@ -130,9 +123,8 @@ public final class Atonement {
 			SignService.set(owner, REFUSED, 30, 30, Sign.NO_NUMBER);
 			return;
 		}
-		int pause = Math.max(1, Math.round(entry.power().param("pause_ticks", 10)));
-		LOCKS.put(owner.getUUID(), now + pause);
-		Field field = new Field(owner, shot.bow(), level, at, now + FIELD_TICKS, shot.offhand());
+		double radius = Math.clamp(entry.power().param("atonement_radius", BASE_RADIUS), 1, PROTECTED_RANGE);
+		Field field = new Field(owner, shot.bow(), level, at, now + FIELD_TICKS, shot.offhand(), radius);
 		FIELDS.put(owner.getUUID(), field);
 		paint(field);
 		SignService.set(owner, FIELD, FIELD_TICKS, FIELD_TICKS, Sign.NO_NUMBER);
@@ -152,24 +144,17 @@ public final class Atonement {
 			if (server.getTickCount() % 5 == 0) paint(field);
 			return false;
 		});
-		if (server.getTickCount() % 20 == 0) {
-			long now = server.overworld().getGameTime();
-			LOCKS.values().removeIf(end -> end <= now);
-			DEFLECTION_LOCKS.values().removeIf(end -> end <= now);
-		}
 	}
 
 	private static void deflect(Field field) {
 		ServerLevel level = field.level();
-		long now = level.getGameTime();
-		UUID owner = field.owner().getUUID();
-		if (field.offhand() && DEFLECTION_LOCKS.getOrDefault(owner, Long.MIN_VALUE) > now) return;
 		Vec3 center = field.point();
 		var protectedEntities = level.getEntitiesOfClass(LivingEntity.class, AABB.ofSize(center, 16, 16, 16),
 			entity -> entity.isAlive() && entity.distanceToSqr(center) <= PROTECTED_RANGE * PROTECTED_RANGE
 				&& protectedEntity(field.owner(), entity));
 		if (protectedEntities.isEmpty()) return;
-		AABB area = AABB.ofSize(center, 2 * RADIUS + 6, 2 * RADIUS + 6, 2 * RADIUS + 6);
+		double width = 2 * field.radius() + 6;
+		AABB area = AABB.ofSize(center, width, width, width);
 		int diverted = 0;
 		for (Projectile projectile : level.getEntitiesOfClass(Projectile.class, area, Atonement::hostile)) {
 			Vec3 movement = projectile.getDeltaMovement();
@@ -177,8 +162,8 @@ public final class Atonement {
 			Vec3 from = projectile.position();
 			double toField = center.subtract(from).dot(velocity);
 			double closest = Math.clamp(toField, 0, movement.length());
-			if (from.add(velocity.scale(closest)).distanceToSqr(center) > RADIUS * RADIUS) continue;
-			double crossSection = RADIUS * RADIUS - from.add(velocity.scale(toField)).distanceToSqr(center);
+			if (from.add(velocity.scale(closest)).distanceToSqr(center) > field.radius() * field.radius()) continue;
+			double crossSection = field.radius() * field.radius() - from.add(velocity.scale(toField)).distanceToSqr(center);
 			double entry = Math.max(0, toField - Math.sqrt(Math.max(0, crossSection)));
 			Vec3 until = from.add(velocity.scale(2 * PROTECTED_RANGE));
 			Vec3 inside = from.add(velocity.scale(entry));
@@ -200,11 +185,7 @@ public final class Atonement {
 			projectile.needsSync = true;
 			projectile.setAttached(DEFLECTED, true);
 			level.sendParticles(GREEN, from.x, from.y, from.z, 14, .24, .24, .24, .025);
-			if (field.offhand()) {
-				DEFLECTION_LOCKS.put(owner, now + DEFLECTION_PAUSE);
-				return;
-			}
-			if (++diverted >= DEFLECTION_LIMIT) return;
+			if (++diverted >= (field.offhand() ? 1 : DEFLECTION_LIMIT)) return;
 		}
 	}
 
@@ -222,8 +203,8 @@ public final class Atonement {
 		Vec3 center = field.point();
 		for (int i = 0; i < 16; i++) {
 			double angle = Math.PI * i / 8;
-			field.level().sendParticles(GREEN, center.x + RADIUS * Math.cos(angle), center.y + .12,
-				center.z + RADIUS * Math.sin(angle), 1, 0, 0, 0, 0);
+			field.level().sendParticles(GREEN, center.x + field.radius() * Math.cos(angle), center.y + .12,
+				center.z + field.radius() * Math.sin(angle), 1, 0, 0, 0, 0);
 		}
 	}
 

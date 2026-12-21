@@ -14,6 +14,8 @@ import dev.veldar.mana.reserve.ReserveSources;
 public final class CrucibleRiteReserve {
 	public static final ReserveSource STAGE_2 = new ReserveSource(Veldar.id("crucible_stage_2"), 8);
 
+	public static final ReserveSource STAGE_3 = new ReserveSource(Veldar.id("crucible_stage_3"), 12);
+
 	public interface Source {
 		boolean canAward(ServerPlayer owner, UUID instance);
 
@@ -41,6 +43,7 @@ public final class CrucibleRiteReserve {
 
 	public static void init() {
 		ReserveSources.register(STAGE_2);
+		ReserveSources.register(STAGE_3);
 	}
 
 	public static void bindForTest(Source reserveSource) {
@@ -51,11 +54,16 @@ public final class CrucibleRiteReserve {
 		source = PRODUCTION;
 	}
 
-	static boolean available(ServerPlayer owner, UUID instance) {
-		return source.canAward(owner, instance);
+	static boolean available(ServerPlayer owner, UUID instance, int targetStage) {
+		return targetStage == 2 ? source.canAward(owner, instance)
+			: !VeldarAttachments.growth(owner).credits().contains(new ReserveCredit(STAGE_3.id(), instance));
 	}
 
-	static void award(ServerPlayer owner, UUID instance) {
-		source.award(owner, instance);
+	static void award(ServerPlayer owner, UUID instance, int targetStage) {
+		if (targetStage == 2) {
+			source.award(owner, instance);
+		} else if (ReserveSources.award(owner, STAGE_3, instance) != ReserveChange.CHANGED) {
+			throw new IllegalStateException("preflighted stage III reserve award was unchanged");
+		}
 	}
 }

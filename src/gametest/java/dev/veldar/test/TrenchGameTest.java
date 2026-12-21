@@ -51,7 +51,7 @@ import dev.veldar.rumble.Trench;
  * it, a top at each place; the player stands at its west end looking at the first column; the press goes through the real
  * dispatcher and the node's job runs by hand (BlockBreaker.runPasses), with the master registry valid for the whole step. The
  * trench runs east from x = 3: line A at z = 3 (the aimed column), line B at z = 4 (its right neighbour), and the top ground block
- * and the one under it. Reserve 10: the price is 3, the lock 160 ticks.
+ * and the one under it. Reserve 10: the price is 5.
  */
 public class TrenchGameTest {
 	private static final Identifier TRENCH = TestUtil.id("trench");
@@ -169,7 +169,7 @@ public class TrenchGameTest {
 	/**
 	 * A press on flat ground cuts 8 columns, 2 wide and 2 deep: the 32 blocks of x = 3..10, z = 3..4, the top ground block and the
 	 * one under it, and nothing else (the stone under, the columns before and after, the rows beside); each block drops as an item;
-	 * the price 3 and the lock of 160 ticks are taken, and a whole trench says nothing.
+	 * the price of five is taken, and a whole trench says nothing.
 	 */
 	@GameTest(skyAccess = true)
 	public void aFlatTrenchIsEightByTwoByTwo(GameTestHelper helper) {
@@ -182,8 +182,8 @@ public class TrenchGameTest {
 				d.cues();
 				DispatchReport report = d.press(helper);
 				helper.assertValueEqual(report.fired(), List.of(TRENCH), Component.literal("X fired the Ров"));
-				helper.assertValueEqual(ManaService.centi(d.player), 1000 - 300, Component.literal("the price of 3"));
-				helper.assertValueEqual(CooldownService.remainingTicks(d.player, TRENCH), 160, Component.literal("the lock of 8 seconds"));
+				helper.assertValueEqual(ManaService.centi(d.player), 1000 - 500, Component.literal("the price of 5"));
+				helper.assertValueEqual(CooldownService.remainingTicks(d.player, TRENCH), 0, Component.literal("no recast lock"));
 				helper.assertValueEqual(scene.count(List.of(scene.abs(3, 2, 3)), Blocks.DIRT), 1, Component.literal("nothing is cut at the press: the job does it, a column a tick"));
 				d.run(1);
 				helper.assertTrue(scene.air(scene.abs(3, 2, 3)) && scene.air(scene.abs(3, 1, 4)) && scene.is(scene.abs(4, 2, 3), Blocks.DIRT), "one column in the first pass");
@@ -197,7 +197,7 @@ public class TrenchGameTest {
 					Component.literal("a dirt for each, on the ground or picked up by the digger"));
 				helper.assertValueEqual(d.cues(), List.of(), Component.literal("a whole trench says nothing"));
 				helper.assertValueEqual(BlockBreaker.jobsOf(d.player).size(), 0, Component.literal("the job is over"));
-				helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("the price was taken once"));
+				helper.assertValueEqual(ManaService.centi(d.player), 500, Component.literal("the price was taken once"));
 			} finally {
 				d.close();
 				scene.close();
@@ -206,7 +206,7 @@ public class TrenchGameTest {
 		helper.succeed();
 	}
 
-	/** The cut ends at the first column it cannot take: stone in the sixth column stops it after five, the line says so, the price and the lock stand. */
+	/** The cut ends at the first column it cannot take: stone in the sixth column stops it after five, the line says so, the price stands. */
 	@GameTest(skyAccess = true)
 	public void stoneInTheSixthColumnStopsItAfterFive(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
@@ -225,8 +225,8 @@ public class TrenchGameTest {
 				helper.assertTrue(scene.is(scene.abs(8, 2, 3), Blocks.STONE) && scene.is(scene.abs(8, 2, 4), Blocks.DIRT) && scene.is(scene.abs(9, 2, 3), Blocks.DIRT),
 					"the sixth column is whole: the stone and the dirt beside it");
 				helper.assertValueEqual(d.cues(), List.of(Cue.INTERRUPT), Component.literal("the interrupt sounds: it stopped short"));
-				helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("a partial trench costs the price"));
-				helper.assertValueEqual(CooldownService.remainingTicks(d.player, TRENCH), 160, Component.literal("and the lock"));
+				helper.assertValueEqual(ManaService.centi(d.player), 500, Component.literal("a partial trench costs the price"));
+				helper.assertValueEqual(CooldownService.remainingTicks(d.player, TRENCH), 0, Component.literal("no recast lock"));
 			} finally {
 				d.close();
 				scene.close();
@@ -282,7 +282,7 @@ public class TrenchGameTest {
 				// And with all of that put right, the press works
 				DispatchReport ok = d.press(helper);
 				helper.assertValueEqual(ok.fired(), List.of(TRENCH), Component.literal("fired at last"));
-				helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("and paid"));
+				helper.assertValueEqual(ManaService.centi(d.player), 500, Component.literal("and paid"));
 			} finally {
 				d.close();
 				scene.close();
@@ -489,7 +489,7 @@ public class TrenchGameTest {
 				d.cues();
 				DispatchReport report = d.press(helper);
 				helper.assertValueEqual(report.fired(), List.of(TRENCH), Component.literal("fired with the plants on the ground"));
-				helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("the price of 3"));
+				helper.assertValueEqual(ManaService.centi(d.player), 500, Component.literal("the price of 5"));
 				d.run(12);
 				helper.assertValueEqual(fieldAfter(f, 7), "", Component.literal("the 32 blocks and the three plants, no other"));
 				helper.assertValueEqual(d.cues(), List.of(), Component.literal("and nothing is said"));
@@ -528,7 +528,7 @@ public class TrenchGameTest {
 					d.run(12);
 					helper.assertValueEqual(fieldAfter(f, 2), "", Component.literal("three columns cut and no other"));
 					helper.assertValueEqual(d.cues(), List.of(Cue.INTERRUPT), Component.literal("the interrupt sounds: it stopped short"));
-					helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("the price stands"));
+					helper.assertValueEqual(ManaService.centi(d.player), 500, Component.literal("the price stands"));
 				});
 			} finally {
 				d.close();
@@ -611,7 +611,7 @@ public class TrenchGameTest {
 				helper.assertTrue(scene.is(scene.abs(5, 2, 3), Blocks.DIRT), "and the third is not: the villager is within 2 blocks of it");
 				helper.assertValueEqual(d.cues(), List.of(Cue.INTERRUPT), Component.literal("the interrupt sounds"));
 				helper.assertValueEqual(standing.getHealth(), standing.getMaxHealth(), Component.literal("nobody is hurt"));
-				helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("a trench stopped by people costs the price"));
+				helper.assertValueEqual(ManaService.centi(d.player), 500, Component.literal("a trench stopped by people costs the price"));
 			} finally {
 				for (net.minecraft.world.entity.Entity e : spawned) e.discard();
 				d.close();
@@ -671,7 +671,7 @@ public class TrenchGameTest {
 					d.run(12);
 					helper.assertTrue(scene.air(scene.abs(5, 2, 3)) && scene.is(scene.abs(6, 2, 3), Blocks.DIRT), "three columns are cut: the fourth is in the circle");
 					helper.assertValueEqual(d.cues(), List.of(Cue.INTERRUPT), Component.literal("the interrupt sounds"));
-					helper.assertValueEqual(ManaService.centi(d.player), 700, Component.literal("the price stands"));
+					helper.assertValueEqual(ManaService.centi(d.player), 500, Component.literal("the price stands"));
 					// The circle is 24 blocks: the cell at 24 is in, the one at 25 out (by the centres)
 					BlockPos point = hearth;
 					helper.assertTrue(Columns.inHearthZone(scene.level, point.offset(24, 0, 0)), "24 blocks from the Hearth's block: in the circle");

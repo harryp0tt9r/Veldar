@@ -160,18 +160,23 @@ public final class MasterService {
 		return change;
 	}
 
-	public static boolean ritePreflight(MinecraftServer server, Identifier master, UUID instance, UUID owner, int revision) {
+	public static boolean ritePreflight(MinecraftServer server, Identifier master, UUID instance, UUID owner, int revision, int targetStage) {
 		MasterEntry entry = MasterRegistry.get(server).entry(master);
 		return entry != null && entry.instance().equals(instance) && entry.isOwner(owner) && entry.revision() == revision
-			&& entry.stage() == 1 && Masters.byId(master).map(def -> def.maxStage() >= 2).orElse(false);
+			&& entry.stage() == targetStage - 1 && Masters.byId(master).map(def -> def.maxStage() >= targetStage).orElse(false);
 	}
 
 	public static PromoteResult promoteRite(MinecraftServer server, Identifier master, UUID instance, UUID owner, int revision) {
-		if (!ritePreflight(server, master, instance, owner, revision)) {
+		return promoteRite(server, master, instance, owner, revision, 2);
+	}
+
+	public static PromoteResult promoteRite(MinecraftServer server, Identifier master, UUID instance, UUID owner, int revision,
+			int targetStage) {
+		if (!ritePreflight(server, master, instance, owner, revision, targetStage)) {
 			return new PromoteResult(PromoteStatus.UNAVAILABLE, MasterRegistry.get(server).entry(master));
 		}
-		PromoteResult result = promote(server, master, new Promotion.Stage(2), PromoteSource.RITE, false);
-		if (result.changed()) {
+		PromoteResult result = promote(server, master, new Promotion.Stage(targetStage), PromoteSource.RITE, false);
+		if (targetStage == 2 && result.changed()) {
 			ServerPlayer player = server.getPlayerList().getPlayer(owner);
 			if (player != null) dev.veldar.mana.ManaService.warm(player);
 		}
@@ -202,7 +207,7 @@ public final class MasterService {
 				: PromoteStatus.UNCHANGED, registry.entry(master));
 			if (result.changed()) {
 				Veldar.LOGGER.info("[Veldar] ступень {}: {} ({}, force={})", master, stage, source, force);
-				result.entry().owner().ifPresent(o -> tell(server, o.id(), Cue.ACK));
+				if (source != PromoteSource.RITE || stage == 2) result.entry().owner().ifPresent(o -> tell(server, o.id(), Cue.ACK));
 			}
 			return result;
 		}

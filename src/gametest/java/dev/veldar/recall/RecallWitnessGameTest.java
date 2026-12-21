@@ -175,7 +175,7 @@ public final class RecallWitnessGameTest {
 					var afterRestart = new RecallJournal(scene.server());
 					Recall.recover(scene.server(), afterRestart);
 					helper.assertTrue(source.getItem(0) == scene.original, "the only copy in its previous slot is still there");
-					helper.assertValueEqual(ManaService.centi(scene.player()), before - 1200, Component.literal("no second debit"));
+					helper.assertValueEqual(ManaService.centi(scene.player()), before - Recall.ETHER, Component.literal("no second debit"));
 					helper.assertTrue(afterRestart.entries().stream().anyMatch(entry -> entry.transaction().equals(move.transaction())), "without proof of two copies this older transaction remains unresolved");
 				} finally {
 					scene.ledger.complete(move);

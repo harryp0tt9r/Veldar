@@ -28,7 +28,6 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.sensitive.SensitivePulses;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
@@ -446,7 +445,6 @@ public final class Bindweed {
 		VeldarAttachments.runtime(player).bindweed(null);
 		ACTIVE.remove(player);
 		road.visual.finish(markerTicks);
-		CooldownService.start(road.context);
 		SignService.remove(player, SignIds.BINDWEED);
 		BindweedRoadPayload.send(player, 0);
 		return true;

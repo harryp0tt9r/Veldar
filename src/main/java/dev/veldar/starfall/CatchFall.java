@@ -87,10 +87,10 @@ import dev.veldar.trail.TrailMemory;
  * its padRadius across) in the next tick is bounced now (the client, which is a tick or more behind, is on the pad by the
  * time it hears, so the throw starts from the pad as the docs' numbers need). A client that landed on a live Падучая before
  * the lookahead could act takes no fall damage from that landing (ALLOW_DAMAGE asks the store) and is bounced from the
- * ground once, if the pause allows.</li>
+ * ground once, if the fall is high enough.</li>
  * </ul>
  * Скок (0.3.11) lands softly and places a small Падучая with place(owner, at, false), which asks for no drop: its star is
- * inside the 6 Ether of the jump. A fall the boots cancel counts toward the memory of the boots (FALLS_ABSORBED, MemoryHooks). The clock is the server tick counter (a seam for tests). Server thread only.
+ * part of the paid jump. A fall the boots cancel counts toward the memory of the boots (FALLS_ABSORBED, MemoryHooks). The clock is the server tick counter (a seam for tests). Server thread only.
  */
 public final class CatchFall {
 	public static final Identifier POWER = Veldar.id("catch_fall");
@@ -137,10 +137,8 @@ public final class CatchFall {
 		int groundedRun;
 		// True from the first look off the ground to the landing
 		boolean airborne;
-		// The tick the tossed mark runs until, and the tick of the last bounce; long ago at first, far enough that a
-		// difference with now cannot overflow
+		// The tick the tossed mark runs until. No mark remains before the first bounce.
 		long tossedUntil = Long.MIN_VALUE / 4;
-		long lastBounce = Long.MIN_VALUE / 4;
 		@Nullable PendingLeap pendingLeap;
 
 		Fall(ResourceKey<Level> level, double y) {
@@ -236,7 +234,7 @@ public final class CatchFall {
 	/**
 	 * The server moved the player on its own (a command, an ender pearl, a warp: ServerGamePacketListenerImplMixin calls
 	 * this after every teleport inside a world): he did not fall there, so the fall measured begins again at the new place,
-	 * with vanilla's count as it stands. The tossed mark and the bounce pause stay. A change of world builds a new fall at
+	 * with vanilla's count as it stands. The tossed mark stays. A change of world builds a new fall at
 	 * the first look instead.
 	 */
 	public static void teleported(ServerPlayer player) {
@@ -327,6 +325,14 @@ public final class CatchFall {
 		if (leap != null && player.currentImpulseImpactPos == leap.origin) player.resetCurrentImpulseContext();
 	}
 
+	static void protectRoadContinuation(ServerPlayer player) {
+		Fall fall = FALLS.get(player.getUUID());
+		if (fall != null) {
+			long until = now(player.level().getServer()) + StarRoad.FLIGHT_TICKS + rules().tossExtra();
+			fall.tossedUntil = Math.max(fall.tossedUntil, until);
+		}
+	}
+
 	/** Whether the player carries the «подброшен» mark now. */
 	public static boolean tossed(ServerPlayer player) {
 		Fall fall = FALLS.get(player.getUUID());
@@ -405,13 +411,12 @@ public final class CatchFall {
 		double y = player.getY();
 		Fall fall = FALLS.get(id);
 		if (fall == null || fall.level != level.dimension()) {
-			// The tossed mark and the bounce pause survive a change of world: a portal does not end a flight
+			// The tossed mark survives a change of world: a portal does not end a flight
 			Fall before = fall;
 			fall = new Fall(level.dimension(), y);
 			if (before != null) {
 				clearLeap(player, before);
 				fall.tossedUntil = before.tossedUntil;
-				fall.lastBounce = before.lastBounce;
 			}
 			fall.lastRaw = player.fallDistance;
 			FALLS.put(id, fall);
@@ -480,7 +485,7 @@ public final class CatchFall {
 
 	/**
 	 * A falling player (dropped blocks since the last look) whose feet will pass the surface of a live Падучая in the next
-	 * tick is bounced now, if his own measured height is enough and his pause is over. The next tick's fall is estimated with
+	 * tick is bounced now, if his own measured height is enough. The next tick's fall is estimated with
 	 * vanilla's gravity: (speed + 0.08) x 0.98.
 	 */
 	private static void lookahead(ServerPlayer player, Fall fall, double dropped, long now) {
@@ -491,7 +496,7 @@ public final class CatchFall {
 		double next = (dropped + 0.08) * 0.98;
 		if (gap - next > 0.05) return;
 		double height = fall.peak - pad.position().y;
-		if (height < rules.bounceMin() || now - fall.lastBounce < rules.bouncePause()) return;
+		if (height < rules.bounceMin()) return;
 		bounce(player, fall, pad, height, now, rules);
 	}
 
@@ -537,7 +542,6 @@ public final class CatchFall {
 			player.connection.send(impulse(player, new Vec3(known.x * scale, speed, known.z * scale)));
 			fall.tossedUntil = now + Math.min(rules.tossMax(), flightTicks(speed) + rules.tossExtra());
 		}
-		fall.lastBounce = now;
 		fall.peak = player.getY();
 		fall.airborne = true;
 		chime(player.level(), pad.position(), height);
@@ -569,8 +573,8 @@ public final class CatchFall {
 
 	/**
 	 * The player came down onto the ground from this height. On a live Падучая it is a bounce that the lookahead did not
-	 * get in time (the client was ahead of the server): the player is thrown from the ground once, if the height is enough
-	 * and his pause is over; no ring, no Падучая, no drop. While the tossed mark runs the flight is ending: nothing.
+	 * get in time (the client was ahead of the server): the player is thrown from the ground once if the height is enough.
+	 * The bounce creates no ring or new Падучая. The tossed mark suppresses ordinary landing effects.
 	 * A leap already paid for its small Падучая, with a ring from 5 blocks.
 	 * Otherwise a wearer from 5 blocks asks for a drop; paid, there is the ring and a Падучая.
 	 */
@@ -578,7 +582,7 @@ public final class CatchFall {
 		CatchFallRules rules = rules();
 		if (!leap && height < Math.min(rules.bounceMin(), rules.landingSmall())) return;
 		Pad pad = padUnder(player);
-		if (pad != null && height >= rules.bounceMin() && now - fall.lastBounce >= rules.bouncePause()) {
+		if (pad != null && height >= rules.bounceMin()) {
 			bounce(player, fall, pad, height, now, rules);
 			return;
 		}
@@ -630,7 +634,7 @@ public final class CatchFall {
 	/**
 	 * Places a Падучая of the owner at the point: a small one (2 minutes) or a big one (4), and keeps his ordinary ones to
 	 * three (the oldest fades). It asks for no drop: the landing asks before it calls this, and Скок (0.3.11) calls it for
-	 * its soft landing, whose star is inside the 6 Ether of the jump. The owner's «Падучих: N» is a sign of the row (syncSign).
+	 * its soft landing, whose star is part of the paid jump. The owner's «Падучих: N» is a sign of the row (syncSign).
 	 */
 	public static Mark place(ServerPlayer owner, Vec3 at, boolean big) {
 		CatchFallRules rules = rules();

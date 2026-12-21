@@ -15,8 +15,7 @@
 			"key": "x",
 			"priority": 20,
 			"min_stage": 2,
-			"cooldown": 200,
-			"mana": 8,
+			"mana": 10,
 			"mana_class": "work"
 		},
 		{
@@ -25,7 +24,7 @@
 			"key": "h",
 			"priority": 30,
 			"min_stage": 3,
-			"mana": 3,
+			"mana": 5,
 			"mana_class": "reaction"
 		}
 	]

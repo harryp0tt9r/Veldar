@@ -33,7 +33,6 @@ import dev.veldar.combat.CanAffect;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.HitSources;
 import dev.veldar.mana.ManaService;
-import dev.veldar.data.VeldarAttachments;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
@@ -46,17 +45,14 @@ import dev.veldar.sign.SignService;
 
 public final class OnceHuman {
 	public static final Identifier POWER = Veldar.id("once_human");
-	public static final String RITUAL_RISEN = "veldar:ritual_risen";
+	public static final String RITUAL_RISEN = dev.veldar.sensitive.RitualRisen.TAG;
 	public static final String VELDAR_BOSS = "veldar:boss";
 	private static final Identifier MERCY = POWER.withSuffix("_mercy");
 	private static final Identifier RETURN = POWER.withSuffix("_return");
 	private static final int SOUL_TICKS = 1800;
 	private static final int LIMIT = 3;
-	private static final int MERCY_TICKS = 60;
-	private static final int RETURN_TICKS = 12_000;
 	private static final double RADIUS_SQR = 8 * 8;
 	private static final Map<UUID, Pool> POOLS = new HashMap<>();
-	private static final Map<UUID, Long> MERCY_LOCKS = new HashMap<>();
 
 	private static final class Pool {
 		final UUID axe;
@@ -84,10 +80,7 @@ public final class OnceHuman {
 		DeathSaves.register(DeathSaves.ORDER_RETURN, "return", OnceHuman::rescue);
 		VeldarScheduler.every(5, "once_human", OnceHuman::tick);
 		ServerPlayerEvents.LEAVE.register(player -> POOLS.remove(player.getUUID()));
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
-			POOLS.clear();
-			MERCY_LOCKS.clear();
-		});
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> POOLS.clear());
 	}
 
 	private static @Nullable LoadoutEntry axe(ServerPlayer player) {
@@ -132,7 +125,6 @@ public final class OnceHuman {
 		if (CombatClock.inCombat(ward) || !Surety.eligibleSource(source) || Surety.protecting(ward)) return false;
 		ServerLevel level = ward.level();
 		long now = level.getGameTime();
-		if (ward.getAttachedOrElse(VeldarAttachments.SOUL_RETURN_END, Long.MIN_VALUE) > now) return false;
 		var candidates = level.players().stream()
 			.filter(owner -> owner.distanceToSqr(ward) <= RADIUS_SQR && Bulwark.friendly(owner, ward))
 			.sorted(Comparator.comparingDouble(ward::distanceToSqr)).toList();
@@ -141,9 +133,8 @@ public final class OnceHuman {
 			LoadoutEntry entry = axe(owner);
 			if (!valid(owner, pool, entry) || CombatClock.inCombat(owner)) continue;
 			prune(pool, now);
-			if (!spend(owner, pool, 2, price(entry, "return", 8), now)) continue;
-			ward.setAttached(VeldarAttachments.SOUL_RETURN_END, now + RETURN_TICKS);
-			ward.setHealth(Math.min(2, ward.getMaxHealth()));
+			if (!spend(owner, pool, 2, price(entry, "return", 16), now)) continue;
+			ward.setHealth(Math.clamp(entry.power().param("return_health", 2), 1, ward.getMaxHealth()));
 			Surety.grace(ward, source);
 			SignService.set(ward, RETURN, 60, 60, Sign.NO_NUMBER);
 			SignService.set(owner, RETURN, 60, 60, Sign.NO_NUMBER);
@@ -171,11 +162,9 @@ public final class OnceHuman {
 			prune(pool, now);
 			status(owner, pool, now);
 			if (pool.expiry.isEmpty()) return true;
-			if (now >= MERCY_LOCKS.getOrDefault(owner.getUUID(), Long.MIN_VALUE) && !CombatClock.inCombat(owner)) mercy(owner, pool, entry, now);
+			if (!CombatClock.inCombat(owner)) mercy(owner, pool, entry, now);
 			return false;
 		});
-		long now = server.overworld().getGameTime();
-		MERCY_LOCKS.values().removeIf(end -> end <= now);
 	}
 
 	private static void mercy(ServerPlayer owner, Pool pool, LoadoutEntry entry, long now) {
@@ -183,12 +172,11 @@ public final class OnceHuman {
 			.filter(other -> other.isAlive() && !CombatClock.inCombat(other) && other.distanceToSqr(owner) <= RADIUS_SQR)
 			.filter(other -> other.getHealth() <= other.getMaxHealth() * .5F)
 			.min(Comparator.comparingDouble(other -> other.getHealth() / other.getMaxHealth())).orElse(null);
-		int price = price(entry, "mercy", 6);
+		int price = price(entry, "mercy", 8);
 		if (target == null) return;
 		if (entry.power().param("once_human_mercy_reserve", 0) > 0
 			&& (long) (ManaService.centi(owner) - price) * 10 < ManaService.maxCenti(owner)) return;
 		if (!spend(owner, pool, 1, price, now)) return;
-		MERCY_LOCKS.put(owner.getUUID(), now + MERCY_TICKS);
 		target.heal(4);
 		SignService.set(target, MERCY, 60, 60, Sign.NO_NUMBER);
 		transfer(pool.level, owner, target);

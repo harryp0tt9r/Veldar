@@ -22,7 +22,6 @@ import dev.veldar.Veldar;
 import dev.veldar.client.ClientSigns;
 import dev.veldar.client.SignRow;
 import dev.veldar.client.VeldarKeys;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
@@ -186,7 +185,6 @@ public final class WaymarksLeapClientGameTest implements FabricClientGameTest {
 	private static void resetRun(ClientGameTestContext context, TestSingleplayerContext world, BlockPos origin) {
 		world.getServer().runOnServer(server -> {
 			ServerPlayer player = world.getConnection().getServerPlayer();
-			CooldownService.resetAll(player);
 			ManaService.fill(player);
 			teleport(player, origin);
 		});
@@ -206,7 +204,6 @@ public final class WaymarksLeapClientGameTest implements FabricClientGameTest {
 		BlockPos runway = origin.east(3).south(8);
 		world.getServer().runOnServer(server -> {
 			ServerPlayer player = world.getConnection().getServerPlayer();
-			CooldownService.resetAll(player);
 			player.setItemSlot(EquipmentSlot.FEET, master(player, "starfall"));
 			ManaService.fill(player);
 			teleport(player, runway);
@@ -238,7 +235,6 @@ public final class WaymarksLeapClientGameTest implements FabricClientGameTest {
 		world.getServer().runOnServer(server -> {
 			ServerPlayer player = world.getConnection().getServerPlayer();
 			player.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
-			CooldownService.resetAll(player);
 			ManaService.fill(player);
 			teleport(player, underRoof);
 		});

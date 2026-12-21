@@ -49,6 +49,7 @@ import dev.veldar.data.HearthData;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.hearth.HearthNames;
 import dev.veldar.data.VeldarAttachments;
+import dev.veldar.data.ManaGrowth;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
@@ -56,7 +57,6 @@ import dev.veldar.mana.ManaService;
 import dev.veldar.mana.reserve.ReserveSources;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
-import dev.veldar.recall.Recall;
 import eu.pb4.graves.GravesApi;
 import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveState;
@@ -87,8 +87,8 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 			world.getServer().runOnServer(server -> {
 				ServerPlayer player = world.getConnection().getServerPlayer();
 				check(graveOf(player).getAppearance() == savedAppearance, "the server record preserves the previously rendered silhouette");
-				check(Recall.remaining(player) > 0 && player.getInventory().getItem(4).is(VeldarItems.EARTH_RUMBLE),
-					"the successful recall and its cooldown survived relogging");
+				check(player.getInventory().getItem(4).is(VeldarItems.EARTH_RUMBLE),
+					"the recalled item survived relogging");
 			});
 			darkened = watchBlackening(context, world, centre);
 		}
@@ -143,6 +143,7 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		world.getServer().runOnServer(server -> {
 			ServerPlayer player = world.getConnection().getServerPlayer();
 			placePlayer(player, view);
+			player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, false, false, false));
 			ManaService.fill(player);
 			check(graveOf(player).getLocation().blockPos().equals(lower), "the death placed the obelisk in the meadow");
 		});
@@ -171,6 +172,7 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 			}, 40);
 			shot(context, aim.equals(lower) ? "obelisk_hitbox_lower" : "obelisk_hitbox_upper");
 		}
+		world.getServer().runOnServer(server -> ManaService.fill(world.getConnection().getServerPlayer()));
 		context.getInput().pressKey(InputConstants.KEY_V);
 		context.waitFor(mc -> mc.player.getMainHandItem().is(VeldarItems.EARTH_RUMBLE), 80);
 		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(entry -> entry.sign().id().equals(Veldar.id("recall_success"))

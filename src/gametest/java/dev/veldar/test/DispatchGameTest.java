@@ -177,7 +177,7 @@ public class DispatchGameTest {
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId()));
 				DispatchReport report = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(report), List.of("bindweed FIRED"), Component.literal("steps"));
-				helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 160, Component.literal("bindweed cooldown"));
+				helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 0, Component.literal("no recast timer"));
 				helper.assertTrue(CooldownService.ready(p, PATROL), "the helmet's patrol untouched");
 				helper.assertTrue(report.cues().isEmpty(), "Bindweed suppresses the stub’s cue");
 				helper.assertValueEqual(VeldarAttachments.runtime(p).pressesAccepted(), 1, Component.literal("accepted"));
@@ -290,7 +290,7 @@ public class DispatchGameTest {
 				look(p, 90F);
 				helper.assertTrue(PowerDispatcher.lookingAtBlock(p), "the floor is near");
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("leap FIRED"), Component.literal("floor"));
-				helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 800, Component.literal("leap cooldown"));
+				helper.assertValueEqual(CooldownService.remainingTicks(p, LEAP), 0, Component.literal("no recast timer"));
 				look(p, -90F);
 				helper.assertFalse(PowerDispatcher.lookingAtBlock(p), "open air");
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("leap SKIPPED", "atonement FIRED"),
@@ -411,19 +411,19 @@ public class DispatchGameTest {
 		helper.succeed();
 	}
 
-	// The second press while Вьюн cools down shows the time left and starts nothing
+	// Two accepted presses spend the available Ether, without starting a timer.
 	@GameTest
-	public void xSecondPressOnCooldown(GameTestHelper helper) {
+	public void xSecondPressCanSpendEther(GameTestHelper helper) {
 		TestUtil.withStub(BINDWEED, () -> TestUtil.withMasters(helper, () -> {
 			FakePlayer p = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			try {
 				p.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "great_serpent", p.nameAndId(), 2));
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("bindweed FIRED"), Component.literal("first"));
-				long end = CooldownService.state(p.getUUID()).endGameTime().get(BINDWEED);
+				dev.veldar.mana.ManaService.fill(p);
 				DispatchReport second = press(helper, p, PowerKey.X);
-				helper.assertValueEqual(steps(second), List.of("bindweed ON_COOLDOWN"), Component.literal("second"));
-				assertBindweedFeedback(helper, p, second, SignIds.BINDWEED_WAIT);
-				helper.assertValueEqual(CooldownService.state(p.getUUID()).endGameTime().get(BINDWEED), end, Component.literal("end unchanged"));
+				helper.assertValueEqual(steps(second), List.of("bindweed FIRED"), Component.literal("second"));
+				helper.assertTrue(!SignService.has(p, SignIds.BINDWEED_WAIT), "no waiting icon");
+				helper.assertValueEqual(dev.veldar.mana.ManaService.centi(p), 200, Component.literal("the repeat was charged"));
 			} finally {
 				forget(p);
 			}
@@ -443,8 +443,8 @@ public class DispatchGameTest {
 				DispatchReport report = press(helper, p, PowerKey.X);
 				helper.assertValueEqual(steps(report), List.of("patrol FIRED"), Component.literal("steps"));
 				assertCues(helper, report, "the stub sounds the refusal", Cue.REFUSE);
-				helper.assertValueEqual(CooldownService.remainingTicks(p, PATROL), 400, Component.literal("the lock"));
-				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("patrol ON_COOLDOWN"), Component.literal("a second press"));
+				helper.assertValueEqual(CooldownService.remainingTicks(p, PATROL), 0, Component.literal("no recast timer"));
+				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("patrol FIRED"), Component.literal("a second press"));
 				CooldownService.resetAll(p);
 				p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
 				DispatchReport stick = press(helper, p, PowerKey.X);
@@ -476,13 +476,11 @@ public class DispatchGameTest {
 				helper.assertTrue(CooldownService.ready(p, WAYMARKS), "waymarks untouched");
 				assertCues(helper, ready, "the real Калитка acknowledges, the Заслон stub refuses", Cue.ACK, Cue.REFUSE);
 
-				CooldownService.resetAll(p);
-				ItemStack helmet = p.getItemBySlot(EquipmentSlot.HEAD);
-				CooldownService.start(PowerContext.of(p, helmet, Powers.grant(helmet, WICKET).orElseThrow()));
-				DispatchReport cooling = press(helper, p, PowerKey.Z);
-				helper.assertValueEqual(steps(cooling), List.of("wicket ON_COOLDOWN", "bulwark FIRED", "waymarks FIRED"), Component.literal("one cooling"));
-				helper.assertValueEqual(cooling.fired(), List.of(BULWARK, WAYMARKS), Component.literal("fired"));
-				assertCues(helper, cooling, "the cooldown and the stubs, one cue", Cue.REFUSE);
+				p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+				DispatchReport remaining = press(helper, p, PowerKey.Z);
+				helper.assertValueEqual(steps(remaining), List.of("bulwark FIRED", "waymarks FIRED"), Component.literal("two eligible pieces"));
+				helper.assertValueEqual(remaining.fired(), List.of(BULWARK, WAYMARKS), Component.literal("fired"));
+				assertCues(helper, remaining, "both stubs, one cue", Cue.REFUSE);
 			} finally {
 				forget(p);
 			}
@@ -582,21 +580,20 @@ public class DispatchGameTest {
 		PowerEffect barred = ctx -> EffectResult.success(Notice.actionBar(Component.literal("Заслон встал.")));
 		PowerEffect previous = PowerEffects.register(WAYMARKS, chatty);
 		PowerEffect previousBulwark = PowerEffects.register(BULWARK, barred);
+		PowerEffect previousWicket = PowerEffects.register(WICKET, ctx -> EffectResult.refused(Notice.cue(Cue.REFUSE)));
 		try {
 			TestUtil.withFreePowers(() -> TestUtil.withMasters(helper, () -> {
 				ServerPlayer p = connected.player();
 				p.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.HEAD, TestUtil.master(helper, "night_hag", p.nameAndId(), 2));
 				p.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", p.nameAndId(), 2));
-				ItemStack helmet = p.getItemBySlot(EquipmentSlot.HEAD);
-				CooldownService.start(PowerContext.of(p, helmet, Powers.grant(helmet, WICKET).orElseThrow()));
 				connected.sent();
 				DispatchReport report = press(helper, p, PowerKey.Z);
 				List<Object> sent = connected.sent();
 				helper.assertValueEqual(overlays(sent), List.of(), Component.literal("no action bar line"));
 				helper.assertValueEqual(report.line(), "[Наследие] Заслон встал.", Component.literal("action trace"));
 				helper.assertTrue(SignService.has(p, dev.veldar.sign.Feedback.DONE.id), "success sign");
-				helper.assertValueEqual(report.cues(), List.of(Cue.REFUSE), Component.literal("the cooling Калитка is a cue, not a part of the line"));
+				helper.assertValueEqual(report.cues(), List.of(Cue.REFUSE), Component.literal("the refused Калитка is a cue, not a part of the line"));
 				helper.assertValueEqual(sounds(sent), List.of("veldar:cue.refuse 0.8 0.6"), Component.literal("and it reaches the player"));
 				helper.assertValueEqual(chats(sent), List.of(), Component.literal("no chat"));
 				helper.assertValueEqual(report.chat().stream().map(Component::getString).toList(), List.of("[Наследие] Вешки встали вдоль дороги."), Component.literal("chat trace"));
@@ -605,6 +602,7 @@ public class DispatchGameTest {
 			}, "iron_heart", "night_hag", "storm_petrel"));
 		} finally {
 			PowerEffects.register(WAYMARKS, previous);
+			PowerEffects.register(WICKET, previousWicket);
 			PowerEffects.register(BULWARK, previousBulwark);
 			connected.leave();
 		}
@@ -678,9 +676,9 @@ public class DispatchGameTest {
 					DispatchReport refused = press(helper, p, PowerKey.X);
 					helper.assertValueEqual(steps(refused), List.of("bindweed REFUSED"), Component.literal("refused first"));
 					helper.assertTrue(refused.actionBar().isEmpty() && refused.chat().isEmpty(), "Bindweed precheck suppresses the test effect’s text");
-					helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 160, Component.literal("cooldown untouched"));
+					helper.assertValueEqual(CooldownService.remainingTicks(p, BINDWEED), 0, Component.literal("no recast timer"));
 					refuse[0] = false;
-					helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("bindweed ON_COOLDOWN"), Component.literal("then the cooldown"));
+					helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("bindweed FIRED"), Component.literal("then the accepted application"));
 				} finally {
 					forget(p);
 				}
@@ -859,7 +857,7 @@ public class DispatchGameTest {
 				Toggles.set(p, ATONEMENT, false);
 				look(p, 90F);
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("leap FIRED"), Component.literal("near a block"));
-				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("leap ON_COOLDOWN"), Component.literal("cooling down"));
+				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("leap FIRED"), Component.literal("the repeat also goes to the boots"));
 				helper.assertFalse(Toggles.state(p, ATONEMENT), "the helmet's toggle stays off");
 				look(p, -90F);
 				helper.assertValueEqual(steps(press(helper, p, PowerKey.X)), List.of("leap SKIPPED", "atonement FIRED"),

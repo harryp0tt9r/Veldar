@@ -40,7 +40,6 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.combat.CombatClock;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.patrol.Wicket;
@@ -255,17 +254,20 @@ public class WaymarksGameTest {
 			s.set(s.cell(0, 4), Blocks.STONE.defaultBlockState());
 			s.owner.snapTo(s.start.x, s.start.y, s.start.z + 4);
 			s.owner.setOnGround(true);
+			s.owner.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH,
+				dev.veldar.data.VeldarAttachments.growth(s.owner).with(1).with(2).with(3).withAnchor());
+			ManaService.fill(s.owner);
 			int before = ManaService.centi(s.owner);
 			helper.assertTrue(s.press(s.owner) == Outcome.FIRED, "fresh ground fires from rest");
-			helper.assertTrue(ManaService.centi(s.owner) == before - 1800, "paid exactly once");
-			helper.assertTrue(CooldownService.remainingTicks(s.owner, Waymarks.POWER) == 3600, "three-minute cooldown");
+			helper.assertTrue(ManaService.centi(s.owner) == before - 2200, "paid exactly once");
 			speed(helper, s.owner, 0.4);
 			step(helper, s.owner, 1.0);
 			helper.assertValueEqual(s.owner.getDeltaMovement(), Vec3.ZERO, Component.literal("no automatic impulse"));
 			helper.assertTrue(s.marks(s.owner).isEmpty(), "standing does not publish a road");
-			helper.assertTrue(s.press(s.owner) == Outcome.ON_COOLDOWN && ManaService.centi(s.owner) == before - 1800,
-				"repeated press makes no payment");
-			helper.assertTrue(s.noises.equals(List.of(new Noise(s.owner.position(), 48))), "one 48-block noise centered at the caster");
+			helper.assertTrue(s.press(s.owner) == Outcome.FIRED && ManaService.centi(s.owner) == before - 4400,
+				"a second payable press immediately starts a fresh run");
+			var noise = new Noise(s.owner.position(), 48);
+			helper.assertValueEqual(s.noises, List.of(noise, noise), "each accepted application sounds from the caster");
 
 			s.advance(7);
 			s.walk(s.owner, 1, 6, 4);
@@ -445,10 +447,9 @@ public class WaymarksGameTest {
 			speed(helper, guest, 0.25);
 			helper.assertTrue(remaining(guest) == 24_000, "overlap uses latest expiry and one bonus");
 			s.owner.setOnGround(false);
-			CooldownService.resetAll(s.owner);
 			int before = ManaService.centi(s.owner);
 			helper.assertTrue(s.press(s.owner) == Outcome.REFUSED, "activation in the air refuses");
-			helper.assertTrue(ManaService.centi(s.owner) == before && CooldownService.ready(s.owner, Waymarks.POWER), "failed replacement is free");
+			helper.assertTrue(ManaService.centi(s.owner) == before, "failed replacement is free");
 			s.stand(guest, 5, 0);
 			speed(helper, guest, 0.25);
 			helper.assertTrue(remaining(guest) == 23_800, "first road still serves its exclusive cells");
@@ -462,7 +463,6 @@ public class WaymarksGameTest {
 			speed(helper, guest, 0.25);
 			helper.assertTrue(s.marks(s.owner).stream().anyMatch(mark -> mark.kind().equals("start")
 				&& BlockPos.containing(mark.pos()).getZ() == s.cell(0, 0).getZ()), "standing through the entire run preserves the previous start");
-			CooldownService.resetAll(s.owner);
 			ManaService.fill(s.owner);
 			s.startRoad(s.owner, 0, 24, 8);
 			BeatenPath.pass(guest);
@@ -621,7 +621,6 @@ public class WaymarksGameTest {
 			speed(helper, guest, .25);
 
 			s.owner.setItemSlot(EquipmentSlot.LEGS, s.leggings);
-			CooldownService.resetAll(s.owner);
 			ManaService.fill(s.owner);
 			s.startRoad(s.owner, 3, 4, 0);
 			CombatClock.start(s.owner);
@@ -629,11 +628,9 @@ public class WaymarksGameTest {
 			step(helper, s.owner, .72);
 			speed(helper, s.owner, 0);
 			s.stand(s.owner, 5, 0);
-			CooldownService.resetAll(s.owner);
 			int before = ManaService.centi(s.owner);
 			Outcome refusal = s.press(s.owner);
-			helper.assertTrue((refusal == Outcome.REFUSED || refusal == Outcome.SILENCED) && ManaService.centi(s.owner) == before
-				&& CooldownService.ready(s.owner, Waymarks.POWER), "combat press is free");
+			helper.assertTrue((refusal == Outcome.REFUSED || refusal == Outcome.SILENCED) && ManaService.centi(s.owner) == before, "combat press is free");
 			CombatClock.clear(s.owner);
 			s.stand(s.owner, 4, 0);
 			speed(helper, s.owner, .25);
@@ -677,7 +674,6 @@ public class WaymarksGameTest {
 				helper.assertTrue(s.press(walker) == Outcome.REFUSED, "water refuses");
 				s.set(s.cell(35, 0).above(), Blocks.AIR.defaultBlockState());
 				s.stand(walker, 36, 0);
-				CooldownService.resetAll(walker);
 				ManaService.fill(walker);
 				s.noises.clear();
 				walker.setSleepingPos(s.cell(36, 0).above());

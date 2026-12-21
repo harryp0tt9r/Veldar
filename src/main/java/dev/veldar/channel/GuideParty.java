@@ -32,7 +32,6 @@ final class GuideParty {
 	private static final int MAX_COMPANIONS = 3;
 	private static final int ADDED_TICKS = 10;
 	private static final int MAX_TICKS = 80;
-	private static final int ETHER = 200;
 	private static final Mote DUST = Mote.Shape.FACET.of(HearthPath.AMETHYST, 1.15F);
 	private static final Map<UUID, Channel> TRAVELLERS = new HashMap<>();
 
@@ -136,17 +135,21 @@ final class GuideParty {
 	void carry(Channel channel, BlockPos hearth, Vec3 from) {
 		ServerPlayer guide = channel.player();
 		ServerLevel level = channel.level();
+		var grant = Powers.masterGrants(Veldar.id("lodestar")).stream().filter(candidate -> candidate.power().equals(POWER))
+			.findFirst();
+		if (grant.isEmpty()) return;
+		int price = ManaService.cost(guide, grant.orElseThrow()) * 100;
 		int xp = Powers.def(POWER).map(power -> Math.max(0, Math.round(power.param("xp", 30)))).orElse(30);
 		List<BlockPos> reserved = new ArrayList<>();
 		for (ServerPlayer companion : companions) {
 			if (!companion.isShiftKeyDown() || TRAVELLERS.get(companion.getUUID()) != channel
 				|| !eligible(channel, companion, from, TRAVEL_RADIUS) || experience(guide) < xp) continue;
 			BlockPos target = safeRingCell(level, hearth, companion, reserved);
-			if (target == null || !ManaService.spend(guide, ETHER, POWER)) continue;
+			if (target == null || !ManaService.spend(guide, price, POWER)) continue;
 			companion.stopRiding();
 			boolean arrived = companion.teleportTo(level, target.getX() + 0.5, target.getY(), target.getZ() + 0.5, Relative.ROTATION, 0, 0, true);
 			if (!arrived) {
-				ManaService.refund(guide, ETHER, POWER);
+				ManaService.refund(guide, price, POWER);
 				continue;
 			}
 			guide.giveExperiencePoints(-xp);

@@ -66,7 +66,7 @@ public final class Census implements PowerEffect {
 
 	private static void killed(LivingEntity victim, DamageSource source) {
 		if (!(victim instanceof Mob mob) || !(source.getEntity() instanceof ServerPlayer player) || !HitSources.directMelee(source, player)
-			|| (mob instanceof SensitiveMob sensitive && sensitive.isLostDefender())
+			|| (mob instanceof SensitiveMob sensitive && (sensitive.isLostDefender() || sensitive.isRitualRisen()))
 			|| !sounding(player, Drought.POWER)) return;
 		ItemStack sword = player.getMainHandItem();
 		Identifier species = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());

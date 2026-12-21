@@ -50,6 +50,19 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 	private static final RitualRequirement LEGACY_MEMORY = gift(Items.ROTTEN_FLESH, 6, false);
 	private static final RitualRequirement MEMORY = new RitualRequirement(Veldar.id("risen_ash"), 2, false, false);
 	private static final Identifier BOOK = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
+	private static final RitualRequirement TEAR = new RitualRequirement(Veldar.id("tear"), 1, false, false);
+	private static final Map<Identifier, RitualRequirement> THIRD_GIFTS = Map.of(
+		Veldar.id("iron_heart"), gift(Items.TOTEM_OF_UNDYING, 1, false),
+		Veldar.id("night_hag"), gift(Items.ECHO_SHARD, 2, false),
+		Veldar.id("storm_petrel"), gift(Items.SADDLE, 1, false),
+		Veldar.id("starfall"), gift(Items.SHULKER_SHELL, 2, false),
+		Veldar.id("dry_wind"), gift(Items.WITHER_SKELETON_SKULL, 1, false),
+		Veldar.id("snake_tongue"), new RitualRequirement(Identifier.withDefaultNamespace("white_banner"), 1, false, false, false, true),
+		Veldar.id("great_serpent"), gift(Items.ANCIENT_DEBRIS, 1, false),
+		Veldar.id("windfall"), new RitualRequirement(Identifier.withDefaultNamespace("splash_potion"), 1, false, false, true, false),
+		Veldar.id("earth_rumble"), gift(Items.SCULK_CATALYST, 1, false),
+		Veldar.id("lodestar"), gift(Items.ENDER_EYE, 3, false)
+	);
 	private static final Map<Identifier, RitualRequirement> GIFTS = Map.of(
 		Veldar.id("iron_heart"), gift(Items.BELL, 1, false),
 		Veldar.id("night_hag"), gift(Items.CARVED_PUMPKIN, 1, false),
@@ -119,12 +132,15 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 	private static RitualReloadResult publish(Parsed parsed) {
 		List<String> errors = new ArrayList<>(parsed.errors());
 		Map<Identifier, RitualStep> next = new HashMap<>();
-		Map<Identifier, Identifier> seen = new HashMap<>();
-		parsed.steps().forEach((file, step) -> validate(file, step, next, seen, errors));
+		Map<Identifier, RitualStep> third = new HashMap<>();
+		parsed.steps().forEach((file, step) -> validate(file, step, step.step() == 3 ? third : next, errors));
 		Set<Identifier> expected = Masters.all().stream().map(MasterDef::id).collect(java.util.stream.Collectors.toSet());
 		Set<Identifier> missing = new HashSet<>(expected);
 		missing.removeAll(next.keySet());
 		if (!missing.isEmpty()) errors.add("ritual: отсутствуют мастера " + missing.stream().sorted().toList());
+		missing = new HashSet<>(expected);
+		missing.removeAll(third.keySet());
+		if (!missing.isEmpty()) errors.add("ritual: отсутствует ступень 3 для " + missing.stream().sorted().toList());
 		if (!errors.isEmpty()) {
 			for (String error : errors) Veldar.LOGGER.error("[Veldar] реестр обрядов: {}", error);
 			MinecraftServer running = server;
@@ -133,30 +149,27 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 			}
 			return new RitualReloadResult(Rituals.table(), errors, false);
 		}
-		RitualTable table = new RitualTable(next);
+		RitualTable table = new RitualTable(next, third);
 		Rituals.publish(table);
-		Veldar.LOGGER.info("[Veldar] реестр обрядов: опубликовано {} ступеней 2", table.steps().size());
+		Veldar.LOGGER.info("[Veldar] реестр обрядов: опубликовано {} обрядов II и {} обрядов III", table.steps().size(), table.thirdSteps().size());
 		return new RitualReloadResult(table, List.of(), true);
 	}
 
 	private static void validate(Identifier file, RitualStep step, Map<Identifier, RitualStep> next,
-			Map<Identifier, Identifier> seen, List<String> errors) {
-		if (step.step() != 2 || step.reserveGate() != 30 || step.manaPercent() != 35) {
-			errors.add(file + ": требуются step=2, reserve_gate=30, mana_percent=35");
+			List<String> errors) {
+		boolean third = step.step() == 3;
+		if ((!third && step.step() != 2) || step.reserveGate() != (third ? 60 : 30)
+			|| step.manaPercent() != (third ? 50 : 35)) {
+			errors.add(file + ": неверная ступень, ворота или доля эфира");
 			return;
 		}
 		if (Masters.byId(step.master()).isEmpty()) {
 			errors.add(file + ": неизвестный мастер " + step.master());
 			return;
 		}
-		Identifier expectedFile = step.master().withPath(step.master().getPath() + "_stage_2");
+		Identifier expectedFile = step.master().withPath(step.master().getPath() + "_stage_" + step.step());
 		if (!file.equals(expectedFile)) {
 			errors.add(file + ": ожидался файл " + expectedFile);
-			return;
-		}
-		Identifier previous = seen.putIfAbsent(step.master(), file);
-		if (previous != null) {
-			errors.add(file + ": мастер уже определён в " + previous);
 			return;
 		}
 		if (!validateShards(file, step, errors)) return;
@@ -170,24 +183,25 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 				return;
 			}
 		}
-		RitualRequirement expectedGift = GIFTS.get(step.master());
+		RitualRequirement expectedGift = (third ? THIRD_GIFTS : GIFTS).get(step.master());
 		if (!step.gift().equals(expectedGift)) {
 			errors.add(file + ": Дар требует " + expectedGift.item() + " x" + expectedGift.count()
 				+ (expectedGift.poison() ? " с ядом" : ""));
 			return;
 		}
-		boolean legacyAlloy = !step.shardsEnabled() && step.alloy().item().equals(IRON);
-		if ((!step.alloy().item().equals(VELADIUM) && !legacyAlloy) || step.alloy().count() != 2) {
-			errors.add(file + ": Сплав требует " + VELADIUM + " x2");
+		boolean legacyAlloy = !third && !step.shardsEnabled() && step.alloy().item().equals(IRON);
+		if ((!step.alloy().item().equals(VELADIUM) && !legacyAlloy) || step.alloy().count() != (third ? 4 : 2)) {
+			errors.add(file + ": Сплав требует " + VELADIUM + (third ? " x4" : " x2"));
 			return;
 		}
-		if (step.memory().equals(LEGACY_MEMORY)) {
+		RitualRequirement expectedMemory = third ? TEAR : MEMORY;
+		if (!third && step.memory().equals(LEGACY_MEMORY)) {
 			// Older data packs keep their other settings and use the current offering.
 			step = new RitualStep(step.master(), step.step(), step.reserveGate(), step.manaPercent(),
 				step.shardsEnabled(), step.shards(), step.gift(), step.alloy(), MEMORY, step.hand());
 		}
-		if (!step.memory().equals(MEMORY)) {
-			errors.add(file + ": Память требует " + MEMORY.item() + " x" + MEMORY.count());
+		if (!step.memory().equals(expectedMemory)) {
+			errors.add(file + ": Память требует " + expectedMemory.item() + " x" + expectedMemory.count());
 			return;
 		}
 		if (!step.hand().item().equals(BOOK) || step.hand().count() != 1 || !step.hand().signedByOwner()) {
@@ -198,12 +212,17 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 	}
 
 	private static boolean validateShards(Identifier file, RitualStep step, List<String> errors) {
-		if (step.shards().size() != (step.shardsEnabled() ? 2 : 0)) {
-			errors.add(file + ": shards_enabled=true требует два вида осколков, false — пустую цену");
+		boolean third = step.step() == 3;
+		if (third ? !step.shardsEnabled() || step.shards().size() != 3 : step.shards().size() != (step.shardsEnabled() ? 2 : 0)) {
+			errors.add(file + ": неверное число видов осколков");
 			return false;
 		}
 		Set<Identifier> seen = new HashSet<>();
 		for (RitualShardCost cost : step.shards()) {
+			if (third && cost.count() != 12) {
+				errors.add(file + ": ступень 3 требует по 12 осколков каждого вида");
+				return false;
+			}
 			var item = BuiltInRegistries.ITEM.get(cost.item());
 			if (item.isEmpty() || !CrystalKind.isShard(item.orElseThrow().value())) {
 				errors.add(file + ": неизвестный вид осколка " + cost.item());

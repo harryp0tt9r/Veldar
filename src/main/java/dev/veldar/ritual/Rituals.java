@@ -16,6 +16,10 @@ public final class Rituals {
 		return table.stage2(master);
 	}
 
+	public static java.util.Optional<RitualStep> stage3(Identifier master) {
+		return table.stage3(master);
+	}
+
 	static void publish(RitualTable next) {
 		table = next;
 	}

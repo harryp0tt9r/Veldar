@@ -71,8 +71,7 @@ public final class RecallBatchGameTest {
 				helper.assertTrue(received.stream().allMatch(item -> originals.stream().anyMatch(original -> item == original)),
 					"both original objects arrived");
 				helper.assertTrue(grave.getItems().stream().filter(entry -> !entry.isEmpty()).count() == 1, "the third artifact stayed in the grave");
-				helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("one fee for the whole batch"));
-				helper.assertValueEqual(Recall.remaining(player), 2400, Component.literal("one cooldown"));
+				helper.assertValueEqual(ManaService.centi(player), before - Recall.ETHER, Component.literal("one fee for the whole batch"));
 				var sent = connection.sent();
 				helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSystemChatPacket.class).isEmpty(), "no overlay or chat on recall");
 				var success = SignService.signs(player).stream().filter(sign -> sign.id().equals(Recall.POWER.withSuffix("_success"))).toList();
@@ -83,7 +82,7 @@ public final class RecallBatchGameTest {
 				helper.assertTrue(calls.size() == 2 && calls.getFirst().getY() != calls.getLast().getY(),
 					"one call at the player and one at the grave for both originals");
 				helper.assertFalse(Recall.press(player), "repeated press cannot take a third item");
-				helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("no repeat charge"));
+				helper.assertValueEqual(ManaService.centi(player), before - Recall.ETHER, Component.literal("no repeat charge"));
 				helper.assertTrue(TestUtil.Connected.only(connection.sent(), ClientboundSystemChatPacket.class).isEmpty(),
 					"no overlay or chat on refusal");
 			} finally {
@@ -119,7 +118,6 @@ public final class RecallBatchGameTest {
 					ItemStack firstTransfer = Recall.withdraw(player, firstMove, source(player, first));
 					helper.assertTrue(firstTransfer == first && Recall.deliver(player, firstMove, firstTransfer, selected), "first item and batch debit saved");
 					helper.assertTrue(Recall.withdraw(player, secondMove, source(player, second)) == second, "second source saved, recipient not yet delivered");
-					int cooldown = Recall.remaining(player);
 					ManaService.set(player, 0);
 					server.saveEverything(true, true, true);
 					var restarted = new RecallJournal(server);
@@ -129,7 +127,6 @@ public final class RecallBatchGameTest {
 					helper.assertTrue(restarted.entries().isEmpty(), "both receipts cleared their escrow entries");
 					Recall.recover(server, new RecallJournal(server));
 					helper.assertValueEqual(ManaService.centi(player), 0, Component.literal("the rest of a paid batch needs no Ether"));
-					helper.assertValueEqual(Recall.remaining(player), cooldown, Component.literal("recovery never restarts the batch cooldown"));
 				} finally {
 					ledger.complete(List.of(firstMove, secondMove));
 				}

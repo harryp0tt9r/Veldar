@@ -252,9 +252,9 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	private static final UUID LIFECYCLE_ID = UUID.fromString("3b2a7c10-6d4e-4f58-9a13-5c0e8b7d2f04");
 	// The color vanilla's itemCooldown fills the swept part of a slot with
 	private static final int COOLDOWN_FILL = 0x7FFFFFFF;
-	// Where the 0.1.9 bindweed cooldown ends in game time, checked against the reopened world
+	// Simulated legacy timer deadline, checked against the reopened world
 	private static long bindweedEnd;
-	// The length the cooldown test starts Вьюн with: the real one (160 ticks) would end during the trip to the nether
+	// The legacy test timer must still run when the player changes dimensions.
 	private static final int LONG_COOLDOWN = 2400;
 	private static final NameAndId ANYA = new NameAndId(UUID.fromString("6f1d3c52-0b7e-4b8e-9a51-2a4c1e7d9b01"), "Аня");
 	private static final NameAndId MISHA = new NameAndId(UUID.fromString("0c9e4a7b-58d2-4f63-8b1e-7d2f5a6c3e02"), "Миша");
@@ -441,7 +441,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			mc.gui.hud.setOverlayMessage(Component.empty(), false);
 		});
 		OVERLAY.clear();
-		int ether = singleplayer.getServer().computeOnServer(server -> ManaService.centi(singleplayer.getConnection().getServerPlayer()));
+		long before = singleplayer.getServer().computeOnServer(server -> ManaStats.spentCenti(singleplayer.getConnection().getServerPlayer().getUUID(), TOCSIN));
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			player.hurtServer(player.level(), player.level().damageSources().generic(), 150.0F);
@@ -461,11 +461,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			// Natural regeneration pays the debt on the edge: the health stays at 1 while the debt of 19 goes down
 			float debt = Tocsin.edge(player) == null ? -1.0F : Tocsin.edge(player).debt();
 			Veldar.LOGGER.info("[Veldar] долг на краю после 43 тиков естественного лечения: {}", debt);
-			return player.isAlive() && player.getHealth() == 1.0F && Tocsin.onEdge(player) && debt > 0.0F && debt < 19.0F && !CooldownService.ready(player, TOCSIN)
-				&& ManaService.centi(player) == ether && player.getActiveEffects().isEmpty();
-		}), "alive on the edge on 1 health (healing goes to the debt), the cooldown running, the Ether untouched, no vanilla effect");
-		check(context.computeOnClient(mc -> mc.player.getActiveEffects().isEmpty() && ArmorCooldownHud.cooling(mc.player, 0F).size() == 1
-			&& ArmorCooldownHud.cooling(mc.player, 0F).getFirst().is(VeldarItems.IRON_HEART)), "the client has no effect and shows the cooling chest piece");
+			return player.isAlive() && player.getHealth() == 1.0F && Tocsin.onEdge(player) && debt > 0.0F && debt < 19.0F && CooldownService.ready(player, TOCSIN)
+				&& ManaStats.spentCenti(player.getUUID(), TOCSIN) == before + 800 && player.getActiveEffects().isEmpty();
+		}), "alive on the edge at one health after one eight-Ether payment, with healing applied to the debt");
+		check(context.computeOnClient(mc -> mc.player.getActiveEffects().isEmpty() && ArmorCooldownHud.cooling(mc.player, 0F).isEmpty()), "the client has no effect or recast sweep");
 
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
@@ -652,7 +651,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> mc.player.getAttribute(Attributes.ATTACK_SPEED).hasModifier(Berserk.SPEED), 20);
 		check(singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			return Berserk.raging(player) && ManaService.centi(player) == ManaService.maxCenti(player) - 300 && CooldownService.remainingTicks(player, Berserk.POWER) > 300;
+			return Berserk.raging(player) && ManaService.centi(player) == ManaService.maxCenti(player) - 500 && CooldownService.ready(player, Berserk.POWER);
 		}), "the rage runs, 3 Ether and the lock");
 		context.waitTicks(12);
 		context.takeScreenshot("berserk_rage");
@@ -916,7 +915,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		}), "no glowing on the server, and the session runs");
 		check(singleplayer.getServer().computeOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			return ManaService.centi(player) == ManaService.maxCenti(player) - 200 && CooldownService.remainingTicks(player, PATROL) > 300;
+			return ManaService.centi(player) == ManaService.maxCenti(player) - 400 && CooldownService.ready(player, PATROL);
 		}), "2 Ether and the lock");
 		context.waitTicks(4);
 		context.takeScreenshot("patrol_outline_through_wall");
@@ -1351,11 +1350,11 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		String server = singleplayer.getServer().computeOnServer(srv -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
 			int left = CooldownService.remainingTicks(player, TRENCH);
-			if (ManaService.centi(player) != flask - 300) return "Ether " + ManaService.centi(player) + " of " + flask;
-			if (left < 100 || left > 160) return "lock " + left;
+			if (ManaService.centi(player) != flask - 500) return "Ether " + ManaService.centi(player) + " of " + flask;
+			if (left != 0) return "lock " + left;
 			return BlockBreaker.jobsOf(player).isEmpty() ? "" : "the job is still there";
 		});
-		check(server.isEmpty(), "the price 3 and the lock of 8 s were taken, the job is over: " + server);
+		check(server.isEmpty(), "the price of 5 was taken and the job is over: " + server);
 		String particles = context.computeOnClient(mc -> mc.particleEngine.countParticles());
 		Veldar.LOGGER.info("[Veldar] частиц у клиента после Рова: {}", particles);
 		check(Integer.parseInt(particles.substring(particles.indexOf("T ") + 2).trim()) >= 20, "the dust is in the air: " + particles);
@@ -1476,7 +1475,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(heart.stream().anyMatch(l -> l.startsWith("Набат: смертельный удар")) && heart.stream().anyMatch(l -> l.startsWith("Удар моба от 3")),
 			"the hints of the stage 1 powers: " + heart);
 		expectLines(heart, "Заслон (" + zKey + "): 8 с гасишь 60% урона после брони.",
-			"Защита и перехват ударов по друзьям делят запас 12.", "Эфир 14.");
+			"Защита и перехват ударов по друзьям делят запас 12.", "Эфир 18.");
 		check(heart.stream().noneMatch(l -> l.startsWith("Порука (")), "and none of the stage 3 Порука: " + heart);
 		List<String> sword = tooltip(context, MASTER_SLOTS.get("dry_wind"));
 		check("Суховей".equals(sword.getFirst()), "master name first: " + sword);
@@ -1621,11 +1620,11 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 				return "no channel on the server, the last press said " + (report == null ? "nothing" : report.steps() + " " + report.line()) + ", overlay " + OVERLAY;
 			}
 			if (!channel.held()) return "the channel is not a held one";
-			if (ManaService.centi(player) != full - 800) return "Ether " + ManaService.centi(player) + " of " + full;
+			if (ManaService.centi(player) != full - Math.min(1400, full)) return "Ether " + ManaService.centi(player) + " of " + full;
 			if (CooldownService.remainingTicks(player, Veldar.id("hearth_path")) != 0) return "a cooldown at the start";
 			return "";
 		});
-		check(started.isEmpty(), "the held key started the channel and took the 8 Ether: " + started);
+		check(started.isEmpty(), "the held key started the channel and took the correct Ether price: " + started);
 		// 30 ticks in: the ring turns at his feet and the column has stood for 20 of them
 		int age = 0;
 		for (int i = 0; i < 80 && age < 30; i++) {
@@ -1652,11 +1651,11 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			Vec3 want = new Vec3(hearth.getX() + 0.5, hearth.getY() + 1.0, hearth.getZ() + 0.5);
 			if (ChannelService.running(player)) return "still running";
 			if (player.position().distanceToSqr(want) > 1.0E-6) return "at " + player.position() + ", not at " + want;
-			if (ManaService.centi(player) != full - 800) return "Ether " + ManaService.centi(player) + " of " + full;
+			if (ManaService.centi(player) != full - Math.min(1400, full)) return "Ether " + ManaService.centi(player) + " of " + full;
 			int left = CooldownService.remainingTicks(player, Veldar.id("hearth_path"));
-			return left > 0 && left <= 3600 ? "" : "cooldown " + left;
+			return left == 0 ? "" : "unexpected cooldown " + left;
 		});
-		check(arrived.isEmpty(), "carried to the Hearth, paid once, cooling down: " + arrived);
+		check(arrived.isEmpty(), "carried to the Hearth and paid once: " + arrived);
 		check(OVERLAY.isEmpty(), "the arrival writes no line, the click of the lodestone is its sound: " + OVERLAY);
 		context.waitFor(mc -> mc.player.distanceToSqr(hearth.getX() + 0.5, hearth.getY() + 1.0, hearth.getZ() + 0.5) < 1.0, 20);
 		check(context.computeOnClient(mc -> mc.player.isUsingItem()), "the key is still down, the star stays raised");
@@ -1951,144 +1950,54 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(client != server, "a copy, not the server's own object");
 	}
 
-	/**
-	 * 0.2.1: the overlay reads the client's own copy. A table without the cooldown of Вьюн put into ClientPowerTable alone
-	 * (the server keeps the real one, and the cooldown group still runs) makes the sweep of the pickaxe vanish; the synced
-	 * table puts it back. Reading the server's static instead would not notice.
-	 */
-	private static void clientReadsItsOwnTable(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
-		PowerTable synced = context.computeOnClient(mc -> ClientPowerTable.get());
-		Identifier serpent = Veldar.id("great_serpent");
-		PowerTable noCooldown = TestUtil.withMasterGrants(synced, "great_serpent", grants -> grants.stream().map(g -> new PowerGrant(g.power(), g.source(),
-			g.key(), g.priority(), g.conditions(), g.minStage(), 0, g.params(), g.mana(), g.manaClass())).toList());
-		check(!noCooldown.equals(synced) && noCooldown.masterGrants(serpent).stream().noneMatch(PowerGrant::hasCooldown), "the edited table has no cooldowns");
-		context.runOnClient(mc -> ClientPowerTable.set(new PowerTablePayload(noCooldown)));
-		try {
-			check(context.computeOnClient(mc -> drawn(mc, SERPENT_HOTBAR_SLOT)) == 0, "no sweep drawn when the client's table has no cooldown");
-			check(context.computeOnClient(mc -> overlay(mc, SERPENT_HOTBAR_SLOT)) == 0F, "no overlay when the client's table has no cooldown");
-			check(singleplayer.getServer().computeOnServer(server -> !CooldownService.ready(singleplayer.getConnection().getServerPlayer(), BINDWEED)),
-				"the cooldown still runs on the server");
-		} finally {
-			context.runOnClient(mc -> ClientPowerTable.set(new PowerTablePayload(synced)));
-		}
-		check(context.computeOnClient(mc -> drawn(mc, SERPENT_HOTBAR_SLOT)) == 16, "the sweep is back with the synced table");
-	}
-
-	/**
-	 * 0.2.1: a real /reload. The server publishes the table again, the sync event sends it, the client's copy gets the next
-	 * revision, and the running cooldown is where it was.
-	 */
-	private static void reloadKeepsCooldown(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
-		int revision = context.computeOnClient(mc -> ClientPowerTable.get().revision());
-		long end = singleplayer.getServer().computeOnServer(server ->
-			CooldownService.state(singleplayer.getConnection().getServerPlayer().getUUID()).endGameTime().get(BINDWEED));
-		check(end == bindweedEnd, "the cooldown end before the reload");
-		singleplayer.getServer().runCommand("reload");
-		context.waitFor(mc -> ClientPowerTable.get().revision() > revision, 400);
-		check(context.computeOnClient(mc -> ClientPowerTable.get().revision()) == revision + 1, "one more revision on the client");
-		PowerTable client = context.computeOnClient(mc -> ClientPowerTable.get());
-		check(singleplayer.getServer().computeOnServer(s -> PowerTables.server()).equals(client), "the client holds the reloaded table");
-		long after = singleplayer.getServer().computeOnServer(server ->
-			CooldownService.state(singleplayer.getConnection().getServerPlayer().getUUID()).endGameTime().get(BINDWEED));
-		check(after == end, "a reload keeps the end of a running cooldown: " + end + " -> " + after);
-		check(context.computeOnClient(mc -> drawn(mc, SERPENT_HOTBAR_SLOT)) == 16, "the sweep is drawn after the reload");
-		context.waitTicks(5);
-		context.takeScreenshot("hotbar_cooldown_after_reload");
-	}
-
-	/**
-	 * 0.1.9, on the power table of 0.2.1: «Вьюн» started through CooldownService sweeps the master pickaxe in the hotbar and
-	 * in the inventory screen, the overlay reading the grants of the client's own copy of the table; a plain netherite
-	 * pickaxe stays clean and both stacks of the master show its power cooldown (drawing, digging, use are
-	 * never blocked). A /reload keeps the cooldown and the client gets the table again. A trip to the nether starts a new
-	 * client player with empty cooldowns: the level-change resync brings the sweep back.
-	 */
 	private static void cooldowns(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		int oldSlot = MASTER_SLOTS.get("great_serpent");
-		int rumbleSlot = MASTER_SLOTS.get("earth_rumble");
 		singleplayer.getServer().runOnServer(server -> {
-			Inventory inventory = singleplayer.getConnection().getServerPlayer().getInventory();
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			Inventory inventory = player.getInventory();
 			ItemStack fresh = inventory.getItem(FRESH_SERPENT_SLOT);
 			inventory.setItem(FRESH_SERPENT_SLOT, inventory.getItem(HEARTH_SLOT));
 			inventory.setItem(SERPENT_HOTBAR_SLOT, fresh);
 			inventory.setItem(PLAIN_SWORD_STASH_SLOT, inventory.getItem(PLAIN_SLOT));
-			inventory.setItem(PLAIN_PICKAXE_SLOT, new ItemStack(Items.NETHERITE_PICKAXE));
+			ItemStack plain = new ItemStack(Items.NETHERITE_PICKAXE);
+			inventory.setItem(PLAIN_PICKAXE_SLOT, plain);
+			PowerGrant grant = Powers.grant(fresh, BINDWEED).orElseThrow();
+			check(!grant.hasCooldown(), "the published master grant has no timer");
+			PowerGrant legacyProbe = new PowerGrant(grant.power(), dev.veldar.power.GrantSource.FUSION, grant.key(),
+				grant.priority(), grant.conditions(), grant.minStage(), LONG_COOLDOWN, grant.params(), grant.mana(), grant.manaClass());
+			check(CooldownService.start(PowerContext.of(player, fresh, legacyProbe)) == LONG_COOLDOWN, "simulate an old timer");
+			bindweedEnd = CooldownService.state(player.getUUID()).endGameTime().get(BINDWEED);
+			player.getCooldowns().addCooldown(plain, 100);
 		});
 		context.waitFor(mc -> mc.player.getInventory().getItem(SERPENT_HOTBAR_SLOT).is(VeldarItems.GREAT_SERPENT)
-			&& mc.player.getInventory().getItem(PLAIN_PICKAXE_SLOT).is(Items.NETHERITE_PICKAXE));
-		check(context.computeOnClient(mc -> ClientMasterView.status(mc.player.getInventory().getItem(oldSlot).get(VeldarComponents.ARTIFACT)))
-			instanceof ClientMasterView.Issued, "the old Полоз follows the registry");
+			&& mc.player.getCooldowns().isOnCooldown(CooldownProbes.of(BINDWEED))
+			&& drawn(mc, PLAIN_PICKAXE_SLOT) > 0);
+		check(context.computeOnClient(mc -> drawn(mc, oldSlot) == 0 && drawn(mc, SERPENT_HOTBAR_SLOT) == 0),
+			"neither old nor new master stacks draw a power timer");
+		context.takeScreenshot("hotbar_master_without_cooldown");
 
-		int ticks = singleplayer.getServer().computeOnServer(server -> {
-			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			ItemStack fresh = player.getInventory().getItem(SERPENT_HOTBAR_SLOT);
-			check(AccessService.check(player, fresh) == AccessResult.GRANTED, "the fresh Полоз answers");
-			// The real grant of Вьюн lasts 8 s; the sweep and the trip to the nether need a long one, so the same grant with 2400 ticks
-			PowerGrant real = Powers.grant(fresh, BINDWEED).orElseThrow();
-			check(real.cooldownTicks() == 160, "the real Вьюн lock: " + real.cooldownTicks());
-			PowerGrant longer = new PowerGrant(real.power(), real.source(), real.key(), real.priority(), real.conditions(), real.minStage(),
-				LONG_COOLDOWN, real.params(), real.mana(), real.manaClass());
-			int started = CooldownService.start(PowerContext.of(player, fresh, longer));
-			bindweedEnd = CooldownService.state(player.getUUID()).endGameTime().get(BINDWEED);
-			// Ров (5 s here) on Гул Земли, so the shot also shows a sweep half way down
-			ItemStack shovel = player.getInventory().getItem(rumbleSlot);
-			PowerGrant trench = Powers.grant(shovel, TRENCH).orElseThrow();
-			check(trench.cooldownTicks() == 160, "the real Ров lock: " + trench.cooldownTicks());
-			PowerGrant shortTrench = new PowerGrant(trench.power(), trench.source(), trench.key(), trench.priority(), trench.conditions(), trench.minStage(),
-				100, trench.params(), trench.mana(), trench.manaClass());
-			check(CooldownService.start(PowerContext.of(player, shovel, shortTrench)) == 100, "trench");
-			return started;
-		});
-		check(ticks == LONG_COOLDOWN, "bindweed cooldown of a fresh Полоз: " + ticks);
-		context.waitFor(mc -> overlay(mc, SERPENT_HOTBAR_SLOT) > 0F, 20);
-		context.waitFor(mc -> overlay(mc, rumbleSlot) > 0F && overlay(mc, rumbleSlot) < 0.55F, 100);
-		float rumble = context.computeOnClient(mc -> overlay(mc, rumbleSlot));
-		check(rumble > 0.35F, "Гул Земли half way: " + rumble);
-		float master = context.computeOnClient(mc -> overlay(mc, SERPENT_HOTBAR_SLOT));
-		float older = context.computeOnClient(mc -> overlay(mc, oldSlot));
-		float plain = context.computeOnClient(mc -> overlay(mc, PLAIN_PICKAXE_SLOT));
-		check(master > 0.95F, "the master is swept: " + master);
-		check(older == master, "both issued stacks share the cooldown: " + older);
-		check(plain == 0F, "the plain pickaxe is not swept: " + plain);
-		// What the GUI actually draws over each slot, through vanilla itemDecorations and so through the mixin
-		List<Integer> drawn = context.computeOnClient(mc -> List.of(drawn(mc, SERPENT_HOTBAR_SLOT), drawn(mc, oldSlot),
-			drawn(mc, PLAIN_PICKAXE_SLOT), drawn(mc, rumbleSlot)));
-		check(drawn.subList(0, 3).equals(List.of(16, 16, 0)), "drawn sweep of the two issued stacks and the plain pickaxe: " + drawn);
-		check(drawn.get(3) > 0 && drawn.get(3) < 16, "Гул Земли drawn part way: " + drawn);
-		check(context.computeOnClient(mc -> mc.player.getCooldowns().getCooldownPercent(CooldownProbes.of(BINDWEED), 0F)) > 0.95F,
-			"the bindweed group cools down on the client");
-		check(!context.computeOnClient(mc -> mc.player.getCooldowns().isOnCooldown(mc.player.getInventory().getItem(SERPENT_HOTBAR_SLOT))),
-			"the master's own group is free: nothing blocks its use");
-		context.takeScreenshot("hotbar_cooldown");
-		clientReadsItsOwnTable(context, singleplayer);
 		context.getInput().pressKey(options -> options.keyInventory);
 		context.waitForScreen(InventoryScreen.class);
-		// An empty slot of the main inventory: no tooltip over the hotbar row
 		hover(context, EMPTY_MENU_SLOT);
-		context.takeScreenshot("inventory_cooldown");
+		context.takeScreenshot("inventory_master_without_cooldown");
 		context.setScreen(() -> null);
-		reloadKeepsCooldown(context, singleplayer);
 
-		// To the nether roof and back: each level change builds a new client player with empty cooldowns
+		int revision = context.computeOnClient(mc -> ClientPowerTable.get().revision());
+		singleplayer.getServer().runCommand("reload");
+		context.waitFor(mc -> ClientPowerTable.get().revision() > revision, 400);
+		check(context.computeOnClient(mc -> ClientPowerTable.get().withCooldown().isEmpty()
+			&& overlay(mc, SERPENT_HOTBAR_SLOT) == 0), "reload keeps master cooldowns disabled");
+
 		BlockPos home = context.computeOnClient(mc -> mc.player.blockPosition());
 		singleplayer.getServer().runCommand("execute in minecraft:the_nether run tp @a 0.5 128 0.5");
 		context.waitFor(mc -> mc.level != null && mc.level.dimension() == Level.NETHER && mc.player != null, 200);
 		singleplayer.getConnection().waitForChunksRender();
-		context.waitFor(mc -> drawn(mc, SERPENT_HOTBAR_SLOT) > 0, 40);
-		check(context.computeOnClient(mc -> drawn(mc, oldSlot) > 0 && drawn(mc, PLAIN_PICKAXE_SLOT) == 0),
-			"both issued stacks retain the cooldown in the nether");
-		int remaining = singleplayer.getServer().computeOnServer(server -> {
-			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			check(player.level().dimension() == Level.NETHER, "the server player is in the nether");
-			return CooldownService.remainingTicks(player, BINDWEED);
-		});
-		check(remaining > 0 && remaining < LONG_COOLDOWN, "bindweed still runs on the server: " + remaining);
-		context.waitTicks(10);
-		context.takeScreenshot("cooldown_after_nether");
+		context.waitFor(mc -> mc.player.getCooldowns().isOnCooldown(CooldownProbes.of(BINDWEED)), 40);
+		check(context.computeOnClient(mc -> drawn(mc, oldSlot) == 0 && drawn(mc, SERPENT_HOTBAR_SLOT) == 0),
+			"even a resent group stays invisible after changing dimension");
 		singleplayer.getServer().runCommand("execute in minecraft:overworld run tp @a " + home.getX() + " " + home.getY() + " " + home.getZ());
 		context.waitFor(mc -> mc.level != null && mc.level.dimension() == Level.OVERWORLD && mc.player != null, 200);
 		singleplayer.getConnection().waitForChunksRender();
-		context.waitFor(mc -> drawn(mc, SERPENT_HOTBAR_SLOT) > 0, 40);
 	}
 
 	// A57: the integrated server stopped with the world, and the cooldown went with it; the client shows nothing either
@@ -2210,10 +2119,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			context.getInput().pressKey(VeldarKeys.ABILITY);
 			context.waitFor(mc -> ClientSigns.get().stream().noneMatch(shown -> shown.sign().id().equals(BINDWEED)), 20);
 			check(context.computeOnClient(mc -> bindweedTint(mc).isEmpty()), "release clears the road tint");
-			context.waitFor(mc -> drawn(mc, SERPENT_HOTBAR_SLOT) == 16, 20);
+			check(context.computeOnClient(mc -> drawn(mc, SERPENT_HOTBAR_SLOT)) == 0, "no cooldown sweep after releasing the road");
 			int left = singleplayer.getServer().computeOnServer(server ->
 				CooldownService.remainingTicks(singleplayer.getConnection().getServerPlayer(), BINDWEED));
-			check(left > 100 && left <= 160, "the release started the lock: " + left);
+			check(left == 0, "the release starts no recast timer");
 			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.BINDWEED_STOPPED)), 20);
 			check(OVERLAY.isEmpty(), "releasing Bindweed uses a sign: " + OVERLAY);
 			context.takeScreenshot("bindweed_stopped");
@@ -2276,7 +2185,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 				&& (LoadoutService.isDirty(player) || VeldarAttachments.runtime(player).loadoutBuilds() > builds[0]);
 		}), "the worn Ночница answers and the equipment event made the loadout stale");
 		OVERLAY.clear();
-		// Set each event's cost to 1 so both can fire on the same press and show both cooldown sweeps.
+		// Set each event's cost to 1 so both can fire on the same press.
 		ManaHooks.CostMultiplier realPrices = ManaHooks.setCostMultiplier((player, grant) -> 0.01);
 		PowerEffect bulwark = PowerEffects.register(BULWARK, PowerEffects.STUB);
 		try {
@@ -2294,30 +2203,18 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(z.key() == PowerKey.Z && z.fired().equals(List.of(WICKET, BULWARK)) && z.outcome(WAYMARKS).isEmpty(),
 			"Z fired Калитка and Заслон, Вешки untouched: " + z);
 
-		// The armor HUD: Ночница (head) then Железное Сердце (chest), from centre + 124 on the hotbar's item line. The numbers of the design
-		// are those of the percent text (the flask's footprint is narrower); the default text became «14.6/67» in 0.2.14
 		context.runOnClient(mc -> HudConfig.current().with(HudConfig.Setting.TEXT, "percent").apply());
-		context.waitFor(mc -> ArmorCooldownHud.cooling(mc.player, 0F).size() == 2, 20);
-		List<String> expected = context.computeOnClient(mc -> List.of(hudAt(mc, 0, 0), hudAt(mc, 1, 0)));
-		List<String> icons = context.computeOnClient(VeldarClientGameTest::hudIcons);
-		check(icons.equals(expected), "armor HUD icons " + icons + ", expected " + expected);
-		// The whole HUD pass draws them (the element is attached after the hotbar), and F1 hides them with the hotbar
-		List<String> pass = context.computeOnClient(VeldarClientGameTest::hudRightOfHotbar);
-		check(pass.equals(expected), "the HUD pass right of the hotbar " + pass + ", expected " + expected);
-		context.runOnClient(mc -> mc.gui.hud.toggle());
-		List<String> hidden = context.computeOnClient(VeldarClientGameTest::hudRightOfHotbar);
-		context.runOnClient(mc -> mc.gui.hud.toggle());
-		check(hidden.isEmpty(), "F1 hides the armor HUD: " + hidden);
+		check(context.computeOnClient(mc -> ArmorCooldownHud.cooling(mc.player, 0F).isEmpty()),
+			"no armor cooldown indicators after two accepted powers");
+		check(context.computeOnClient(VeldarClientGameTest::hudRightOfHotbar).isEmpty(),
+			"the HUD draws no master cooldown indicators");
 		// The wrap: four pieces on a 320 px GUI go two and two, the second row 18 px up; a 427 px one takes them in a row
 		List<String> wrapped = context.computeOnClient(mc -> spots(ArmorCooldownHud.layout(fourPieces(), 320, 240)));
 		check(wrapped.equals(List.of("284,221", "302,221", "284,203", "302,203")), "wrapped on 320 px: " + wrapped);
 		List<String> row = context.computeOnClient(mc -> spots(ArmorCooldownHud.layout(fourPieces(), 427, 240)));
 		check(row.equals(List.of("337,221", "355,221", "373,221", "391,221")), "one row on 427 px: " + row);
-		check(context.computeOnClient(mc -> ArmorCooldownHud.cooling(mc.player, 0F).stream().map(ItemStack::getItem).toList())
-			.equals(List.of(VeldarItems.NIGHT_HAG, VeldarItems.IRON_HEART)), "head first, then chest");
-		check(context.computeOnClient(VeldarClientGameTest::hudSweeps) == 2, "both icons swept");
+		check(context.computeOnClient(VeldarClientGameTest::hudSweeps) == 0, "no power sweeps");
 		context.takeScreenshot("armor_hud_z");
-
 		// Left-handed: the offhand slot moves right of the hotbar (centre + 91 to + 120); the icons stay clear of it
 		singleplayer.getServer().runOnServer(server ->
 			singleplayer.getConnection().getServerPlayer().setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TORCH)));
@@ -2328,14 +2225,10 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		});
 		context.waitFor(mc -> mc.player.getMainArm() == HumanoidArm.LEFT && mc.player.getOffhandItem().is(Items.TORCH), 40);
 		List<String> leftIcons = context.computeOnClient(VeldarClientGameTest::hudIcons);
-		check(leftIcons.equals(expected), "left-handed armor HUD icons " + leftIcons);
+		check(leftIcons.isEmpty(), "no left-handed armor cooldown icons " + leftIcons);
 		// Where vanilla really draws the offhand torch in this frame: the one item right of the hotbar that is not an icon
 		List<String> leftPass = context.computeOnClient(VeldarClientGameTest::hudRightOfHotbar);
-		List<String> offhand = leftPass.stream().filter(spot -> !leftIcons.contains(spot)).toList();
-		check(offhand.size() == 1 && leftPass.containsAll(leftIcons), "the offhand torch and the icons right of the hotbar: " + leftPass);
-		// Vanilla's offhand slot frame ends 19 px right of its item (Hud.extractItemHotbar: the 29 px sprite starts 10 px left)
-		int offhandEnd = spotX(offhand.getFirst()) + 19;
-		for (String icon : leftIcons) check(spotX(icon) >= offhandEnd, "icon " + icon + " clear of the offhand slot ending at " + offhandEnd);
+		check(leftPass.size() == 1, "only the offhand torch is right of the hotbar: " + leftPass);
 		context.takeScreenshot("armor_hud_left_handed");
 		context.runOnClient(mc -> {
 			mc.options.mainHand().set(HumanoidArm.RIGHT);
@@ -2395,7 +2288,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		DispatchReport patrol = lastReport(singleplayer);
 		check(patrol.fired().equals(List.of(PATROL)), "X went to Обход: " + patrol);
 		int lock = singleplayer.getServer().computeOnServer(server -> CooldownService.remainingTicks(singleplayer.getConnection().getServerPlayer(), PATROL));
-		check(lock > 300 && lock <= 400, "Обход started its lock once, not once per repeat: " + lock);
+		check(lock == 0, "Обход starts no recast timer");
 		check(OVERLAY.stream().noneMatch(l -> l.contains("Обход")), "no Обход line: " + OVERLAY);
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
@@ -2800,13 +2693,15 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(BINDWEED)), 40);
 			check(context.computeOnClient(mc -> ManaHud.previewTicks() == 0 && ManaHud.flashTicks() == 0), "a press that works shows no price");
 			context.getInput().pressKey(VeldarKeys.ABILITY);
-			context.waitFor(mc -> overlay(mc, SERPENT_HOTBAR_SLOT) > 0, 20);
+			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.BINDWEED_STOPPED)), 20);
 			singleplayer.getServer().runOnServer(server -> ManaService.set(singleplayer.getConnection().getServerPlayer(), 1200));
 			context.waitFor(mc -> Math.abs(ManaHud.shown() - 1200F / max) < 0.001F, 20);
 			context.getInput().pressKey(VeldarKeys.ABILITY);
-			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.BINDWEED_WAIT)), 20);
+			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(BINDWEED)), 20);
+			context.getInput().pressKey(VeldarKeys.ABILITY);
+			context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.BINDWEED_STOPPED)), 20);
 			check(context.computeOnClient(mc -> ManaHud.previewTicks() == 0 && ManaHud.flashTicks() == 0),
-				"Bindweed on cooldown shows only the wait sign");
+				"a repeated search has no flask cooldown quote");
 
 			// A neutral quote for another power still draws the ordinary preview.
 			context.runOnClient(mc -> ManaHud.quote(new PriceQuotePayload(600, PriceQuotePayload.COOLDOWN)));
@@ -2847,7 +2742,7 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 				&& shown.sign().number() == 1), 30);
 			check(context.computeOnClient(mc -> ClientSigns.get().stream().noneMatch(shown -> shown.sign().id().equals(BINDWEED))
 				&& ManaHud.flashTicks() == 0 && ManaHud.previewTicks() == 0), "the failed road debit clears the active sign and shows a refusal sign");
-			check(OVERLAY.isEmpty(), "Bindweed writes no action bar line for cooldown or failed payment: " + OVERLAY);
+			check(OVERLAY.isEmpty(), "Bindweed writes no action bar line for search or failed payment: " + OVERLAY);
 			guiShot(context, 854, 480, "bindweed_dry_sign");
 			context.waitTicks(35);
 		} finally {
@@ -3226,8 +3121,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(VeldarKeys.ARMOR);
 		context.waitFor(mc -> mc.player.getY() > beforeLeap + 0.1, 30);
 		check(lastReport(singleplayer).fired().equals(List.of(LEAP)), "Z fired Скок out of combat: " + lastReport(singleplayer));
-		check(singleplayer.getServer().computeOnServer(server -> !CooldownService.ready(singleplayer.getConnection().getServerPlayer(), LEAP)),
-			"and its cooldown runs");
+		check(singleplayer.getServer().computeOnServer(server -> CooldownService.ready(singleplayer.getConnection().getServerPlayer(), LEAP)),
+			"the leap starts no recast timer");
 
 		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
@@ -3302,9 +3197,6 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	}
 
 	// Where the HUD puts its n-th icon on the current window, by the design numbers (row 0 is the hotbar's item line)
-	private static String hudAt(Minecraft mc, int index, int row) {
-		return (mc.getWindow().getGuiScaledWidth() / 2 + 124 + 18 * index) + "," + (mc.getWindow().getGuiScaledHeight() - 19 - 18 * row);
-	}
 
 	// Positions of the items the armor HUD draws, extracted off-frame as the HUD pass would
 	private static List<String> hudIcons(Minecraft mc) {

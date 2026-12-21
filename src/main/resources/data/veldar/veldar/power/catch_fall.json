@@ -18,7 +18,6 @@
 		"bounce_base": 0.5,
 		"bounce_per_block": 0.03,
 		"bounce_max": 1.1,
-		"bounce_pause": 20,
 		"toss_extra": 20,
 		"toss_max": 120
 	},

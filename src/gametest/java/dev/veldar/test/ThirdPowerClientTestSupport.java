@@ -2,6 +2,7 @@ package dev.veldar.test;
 
 import java.nio.file.Files;
 
+import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -14,7 +15,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 
 import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
-import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.power.DispatchReport;
 
 @SuppressWarnings("UnstableApiUsage")
 final class ThirdPowerClientTestSupport {
@@ -40,13 +42,22 @@ final class ThirdPowerClientTestSupport {
 		throw new AssertionError("The command did not deliver " + name);
 	}
 
-	static void awaitCooldown(ClientGameTestContext context, TestSingleplayerContext world, String power) {
+	static void pressAndExpect(ClientGameTestContext context, TestSingleplayerContext world, KeyMapping key, String power) {
+		var report = pressPower(context, world, key);
+		check(report.fired().contains(Veldar.id(power)), "the bound key did not fire " + power + ": " + report.steps());
+	}
+
+	static DispatchReport pressPower(ClientGameTestContext context, TestSingleplayerContext world, KeyMapping key) {
+		var previous = world.getServer().computeOnServer(server ->
+			VeldarAttachments.runtime(world.getConnection().getServerPlayer()).lastReport());
+		context.getInput().pressKey(key);
 		for (int poll = 0; poll < 20; poll++) {
-			if (world.getServer().computeOnServer(server -> CooldownService.remainingTicks(
-				world.getConnection().getServerPlayer(), Veldar.id(power))) > 0) return;
+			var current = world.getServer().computeOnServer(server ->
+				VeldarAttachments.runtime(world.getConnection().getServerPlayer()).lastReport());
+			if (current != null && current != previous) return current;
 			context.waitTicks(2);
 		}
-		throw new AssertionError("The real H press did not start the cooldown for " + power);
+		throw new AssertionError("The bound key did not reach the power dispatcher");
 	}
 
 	static void stand(ClientGameTestContext context, TestSingleplayerContext world, BlockPos feet) {

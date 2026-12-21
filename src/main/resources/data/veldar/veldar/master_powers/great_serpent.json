@@ -15,8 +15,7 @@
 			"key": "x",
 			"priority": 20,
 			"min_stage": 2,
-			"cooldown": 160,
-			"mana": 6,
+			"mana": 8,
 			"mana_class": "road"
 		},
 		{
@@ -25,7 +24,6 @@
 			"key": "h",
 			"priority": 30,
 			"min_stage": 3,
-			"cooldown": 400,
 			"mana": 14,
 			"mana_class": "work"
 		}

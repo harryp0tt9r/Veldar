@@ -60,7 +60,7 @@ public class DripGameTest {
 		return p;
 	}
 
-	// A paid drop takes the share of the full reserve: 4% of 10 is 0.40, of 19 it is 0.76; the accounting has it
+	// A paid drop takes the share of the full reserve: 8% of 10 is 0.80, of 19 it is 1.52; the accounting has it
 	@GameTest
 	public void paidDropTakesAShare(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
@@ -68,15 +68,15 @@ public class DripGameTest {
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				ManaService.fill(p);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("paid"));
-				helper.assertValueEqual(ManaService.centi(p), 960, Component.literal("0.40 of 10"));
-				helper.assertValueEqual(ManaStats.spentCenti(p.getUUID(), HEAVY_HIT), 40L, Component.literal("accounting"));
+				helper.assertValueEqual(ManaService.centi(p), 920, Component.literal("0.80 of 10"));
+				helper.assertValueEqual(ManaStats.spentCenti(p.getUUID(), HEAVY_HIT), 80L, Component.literal("accounting"));
 				helper.assertFalse(DripService.isWeak(p, HEAVY_HIT), "still full strength");
 				helper.assertTrue(CooldownService.ready(p, HEAVY_HIT), "a drop never starts a cooldown");
 
 				p.getInventory().setItem(20, ManaTestUtil.tiered(helper, "dry_wind", p.nameAndId(), 1, 3));
 				ManaService.fill(p);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("paid at reserve 19"));
-				helper.assertValueEqual(ManaService.centi(p), 1824, Component.literal("0.76 of 19"));
+				helper.assertValueEqual(ManaService.centi(p), 1748, Component.literal("1.52 of 19"));
 				// Another trigger of another power: the Подхват's two landings, 5% and 9%
 				ManaService.fill(p);
 				ManaService.drip(p, CATCH_FALL, "landing_small");
@@ -91,7 +91,7 @@ public class DripGameTest {
 		helper.succeed();
 	}
 
-	// Never below the line: 500 drops from a full flask pay 17 times (to 3.20) and then stop, whatever comes after
+	// Never below the line: 500 drops from a full flask pay twice (to 8.40) and then stop, whatever comes after
 	@GameTest
 	public void neverBelowTheLine(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
@@ -99,18 +99,18 @@ public class DripGameTest {
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				ManaService.fill(p);
 				int line = DripService.line(p);
-				helper.assertValueEqual(line, 300, Component.literal("30% of 10"));
+				helper.assertValueEqual(line, 800, Component.literal("the Tocsin floor of eight"));
 				int paid = 0;
 				int lowest = ManaService.centi(p);
 				for (int i = 0; i < 500; i++) {
 					if (ManaService.drip(p, HEAVY_HIT, HIT) == Result.PAID) paid++;
 					lowest = Math.min(lowest, ManaService.centi(p));
 				}
-				helper.assertValueEqual(paid, 17, Component.literal("paid drops"));
-				helper.assertValueEqual(ManaService.centi(p), 320, Component.literal("the last paid drop leaves 3.20"));
+				helper.assertValueEqual(paid, 2, Component.literal("paid drops"));
+				helper.assertValueEqual(ManaService.centi(p), 840, Component.literal("the last paid drop leaves 8.40"));
 				helper.assertTrue(lowest >= line, "the Ether went to " + lowest + ", under the line " + line);
 				helper.assertTrue(DripService.isWeak(p, HEAVY_HIT), "weak from the first refused drop");
-				helper.assertValueEqual(ManaStats.spentCenti(p.getUUID(), HEAVY_HIT), 680L, Component.literal("only the paid ones counted"));
+				helper.assertValueEqual(ManaStats.spentCenti(p.getUUID(), HEAVY_HIT), 160L, Component.literal("only the paid ones counted"));
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -119,28 +119,28 @@ public class DripGameTest {
 	}
 
 	/**
-	 * Hysteresis: weak at the first refused drop, full again only at the line plus 10% of the reserve (4.00 here), however
-	 * close to the line the Ether hovers. A passive that pays at 3.40 and is refused at 3.39 would flicker; this one does
-	 * not: from 3.20 up to 3.99 every drop is refused, and the first paid one is at 4.00 or more.
+	 * Hysteresis: weak at the first refused drop, full again only at the line plus 10% of the reserve (9.00 here), however
+	 * close to the line the Ether hovers. A passive that pays at 8.80 and is refused at 8.79 would flicker; this one does
+	 * not: from 8.40 up to 8.99 every drop is refused, and the first paid one is at 9.00 or more.
 	 */
 	@GameTest
 	public void wakesAtLinePlusTenPercent(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = wearer(helper);
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
-				ManaService.set(p, 320);
-				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("3.20 - 0.40 is under the line"));
+				ManaService.set(p, 840);
+				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("8.40 - 0.80 is under the line"));
 				helper.assertTrue(DripService.isWeak(p, HEAVY_HIT), "weak");
 				helper.assertValueEqual(DripService.wakeMargin(p), 100, Component.literal("10% of 10"));
-				for (int centi = 321; centi < 400; centi++) {
+				for (int centi = 841; centi < 900; centi++) {
 					ManaService.set(p, centi);
 					helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("still weak at " + centi));
 					helper.assertValueEqual(ManaService.centi(p), centi, Component.literal("nothing taken while weak at " + centi));
 				}
-				ManaService.set(p, 400);
+				ManaService.set(p, 900);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("awake at the line plus 10%"));
 				helper.assertFalse(DripService.isWeak(p, HEAVY_HIT), "full again");
-				helper.assertValueEqual(ManaService.centi(p), 360, Component.literal("and paid"));
+				helper.assertValueEqual(ManaService.centi(p), 820, Component.literal("and paid"));
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -150,14 +150,14 @@ public class DripGameTest {
 
 	/**
 	 * A hundred seconds of regeneration against a drop every second: the passive is never paid again before the Ether is at
-	 * 4.00 after a refusal, and it flips to weak and back only a few times (a flat 3.00 line would flip every five seconds).
+	 * 9.00 after a refusal, and it flips to weak and back only a few times (a flat 8.00 line would flip every five seconds).
 	 */
 	@GameTest
 	public void noFlickerOverTime(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = wearer(helper);
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
-				ManaService.set(p, 330);
+				ManaService.set(p, 830);
 				Result last = Result.PAID;
 				int flips = 0;
 				for (int second = 0; second < 100; second++) {
@@ -165,13 +165,13 @@ public class DripGameTest {
 					int before = ManaService.centi(p);
 					Result now = ManaService.drip(p, HEAVY_HIT, HIT);
 					if (last == Result.WEAK && now == Result.PAID) {
-						helper.assertTrue(before >= 400, "a weak passive woke at " + before + ", under the line plus 10%");
+						helper.assertTrue(before >= 900, "a weak passive woke at " + before + ", under the line plus 10%");
 					}
 					if (now != last) flips++;
 					last = now;
-					helper.assertTrue(ManaService.centi(p) >= 300 || now == Result.WEAK && before < 300, "the drop took the Ether under the line");
+					helper.assertTrue(ManaService.centi(p) >= 800 || now == Result.WEAK && before < 800, "the drop took the Ether under the line");
 				}
-				// 100 s at 0.08 a second against drops of 0.40: an awake passive pays two or three times per 13 s weak spell
+				// 100 s at 0.08 a second against drops of 0.80: an awake passive pays once per 13 s weak spell
 				helper.assertTrue(flips <= 25, "flips: " + flips);
 				helper.assertTrue(flips >= 4, "the run did go weak and awake more than once: " + flips);
 			} finally {
@@ -182,9 +182,7 @@ public class DripGameTest {
 	}
 
 	/**
-	 * The remainder rule raises the line: with the Калитка (12) ready in the loadout and a reserve of 19, the line is 12
-	 * and not 30% of 19 (5.70). A drop of 0.76 is refused at 12.50; at 12.76 it is still refused, since the passive is weak
-	 * until the Ether is at the line plus 10% of the reserve (13.90), and at 13.91 it is paid.
+	 * The Калитка raises the line to eighteen, higher than the Tocsin price or the reserve share.
 	 */
 	@GameTest
 	public void remainderRuleRaisesTheLine(GameTestHelper helper) {
@@ -192,17 +190,18 @@ public class DripGameTest {
 			FakePlayer p = wearer(helper);
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				p.getInventory().setItem(20, ManaTestUtil.tiered(helper, "dry_wind", p.nameAndId(), 1, 3));
-				helper.assertValueEqual(DripService.line(p), 570, Component.literal("30% of 19 without an event"));
+				helper.assertValueEqual(DripService.line(p), 800, Component.literal("the Tocsin floor of eight"));
+				ChillTestUtil.credits(p, 40);
 				p.setItemSlot(EquipmentSlot.HEAD, ManaTestUtil.guestMaster(helper, p, "night_hag", 2));
-				helper.assertValueEqual(DripService.line(p), 1200, Component.literal("the Калитка's 12"));
-				ManaService.set(p, 1250);
-				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("12.50 - 0.76 is under 12"));
-				ManaService.set(p, 1276);
-				// The flag is weak: it wakes at 12 + 1.9
+				helper.assertValueEqual(DripService.line(p), 1800, Component.literal("the Калитка's 18"));
+				ManaService.set(p, 1850);
+				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("18.50 - 4.72 is under 18"));
+				ManaService.set(p, 2272);
+				// The flag is weak: it wakes at 18 + 5.9
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("weak until the margin"));
-				ManaService.set(p, 1391);
-				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("awake at 12 + 10% of 19"));
-				helper.assertValueEqual(ManaService.centi(p), 1391 - 76, Component.literal("paid"));
+				ManaService.set(p, 2391);
+				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("awake at 18 + 10% of 59"));
+				helper.assertValueEqual(ManaService.centi(p), 2391 - 472, Component.literal("paid"));
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -220,37 +219,37 @@ public class DripGameTest {
 		TestUtil.withMasters(helper, () -> {
 			FakePlayer p = wearer(helper);
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
-				helper.assertValueEqual(DripService.line(p), 300, Component.literal("the line"));
-				// 3.40 - 0.40 is exactly 3.00
-				ManaService.set(p, 340);
+				helper.assertValueEqual(DripService.line(p), 800, Component.literal("the line"));
+				// 8.80 - 0.80 is exactly 8.00
+				ManaService.set(p, 880);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("exactly on the line is paid"));
-				helper.assertValueEqual(ManaService.centi(p), 300, Component.literal("and taken"));
+				helper.assertValueEqual(ManaService.centi(p), 800, Component.literal("and taken"));
 				helper.assertFalse(DripService.isWeak(p, HEAVY_HIT), "full");
-				// 3.39 - 0.40 is one hundredth under
-				ManaService.set(p, 339);
+				// 8.79 - 0.80 is one hundredth under
+				ManaService.set(p, 879);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("one hundredth under the line is refused"));
-				helper.assertValueEqual(ManaService.centi(p), 339, Component.literal("and nothing taken"));
+				helper.assertValueEqual(ManaService.centi(p), 879, Component.literal("and nothing taken"));
 				helper.assertTrue(DripService.isWeak(p, HEAVY_HIT), "weak");
-				// The wake: 3.00 + 1.00
-				ManaService.set(p, 399);
+				// The wake: 8.00 + 1.00
+				ManaService.set(p, 899);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("one hundredth under the wake"));
-				ManaService.set(p, 400);
+				ManaService.set(p, 900);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("on the wake"));
 				helper.assertFalse(DripService.isWeak(p, HEAVY_HIT), "the flag is gone");
-				helper.assertValueEqual(ManaService.centi(p), 360, Component.literal("and paid"));
+				helper.assertValueEqual(ManaService.centi(p), 820, Component.literal("and paid"));
 
-				// The pass: a second adds 0.08, so 3.91 + 0.08 is 3.99 and 3.92 + 0.08 is 4.00
+				// The pass: a second adds 0.08, so 8.91 + 0.08 is 8.99 and 8.92 + 0.08 is 9.00
 				ManaService.set(p, 100);
 				ManaService.drip(p, HEAVY_HIT, HIT);
 				helper.assertTrue(DripService.isWeak(p, HEAVY_HIT), "weak at 1.00");
-				ManaService.set(p, 391);
+				ManaService.set(p, 891);
 				rig.second(p);
-				helper.assertValueEqual(ManaService.centi(p), 399, Component.literal("one second"));
-				helper.assertTrue(DripService.isWeak(p, HEAVY_HIT), "3.99 is still weak in the pass");
-				ManaService.set(p, 392);
+				helper.assertValueEqual(ManaService.centi(p), 899, Component.literal("one second"));
+				helper.assertTrue(DripService.isWeak(p, HEAVY_HIT), "8.99 is still weak in the pass");
+				ManaService.set(p, 892);
 				rig.second(p);
-				helper.assertValueEqual(ManaService.centi(p), 400, Component.literal("one second"));
-				helper.assertFalse(DripService.isWeak(p, HEAVY_HIT), "4.00 wakes in the pass");
+				helper.assertValueEqual(ManaService.centi(p), 900, Component.literal("one second"));
+				helper.assertFalse(DripService.isWeak(p, HEAVY_HIT), "9.00 wakes in the pass");
 			} finally {
 				ManaTestUtil.done(p);
 			}
@@ -312,15 +311,15 @@ public class DripGameTest {
 				p.setItemSlot(EquipmentSlot.CHEST, ManaTestUtil.guestMaster(helper, p, "iron_heart", 1));
 				c.sent();
 				CueLog.heard(p);
-				ManaService.set(p, 320);
+				ManaService.set(p, 850);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("falls weak"));
 				helper.assertValueEqual(CueLog.heard(p), List.of(Cue.NOT_ENOUGH), Component.literal("the cue"));
 				helper.assertValueEqual(overlays(c.sent()), List.of(), Component.literal("and no line"));
 
 				// Awake and weak again within the hour: silent
-				ManaService.set(p, 400);
+				ManaService.set(p, 900);
 				helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.PAID, Component.literal("awake"));
-				ManaService.set(p, 320);
+				ManaService.set(p, 850);
 				c.sent();
 				CueLog.heard(p);
 				wall[0] += 3_599_999L;
@@ -328,9 +327,9 @@ public class DripGameTest {
 				helper.assertValueEqual(CueLog.heard(p), List.of(), Component.literal("no second cue within the hour"));
 
 				// An hour after the first
-				ManaService.set(p, 400);
+				ManaService.set(p, 900);
 				ManaService.drip(p, HEAVY_HIT, HIT);
-				ManaService.set(p, 320);
+				ManaService.set(p, 850);
 				c.sent();
 				CueLog.heard(p);
 				wall[0] += 1L;
@@ -402,10 +401,10 @@ public class DripGameTest {
 			FakePlayer p = wearer(helper);
 			try (ManaTestUtil.Rig rig = new ManaTestUtil.Rig()) {
 				// A line of 50% and a wake of 20%
-				TestUtil.withTable(table -> rules(table, new PowerRules(2, 0.75, 0.60, 200, 0.50, 0.20, true, true)), () -> {
+				TestUtil.withTable(table -> rules(table, new PowerRules(2, 0.75, 0.60, 200, 0.50, 0.20, true, false)), () -> {
 					helper.assertValueEqual(DripService.line(p), 500, Component.literal("50% of 10"));
 					ManaService.set(p, 530);
-					helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("5.30 - 0.40 is under 5.00"));
+					helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("5.30 - 0.80 is under 5.00"));
 					ManaService.set(p, 699);
 					helper.assertValueEqual(ManaService.drip(p, HEAVY_HIT, HIT), Result.WEAK, Component.literal("weak under 5 + 2"));
 					ManaService.set(p, 700);
@@ -449,7 +448,7 @@ public class DripGameTest {
 				for (int i = 0; i < 10; i++) ManaService.drip(p, HEAVY_HIT, HIT);
 				helper.assertValueEqual(rig.sent.size(), 1, Component.literal("ten drops in one tick: one payload"));
 				helper.assertTrue(rig.sent.getFirst().payload().spent(), "flagged spent");
-				helper.assertValueEqual(rig.sent.getFirst().payload().centi(), 960, Component.literal("the first drop's Ether"));
+				helper.assertValueEqual(rig.sent.getFirst().payload().centi(), 920, Component.literal("the first drop's Ether"));
 				rig.second(p);
 				helper.assertValueEqual(rig.sent.size(), 2, Component.literal("the rest go out in the next second"));
 				helper.assertTrue(rig.sent.get(1).payload().spent(), "that one is flagged spent too");
@@ -517,10 +516,10 @@ public class DripGameTest {
 				helper.assertTrue(DripService.isWeak(p, HEAVY_HIT), "weak");
 				for (int i = 0; i < 3; i++) rig.second(p);
 				helper.assertValueEqual(ManaStats.weakTicks(p.getUUID(), HEAVY_HIT), 60L, Component.literal("three weak seconds"));
-				// The climb to 4.00 wakes it in the pass, with no drop
-				ManaService.set(p, 392);
+				// The climb to 9.00 wakes it in the pass, with no drop
+				ManaService.set(p, 892);
 				rig.second(p);
-				helper.assertValueEqual(ManaService.centi(p), 400, Component.literal("one second adds 0.08"));
+				helper.assertValueEqual(ManaService.centi(p), 900, Component.literal("one second adds 0.08"));
 				helper.assertFalse(DripService.isWeak(p, HEAVY_HIT), "awake by the pass");
 				long counted = ManaStats.weakTicks(p.getUUID(), HEAVY_HIT);
 				rig.second(p);

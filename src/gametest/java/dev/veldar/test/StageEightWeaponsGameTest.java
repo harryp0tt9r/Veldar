@@ -187,7 +187,7 @@ public class StageEightWeaponsGameTest {
 				helper.assertTrue(report.chat().isEmpty(), "no chat text");
 				helper.assertTrue(SignService.has(player, Census.POWER.withSuffix("_applied")), "success uses a sign");
 				helper.assertValueEqual(ManaService.centi(player), full - 2000, "H costs 20 Ether");
-				helper.assertValueEqual(CooldownService.remainingTicks(player, Census.POWER), 400, "H starts a 20-second cooldown");
+				helper.assertValueEqual(CooldownService.remainingTicks(player, Census.POWER), 0, "H has no recast lock");
 				helper.assertValueEqual(Drought.activeStacks(center), 2, "the aimed mob counts toward the limit");
 				for (Zombie neighbor : neighbors.subList(0, 7)) {
 					helper.assertValueEqual(Drought.activeStacks(neighbor), 2, "the closest same-species mobs receive stacks");
@@ -224,14 +224,14 @@ public class StageEightWeaponsGameTest {
 				Atonement.tag(player, bow, arrow);
 				int before = ManaService.centi(player);
 				Atonement.impact(arrow, impact, null);
-				helper.assertValueEqual(ManaService.centi(player), before - 300, Component.literal("field cost"));
+				helper.assertValueEqual(ManaService.centi(player), before - 500, Component.literal("field cost"));
 				Atonement.impact(arrow, impact, null);
-				helper.assertValueEqual(ManaService.centi(player), before - 300, Component.literal("one impact can purchase a field"));
+				helper.assertValueEqual(ManaService.centi(player), before - 500, Component.literal("one impact can purchase a field"));
 				helper.assertTrue(SignService.has(player, Atonement.POWER.withSuffix("_field")), "field sign");
 				KeyPressHandler.handle(player, PowerKey.H);
 				Atonement.tag(player, bow, arrow);
 				Atonement.impact(arrow, impact, null);
-				helper.assertValueEqual(ManaService.centi(player), before - 300, Component.literal("switch off does not charge"));
+				helper.assertValueEqual(ManaService.centi(player), before - 500, Component.literal("switch off does not charge"));
 			} finally {
 				connected.leave();
 			}
@@ -295,7 +295,7 @@ public class StageEightWeaponsGameTest {
 				player.setItemSlot(impactHand, bow);
 			}
 			Atonement.impact(shot, helper.absoluteVec(new Vec3(5.5, 2, 1.5)), null);
-			helper.assertValueEqual(ManaService.centi(player), before - 300, "each new field costs three Ether");
+			helper.assertValueEqual(ManaService.centi(player), before - 500, "each new field costs three Ether");
 			tickAtonement(helper);
 			helper.assertValueEqual(incoming.stream().filter(arrow -> !arrow.getDeltaMovement().equals(velocity)).count(), expectedDeflections,
 				"the field keeps the deflection limit for " + launchHand + " at impact in " + impactHand);
@@ -328,17 +328,17 @@ public class StageEightWeaponsGameTest {
 				full(player);
 				Vec3 velocity = first.getDeltaMovement();
 				Vec3 impact = helper.absoluteVec(new Vec3(5.5, 2, 1.5));
-				ManaService.set(player, 299);
+				ManaService.set(player, 499);
 				shot.snapTo(impact);
 				shot.setDeltaMovement(0, -2, 0);
 				shot.tick();
 				tickAtonement(helper);
-				helper.assertValueEqual(ManaService.centi(player), 299, "shortfall debits nothing");
+				helper.assertValueEqual(ManaService.centi(player), 499, "shortfall debits nothing");
 				helper.assertTrue(first.getDeltaMovement().equals(velocity), "without Ether there is no field");
 				helper.assertTrue(SignService.has(player, Atonement.POWER.withSuffix("_refused")), "shortfall appears in the sign row");
 				shot.discard();
 
-				ManaService.set(player, 300);
+				ManaService.set(player, 500);
 				shot = shoot(helper, player, bow);
 				shot.snapTo(impact);
 				shot.setDeltaMovement(0, -2, 0);
@@ -352,10 +352,12 @@ public class StageEightWeaponsGameTest {
 				first.setDeltaMovement(velocity);
 				second.setDeltaMovement(velocity);
 				tickAtonement(helper);
-				tickAtonement(helper);
 				int deflected = (first.getDeltaMovement().equals(velocity) ? 0 : 1)
 					+ (second.getDeltaMovement().equals(velocity) ? 0 : 1);
-				helper.assertValueEqual(deflected, 1, "only one of two incoming mob shots can be deflected in the same tick");
+				helper.assertValueEqual(deflected, 1, "one offhand deflection per pass");
+				tickAtonement(helper);
+				helper.assertFalse(first.getDeltaMovement().equals(velocity), "the first projectile was deflected");
+				helper.assertFalse(second.getDeltaMovement().equals(velocity), "the next pass can deflect the second projectile");
 				helper.assertTrue(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Atonement.POWER), "H works in the off hand");
 				helper.assertFalse(SignService.has(player, Atonement.POWER.withSuffix("_field")), "switching off clears the field");
 				helper.assertTrue(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Atonement.POWER), "H enables it again");
@@ -506,20 +508,19 @@ public class StageEightWeaponsGameTest {
 			try {
 				player.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "snake_tongue", player.nameAndId(), 3));
 				full(player);
-				ManaService.set(player, 800);
+				ManaService.set(player, 1000);
 				var refused = KeyPressHandler.handle(player, PowerKey.X);
 				helper.assertTrue(refused.outcome(Adder.POWER).orElseThrow() == DispatchReport.Outcome.REMAINDER,
-					"eight Ether would leave nothing for the switched-on reaction");
-				helper.assertValueEqual(ManaService.centi(player), 800, Component.literal("no money taken for a refusal"));
-				ManaService.set(player, 1100);
-				helper.assertTrue(KeyPressHandler.handle(player, PowerKey.X).fired().contains(Adder.POWER), "at eleven Ether the charge fits");
-				helper.assertValueEqual(ManaService.centi(player), 300, Component.literal("one field remains affordable"));
-				CooldownService.resetAll(player);
+					"ten Ether would leave nothing for the switched-on reaction");
+				helper.assertValueEqual(ManaService.centi(player), 1000, Component.literal("no money taken for a refusal"));
+				ManaService.set(player, 1500);
+				helper.assertTrue(KeyPressHandler.handle(player, PowerKey.X).fired().contains(Adder.POWER), "at fifteen Ether the charge fits");
+				helper.assertValueEqual(ManaService.centi(player), 500, Component.literal("one field remains affordable"));
 				helper.assertTrue(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Atonement.POWER), "H switches the reaction off");
-				helper.assertValueEqual(ManaService.centi(player), 300, Component.literal("switching remains free"));
-				ManaService.set(player, 800);
+				helper.assertValueEqual(ManaService.centi(player), 500, Component.literal("switching remains free"));
+				ManaService.set(player, 1000);
 				helper.assertTrue(KeyPressHandler.handle(player, PowerKey.X).fired().contains(Adder.POWER), "a switched-off reaction keeps no Ether");
-				helper.assertValueEqual(ManaService.centi(player), 0, Component.literal("the single charge spends eight"));
+				helper.assertValueEqual(ManaService.centi(player), 0, Component.literal("the single charge spends ten"));
 			} finally {
 				connection.leave();
 			}
@@ -634,9 +635,9 @@ public class StageEightWeaponsGameTest {
 				full(owner);
 				killRisen(helper, owner);
 				owner.setHealth(10);
-				ManaService.set(owner, 600);
+				ManaService.set(owner, 800);
 				tickOnceHuman(helper);
-				helper.assertValueEqual(owner.getHealth(), 14F, "base Mercy can use the last six Ether");
+				helper.assertValueEqual(owner.getHealth(), 14F, "base Mercy can use the last eight Ether");
 				helper.assertValueEqual(ManaService.centi(owner), 0, "base Mercy has no reserve floor");
 				world.setGameTime(now + 60);
 				tune(helper, "windfall", "once_human_mercy_reserve");
@@ -645,24 +646,20 @@ public class StageEightWeaponsGameTest {
 				owner.setHealth(10);
 				ally.setHealth(5);
 				int floor = (ManaService.maxCenti(owner) + 9) / 10;
-				ManaService.set(owner, 599 + floor);
+				ManaService.set(owner, 799 + floor);
 				tickOnceHuman(helper);
 				helper.assertValueEqual(souls(owner), 3, "unaffordable Mercy keeps its soul");
 				helper.assertValueEqual(ally.getHealth(), 5F, "unaffordable Mercy leaves the ally alone");
-				ManaService.set(owner, 600 + floor);
+				ManaService.set(owner, 800 + floor);
 				CombatClock.start(owner);
 				tickOnceHuman(helper);
 				helper.assertValueEqual(souls(owner), 3, "combat silences the healer");
 				CombatClock.clear(owner);
 				tickOnceHuman(helper);
 				helper.assertValueEqual(ally.getHealth(), 9F, "Mercy chooses the lower health percentage");
-				helper.assertValueEqual(ManaService.centi(owner), floor, "Mercy spends six Ether at the exact floor");
+				helper.assertValueEqual(ManaService.centi(owner), floor, "Mercy spends eight Ether at the exact floor");
 				helper.assertValueEqual(souls(owner), 2, "Mercy spends one soul");
 				ManaService.fill(owner);
-				world.setGameTime(now + 119);
-				tickOnceHuman(helper);
-				helper.assertValueEqual(souls(owner), 2, "Mercy waits its full three seconds");
-				world.setGameTime(now + 120);
 				CombatClock.start(ally);
 				tickOnceHuman(helper);
 				helper.assertValueEqual(owner.getHealth(), 14F, "Mercy can heal its owner and skips an ally in combat");
@@ -718,28 +715,27 @@ public class StageEightWeaponsGameTest {
 				ward.removeAttached(VeldarAttachments.EDGE);
 				ward.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
 				ward.damageCooldownTime = 0;
-				ManaService.set(owner, 799);
+				ManaService.set(owner, 1599);
 				helper.assertTrue(ServerLivingEntityEvents.ALLOW_DEATH.invoker().allowDeath(ward,
-					level.damageSources().generic(), 20), "799 centi-Ether is insufficient");
+					level.damageSources().generic(), 20), "1599 centi-Ether is insufficient");
 				helper.assertValueEqual(souls(owner), 2, "an unaffordable rescue keeps both souls");
-				ManaService.set(owner, 800);
+				ManaService.set(owner, 1600);
 				CombatClock.start(ward);
 				helper.assertTrue(ServerLivingEntityEvents.ALLOW_DEATH.invoker().allowDeath(ward,
 					level.damageSources().generic(), 20), "combat on the ward disables Return");
 				CombatClock.clear(ward);
 				ward.hurtServer(level, level.damageSources().generic(), 20);
 				helper.assertValueEqual(ward.getHealth(), 2F, "Return raises the ward to one heart");
-				helper.assertValueEqual(ManaService.centi(owner), 0, "Return may use the last eight Ether");
+				helper.assertValueEqual(ManaService.centi(owner), 0, "Return may use the last sixteen Ether");
 				helper.assertTrue(ward.getOffhandItem().is(Items.TOTEM_OF_UNDYING), "Return keeps the totem");
-				helper.assertValueEqual(ward.getAttached(VeldarAttachments.SOUL_RETURN_END), level.getGameTime() + 12_000,
-					"the ten-minute lock is stored on the ward");
-				helper.assertFalse(owner.hasAttached(VeldarAttachments.SOUL_RETURN_END), "the owner has no Return lock");
+				helper.assertFalse(ward.hasAttached(VeldarAttachments.SOUL_RETURN_END), "no lock is written");
+				ward.setAttached(VeldarAttachments.SOUL_RETURN_END, level.getGameTime() + 12_000);
 				full(owner);
 				killRisen(helper, owner);
 				killRisen(helper, owner);
-				helper.assertTrue(ServerLivingEntityEvents.ALLOW_DEATH.invoker().allowDeath(ward,
-					level.damageSources().generic(), 20), "the ward's lock prevents a repeat rescue");
-				helper.assertValueEqual(souls(owner), 2, "the ward's lock preserves both new souls");
+				helper.assertFalse(ServerLivingEntityEvents.ALLOW_DEATH.invoker().allowDeath(ward,
+					level.damageSources().generic(), 20), "an old saved lock cannot prevent a second rescue");
+				helper.assertValueEqual(souls(owner), 0, "the repeat used both new souls");
 			} finally {
 				CombatClock.clear(ward);
 				source.leave();
@@ -784,8 +780,8 @@ public class StageEightWeaponsGameTest {
 				var vow = KeyPressHandler.handle(owner, PowerKey.H);
 				helper.assertTrue(vow.fired().contains(Surety.POWER), "H pledges the ally: " + vow.steps());
 				helper.assertTrue(Surety.protecting(ward), "the live vow reserves the ally's rescue");
-				int afterVow = beforeVow - 1200;
-				helper.assertValueEqual(ManaService.centi(owner), afterVow, "the vow costs twelve Ether on placement");
+				int afterVow = beforeVow - 2400;
+				helper.assertValueEqual(ManaService.centi(owner), afterVow, "the vow costs twenty-four Ether on placement");
 
 				owner.setHealth(11);
 				ward.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
@@ -807,7 +803,7 @@ public class StageEightWeaponsGameTest {
 				ward.setHealth(1);
 				ward.hurtServer(level, level.damageSources().generic(), 20);
 				helper.assertValueEqual(ward.getHealth(), 2F, Component.literal("Return healed the dying ally"));
-				helper.assertValueEqual(ManaService.centi(owner), afterVow - 800, Component.literal("one Ether charge"));
+				helper.assertValueEqual(ManaService.centi(owner), afterVow - 1600, Component.literal("one Ether charge"));
 				helper.assertFalse(SignService.has(owner, OnceHuman.POWER), "both souls were consumed atomically");
 			} finally {
 				first.discard();

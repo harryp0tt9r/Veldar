@@ -157,7 +157,9 @@ public final class Surety implements PowerEffect {
 			: eligible(owner, ward);
 		if (!protectedWard || CombatClock.inCombat(owner) || owner.distanceToSqr(ward) > RESCUE_REACH * RESCUE_REACH
 			|| !Float.isFinite(amount)) return false;
-		float cost = Math.clamp(amount * .5F, 1, 12);
+		var entry = LoadoutService.sounding(owner, POWER);
+		float scale = entry == null ? 1F : entry.power().param("surety_health_cost_scale", 1F);
+		float cost = Math.max(1, Math.clamp(amount * .5F, 1, 12) * scale);
 		if (owner.getHealth() <= cost + 1) return false;
 
 		end(vow);

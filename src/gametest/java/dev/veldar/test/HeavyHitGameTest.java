@@ -83,7 +83,7 @@ public class HeavyHitGameTest {
 	}
 
 	/**
-	 * A zombie's blow of 8 on a wearer is cut by a quarter, 2, and he takes 6; the drop costs 0.40 of the 10 and is counted;
+	 * A zombie's blow of 8 on a wearer is cut by a quarter, 2, and he takes 6; the drop costs 0.80 of the 10 and is counted;
 	 * the cut is rust-red dust on the chest and a quiet chain (volume 0.5, about 8 blocks), and he has no vanilla effect.
 	 */
 	@GameTest
@@ -94,8 +94,8 @@ public class HeavyHitGameTest {
 				Zombie zombie = s.zombie(8.0);
 				s.wearer.sent();
 				assertTaken(helper, blow(s, zombie), 6.0F, "8 cut by a quarter");
-				helper.assertValueEqual(ManaService.centi(w), 960, Component.literal("a drop of 0.40 paid"));
-				helper.assertValueEqual(ManaStats.spentCenti(w.getUUID(), HEAVY_HIT), 40L, Component.literal("and counted"));
+				helper.assertValueEqual(ManaService.centi(w), 920, Component.literal("a drop of 0.80 paid"));
+				helper.assertValueEqual(ManaStats.spentCenti(w.getUUID(), HEAVY_HIT), 80L, Component.literal("and counted"));
 				helper.assertTrue(CooldownService.ready(w, HEAVY_HIT), "no cooldown of its own");
 				List<Object> sent = s.wearer.sent();
 				List<ClientboundLevelParticlesPacket> dust = TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class).stream()
@@ -147,7 +147,7 @@ public class HeavyHitGameTest {
 				s.now += 30;
 				zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(12.0);
 				assertTaken(helper, blow(s, zombie), 9.0F, "12 cut by exactly 3");
-				s.now += 30;
+				ManaService.fill(s.w());
 				zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(12.4);
 				assertTaken(helper, blow(s, zombie), 9.4F, "12.4 cut by the cap, not by a quarter of 12.4");
 			}
@@ -169,7 +169,7 @@ public class HeavyHitGameTest {
 				helper.assertValueEqual(ManaService.centi(w), 1000, Component.literal("nothing paid under the threshold"));
 				zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(3.0);
 				assertTaken(helper, blow(s, zombie), 2.25F, "3 itself is cut: 0.75 off");
-				helper.assertValueEqual(ManaService.centi(w), 960, Component.literal("and paid for; the refused hit before it did not lock"));
+				helper.assertValueEqual(ManaService.centi(w), 920, Component.literal("and paid for; the refused hit before it did not lock"));
 
 				s.now += 30;
 				w.getAttribute(Attributes.ARMOR).setBaseValue(8.0);
@@ -189,24 +189,16 @@ public class HeavyHitGameTest {
 		helper.succeed();
 	}
 
-	/**
-	 * Once in 30 ticks per wearer: the second blow at once and at tick 29 is whole, at tick 30 it is cut again and paid for.
-	 * A refused cut (weak) sets no lock.
-	 */
 	@GameTest
-	public void theLockHoldsThirtyTicks(GameTestHelper helper) {
+	public void consecutiveCutsUseEtherUntilTheReactionFloor(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Zombie zombie = s.zombie(8.0);
 				assertTaken(helper, blow(s, zombie), 6.0F, "the first is cut");
-				assertTaken(helper, blow(s, zombie), 8.0F, "at once: locked");
-				s.now += 29;
-				assertTaken(helper, blow(s, zombie), 8.0F, "29 ticks later: still locked");
-				helper.assertValueEqual(ManaService.centi(w), 960, Component.literal("only the one cut was paid"));
-				s.now += 1;
-				assertTaken(helper, blow(s, zombie), 6.0F, "30 ticks after the cut: cut again");
-				helper.assertValueEqual(ManaService.centi(w), 920, Component.literal("and paid again"));
+				assertTaken(helper, blow(s, zombie), 6.0F, "the next is cut in the same tick");
+				assertTaken(helper, blow(s, zombie), 8.0F, "the third would cross the Tocsin reserve");
+				helper.assertValueEqual(ManaService.centi(w), 840, "two cuts were paid for");
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -223,14 +215,14 @@ public class HeavyHitGameTest {
 			try (RescueScene s = guestScene(helper)) {
 				ServerPlayer w = s.w();
 				Zombie zombie = s.zombie(8.0);
-				ManaService.set(w, 320);
+				ManaService.set(w, 879);
 				assertTaken(helper, blow(s, zombie), 8.0F, "weak: whole");
-				helper.assertValueEqual(ManaService.centi(w), 320, Component.literal("nothing paid"));
+				helper.assertValueEqual(ManaService.centi(w), 879, Component.literal("nothing paid"));
 				helper.assertTrue(DripService.isWeak(w, HEAVY_HIT), "weak");
 				helper.assertValueEqual(ManaStats.spentCenti(w.getUUID(), HEAVY_HIT), 0L, Component.literal("nothing counted"));
-				ManaService.set(w, 400);
+				ManaService.set(w, 900);
 				assertTaken(helper, blow(s, zombie), 6.0F, "awake at the line plus 10%: cut at once, the weak hit set no lock");
-				helper.assertValueEqual(ManaService.centi(w), 360, Component.literal("paid"));
+				helper.assertValueEqual(ManaService.centi(w), 820, Component.literal("paid"));
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -262,7 +254,7 @@ public class HeavyHitGameTest {
 				Wolf wolf = s.spawn(EntityTypes.WOLF);
 				wolf.tame(enemy);
 				assertTaken(helper, taken(s, s.level.damageSources().mobAttack(wolf), 8.0F), 6.0F, "a tamed wolf is a mob: its bite is cut");
-				helper.assertValueEqual(ManaService.centi(w), 960, Component.literal("and paid for"));
+				helper.assertValueEqual(ManaService.centi(w), 920, Component.literal("and paid for"));
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -284,11 +276,11 @@ public class HeavyHitGameTest {
 				helper.assertTrue(w.getLastDamageSource().is(DamageTypes.SPEAR), "it is typed spear: " + w.getLastDamageSource().getMsgId());
 				s.now += 30;
 				assertTaken(helper, taken(s, RescueScene.typed(s.level, DamageTypes.MACE_SMASH, zombie), 8.0F), 6.0F, "a mob's mace smash");
-				helper.assertValueEqual(ManaService.centi(w), 1000 - 2 * 40, Component.literal("two cuts paid"));
+				helper.assertValueEqual(ManaService.centi(w), 1000 - 2 * 80, Component.literal("two cuts paid"));
 				s.now += 30;
 				assertTaken(helper, taken(s, RescueScene.typed(s.level, DamageTypes.SPEAR, enemy), 8.0F), 8.0F, "a player's spear");
 				assertTaken(helper, taken(s, s.level.damageSources().mace(enemy), 8.0F), 8.0F, "a player's mace smash");
-				helper.assertValueEqual(ManaService.centi(w), 1000 - 2 * 40, Component.literal("and nothing paid for them"));
+				helper.assertValueEqual(ManaService.centi(w), 1000 - 2 * 80, Component.literal("and nothing paid for them"));
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -332,7 +324,7 @@ public class HeavyHitGameTest {
 					assertTaken(helper, taken(s, d.arrow(arrow, skeleton), 8.0F), 6.0F, "a skeleton's arrow");
 					s.now += 30;
 					assertTaken(helper, taken(s, d.mobProjectile(zombie, zombie), 8.0F), 6.0F, "a mob's projectile");
-					s.now += 30;
+					ManaService.fill(w);
 					DamageSource creeperBlast = d.explosion(creeper, creeper);
 					// Vanilla types every explosion with an entity behind it player_explosion, a creeper's too: the entity decides
 					helper.assertTrue(creeperBlast.is(DamageTypes.PLAYER_EXPLOSION), "a creeper's blast is typed player_explosion: " + creeperBlast.getMsgId());
@@ -345,7 +337,7 @@ public class HeavyHitGameTest {
 					arrow.discard();
 					stray.discard();
 				}
-				helper.assertValueEqual(ManaService.centi(w), 1000 - 4 * 40, Component.literal("four cuts paid"));
+				helper.assertValueEqual(ManaStats.spentCenti(w.getUUID(), HEAVY_HIT), 4 * 80L, Component.literal("four cuts paid"));
 			}
 		}, "iron_heart");
 		helper.succeed();
@@ -368,10 +360,10 @@ public class HeavyHitGameTest {
 				zombie.doHurtTarget(s.level, w);
 				helper.assertTrue(w.isAlive() && Tocsin.edge(w) != null, "still lethal after the cut: the edge");
 				helper.assertValueEqual(Tocsin.edge(w).debt(), 1.0F, Component.literal("a debt of 1: 6 over 5"));
-				helper.assertValueEqual(ManaService.centi(w), 960, Component.literal("the cut was paid, the edge was free"));
+				helper.assertValueEqual(ManaService.centi(w), 120, Component.literal("the cut and edge were paid"));
 
-				// On the edge a heavy hit is cut too (the rider comes first), and what is left becomes debt
-				s.now += 30;
+				// Restore Ether to isolate how a paid cut changes the debt.
+				ManaService.fill(w);
 				w.damageCooldownTime = 0;
 				zombie.doHurtTarget(s.level, w);
 				helper.assertValueEqual(Tocsin.edge(w).debt(), 7.0F, Component.literal("a blow of 8 cut to 6 and added to the debt"));

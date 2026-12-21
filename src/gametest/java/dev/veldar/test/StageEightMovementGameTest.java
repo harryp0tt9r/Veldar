@@ -34,8 +34,6 @@ import dev.veldar.petrel.Waymarks;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
-import dev.veldar.power.PowerContext;
-import dev.veldar.power.Powers;
 import dev.veldar.sign.SignService;
 import dev.veldar.trail.TrailMemory;
 
@@ -60,8 +58,7 @@ public class StageEightMovementGameTest {
 				helper.assertTrue(SignService.has(player, relay), "boost sign");
 				helper.assertTrue(SignService.signs(player).stream().anyMatch(sign -> sign.id().equals(relay) && sign.total() == 100),
 					"the tuned solo repeat still lasts five seconds");
-				CooldownService.resetAll(player);
-				helper.assertFalse(press(player, PowerKey.H).fired().contains(relay), "cooldown reset does not refill the road");
+				helper.assertFalse(press(player, PowerKey.H).fired().contains(relay), "doubled input does not replenish the road stock");
 				stand(helper, player, 4);
 				helper.assertFalse(press(player, PowerKey.H).fired().contains(relay), "leaving does not refill the road");
 				full(player);
@@ -115,7 +112,6 @@ public class StageEightMovementGameTest {
 		long now = helper.getLevel().getServer().getTickCount();
 		var clock = TrailMemory.setClock(server -> now);
 		try {
-			CooldownService.resetAll(owner);
 			stand(helper, owner, 1);
 			full(owner);
 			helper.assertTrue(press(owner, PowerKey.Z).fired().contains(Waymarks.POWER), "the owner's road begins");
@@ -218,7 +214,6 @@ public class StageEightMovementGameTest {
 					HearthData.get(level.getServer()).register(new PersonalAnchor.Binding(player.getUUID(), GlobalPos.of(level.dimension(), anchor)));
 					lodestar.set(VeldarComponents.PERSONAL_ANCHOR, new PersonalAnchor.Binding(player.getUUID(), GlobalPos.of(level.dimension(), anchor)));
 					full(player);
-					CooldownService.start(PowerContext.of(player, lodestar, Powers.grant(lodestar, TestUtil.id("hearth_path")).orElseThrow()));
 					helper.assertTrue(press(player, PowerKey.H).fired().contains(Flare.POWER), "a tallied anchor guides even from outside its loaded area");
 					helper.assertTrue(SignService.has(player, Flare.POWER.withSuffix("_anchor")), "the wearer receives the bearing");
 				} finally {
@@ -249,7 +244,6 @@ public class StageEightMovementGameTest {
 				full(caller);
 				helper.assertTrue(press(caller, PowerKey.H).fired().contains(Flare.POWER), "H sends a gathering call");
 				helper.assertTrue(SignService.has(ally, gather), "an ally gets the bearing of the gathering call");
-				CooldownService.resetAll(caller);
 				caller.setShiftKeyDown(true);
 				full(caller);
 				helper.assertTrue(press(caller, PowerKey.H).fired().contains(Flare.POWER), "crouching sends a distinct alarm");
@@ -352,7 +346,6 @@ public class StageEightMovementGameTest {
 			Vec3 at = caller.position().add(distance, 0, 0);
 			ally.snapTo(at.x, at.y, at.z);
 			guest.sent();
-			CooldownService.resetAll(caller);
 			full(caller);
 			helper.assertValueEqual(press(caller, PowerKey.H).fired().contains(Flare.POWER), receivesSign,
 				"the sole eligible listener determines whether the call fires at " + distance);
@@ -368,7 +361,7 @@ public class StageEightMovementGameTest {
 	}
 
 	@GameTest
-	public void soloFlareRequiresLoadedPersonalAnchorButIgnoresTransferCooldown(GameTestHelper helper) {
+	public void soloFlareIgnoresLegacyTransferCooldownAtLoadedPersonalAnchor(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			ServerPlayer player = ManaTestUtil.survivor(helper);
 			ItemStack star = TestUtil.master(helper, "lodestar", player.nameAndId(), 3);
@@ -391,8 +384,16 @@ public class StageEightMovementGameTest {
 				star.set(VeldarComponents.PERSONAL_ANCHOR, new PersonalAnchor.Binding(player.getUUID(), GlobalPos.of(player.level().dimension(), anchor)));
 				helper.assertFalse(press(player, PowerKey.H).fired().contains(Flare.POWER), "broken anchor");
 				helper.getLevel().setBlockAndUpdate(anchor, VeldarBlocks.LAST_HEARTH.defaultBlockState());
-				CooldownService.start(PowerContext.of(player, star, Powers.grant(star, TestUtil.id("hearth_path")).orElseThrow()));
-				helper.assertTrue(press(player, PowerKey.H).fired().contains(Flare.POWER), "separate from transfer");
+				var previous = CooldownService.snapshot();
+				try {
+					var old = new java.util.HashMap<>(previous);
+					old.put(player.getUUID(), new dev.veldar.data.CooldownState(java.util.Map.of(TestUtil.id("hearth_path"),
+						player.level().getServer().overworld().getGameTime() + 6000)));
+					CooldownService.restore(old);
+					helper.assertTrue(press(player, PowerKey.H).fired().contains(Flare.POWER), "bearings ignore a legacy transfer lock");
+				} finally {
+					CooldownService.restore(previous);
+				}
 				helper.assertTrue(SignService.has(player, TestUtil.id("flare_anchor")), "direction sign");
 			} finally {
 				helper.getLevel().setBlockAndUpdate(anchor, Blocks.AIR.defaultBlockState());

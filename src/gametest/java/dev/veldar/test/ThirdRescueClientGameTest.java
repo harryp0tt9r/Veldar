@@ -1,6 +1,7 @@
 package dev.veldar.test;
 
-import static dev.veldar.test.ThirdPowerClientTestSupport.awaitCooldown;
+import static dev.veldar.test.ThirdPowerClientTestSupport.pressAndExpect;
+import static dev.veldar.test.ThirdPowerClientTestSupport.pressPower;
 import static dev.veldar.test.ThirdPowerClientTestSupport.check;
 import static dev.veldar.test.ThirdPowerClientTestSupport.give;
 import static dev.veldar.test.ThirdPowerClientTestSupport.shot;
@@ -30,7 +31,6 @@ import dev.veldar.Veldar;
 import dev.veldar.client.ClientSigns;
 import dev.veldar.client.VeldarKeys;
 import dev.veldar.combat.CombatClock;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import eu.pb4.graves.GravesApi;
@@ -90,8 +90,7 @@ public final class ThirdRescueClientGameTest implements FabricClientGameTest {
 		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, aim));
 		context.waitFor(mc -> mc.player.getItemBySlot(EquipmentSlot.CHEST).is(VeldarItems.IRON_HEART)
 			&& mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof Wolf, 60);
-		context.getInput().pressKey(VeldarKeys.THIRD);
-		awaitCooldown(context, world, "surety");
+		pressAndExpect(context, world, VeldarKeys.THIRD, "surety");
 		int combatStart = world.getServer().computeOnServer(server -> {
 			CombatClock.start(world.getConnection().getServerPlayer());
 			return server.getTickCount();
@@ -136,8 +135,7 @@ public final class ThirdRescueClientGameTest implements FabricClientGameTest {
 		context.getInput().lookAt(lower.above());
 		var thread = Veldar.id("candle_thread");
 		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(sign -> sign.sign().id().equals(thread)), 60);
-		context.getInput().pressKey(VeldarKeys.THIRD);
-		awaitCooldown(context, world, "candle");
+		pressAndExpect(context, world, VeldarKeys.THIRD, "candle");
 		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(sign -> sign.sign().id().equals(Veldar.id("candle"))), 60);
 		context.waitFor(mc -> ClientSigns.get().stream().noneMatch(sign -> sign.sign().id().equals(thread)), 60);
 		BlockPos view = lower.north(12).above(6);
@@ -149,13 +147,12 @@ public final class ThirdRescueClientGameTest implements FabricClientGameTest {
 		shot(context, "stage8b_candle_at_pve_obelisk");
 		world.getServer().runOnServer(server -> server.getWorldData().overworldData().setGameTime(server.overworld().getGameTime() + 3601));
 		context.waitFor(mc -> ClientSigns.get().stream().noneMatch(sign -> sign.sign().id().equals(Veldar.id("candle"))), 40);
-		context.getInput().pressKey(VeldarKeys.THIRD);
-		context.waitTicks(8);
-		world.getServer().runOnServer(server -> check(CooldownService.ready(world.getConnection().getServerPlayer(), Veldar.id("candle")),
-			"the finished remote thread cannot light another circle once the first expires"));
+		world.getServer().runOnServer(server -> ManaService.fill(world.getConnection().getServerPlayer()));
+		var remote = pressPower(context, world, VeldarKeys.THIRD);
+		check(remote.outcome(Veldar.id("candle")).orElseThrow() == dev.veldar.power.DispatchReport.Outcome.REFUSED,
+			"the finished remote thread cannot light another circle once the first expires");
 		stand(context, world, lower.north(5));
-		context.getInput().pressKey(VeldarKeys.THIRD);
-		awaitCooldown(context, world, "candle");
+		pressAndExpect(context, world, VeldarKeys.THIRD, "candle");
 		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(sign -> sign.sign().id().equals(Veldar.id("candle"))), 60);
 		world.getServer().runOnServer(server -> GravesApi.getLastGraveOf(world.getConnection().getServerPlayer())
 			.orElseThrow().setState(GraveState.MEMORIAL, 0));

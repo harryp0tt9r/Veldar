@@ -51,8 +51,7 @@ import dev.veldar.sign.SignService;
 
 public final class Recall {
 	public static final Identifier POWER = Veldar.id("recall");
-	public static final int ETHER = 1200;
-	public static final int COOLDOWN = 2400;
+	public static final int ETHER = 1600;
 
 	private record Delivery(UUID transaction, int slot) {
 		static final Codec<Delivery> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -61,11 +60,10 @@ public final class Recall {
 		).apply(i, Delivery::new));
 	}
 
-	/** One charge and cooldown, with a receipt for each item delivered in the batch. */
-	private record Receipt(UUID transaction, long readyAt, int legacySlot, List<Delivery> deliveries) {
+	/** One charge with a receipt for each item delivered in the batch. The old ready_at field is ignored. */
+	private record Receipt(UUID transaction, int legacySlot, List<Delivery> deliveries) {
 		static final Codec<Receipt> CODEC = RecordCodecBuilder.create(i -> i.group(
 			UUIDUtil.CODEC.fieldOf("transaction").forGetter(Receipt::transaction),
-			Codec.LONG.fieldOf("ready_at").forGetter(Receipt::readyAt),
 			Codec.INT.optionalFieldOf("slot", -1).forGetter(Receipt::legacySlot),
 			Delivery.CODEC.listOf().optionalFieldOf("deliveries", List.of()).forGetter(Receipt::deliveries)
 		).apply(i, Receipt::new));
@@ -82,7 +80,7 @@ public final class Recall {
 		Receipt with(RecallJournal.Move move, int slot) {
 			List<Delivery> next = new ArrayList<>(deliveries);
 			next.add(new Delivery(move.transaction(), slot));
-			return new Receipt(transaction, readyAt, -1, List.copyOf(next));
+			return new Receipt(transaction, -1, List.copyOf(next));
 		}
 	}
 
@@ -144,8 +142,6 @@ public final class Recall {
 
 		List<Identifier> missing = staged.stream().filter(id -> !RecallSource.onRecipient(player, id, registry.entry(id).instance(), registry)).toList();
 		if (missing.isEmpty()) return refuse(player, "held");
-		int remaining = remaining(player);
-		if (remaining > 0) return refuse(player, "cooldown");
 		if (!canPay(player)) return refuse(player, "ether");
 		List<Integer> slots = destinations(player);
 		if (slots.isEmpty()) return refuse(player, "full");
@@ -233,7 +229,7 @@ public final class Recall {
 		Receipt receipt = owner.getAttached(RECEIPT);
 		if (receipt == null || !receipt.transaction().equals(move.batchId())) {
 			if (!canPay(owner) || !ManaService.spend(owner, ETHER, POWER)) return false;
-			receipt = new Receipt(move.batchId(), now(owner) + COOLDOWN, -1, List.of());
+			receipt = new Receipt(move.batchId(), -1, List.of());
 		} else if (receipt.deliveredSlot(move) != null) {
 			return false;
 		}
@@ -289,14 +285,6 @@ public final class Recall {
 		return empty;
 	}
 
-	private static long now(ServerPlayer player) {
-		return player.level().getServer().overworld().getGameTime();
-	}
-
-	public static int remaining(ServerPlayer player) {
-		Receipt receipt = player.getAttached(RECEIPT);
-		return receipt == null ? 0 : (int) Math.clamp(receipt.readyAt() - now(player), 0, COOLDOWN);
-	}
 
 	/**
 	 * The old store must explicitly attest withdrawal before escrow can issue a snapshot. The receipt belongs to the
@@ -388,7 +376,7 @@ public final class Recall {
 	}
 
 	private static boolean refuse(ServerPlayer player, String reason) {
-		SignService.set(player, POWER.withSuffix(reason.equals("cooldown") ? "_wait" : "_refused"), 30, 30, Sign.NO_NUMBER);
+		SignService.set(player, POWER.withSuffix("_refused"), 30, 30, Sign.NO_NUMBER);
 		Cues.play(player, reason.equals("ether") ? Cues.Cue.NOT_ENOUGH : Cues.Cue.REFUSE);
 		return false;
 	}

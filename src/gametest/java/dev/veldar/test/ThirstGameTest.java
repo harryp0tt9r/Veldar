@@ -57,21 +57,25 @@ public class ThirstGameTest {
 
 			s.press(Outcome.FIRED);
 			helper.assertTrue(target.getHealth() == 12.5F, "five stacks deal exactly 7.5 to an armored dried mob");
-			helper.assertTrue(ManaService.centi(s.player) == mana - 300, "three Ether, with no Drought payment");
+			helper.assertTrue(ManaService.centi(s.player) == mana - 500, "five Ether, with no Drought payment");
 			helper.assertTrue(s.player.getFoodData().getFoodLevel() == 20, "food unchanged");
 			helper.assertTrue(s.player.getHealth() == 10, "health unchanged");
 			helper.assertTrue(Drought.stacks(target) == 0 && Drought.expires(target) == 0 && !Drought.paidBy(target, s.player),
 				"stack count, timer and paid set cleared");
 			helper.assertTrue(target.getScale() == 1 && target.getAttribute(Attributes.MOVEMENT_SPEED).getModifier(Drought.SLOW) == null,
 				"scale and speed modifiers cleared");
-			helper.assertTrue(CooldownService.remainingTicks(s.player, THIRST) == 200, "ten seconds of cooldown");
+			helper.assertTrue(CooldownService.remainingTicks(s.player, THIRST) == 0, "no recast lock");
 
 			Drought.lay(target, 2);
-			s.press(Outcome.ON_COOLDOWN);
-			helper.assertTrue(target.getHealth() == 12.5F && Drought.stacks(target) == 2, "repeat leaves damage and stacks alone");
-			helper.assertTrue(s.player.getHealth() == 10 && s.player.getFoodData().getFoodLevel() == 20 && ManaService.centi(s.player) == mana - 300,
-				"repeat leaves health, food and Ether alone");
-			helper.assertTrue(CooldownService.remainingTicks(s.player, THIRST) == 200, "repeat leaves the cooldown alone");
+			s.press(Outcome.FIRED);
+			helper.assertTrue(target.getHealth() == 9.5F && Drought.stacks(target) == 0, "a fresh set of stacks powers a new burst");
+			helper.assertTrue(s.player.getHealth() == 10 && s.player.getFoodData().getFoodLevel() == 20
+				&& ManaService.centi(s.player) == mana - 1000, "the second burst costs another five Ether");
+			Drought.lay(target, 2);
+			ManaService.set(s.player, 499);
+			s.press(Outcome.NO_MANA);
+			helper.assertTrue(target.getHealth() == 9.5F && Drought.stacks(target) == 2
+				&& ManaService.centi(s.player) == 499, "an unaffordable burst preserves the target and Ether");
 		});
 	}
 
@@ -112,9 +116,9 @@ public class ThirstGameTest {
 				s.press(Outcome.FIRED);
 				helper.assertTrue(s.player.getHealth() == 10, "burst does not heal");
 				helper.assertTrue(target.getHealth() == 17 && Drought.stacks(target) == 0, "damage and drain went through");
-				helper.assertTrue(s.player.getFoodData().getFoodLevel() == 20 && ManaService.centi(s.player) == mana - 300,
+				helper.assertTrue(s.player.getFoodData().getFoodLevel() == 20 && ManaService.centi(s.player) == mana - 500,
 					"one Ether payment and no food payment");
-				helper.assertTrue(CooldownService.remainingTicks(s.player, THIRST) == 200, "cooldown started");
+				helper.assertTrue(CooldownService.remainingTicks(s.player, THIRST) == 0, "no recast lock");
 			} finally {
 				server.getGameRules().set(GameRules.PVP, pvp, server);
 			}

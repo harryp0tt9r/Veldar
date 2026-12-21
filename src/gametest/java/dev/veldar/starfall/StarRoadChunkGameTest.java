@@ -25,15 +25,12 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.combat.CombatClock;
-import dev.veldar.cooldown.CooldownService;
 import dev.veldar.master.MasterService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.reserve.ReserveSources;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.KeyPressHandler;
-import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerKey;
-import dev.veldar.power.Powers;
 import dev.veldar.test.ManaTestUtil;
 import dev.veldar.test.TestUtil;
 
@@ -52,6 +49,7 @@ public final class StarRoadChunkGameTest {
 				Vec3 feet = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
 				player.snapTo(feet.x, feet.y, feet.z);
 				ReserveSources.awardAnchor(player);
+				ManaService.fill(player);
 				List<GlobalPos> expected = new ArrayList<>();
 				for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 1, 0), new BlockPos(7, 1, 2))) {
 					helper.setBlock(pos, Blocks.STONE);
@@ -59,7 +57,6 @@ public final class StarRoadChunkGameTest {
 				for (int i = 0; i < 4; i++) {
 					BlockPos target = helper.absolutePos(new BlockPos(2 + i, 1, 1));
 					player.lookAt(Anchor.EYES, Vec3.atBottomCenterOf(target.above()).add(0, -.01, 0));
-					CooldownService.resetAll(player);
 					ManaService.fill(player);
 					int before = ManaService.centi(player);
 					if (i == 3) {
@@ -70,18 +67,15 @@ public final class StarRoadChunkGameTest {
 					}
 					var report = KeyPressHandler.handle(player, PowerKey.H);
 					helper.assertTrue(report.fired().contains(StarRoad.POWER), "H sets new owned star: " + report.steps());
-					helper.assertValueEqual(before - ManaService.centi(player), 1100, "placement costs 11 Ether");
-					helper.assertValueEqual(CooldownService.remainingTicks(player, StarRoad.POWER), 200, "placement locks for 10 s");
+					helper.assertValueEqual(before - ManaService.centi(player), 1400, "placement costs 14 Ether");
 					expected.add(GlobalPos.of(player.level().dimension(), target));
 					if (expected.size() > 3) expected.removeFirst();
 				}
-				CooldownService.resetAll(player);
 				ManaService.fill(player);
 				int mana = ManaService.centi(player);
 				helper.assertValueEqual(KeyPressHandler.handle(player, PowerKey.H).outcome(StarRoad.POWER).orElseThrow(),
 					DispatchReport.Outcome.REFUSED, "duplicate pin is refused");
 				helper.assertValueEqual(ManaService.centi(player), mana, "refusal costs nothing");
-				helper.assertTrue(CooldownService.ready(player, StarRoad.POWER), "refusal starts no lock");
 				var roundtrip = StarRoadData.CODEC.parse(JsonOps.INSTANCE,
 					StarRoadData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow()).getOrThrow();
 				helper.assertValueEqual(data.stars(owner), expected, "fourth pin replaced the oldest");
@@ -109,13 +103,11 @@ public final class StarRoadChunkGameTest {
 				returned.snapTo(feet.x, feet.y, feet.z);
 				Vec3 first = Vec3.atBottomCenterOf(expected.getFirst().pos().above());
 				returned.lookAt(Anchor.EYES, first.add(0, .3, 0));
-				CooldownService.start(PowerContext.of(returned, boots, Powers.grant(boots, StarRoad.POWER).orElseThrow()));
 				returned.setShiftKeyDown(true);
 				int before = ManaService.centi(returned);
-				helper.assertTrue(KeyPressHandler.handle(returned, PowerKey.H).fired().contains(StarRoad.POWER), "remove during placement cooldown");
+				helper.assertTrue(KeyPressHandler.handle(returned, PowerKey.H).fired().contains(StarRoad.POWER), "remove a previously placed star");
 				helper.assertValueEqual(ManaService.centi(returned), before, Component.literal("removal is free"));
 				helper.assertValueEqual(data.stars(owner), expected.subList(1, 3), "the returning player removed only the selected star");
-				helper.assertFalse(CooldownService.ready(returned, StarRoad.POWER), "removal preserves placement cooldown");
 			} finally {
 				for (var point : data.stars(owner)) data.remove(owner, point);
 				connection.leave();

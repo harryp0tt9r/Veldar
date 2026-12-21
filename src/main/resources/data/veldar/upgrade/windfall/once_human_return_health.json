@@ -1,0 +1,8 @@
+{
+  "master": "veldar:windfall",
+  "tuning": "veldar:once_human_return_health",
+  "required_stage": 3,
+  "params": {
+    "return_health": 3
+  }
+}

@@ -146,7 +146,8 @@ public final class ThirdToolClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> lights(2), 60);
 		world.getServer().runOnServer(server -> {
 			var player = world.getConnection().getServerPlayer();
-			ManaService.fill(player);
+			int floor = (ManaService.maxCenti(player) + 9) / 10;
+			ManaService.set(player, floor + 1600);
 			player.damageCooldownTime = 0;
 			player.hurtServer(player.level(), player.damageSources().fall(), 8);
 		});

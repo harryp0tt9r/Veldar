@@ -242,7 +242,7 @@ public class PatrolGameTest {
 
 	/**
 	 * X with an empty hand and the helmet: 14 zombies within reach, the 12 nearest are marked as enemies for 120 ticks, no
-	 * text is sent, the Ether takes 2 and the lock is 20 s.
+	 * text is sent and the use costs 4 Ether.
 	 */
 	@GameTest
 	public void pressShowsTheTwelveNearestEnemies(GameTestHelper helper) {
@@ -252,8 +252,8 @@ public class PatrolGameTest {
 			DispatchReport report = s.press(s.player());
 			helper.assertValueEqual(report.cues(), List.of(), Component.literal("only the bell answers the press"));
 			helper.assertValueEqual(report.line(), "", Component.literal("and no text"));
-			helper.assertValueEqual(ManaService.centi(s.player()), 1100, Component.literal("2 Ether"));
-			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), PATROL), 400, Component.literal("the lock of 20 s"));
+			helper.assertValueEqual(ManaService.centi(s.player()), 900, Component.literal("4 Ether"));
+			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), PATROL), 0, Component.literal("no recast timer"));
 			PatrolMarksPayload told = s.last(s.player());
 			helper.assertValueEqual(ids(told), idsOf(zombies.subList(0, 12).toArray(new Mob[0])), Component.literal("the 12 nearest"));
 			helper.assertTrue(told.marks().stream().allMatch(entry -> entry.kind() == PatrolMarksPayload.ENEMY), "all of the enemy kind");
@@ -264,23 +264,23 @@ public class PatrolGameTest {
 		helper.succeed();
 	}
 
-	/** The press always spends and locks, also when nobody is near; the bell answers it and no text says it is quiet. A second press is the lock's. */
+	/** An empty scan still spends Ether. A second scan replaces the active session if it can pay. */
 	@GameTest
-	public void pressAlwaysSpendsAndLocks(GameTestHelper helper) {
+	public void pressRepeatsAndSpends(GameTestHelper helper) {
 		scene(helper, s -> {
 			DispatchReport report = s.press(s.player());
 			helper.assertValueEqual(report.cues(), List.of(), Component.literal("only the bell when it is quiet"));
 			helper.assertValueEqual(report.line(), "", Component.literal("and no text"));
-			helper.assertValueEqual(ManaService.centi(s.player()), 1100, Component.literal("it took 2"));
-			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), PATROL), 400, Component.literal("and locked"));
+			helper.assertValueEqual(ManaService.centi(s.player()), 900, Component.literal("it took 4"));
+			helper.assertValueEqual(CooldownService.remainingTicks(s.player(), PATROL), 0, Component.literal("no recast timer"));
 			helper.assertTrue(Patrol.active(s.player().getUUID()), "the session runs with nobody to show");
 			helper.assertTrue(s.last(s.player()).marks().isEmpty(), "and it showed nothing");
 			int session = Patrol.sessionIdOf(s.player().getUUID());
 			s.zombie(5, 0, 0);
 			DispatchReport again = s.press(s.player());
-			helper.assertValueEqual(steps(again), List.of("patrol ON_COOLDOWN"), Component.literal("a second press during the lock"));
-			helper.assertValueEqual(ManaService.centi(s.player()), 1100, Component.literal("took nothing"));
-			helper.assertValueEqual(Patrol.sessionIdOf(s.player().getUUID()), session, Component.literal("and replaced nothing"));
+			helper.assertValueEqual(steps(again), List.of("patrol FIRED"), Component.literal("a second press works during the previous effect"));
+			helper.assertValueEqual(ManaService.centi(s.player()), 500, Component.literal("each press took 4"));
+			helper.assertTrue(Patrol.sessionIdOf(s.player().getUUID()) != session, "the new press replaces the session");
 			// A mob that comes in during the 6 s is shown at the next look
 			s.advance(5);
 			helper.assertValueEqual(s.last(s.player()).marks().size(), 1, Component.literal("the zombie that came is marked at the next look"));

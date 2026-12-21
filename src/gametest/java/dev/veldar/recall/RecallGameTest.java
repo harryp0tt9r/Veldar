@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.Veldar;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.crucible.CrucibleBlockEntity;
@@ -49,7 +50,7 @@ public final class RecallGameTest {
 				int ether = ManaService.centi(player);
 				helper.assertFalse(Recall.press(player), "the loaded chest is in another dimension");
 				helper.assertTrue(chest.getItem(0) == original && player.getMainHandItem().isEmpty(), "the foreign source did not move");
-				helper.assertTrue(Recall.remaining(player) == 0 && ManaService.centi(player) == ether, "the refusal keeps Ether and cooldown");
+				helper.assertTrue(ManaService.centi(player) == ether, "the refusal keeps Ether");
 				chest.clearContent();
 			} finally {
 				nether.setBlockAndUpdate(at, before);
@@ -60,7 +61,7 @@ public final class RecallGameTest {
 	}
 
 	@GameTest
-	public void recallCooldownSurvivesActualDeathAndRespawn(GameTestHelper helper) {
+	public void recallWorksAgainAfterActualDeathAndRespawn(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			var connected = owner(helper);
 			var player = connected.player();
@@ -77,11 +78,11 @@ public final class RecallGameTest {
 				helper.assertTrue(player.isDeadOrDying(), "the owner really died");
 				var fresh = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
 				active = new TestUtil.Connected(fresh, connected.channel());
-				helper.assertValueEqual(Recall.remaining(fresh), 2400, Component.literal("the new player retains the same cooldown"));
 				ManaService.fill(fresh);
 				int ether = ManaService.centi(fresh);
-				helper.assertFalse(Recall.press(fresh), "a respawn cannot bypass the wait");
-				helper.assertValueEqual(ManaService.centi(fresh), ether, Component.literal("no second debit"));
+				CombatClock.clear(fresh);
+				helper.assertTrue(Recall.press(fresh), "the original can be recovered again immediately");
+				helper.assertValueEqual(ManaService.centi(fresh), ether - Recall.ETHER, Component.literal("one debit per accepted batch"));
 			} finally {
 				active.leave();
 			}
@@ -108,13 +109,13 @@ public final class RecallGameTest {
 				CombatClock.clear(player);
 				for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) player.getInventory().setItem(slot, new ItemStack(Items.APPLE));
 				helper.assertFalse(Recall.press(player), "a full inventory refuses the call");
-				helper.assertTrue(source.getItem(3) == original && Recall.remaining(player) == 0, "both refusals preserve the source and cooldown");
+				helper.assertTrue(source.getItem(3) == original, "both refusals preserve the source");
 				helper.assertValueEqual(ManaService.centi(player), before, Component.literal("neither refusal spends Ether"));
 				player.getInventory().clearContent();
 				ManaService.set(player, 1100);
 				helper.assertFalse(Recall.press(player), "eleven Ether is insufficient");
-				helper.assertTrue(source.getItem(3) == original && ManaService.centi(player) == 1100 && Recall.remaining(player) == 0,
-					"insufficient Ether preserves the original and cooldown");
+				helper.assertTrue(source.getItem(3) == original && ManaService.centi(player) == 1100,
+					"insufficient Ether preserves the original");
 				ManaService.fill(player);
 				helper.assertTrue(Recall.press(player), "the available Ender Chest answers");
 				helper.assertTrue(source.getItem(3).isEmpty() && player.getMainHandItem() == original, "the same stack moved to the selected slot");
@@ -168,10 +169,43 @@ public final class RecallGameTest {
 				var contents = NonNullList.withSize(2, ItemStack.EMPTY);
 				chest.getItem(0).get(DataComponents.CONTAINER).copyInto(contents);
 				helper.assertTrue(contents.get(0).is(Items.APPLE) && contents.get(1).isEmpty(), "box stays with only its other item");
-				helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("one price"));
-				helper.assertValueEqual(Recall.remaining(player), 2400, Component.literal("cooldown"));
+				helper.assertValueEqual(ManaService.centi(player), before - Recall.ETHER, Component.literal("one price"));
 				helper.assertFalse(Recall.press(player), "repeat leaves the artifact in hand");
-				helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("repeat has no price"));
+				helper.assertValueEqual(ManaService.centi(player), before - Recall.ETHER, Component.literal("repeat has no price"));
+			} finally {
+				connected.leave();
+			}
+		}, "lodestar");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void legacyRecallReceiptAllowsAnotherPaidBatch(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var connected = owner(helper);
+			var player = connected.player();
+			try {
+				ChestBlockEntity chest = chest(helper);
+				chest.setItem(0, TestUtil.master(helper, "lodestar", player.nameAndId(), 2));
+				helper.assertTrue(Recall.press(player), "the first batch arrived");
+				int slot = player.getInventory().getSelectedSlot();
+				chest.setItem(0, player.getInventory().removeItemNoUpdate(slot));
+				ManaService.fill(player);
+
+				var regs = player.level().registryAccess();
+				var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, regs);
+				player.saveWithoutId(output);
+				var save = output.buildResult();
+				var attachments = save.getCompoundOrEmpty("fabric:attachments");
+				var receipt = attachments.getCompoundOrEmpty("veldar:recall");
+				helper.assertTrue(receipt.contains("transaction"), "the durable receipt was written");
+				receipt.putLong("ready_at", player.level().getGameTime() + 2400);
+				player.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, regs, save));
+
+				int before = ManaService.centi(player);
+				helper.assertTrue(Recall.press(player), "the old receipt's future ready_at does not gate another recall");
+				helper.assertTrue(chest.getItem(0).isEmpty() && player.getMainHandItem().is(VeldarItems.LODESTAR), "the original moved once");
+				helper.assertValueEqual(ManaService.centi(player), before - Recall.ETHER, "the new batch pays exactly once");
 			} finally {
 				connected.leave();
 			}
@@ -250,7 +284,7 @@ public final class RecallGameTest {
 					TestUtil.assertSame(helper, original, player.getMainHandItem(), "one exact artifact reaches the destination");
 					helper.assertTrue(restarted.entries().isEmpty(), "escrow released after saving both stores");
 					Recall.recover(server, new RecallJournal(server));
-					helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("recovery debits once"));
+					helper.assertValueEqual(ManaService.centi(player), before - Recall.ETHER, Component.literal("recovery debits once"));
 				} finally {
 					ledger.complete(move);
 				}

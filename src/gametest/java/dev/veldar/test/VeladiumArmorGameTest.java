@@ -341,12 +341,13 @@ public class VeladiumArmorGameTest {
 			FakePlayer player = ManaTestUtil.survivor(helper);
 			try {
 				player.setItemSlot(EquipmentSlot.CHEST, TestUtil.master(helper, "iron_heart", player.nameAndId(), 1));
-				ManaService.set(player, 420);
+				ChillTestUtil.credits(player, 40);
+				ManaService.set(player, 1630);
 				var heavyHit = TestUtil.id("heavy_hit");
-				helper.assertFalse(DripService.isWeak(player, heavyHit), "4.20 is above the line of 3.90");
+				helper.assertFalse(DripService.isWeak(player, heavyHit), "16.30 is above the line of 15.90");
 				equip(player, EquipmentSlot.HEAD, new ItemStack(VeldarItems.VELADIUM_HELMET));
-				helper.assertTrue(DripService.isWeak(player, heavyHit), "4.20 is now below the line of 4.80");
-				helper.assertValueEqual(ManaService.centi(player), 420, "equipping the armor didn't change current Ether");
+				helper.assertTrue(DripService.isWeak(player, heavyHit), "16.30 is now below the line of 16.80");
+				helper.assertValueEqual(ManaService.centi(player), 1630, "equipping the armor didn't change current Ether");
 				equip(player, EquipmentSlot.HEAD, ItemStack.EMPTY);
 				helper.assertFalse(DripService.isWeak(player, heavyHit), "the lower line applies after removal");
 			} finally {

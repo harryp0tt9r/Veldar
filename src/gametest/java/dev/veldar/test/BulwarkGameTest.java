@@ -205,7 +205,7 @@ public class BulwarkGameTest {
 	}
 
 	@GameTest
-	public void stageTwoZUsesManaAndExistingMemoryCooldown(GameTestHelper helper) {
+	public void stageTwoZCanRepeatAsLongAsItCanPay(GameTestHelper helper) {
 		scene(helper, s -> {
 			ServerPlayer ally = s.join(4).player();
 			int mana = ManaService.centi(s.owner);
@@ -219,9 +219,11 @@ public class BulwarkGameTest {
 			DispatchReport report = s.press(s.owner);
 			helper.assertTrue(fired(report) && Bulwark.protects(s.owner, ally), "ordinary Z opened a window");
 			helper.assertTrue(report.chat().isEmpty() && report.actionBar().isEmpty(), "activation has no text feedback");
-			helper.assertTrue(ManaService.centi(s.owner) == mana - 1400, "exactly 14 Ether");
-			helper.assertTrue(CooldownService.remainingTicks(s.owner, Bulwark.POWER) == 3000, "existing stage-2 memory rules keep the full cooldown");
-			helper.assertTrue(!s.start() && ManaService.centi(s.owner) == mana - 1400, "cooldown refuses a repeat without paying");
+			helper.assertTrue(ManaService.centi(s.owner) == mana - 1800, "exactly eighteen Ether");
+			helper.assertTrue(CooldownService.ready(s.owner, Bulwark.POWER), "memory adds no reuse lock");
+			helper.assertTrue(s.start() && ManaService.centi(s.owner) == mana - 3600, "a second window costs another eighteen Ether");
+			int low = ManaService.set(s.owner, 1799);
+			helper.assertTrue(!s.start() && ManaService.centi(s.owner) == low, "an unaffordable repeat spends nothing");
 		});
 	}
 
@@ -270,7 +272,7 @@ public class BulwarkGameTest {
 				var damage = s.level.damageSources();
 				int mana = ManaService.centi(s.owner);
 				helper.assertTrue(s.start(), "ordinary Z opened a solo window");
-				helper.assertTrue(ManaService.centi(s.owner) == mana - 1400 && reserve(s.owner) == 12, "one activation with its normal price and reserve");
+				helper.assertTrue(ManaService.centi(s.owner) == mana - 1800 && reserve(s.owner) == 12, "one activation with its normal price and reserve");
 				ManaService.set(s.owner, 0);
 				s.connection.sent();
 				for (DamageSource blow : List.of(damage.mobAttack(s.mob), damage.arrow(arrow, s.mob),

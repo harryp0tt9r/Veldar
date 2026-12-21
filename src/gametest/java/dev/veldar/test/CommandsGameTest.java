@@ -895,7 +895,8 @@ public class CommandsGameTest {
 		TestUtil.Connected b = TestUtil.connect(helper);
 		try {
 			TestUtil.withMasters(helper, () -> {
-				PowerGrant grant = Powers.masterGrants(TestUtil.id("great_serpent")).stream().filter(g -> g.power().equals(BINDWEED)).findFirst().orElseThrow();
+				PowerGrant grant = CooldownGameTest.timed(Powers.masterGrants(TestUtil.id("great_serpent")).stream()
+					.filter(g -> g.power().equals(BINDWEED)).findFirst().orElseThrow());
 				ItemStack mine = TestUtil.master(helper, "great_serpent", p.nameAndId());
 				CooldownService.start(PowerContext.of(p, mine, grant));
 				CooldownService.start(PowerContext.of(b.player(), mine, grant));

@@ -1,0 +1,10 @@
+{
+  "master": "veldar:great_serpent",
+  "tuning": "veldar:bindweed_valuable_ores",
+  "required_stage": 3,
+  "params": {
+    "bindweed.ore.diamond": 1,
+    "bindweed.ore.emerald": 1,
+    "bindweed.prefer_valuable": 1
+  }
+}

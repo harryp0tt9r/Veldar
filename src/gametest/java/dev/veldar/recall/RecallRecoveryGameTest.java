@@ -80,7 +80,7 @@ public final class RecallRecoveryGameTest {
 					TestUtil.assertSame(helper, original, player.getMainHandItem(), "durable source proof permits one delivery");
 					helper.assertTrue(afterRestart.entries().isEmpty(), "the move is finalized without the old holder");
 					Recall.recover(server, new RecallJournal(server));
-					helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("recovery debits once"));
+					helper.assertValueEqual(ManaService.centi(player), before - Recall.ETHER, Component.literal("recovery debits once"));
 				} finally {
 					ledger.complete(move);
 				}
@@ -115,7 +115,7 @@ public final class RecallRecoveryGameTest {
 				helper.assertTrue(crucible.getItem().is(Items.SHULKER_BOX) && remainder.get(0).is(Items.APPLE) && remainder.get(1).isEmpty(),
 					"the center keeps the box and the other item");
 				helper.assertTrue(new RecallJournal(level.getServer()).entries().isEmpty(), "the completed transfer releases the journal");
-				helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("one fee"));
+				helper.assertValueEqual(ManaService.centi(player), before - Recall.ETHER, Component.literal("one fee"));
 			} finally {
 				connection.leave();
 			}
@@ -150,7 +150,7 @@ public final class RecallRecoveryGameTest {
 				helper.assertTrue(Recall.press(player), "the first item still arrives");
 				helper.assertTrue(chest.getItem(1) == second && chest.getItem(0).isEmpty(), "the changed slot is respected");
 				helper.assertTrue(new RecallJournal(level.getServer()).entries().isEmpty(), "a clean source failure leaves no pending move");
-				helper.assertValueEqual(ManaService.centi(player), before - 1200, Component.literal("only the first move is paid"));
+				helper.assertValueEqual(ManaService.centi(player), before - Recall.ETHER, Component.literal("only the first move is paid"));
 			} finally {
 				sourceChange = null;
 				connection.leave();

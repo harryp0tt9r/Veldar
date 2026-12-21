@@ -3,7 +3,6 @@ package dev.veldar.test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.ToLongFunction;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,7 +13,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -40,7 +38,6 @@ import dev.veldar.data.MasterRegistry;
 import dev.veldar.mana.DripService;
 import dev.veldar.mana.ManaService;
 import dev.veldar.mana.ManaStats;
-import dev.veldar.power.Powers;
 import dev.veldar.serpent.VeinHeart;
 import dev.veldar.text.Cues.Cue;
 
@@ -48,7 +45,7 @@ import dev.veldar.text.Cues.Cue;
  * Сердце жилы (0.2.10): the vein a master pickaxe pulls when an ore is broken. A scene is a row of ore along x, the pickaxe
  * breaks the first block (a break of his own: PlayerBlockBreakEvents.AFTER) and the jobs of the block node run by hand, a pass
  * at a time (BlockBreaker.runPasses), with the master registry valid for the whole step (the master answers at every break:
- * StrangerGuard). Reserve 10: a drop costs 0.25 and the line is 3.00. The pause is moved with the power's clock.
+ * StrangerGuard). Reserve 10: a drop costs 0.25 and the line is 3.00.
  */
 public class VeinHeartGameTest {
 	private static final Identifier POWER = TestUtil.id("vein_heart");
@@ -311,9 +308,6 @@ public class VeinHeartGameTest {
 		TestUtil.withMasters(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = miner(helper, GameType.SURVIVAL);
-			MinecraftServer server = helper.getLevel().getServer();
-			long[] shift = {0};
-			ToLongFunction<MinecraftServer> real = VeinHeart.setClock(s -> s.getTickCount() + shift[0]);
 			try {
 				ManaService.set(p, 320);
 				helper.assertValueEqual(ManaService.drip(p, POWER, "vein_block"), DripService.Result.WEAK, Component.literal("weak at 3.20"));
@@ -323,7 +317,6 @@ public class VeinHeartGameTest {
 				run(p, 20);
 				helper.assertValueEqual(scene.count(first, Blocks.IRON_ORE), 5, Component.literal("at 3.99 still three pulled"));
 				helper.assertValueEqual(ManaService.centi(p), 399, Component.literal("and nothing paid"));
-				shift[0] += 100;
 				ManaService.set(p, 400);
 				List<BlockPos> second = scene.line(0, 2, 5, Direction.EAST, 9, Blocks.IRON_ORE);
 				p.gameMode.destroyBlock(second.getFirst());
@@ -331,7 +324,6 @@ public class VeinHeartGameTest {
 				helper.assertValueEqual(ManaService.centi(p), 300, Component.literal("at 4.00 it pays again: four drops"));
 				helper.assertValueEqual(scene.count(second, Blocks.IRON_ORE), 4, Component.literal("four pulled, one more than weak"));
 			} finally {
-				VeinHeart.setClock(real);
 				done(scene, p);
 			}
 		}, "great_serpent");
@@ -394,41 +386,22 @@ public class VeinHeartGameTest {
 		helper.succeed();
 	}
 
-	/**
-	 * The pause (2.5 s): from a vein that pulls, an ore broken is just that block (no search, no price); one tick before the pause ends
-	 * it still is, at its end the pickaxe pulls again. And a vein being pulled holds another off even with no pause (the pause set to 0).
-	 */
 	@GameTest(skyAccess = true)
-	public void thePauseKeepsTheNextBreakSingle(GameTestHelper helper) {
+	public void aFinishedPullLeavesTheNextOreAvailable(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			BlockScene scene = new BlockScene(helper);
 			FakePlayer p = miner(helper, GameType.SURVIVAL);
-			long[] shift = {0};
-			ToLongFunction<MinecraftServer> real = VeinHeart.setClock(s -> s.getTickCount() + shift[0]);
 			try {
 				List<BlockPos> first = scene.line(0, 2, 3, Direction.EAST, 5, Blocks.IRON_ORE);
 				List<BlockPos> second = scene.line(0, 2, 5, Direction.EAST, 5, Blocks.IRON_ORE);
-				List<BlockPos> third = scene.line(0, 2, 7, Direction.EAST, 5, Blocks.IRON_ORE);
 				p.gameMode.destroyBlock(first.getFirst());
 				run(p, 20);
-				helper.assertValueEqual(scene.count(first, Blocks.IRON_ORE), 0, Component.literal("the first vein pulled"));
-				helper.assertTrue(VeinHeart.paused(p, VeinHeart.Rules.of(Powers.def(POWER).orElseThrow())), "the pause runs");
+				helper.assertValueEqual(scene.count(first, Blocks.IRON_ORE), 0, "the first vein pulled");
 				p.gameMode.destroyBlock(second.getFirst());
-				helper.assertValueEqual(BlockBreaker.jobsOf(p).size(), 0, Component.literal("inside the pause: no job"));
 				run(p, 20);
-				helper.assertValueEqual(scene.count(second, Blocks.IRON_ORE), 4, Component.literal("just that block"));
-				int paid = ManaService.centi(p);
-				helper.assertValueEqual(paid, 1000 - 4 * DROP, Component.literal("no price for it"));
-				shift[0] += 49;
-				p.gameMode.destroyBlock(second.get(1));
-				helper.assertValueEqual(BlockBreaker.jobsOf(p).size(), 0, Component.literal("49 ticks later it still is"));
-				shift[0] += 1;
-				p.gameMode.destroyBlock(third.getFirst());
-				run(p, 20);
-				helper.assertValueEqual(scene.count(third, Blocks.IRON_ORE), 0, Component.literal("50 ticks after the first vein: pulling again"));
-				helper.assertValueEqual(ManaService.centi(p), 1000 - 8 * DROP, Component.literal("and paying"));
+				helper.assertValueEqual(scene.count(second, Blocks.IRON_ORE), 0, "the next vein pulls immediately");
+				helper.assertValueEqual(ManaService.centi(p), 1000 - 8 * DROP, "both pulls were paid for");
 			} finally {
-				VeinHeart.setClock(real);
 				done(scene, p);
 			}
 		}, "great_serpent");

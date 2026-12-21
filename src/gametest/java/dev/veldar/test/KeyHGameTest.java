@@ -160,7 +160,7 @@ public class KeyHGameTest {
 				p.setItemSlot(EquipmentSlot.MAINHAND, bow);
 				PowerGrant grant = Powers.grant(bow, ATONEMENT).orElseThrow();
 				helper.assertTrue(grant.mana() == 2 && grant.manaClass().equals(Optional.of(ManaClass.WORK))
-					&& grant.cooldownTicks() == 160, "the toggle grant has a price and a cooldown");
+					&& grant.cooldownTicks() == 0, "the legacy timer is discarded while the price remains");
 				ManaService.fill(p);
 				int full = ManaService.centi(p);
 				press(helper, p, PowerKey.H);
@@ -201,7 +201,7 @@ public class KeyHGameTest {
 					DispatchReport bare = press(helper, p, PowerKey.H);
 					helper.assertValueEqual(steps(bare), List.of("candle FIRED"), Component.literal("the helmet decides"));
 					assertCues(helper, bare, "its stub", Cue.REFUSE);
-					helper.assertFalse(CooldownService.ready(p, CANDLE), "Свеча cooling down");
+					helper.assertTrue(CooldownService.ready(p, CANDLE), "Свеча starts no timer");
 					helper.assertTrue(CooldownService.ready(p, SURETY), "Порука untouched");
 					rest(p);
 					// A plain item in the hand is no master

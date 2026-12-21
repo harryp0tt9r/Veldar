@@ -1,0 +1,16 @@
+{
+  "master": "veldar:starfall",
+  "step": 3,
+  "reserve_gate": 60,
+  "mana_percent": 50,
+  "shards_enabled": true,
+  "shards": [
+    { "item": "veldar:amber_shard", "count": 12 },
+    { "item": "veldar:morion_shard", "count": 12 },
+    { "item": "veldar:serpentine_shard", "count": 12 }
+  ],
+  "gift": { "item": "minecraft:shulker_shell", "count": 2 },
+  "alloy": { "item": "veldar:veladium_ingot", "count": 4 },
+  "memory": { "item": "veldar:tear", "count": 1 },
+  "hand": { "item": "minecraft:written_book", "count": 1, "signed_by_owner": true }
+}

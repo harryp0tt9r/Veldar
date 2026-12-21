@@ -20,7 +20,7 @@ public record RitualStep(Identifier master, int step, int reserveGate, int manaP
 		Codec.INT.fieldOf("reserve_gate").forGetter(RitualStep::reserveGate),
 		Codec.INT.fieldOf("mana_percent").forGetter(RitualStep::manaPercent),
 		Codec.BOOL.fieldOf("shards_enabled").forGetter(RitualStep::shardsEnabled),
-		RitualShardCost.CODEC.listOf(0, 2).optionalFieldOf("shards", List.of()).forGetter(RitualStep::shards),
+		RitualShardCost.CODEC.listOf(0, 3).optionalFieldOf("shards", List.of()).forGetter(RitualStep::shards),
 		RitualRequirement.CODEC.fieldOf("gift").forGetter(RitualStep::gift),
 		RitualRequirement.CODEC.fieldOf("alloy").forGetter(RitualStep::alloy),
 		RitualRequirement.CODEC.fieldOf("memory").forGetter(RitualStep::memory),

@@ -106,7 +106,8 @@ final class ChannelScene implements AutoCloseable {
 		player.snapTo(start.x, start.y, start.z);
 		arrival = new Vec3(hearth.getX() + 0.5, hearth.getY() + 1.0, hearth.getZ() + 0.5);
 		CooldownService.resetAll(player);
-		ManaService.set(player, 1000);
+		player.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, new dev.veldar.data.ManaGrowth(true, false, false, false));
+		ManaService.set(player, 1600);
 		CombatClock.clear(player);
 		drain();
 	}

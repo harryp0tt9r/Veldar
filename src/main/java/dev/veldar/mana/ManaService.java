@@ -31,6 +31,7 @@ import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerKind;
 import dev.veldar.power.Toggles;
+import dev.veldar.rescue.Tocsin;
 import dev.veldar.power.table.PowerTables;
 import dev.veldar.scheduler.VeldarScheduler;
 
@@ -255,15 +256,18 @@ public final class ManaService {
 		Remainder reaction = null;
 		for (LoadoutEntry entry : LoadoutService.verified(player).entries()) {
 			PowerGrant grant = entry.grant();
-			ManaClass manaClass = grant.manaClass().orElse(null);
-			if (!entry.sounding() || manaClass == null || grant.mana() <= 0) continue;
+			boolean tocsin = grant.power().equals(Tocsin.POWER);
+			ManaClass manaClass = tocsin ? ManaClass.REACTION : grant.manaClass().orElse(null);
+			int mana = tocsin ? Tocsin.etherPrice(grant) : grant.mana();
+			if (!entry.sounding() || manaClass == null || mana <= 0) continue;
 			if (grant.power().equals(dev.veldar.rumble.Obkop.POWER) && !dev.veldar.rumble.Obkop.available(player)) continue;
-			if (manaClass == ManaClass.EVENT && entry.key() != PowerKey.NONE && CooldownService.ready(player, grant.power())) {
+			if (manaClass == ManaClass.EVENT && entry.key() != PowerKey.NONE
+				&& (!grant.hasCooldown() || CooldownService.ready(player, grant.power()))) {
 				int centi = priceCenti(player, grant);
 				if (event == null || centi < event.centi()) event = new Remainder(centi, grant.power());
 			} else if (manaClass == ManaClass.REACTION) {
 				if (entry.power().kind() == PowerKind.TOGGLE && !Toggles.state(player, grant.power())) continue;
-				int centi = Math.min(grant.mana(), ManaRules.reserve(player)) * 100;
+				int centi = Math.min(mana, ManaRules.reserve(player)) * 100;
 				if (reaction == null || centi < reaction.centi()) reaction = new Remainder(centi, grant.power());
 			}
 		}

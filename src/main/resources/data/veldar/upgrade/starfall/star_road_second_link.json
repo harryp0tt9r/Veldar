@@ -1,0 +1,5 @@
+{
+  "master": "veldar:starfall",
+  "tuning": "veldar:star_road_second_link",
+  "required_stage": 3
+}

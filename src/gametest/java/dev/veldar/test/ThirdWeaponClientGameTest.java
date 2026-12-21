@@ -1,6 +1,6 @@
 package dev.veldar.test;
 
-import static dev.veldar.test.ThirdPowerClientTestSupport.awaitCooldown;
+import static dev.veldar.test.ThirdPowerClientTestSupport.pressAndExpect;
 import static dev.veldar.test.ThirdPowerClientTestSupport.check;
 import static dev.veldar.test.ThirdPowerClientTestSupport.give;
 import static dev.veldar.test.ThirdPowerClientTestSupport.shot;
@@ -83,15 +83,13 @@ public final class ThirdWeaponClientGameTest implements FabricClientGameTest {
 			return new Husk[]{husk(player, start.south(3)), husk(player, start.south(4).east(2)), husk(player, start.south(4).west(2))};
 		});
 		lookAtMob(context, VeldarItems.DRY_WIND, start.south(3), group[0].getId());
-		context.getInput().pressKey(VeldarKeys.THIRD);
-		awaitCooldown(context, world, "census");
+		pressAndExpect(context, world, VeldarKeys.THIRD, "census");
 		world.getServer().runOnServer(server -> {
 			for (Husk husk : group) check(Drought.stacks(husk) > 0, "Перекличка prepared each husk for Жажда");
 		});
 		context.waitTicks(4);
 		shot(context, "stage8c_census_of_husks");
-		context.getInput().pressKey(VeldarKeys.ABILITY);
-		awaitCooldown(context, world, "thirst");
+		pressAndExpect(context, world, VeldarKeys.ABILITY, "thirst");
 		world.getServer().runOnServer(server -> check(Drought.stacks(group[0]) == 0 && group[0].getHealth() < 20,
 			"the real X consumed the preparation and damaged the target"));
 	}

@@ -1,13 +1,6 @@
 package dev.veldar.rumble;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-import java.util.function.ToLongFunction;
-
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
-import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,43 +18,31 @@ import dev.veldar.combat.DamageHooks;
 import dev.veldar.combat.HitSources;
 import dev.veldar.fx.Mote;
 import dev.veldar.mana.ManaService;
+import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignIds;
 import dev.veldar.sign.SignService;
 
-/** The two lights belong to the wearer for the session and recharge even while the shovel is put away. */
+/** Each light represents an absorption the wearer can afford, up to two visible lights. */
 public final class Radunitsa {
 	public static final Identifier POWER = Veldar.id("radunitsa_guard");
 	private static final int LIGHTS = 2;
 	private static final int SHORTFALL_TICKS = 16;
 	private static final Mote LIGHT = Mote.Shape.STAR.of(0xd5f3ff, 0.75F);
-	private static final Map<UUID, long[]> RETURN_AT = new HashMap<>();
-
-	private static ToLongFunction<MinecraftServer> clock = MinecraftServer::getTickCount;
-
 	private Radunitsa() {
 	}
 
 	public static void init() {
 		DamageHooks.register(DamageHooks.Stage.AFTER_ARMOR, DamageHooks.ORDER_RADUNITSA, "radunitsa_guard", Radunitsa::absorb);
 		VeldarScheduler.every(5, "radunitsa_guard", Radunitsa::tick);
-		ServerPlayerEvents.LEAVE.register(player -> RETURN_AT.remove(player.getUUID()));
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> RETURN_AT.clear());
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) {
 				SignService.remove(player, SignIds.RADUNITSA_LIGHTS);
 				SignService.remove(player, SignIds.RADUNITSA_SHORTFALL);
 			}
 		});
-	}
-
-	// GameTests can advance the recharge without interleaving changes to the shared master registry.
-	public static ToLongFunction<MinecraftServer> setClock(ToLongFunction<MinecraftServer> replacement) {
-		var previous = clock;
-		clock = replacement;
-		return previous;
 	}
 
 	private static boolean active(ServerPlayer player) {
@@ -73,20 +54,15 @@ public final class Radunitsa {
 		var entry = LoadoutService.sounding(player, POWER);
 		if (entry == null || amount < entry.power().param("min_damage", 3)) return amount;
 
-		long now = clock.applyAsLong(player.level().getServer());
-		long[] returns = RETURN_AT.computeIfAbsent(player.getUUID(), id -> new long[LIGHTS]);
-		int light = returns[0] <= now ? 0 : 1;
-		if (returns[light] > now) return amount;
-		int cost = entry.grant().mana() * 100;
-		int floor = (ManaService.maxCenti(player) + 9) / 10;
+		int cost = cost(entry);
+		int floor = floor(player);
 		if (ManaService.centi(player) - cost < floor || !ManaService.spend(player, cost, POWER)) {
 			SignService.set(player, SignIds.RADUNITSA_SHORTFALL, SHORTFALL_TICKS, SHORTFALL_TICKS, Sign.NO_NUMBER);
 			return amount;
 		}
 
-		returns[light] = now + Math.max(1, Math.round(entry.power().param("recharge_ticks", 400)));
 		SignService.remove(player, SignIds.RADUNITSA_SHORTFALL);
-		showLights(player, ready(returns, now));
+		showLights(player, ready(player, entry));
 		repel(player, source, entry.power().param("shooter_max", 6), entry.power().param("knockback", 0.52F));
 		var level = player.level();
 		level.sendParticles(LIGHT, player.getX(), player.getEyeY(), player.getZ(), 8, .32, .2, .32, .04);
@@ -112,12 +88,16 @@ public final class Radunitsa {
 			player.damageSources().playerAttack(player), 0);
 	}
 
-	private static int ready(long[] returns, long now) {
-		int count = 0;
-		for (long deadline : returns) {
-			if (deadline <= now) count++;
-		}
-		return count;
+	private static int cost(LoadoutEntry entry) {
+		return (entry.grant().mana() > 0 ? entry.grant().mana() : 8) * 100;
+	}
+
+	private static int floor(ServerPlayer player) {
+		return (ManaService.maxCenti(player) + 9) / 10;
+	}
+
+	private static int ready(ServerPlayer player, LoadoutEntry entry) {
+		return Math.clamp((ManaService.centi(player) - floor(player)) / cost(entry), 0, LIGHTS);
 	}
 
 	private static void showLights(ServerPlayer player, int count) {
@@ -129,17 +109,17 @@ public final class Radunitsa {
 	}
 
 	private static void tick(MinecraftServer server) {
-		long now = clock.applyAsLong(server);
+		long now = server.getTickCount();
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			if (!active(player) || LoadoutService.sounding(player, POWER) == null) {
+			var entry = LoadoutService.sounding(player, POWER);
+			if (!active(player) || entry == null) {
 				SignService.remove(player, SignIds.RADUNITSA_LIGHTS);
 				SignService.remove(player, SignIds.RADUNITSA_SHORTFALL);
 				continue;
 			}
-			long[] returns = RETURN_AT.get(player.getUUID());
-			showLights(player, returns == null ? LIGHTS : ready(returns, now));
-			for (int light = 0; light < LIGHTS; light++) {
-				if (returns != null && returns[light] > now) continue;
+			int ready = ready(player, entry);
+			showLights(player, ready);
+			for (int light = 0; light < ready; light++) {
 				double angle = now * .11 + light * Math.PI;
 				player.level().sendParticles(LIGHT, player.getX() + .44 * Math.cos(angle), player.getEyeY() + .25,
 					player.getZ() + .44 * Math.sin(angle), 1, 0, 0, 0, 0);

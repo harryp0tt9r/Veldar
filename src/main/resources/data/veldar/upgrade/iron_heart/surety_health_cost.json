@@ -1,0 +1,8 @@
+{
+  "master": "veldar:iron_heart",
+  "tuning": "veldar:surety_health_cost",
+  "required_stage": 3,
+  "params": {
+    "surety_health_cost_scale": 0.8333333333333334
+  }
+}

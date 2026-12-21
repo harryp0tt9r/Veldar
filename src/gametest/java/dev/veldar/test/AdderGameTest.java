@@ -77,7 +77,7 @@ public class AdderGameTest {
 	private static final double SPEED = 0.25;
 
 	@GameTest(setupTicks = 5, maxTicks = 240)
-	public void chargeCostsEightLocksAndExpires(GameTestHelper helper) {
+	public void chargeCostsTenCanRepeatAndExpires(GameTestHelper helper) {
 		Scene scene = new Scene(helper, 160);
 		TestUtil.withMasters(helper, () -> {
 			scene.equip(1);
@@ -85,24 +85,25 @@ public class AdderGameTest {
 			helper.assertTrue(SignService.has(scene.player, SignIds.ADDER_REFUSED), "stage refusal shows its icon");
 			helper.assertValueEqual(Adder.heldTicks(scene.player), 0, "stage one has no charge");
 			scene.equip(2);
-			ManaService.set(scene.player, 799);
+			ManaService.set(scene.player, 999);
 			scene.press(Outcome.NO_MANA);
 			helper.assertTrue(SignService.signs(scene.player).stream().anyMatch(sign -> sign.id().equals(SignIds.ADDER_REFUSED)
-				&& sign.number() == 8), "the refusal icon shows the cost in Ether");
-			helper.assertValueEqual(ManaService.centi(scene.player), 799, "an unaffordable press leaves Ether untouched");
+				&& sign.number() == 10), "the refusal icon shows the cost in Ether");
+			helper.assertValueEqual(ManaService.centi(scene.player), 999, "an unaffordable press leaves Ether untouched");
 			helper.assertTrue(CooldownService.ready(scene.player, Adder.POWER), "an unaffordable press starts no lock");
 			helper.assertValueEqual(Adder.heldTicks(scene.player), 0, "an unaffordable press arms no arrow");
 
 			scene.floor(2, 0);
+			ChillTestUtil.credits(scene.player, 40);
 			ManaService.fill(scene.player);
 			scene.press(Outcome.FIRED);
 			helper.assertTrue(SignService.has(scene.player, SignIds.ADDER), "charging shows its icon");
-			helper.assertValueEqual(scene.spent(), 800L, "X takes eight Ether");
+			helper.assertValueEqual(scene.spent(), 1000L, "X takes ten Ether");
 			helper.assertValueEqual(Adder.heldTicks(scene.player), 200, "X arms exactly ten seconds");
-			helper.assertValueEqual(CooldownService.remainingTicks(scene.player, Adder.POWER), 200, "X locks exactly ten seconds");
-			scene.press(Outcome.ON_COOLDOWN);
-			helper.assertTrue(SignService.has(scene.player, SignIds.ADDER_WAIT), "the lock shows the wait icon");
-			helper.assertValueEqual(scene.spent(), 800L, "a locked press takes nothing");
+			helper.assertTrue(CooldownService.ready(scene.player, Adder.POWER), "the next charge is available");
+			scene.press(Outcome.FIRED);
+			helper.assertValueEqual(scene.spent(), 2000L, "the repeat takes another ten Ether");
+			helper.assertValueEqual(Adder.heldTicks(scene.player), 200, "the current charge still lasts ten seconds");
 		}, "snake_tongue");
 		helper.runAfterDelay(199, () -> helper.assertValueEqual(Adder.heldTicks(scene.player), 1, "the charge lasts up to the last tick"));
 		helper.runAfterDelay(200, () -> {
@@ -694,7 +695,7 @@ public class AdderGameTest {
 				try (scene) {
 					helper.assertFalse(husk.isAlive(), "the bite kills the standard fresh husk before any poison tick");
 					helper.assertValueEqual(decoy.getHealth(), HEALTH, "the living direct target has priority over the adjacent decoy");
-					helper.assertValueEqual(scene.spent(), 800L, "one dispatch pays for the arrow and its crawler");
+					helper.assertValueEqual(scene.spent(), 1000L, "one dispatch pays for the arrow and its crawler");
 					Veldar.LOGGER.info("Adder playtest: unenchanted bow, 19-tick draw, 7-block flight, fresh husk HP={}, arrow damage={}, lethal bite took remaining HP={}",
 						before, arrowDamage[0], before - arrowDamage[0]);
 				}
@@ -758,7 +759,7 @@ public class AdderGameTest {
 			try (scene) {
 				helper.assertValueEqual(reachable.getHealth(), HEALTH - 18, "the fallback crawls around the wall to the reachable enemy");
 				helper.assertValueEqual(isolated.getHealth(), HEALTH, "the enclosed enemy stays untouched");
-				helper.assertValueEqual(scene.spent(), 800L, "fallback charges for one X only");
+				helper.assertValueEqual(scene.spent(), 1000L, "fallback charges for one X only");
 			}
 			helper.succeed();
 		});
@@ -783,7 +784,7 @@ public class AdderGameTest {
 			try (scene) {
 				helper.assertValueEqual(third.getHealth(), HEALTH, "a second death cannot grant a third target");
 				helper.assertValueEqual(scene.crawlers(), 0, "one replacement exhausts the crawler");
-				helper.assertValueEqual(scene.spent(), 800L, "retargeting adds no mana cost");
+				helper.assertValueEqual(scene.spent(), 1000L, "retargeting adds no mana cost");
 			}
 			helper.succeed();
 		});
@@ -807,7 +808,7 @@ public class AdderGameTest {
 			try (scene) {
 				helper.assertValueEqual(second.getHealth(), HEALTH - 18, "the second snake alone bites its reserved target");
 				helper.assertValueEqual(replacement.getHealth(), HEALTH - 18, "the first snake takes the unclaimed replacement");
-				helper.assertValueEqual(scene.spent(), 800L, "one charge and two snakes cost eight ether");
+				helper.assertValueEqual(scene.spent(), 1000L, "one charge and two snakes cost ten Ether");
 				helper.assertValueEqual(scene.crawlers(), 0, "both visuals and paths finish");
 			}
 			helper.succeed();
@@ -824,7 +825,7 @@ public class AdderGameTest {
 		helper.runAfterDelay(18, () -> {
 			try (scene) {
 				helper.assertValueEqual(only.getHealth(), HEALTH - 18, "the single enemy is bitten once");
-				helper.assertValueEqual(scene.spent(), 800L, "the charge price stays eight ether");
+				helper.assertValueEqual(scene.spent(), 1000L, "the charge price stays ten Ether");
 			}
 			helper.succeed();
 		});
@@ -842,8 +843,8 @@ public class AdderGameTest {
 			try (scene) {
 				helper.assertValueEqual(first.getHealth(), HEALTH - 18, "the first enemy is bitten once");
 				helper.assertValueEqual(second.getHealth(), HEALTH - 18, "the second enemy is bitten once");
-				helper.assertValueEqual(scene.spent(), 800L, "one X costs eight ether");
-				helper.assertTrue(CooldownService.remainingTicks(scene.player, Adder.POWER) > 0, "the shot retains the original cooldown");
+				helper.assertValueEqual(scene.spent(), 1000L, "one X costs ten Ether");
+				helper.assertTrue(CooldownService.ready(scene.player, Adder.POWER), "firing does not lock another charge");
 			}
 			helper.succeed();
 		});
