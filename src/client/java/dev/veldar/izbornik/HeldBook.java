@@ -13,16 +13,12 @@ import static dev.veldar.izbornik.BookShape.*;
 
 /** Each half of the physical item has its own hinge, sharing the baked inventory model's atlas. */
 final class HeldBook {
-	private static final float PAGE_MARGIN = 1.25f;
-	private static final float SKY_START = .35f;
-	private static final float SKY_RADIUS = .29f;
-
 	private HeldBook() {}
 
-	static void submit(PoseStack stack, SubmitNodeCollector nodes, int light, float open, boolean showSky, float age) {
+	static void submit(PoseStack stack, SubmitNodeCollector nodes, int light, float open, float age) {
 		var texture = RenderTypes.entityCutout(Veldar.id("textures/item/izbornik.png"));
-		var sky = RenderTypes.entityCutout(Veldar.id("textures/item/izbornik_sky.png"));
-		float reveal = showSky ? Math.clamp((open - SKY_START) / .65f, 0, 1) : 0;
+		var sky = RenderTypes.entityCutout(SKY);
+		float reveal = skyReveal(open);
 		float rotation = age * .006f;
 		float cos = (float) Math.cos(rotation);
 		float sin = (float) Math.sin(rotation);
@@ -35,7 +31,7 @@ final class HeldBook {
 			};
 			stack.rotateDegrees(Axis.YP, -angle*open);
 			nodes.submitCustomGeometry(stack, texture, (pose, vertices) -> {
-				for (Box b : PARTS) if (b.part() == part) box(pose, vertices, b, light, showSky);
+				for (Box b : PARTS) if (b.part() == part) box(pose, vertices, b, light);
 			});
 			if (reveal > 0 && part != Part.SPINE) {
 				nodes.submitCustomGeometry(stack, sky, (pose, vertices) -> {
@@ -50,17 +46,19 @@ final class HeldBook {
 		}
 	}
 
-	private static void box(PoseStack.Pose p, VertexConsumer out, Box box, int light, boolean showSky) {
+	private static void box(PoseStack.Pose p, VertexConsumer out, Box box, int light) {
 		float x = box.x(), y = 16-box.y()-box.h(), z = box.z()-4;
 		int w = box.w(), h = box.h(), d = box.d();
 		Material m = box.material();
 		if (m == Material.OPAL) light = LightCoordsUtil.FULL_BRIGHT;
-		Material side = m == Material.PAPER ? Material.CUT : m;
-		if (m == Material.PAPER && !showSky) m = Material.SEAL;
-		quad(p,out,light,m,x,y,z+d,w,0,0,0,h,0);
-		quad(p,out,light,m,x+w,y,z,-w,0,0,0,h,0);
+		boolean paper = m == Material.PAPER;
+		Material side = paper ? Material.CUT : m;
+		Material backInside = paper && box.part() == Part.BACK ? Material.LEATHER : m;
+		Material frontInside = paper && box.part() == Part.FRONT ? Material.LEATHER : m;
+		quad(p,out,light,backInside,x,y,z+d,w,0,0,0,h,0);
+		quad(p,out,light,frontInside,x+w,y,z,-w,0,0,0,h,0);
 		quad(p,out,light,side,x+w,y,z+d,0,0,-d,0,h,0);
-		quad(p,out,light,side,x,y,z,0,0,d,0,h,0);
+		quad(p,out,light,paper ? Material.LEATHER : side,x,y,z,0,0,d,0,h,0);
 		quad(p,out,light,side,x,y+h,z+d,w,0,0,0,0,-d);
 		quad(p,out,light,side,x,y,z,w,0,0,0,0,d);
 	}
@@ -69,8 +67,8 @@ final class HeldBook {
 	private static void sky(PoseStack.Pose pose, VertexConsumer out, Box page, float reveal, float cos, float sin) {
 		boolean right = page.part() == Part.BACK;
 		int normal = right ? 1 : -1;
-		float near = page.x() + PAGE_MARGIN;
-		float width = (page.w() - 2 * PAGE_MARGIN) * reveal;
+		float near = page.x();
+		float width = (page.w() - PAGE_MARGIN) * reveal;
 		float far = near + width;
 		float low = 16 - page.y() - page.h() + PAGE_MARGIN;
 		float high = low + page.h() - 2 * PAGE_MARGIN;

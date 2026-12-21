@@ -115,9 +115,10 @@ final class BookAnimation {
 		pose.pushMatrix().translate(x+w*(.5f+.12f*a*a*swing), y+h*(.5f+.125f*lift)).rotate(-.17f*tilt).scale(sx, sy)
 			.translate(-12*(1-a), -16);
 		// The spine is behind both stacks of paper. Only the exterior of the closed cover shows its bands.
-		drawPart(g, Part.SPINE, angle*.5f, tilt, table);
-		drawPart(g, Part.BACK, 0, tilt, table);
-		drawPart(g, Part.FRONT, angle, tilt, table);
+		float reveal = table ? 0 : skyReveal(a);
+		drawPart(g, Part.SPINE, angle*.5f, tilt, table, reveal);
+		drawPart(g, Part.BACK, 0, tilt, table, reveal);
+		drawPart(g, Part.FRONT, angle, tilt, table, reveal);
 		if (table && a > .65f) {
 			int shadow = Math.round(110 * ease((a - .65f) / .35f));
 			pose.pushMatrix().scale(.25f, 1);
@@ -128,7 +129,7 @@ final class BookAnimation {
 		pose.popMatrix();
 	}
 
-	private static void drawPart(GuiGraphicsExtractor g, Part part, float angle, float tilt, boolean table) {
+	private static void drawPart(GuiGraphicsExtractor g, Part part, float angle, float tilt, boolean table, float reveal) {
 		float c = (float) Math.cos(angle), s = (float) Math.sin(angle);
 		// Project the rotated x and z axes onto the screen. Y remains parallel to the hinge.
 		float dx = c + .26f*tilt*s, dy = -.5f*tilt*s;
@@ -148,8 +149,32 @@ final class BookAnimation {
 			face(g, sideMaterial, x+side*dx, y+side*dy, zx, zy, 0, 1, b.d(), b.h(), 0xffa6a9b4);
 			face(g, edge, x, y+b.h(), dx, dy, zx, zy, b.w(), b.d(), 0xffd8cfcb);
 			int shade = Math.round(255 - 84*(1-Math.abs(c)));
-			face(g, m, x+top*zx, y+top*zy, dx, dy, 0, 1, b.w(), b.h(), 0xff000000 | shade*0x010101);
+			float faceX = x + top*zx;
+			float faceY = y + top*zy;
+			boolean skyPage = !table && m == Material.PAPER && (part == Part.BACK || reverse);
+			face(g, skyPage ? Material.LEATHER : m, faceX, faceY, dx, dy, 0, 1, b.w(), b.h(), 0xff000000 | shade*0x010101);
+			if (skyPage && reveal > 0) drawSky(g, b, faceX, faceY, dx, dy, reverse, reveal);
 		}
+	}
+
+	private static void drawSky(GuiGraphicsExtractor g, Box page, float x, float y, float dx, float dy,
+			boolean reverse, float reveal) {
+		int half = Math.round(128 * SKY_RADIUS);
+		int pixels = Math.max(1, Math.round(half * reveal));
+		float width = (page.w() - PAGE_MARGIN) * reveal;
+		float height = page.h() - 2 * PAGE_MARGIN;
+		var pose = g.pose();
+		if (reverse) {
+			x += width * dx;
+			y += width * dy;
+			dx = -dx;
+			dy = -dy;
+		}
+		pose.pushMatrix().mul(new Matrix3x2f(dx, dy, 0, 1, x, y + PAGE_MARGIN));
+		pose.scale(width / pixels, height / (2 * half));
+		g.blit(RenderPipelines.GUI_TEXTURED, SKY, 0, 0, reverse ? 64 - pixels : 64, 64 - half,
+			pixels, 2 * half, 128, 128);
+		pose.popMatrix();
 	}
 
 	private static void face(GuiGraphicsExtractor g, Material m, float x, float y, float xx, float xy,

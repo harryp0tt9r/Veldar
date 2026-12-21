@@ -3,14 +3,25 @@ package dev.veldar.izbornik;
 import java.util.ArrayList;
 import java.util.List;
 
+import dev.veldar.Veldar;
+import net.minecraft.resources.Identifier;
+
 /** The same solid parts drive the baked item and the articulated reader. Units are half a model pixel.
  *  X goes from hinge to fore-edge, Y down the page and Z up through the closed book. */
 final class BookShape {
 	enum Part { BACK, SPINE, FRONT }
 	enum Material {
-		LEATHER(0, 0), EDGE(32, 0), STEEL(40, 0), CAP(48, 0), OPAL(56, 0), CUT(0, 32), PAPER(32, 32), SEAL(5, 34);
+		LEATHER(0, 0), EDGE(32, 0), STEEL(40, 0), CAP(48, 0), OPAL(56, 0), CUT(0, 32), PAPER(32, 32);
 		final int u, v;
 		Material(int u, int v) { this.u = u; this.v = v; }
+	}
+
+	static final Identifier SKY = Veldar.id("textures/item/izbornik_sky.png");
+	static final float PAGE_MARGIN = 1.25f;
+	static final float SKY_RADIUS = .29f;
+
+	static float skyReveal(float open) {
+		return Math.clamp((open - .35f) / .65f, 0, 1);
 	}
 
 	record Box(Part part, Material material, int x, int y, int z, int w, int h, int d) {}

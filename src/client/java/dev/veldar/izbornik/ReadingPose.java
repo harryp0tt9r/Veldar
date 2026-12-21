@@ -74,7 +74,7 @@ public record ReadingPose(float progress, boolean crouching, float age) {
 		stack.translate(0, (crouching ? .48f : .26f) + .39f*(1-lift()), -.57f + .32f*(1-lift()));
 		stack.rotateDegrees(Axis.XP, 53);
 		stack.rotateDegrees(Axis.ZP, 180);
-		book(stack, nodes, light, .0175f, true);
+		book(stack, nodes, light, .0175f);
 		stack.popPose();
 	}
 
@@ -98,13 +98,13 @@ public record ReadingPose(float progress, boolean crouching, float age) {
 		stack.translate(0, -.025f - .32f*(1-lift()), -.82f - .14f*swing());
 		stack.rotateDegrees(Axis.XP, -18);
 		stack.rotateDegrees(Axis.ZP, (1-open()) * 9);
-		book(stack, nodes, light, .0165f, false);
+		book(stack, nodes, light, .0165f);
 		stack.popPose();
 	}
 
-	private void book(PoseStack stack, SubmitNodeCollector nodes, int light, float unit, boolean showSky) {
+	private void book(PoseStack stack, SubmitNodeCollector nodes, int light, float unit) {
 		stack.scale(unit, unit, unit);
 		stack.translate(-12*(1-open()), 0, 0);
-		HeldBook.submit(stack, nodes, light, open(), showSky, age);
+		HeldBook.submit(stack, nodes, light, open(), age);
 	}
 }

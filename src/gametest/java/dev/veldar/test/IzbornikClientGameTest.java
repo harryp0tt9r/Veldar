@@ -133,6 +133,8 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		shot(c, "opening");
 		c.waitTicks(4);
 		shot(c, "two_hands");
+		c.waitTicks(5);
+		shot(c, "opening_sky");
 		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && b.readyForInput() && b.getMenu().samples() == (Knowledge.CRYSTAL | Knowledge.MORION)
 			&& b.getMenu().memory() && b.getMenu().personality() >= 0 && BookMenu.reading(mc.player), 80);
 		check(c.computeOnClient(mc -> {
@@ -229,8 +231,20 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			mc.options.guiScale().set(2);
 		});
 		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
-		c.runOnClient(mc -> mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND));
-		c.waitForScreen(BookScreen.class);
+		boolean hudWasHidden = c.computeOnClient(mc -> mc.gui.hud.isHidden());
+		c.runOnClient(mc -> {
+			if (!hudWasHidden) mc.gui.hud.toggle();
+			mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
+		});
+		try {
+			c.waitForScreen(BookScreen.class);
+			c.waitTicks(17);
+			shot(c, "opening_sky_hidden_hud");
+		} finally {
+			c.runOnClient(mc -> {
+				if (mc.gui.hud.isHidden() != hudWasHidden) mc.gui.hud.toggle();
+			});
+		}
 		c.waitFor(mc -> ((BookScreen)mc.gui.screen()).readyForInput(), 50);
 		check(c.computeOnClient(mc -> mc.gui.screen().getTitle().getString().endsWith("земель")), "custom title");
 		shot(c, "long_title");
