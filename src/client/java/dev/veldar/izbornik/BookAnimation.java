@@ -115,7 +115,7 @@ final class BookAnimation {
 		pose.pushMatrix().translate(x+w*(.5f+.12f*a*a*swing), y+h*(.5f+.125f*lift)).rotate(-.17f*tilt).scale(sx, sy)
 			.translate(-12*(1-a), -16);
 		// The spine is behind both stacks of paper. Only the exterior of the closed cover shows its bands.
-		float reveal = table ? 0 : skyReveal(a);
+		float reveal = table ? 0 : a;
 		drawPart(g, Part.SPINE, angle*.5f, tilt, table, reveal);
 		drawPart(g, Part.BACK, 0, tilt, table, reveal);
 		drawPart(g, Part.FRONT, angle, tilt, table, reveal);
@@ -160,8 +160,7 @@ final class BookAnimation {
 	private static void drawSky(GuiGraphicsExtractor g, Box page, float x, float y, float dx, float dy,
 			boolean reverse, float reveal) {
 		int half = Math.round(128 * SKY_RADIUS);
-		int pixels = Math.max(1, Math.round(half * reveal));
-		float width = (page.w() - PAGE_MARGIN) * reveal;
+		float width = page.w() - PAGE_MARGIN;
 		float height = page.h() - 2 * PAGE_MARGIN;
 		var pose = g.pose();
 		if (reverse) {
@@ -171,9 +170,14 @@ final class BookAnimation {
 			dy = -dy;
 		}
 		pose.pushMatrix().mul(new Matrix3x2f(dx, dy, 0, 1, x, y + PAGE_MARGIN));
-		pose.scale(width / pixels, height / (2 * half));
-		g.blit(RenderPipelines.GUI_TEXTURED, SKY, 0, 0, reverse ? 64 - pixels : 64, 64 - half,
-			pixels, 2 * half, 128, 128);
+		pose.scale(width / half, height / (2 * half));
+		for (int i = 0; i < half; i++) {
+			int alpha = skyAlpha(reveal, (i + .5f) / half);
+			if (alpha == 0) break;
+			int column = reverse ? half - 1 - i : i;
+			g.blit(RenderPipelines.GUI_TEXTURED, SKY, column, 0, (reverse ? 64 - half : 64) + column,
+				64 - half, 1, 2 * half, 128, 128, alpha << 24 | 0xffffff);
+		}
 		pose.popMatrix();
 	}
 

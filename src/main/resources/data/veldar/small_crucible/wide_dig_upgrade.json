@@ -1,4 +1,5 @@
 {
+	"clockwise": true,
 	"primary": "minecraft:iron_ingot",
 	"offerings": ["minecraft:amethyst_shard", "minecraft:flint"],
 	"result": {"id": "veldar:wide_dig_upgrade"}

@@ -7,6 +7,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+
+import dev.veldar.izbornik.Diagram.Cell;
+import dev.veldar.izbornik.Diagram.Station;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -54,19 +58,19 @@ public final class CraftEntries {
 		pages.add(alternate(recipe(35, CRYSTALS, "crystal_charger", 0, -1, List.of(25), "charger"), "crystal_charger_from_lens"));
 		pages.add(new Page(36, CRYSTALS, "veldar:cut_jacinth", 0, 25,
 			List.of(tr("charging", charger.get("charge_ticks").getAsInt(), charger.get("ether_centi").getAsInt())),
-			Set.of(), List.of(35)));
+			Set.of(), List.of(35), List.of()));
 		return link(pages);
 	}
 
 	private static void crystal(List<Page> pages, int shard, int cut, int svetets, String kind, List<Integer> additionalLinks) {
 		pages.add(new Page(shard, CRYSTALS, "veldar:" + kind + "_shard", 0, -1,
-			List.of(tr("source." + kind), tr("druse")), Set.of(), additionalLinks));
+			List.of(tr("source." + kind), tr("druse")), Set.of(), additionalLinks, List.of()));
 		pages.add(recipe(cut, CRYSTALS, "cut_" + kind, Knowledge.CUTTING, shard, List.of()));
 		pages.add(recipe(svetets, CRYSTALS, kind + "_svetets", 0, -1, List.of(shard, 54), "svetets"));
 	}
 
 	private record Page(int id, int branch, String item, int requires, int parent,
-		List<Component> lines, Set<String> inputs, List<Integer> related) {
+		List<Component> lines, Set<String> inputs, List<Integer> related, List<Diagram> diagrams) {
 	}
 
 	private static List<Entry> link(List<Page> pages) {
@@ -89,7 +93,7 @@ public final class CraftEntries {
 				default -> icon.getDefaultInstance().getHoverName();
 			};
 			entries.add(new Entry(page.id, page.branch, icon, title, page.lines,
-				List.copyOf(links.get(page.id)), page.requires, page.parent));
+				List.copyOf(links.get(page.id)), page.requires, page.parent, page.diagrams));
 		}
 		return List.copyOf(entries);
 	}
@@ -102,43 +106,67 @@ public final class CraftEntries {
 		List<Component> lines = new ArrayList<>();
 		Set<String> inputs = new LinkedHashSet<>();
 		lines.add(tr("result", count(result), item(item).getDefaultInstance().getHoverName()));
+		List<Cell> grid = new ArrayList<>();
+		List<Cell> sockets = new ArrayList<>();
+		List<Component> instructions = new ArrayList<>();
+		Station station = Station.TABLE;
+		Component heading;
 		switch (json.get("type").getAsString()) {
 			case "minecraft:crafting_shaped" -> {
-				lines.add(tr("crafting_table"));
+				heading = tr("crafting_table");
+				lines.add(heading);
+				JsonObject key = json.getAsJsonObject("key");
 				Map<String, Integer> counts = new LinkedHashMap<>();
 				for (JsonElement row : json.getAsJsonArray("pattern")) {
 					String pattern = row.getAsString();
-					lines.add(Component.literal(String.join(" ", pattern.replace(' ', '·').split(""))));
 					for (char symbol : pattern.toCharArray()) {
-						if (symbol != ' ') counts.merge(String.valueOf(symbol), 1, Integer::sum);
+						if (symbol == ' ') grid.add(Cell.EMPTY);
+						else {
+							String token = String.valueOf(symbol);
+							counts.merge(token, 1, Integer::sum);
+							grid.add(cell(key.get(token).getAsString(), 1, inputs));
+						}
 					}
+					while (grid.size() % 3 != 0) grid.add(Cell.EMPTY);
 				}
-				JsonObject key = json.getAsJsonObject("key");
 				counts.forEach((symbol, quantity) -> lines.add(tr("legend", symbol, quantity,
 					ingredient(key.get(symbol).getAsString(), inputs))));
 			}
 			case "minecraft:crafting_shapeless" -> {
-				lines.add(tr("shapeless"));
-				addGroup(json, "ingredients", lines, inputs);
+				heading = tr("shapeless");
+				lines.add(heading);
+				addGroup(json, "ingredients", lines, inputs, grid);
 			}
 			case "veldar:magical_workbench" -> {
-				lines.add(tr("magic_station"));
+				station = Station.MAGIC;
+				heading = tr("magic_station");
+				lines.add(heading);
 				inputs.add("veldar:magical_workbench");
 				if (!json.has("materials")) lines.add(tr("empty_grid"));
-				addGroup(json, "materials", lines, inputs);
-				addGroup(json, "crystals", lines, inputs);
-				lines.add(tr("ether", java.math.BigDecimal.valueOf(json.get("ether_centi").getAsInt(), 2)
+				addGroup(json, "materials", lines, inputs, grid);
+				addGroup(json, "crystals", lines, inputs, sockets);
+				instructions.add(tr("ether", java.math.BigDecimal.valueOf(json.get("ether_centi").getAsInt(), 2)
 					.stripTrailingZeros().toPlainString()));
+				lines.addAll(instructions);
 			}
 			case "veldar:foundry" -> {
-				lines.add(tr("foundry_station", json.get("cook_ticks").getAsInt()));
+				station = Station.FOUNDRY;
+				heading = item("veldar:small_foundry").getDefaultInstance().getHoverName();
+				instructions.add(tr("foundry_station", json.get("cook_ticks").getAsInt()));
+				lines.addAll(instructions);
 				inputs.add("veldar:small_foundry");
-				addGroup(json, "ingredients", lines, inputs);
+				addGroup(json, "ingredients", lines, inputs, grid);
 			}
 			default -> throw new IllegalStateException("Unsupported Izbornik recipe type: " + recipe);
 		}
-		for (String note : notes) lines.add(tr(note));
-		return new Page(id, branch, item, knowledge, parent, List.copyOf(lines), inputs, related);
+		for (String note : notes) {
+			lines.add(tr(note));
+			instructions.add(tr(note));
+		}
+		if (grid.size() == 1 && station == Station.MAGIC) grid.addAll(0, java.util.Collections.nCopies(4, Cell.EMPTY));
+		while (grid.size() < (station == Station.FOUNDRY ? 3 : 9)) grid.add(Cell.EMPTY);
+		var diagram = new Diagram.Grid(heading, station, grid, sockets, new Cell(item(item), count(result)), instructions);
+		return new Page(id, branch, item, knowledge, parent, List.copyOf(lines), inputs, related, List.of(diagram));
 	}
 
 	private static Page alternate(Page primary, String recipeId) {
@@ -149,17 +177,36 @@ public final class CraftEntries {
 		Set<String> inputs = new LinkedHashSet<>(primary.inputs);
 		inputs.addAll(alternative.inputs);
 		return new Page(primary.id, primary.branch, primary.item, primary.requires, primary.parent,
-			List.copyOf(lines), inputs, primary.related);
+			List.copyOf(lines), inputs, primary.related, List.of(primary.diagrams.getFirst(), alternative.diagrams.getFirst()));
 	}
 
-	private static void addGroup(JsonObject recipe, String field, List<Component> lines, Set<String> inputs) {
+	static Diagram pedestal() {
+		return recipe(50, CRAFT, "pedestal", 0, -1, List.of()).diagrams.getFirst();
+	}
+
+	private static Cell cell(String id, int count, Set<String> inputs) {
+		if (!id.startsWith("#")) return new Cell(item(id), count);
+		var choices = new LinkedHashSet<String>();
+		Component hint = ingredient(id, choices);
+		inputs.addAll(choices);
+		return switch (id) {
+			case "#minecraft:planks" -> new Cell(List.of(Items.OAK_PLANKS, Items.SPRUCE_PLANKS, Items.BIRCH_PLANKS), count, hint);
+			case "#minecraft:small_flowers" -> new Cell(List.of(Items.POPPY, Items.DANDELION, Items.CORNFLOWER), count, hint);
+			default -> new Cell(choices.stream().map(CraftEntries::item).toList(), count, hint);
+		};
+	}
+
+	private static void addGroup(JsonObject recipe, String field, List<Component> lines, Set<String> inputs, List<Cell> cells) {
 		if (!recipe.has(field)) return;
 		Map<String, Integer> quantities = new LinkedHashMap<>();
 		for (JsonElement value : recipe.getAsJsonArray(field)) {
 			if (value.isJsonObject()) {
 				JsonObject stack = value.getAsJsonObject();
-				lines.add(tr(field, count(stack), ingredient(stack.get("ingredient").getAsString(), inputs)));
+				String id = stack.get("ingredient").getAsString();
+				cells.add(cell(id, count(stack), inputs));
+				lines.add(tr(field, count(stack), ingredient(id, inputs)));
 			} else {
+				cells.add(cell(value.getAsString(), 1, inputs));
 				quantities.merge(value.getAsString(), 1, Integer::sum);
 			}
 		}

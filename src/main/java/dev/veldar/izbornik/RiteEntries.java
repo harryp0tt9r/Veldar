@@ -2,13 +2,17 @@ package dev.veldar.izbornik;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -18,8 +22,12 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
 import dev.veldar.item.VeldarItems;
+import dev.veldar.izbornik.Diagram.Cell;
+import dev.veldar.rite.crucible.CrucibleRiteCatalog.Definition;
+import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SecondTuning;
 import dev.veldar.rite.crucible.ThirdStageAdditions;
+import dev.veldar.ritual.RitualRequirement;
 
 /** The book describes the built-in data. Datapacks can replace the server's ritual table. */
 public final class RiteEntries {
@@ -72,17 +80,31 @@ public final class RiteEntries {
 		var definition = recipe.definition(second);
 		var shard = definition.shards().getFirst();
 		String key = "addition." + recipe.tuning().getPath();
-		return new Entry(recipe.page(), 3, master.icon(), line(key + ".title"), List.of(
-			line("stage", master.title(), definition.requiredStage()),
-			line(key + ".effect"),
-			line("addition.rite", definition.manaPercent()),
+		var notes = List.of(line("stage", master.title(), definition.requiredStage()),
+			line(key + ".effect"), line("addition.rite", definition.manaPercent()));
+		var lines = new ArrayList<>(notes);
+		lines.addAll(List.of(
 			line("master.shard", shard.count(), name(shard.item().toString())),
 			line("master.alloy", definition.offerings().get(Direction.EAST).count(),
 				VeldarItems.VELADIUM_INGOT.getDefaultInstance().getHoverName()),
 			line("master.tuning_memory", VeldarItems.SENSITIVE_THREAD.getDefaultInstance().getHoverName(),
 				VeldarItems.CHIME.getDefaultInstance().getHoverName()),
 			line("addition.west", recipe.selector().shard().getDefaultInstance().getHoverName())
-		), List.of(9), Knowledge.CRUCIBLE, master.id());
+		));
+		var diagram = tuning(master.icon(), definition, new Cell(recipe.selector().shard(), 1), line(key + ".title"), notes);
+		return new Entry(recipe.page(), 3, master.icon(), line(key + ".title"), lines,
+			List.of(9), Knowledge.CRUCIBLE, master.id(), List.of(diagram));
+	}
+
+	private static Diagram tuning(Item master, Definition definition, Cell west, Component title, List<Component> notes) {
+		var costs = definition.offerings();
+		var south = new Cell(List.of(VeldarItems.SENSITIVE_THREAD, VeldarItems.CHIME), costs.get(Direction.SOUTH).count(),
+			line("master.tuning_memory", VeldarItems.SENSITIVE_THREAD.getDefaultInstance().getHoverName(),
+				VeldarItems.CHIME.getDefaultInstance().getHoverName()));
+		var reserve = definition.shards().stream().map(c -> new Cell(item(c.item().toString()), c.count())).toList();
+		return new Diagram.Rite(title, false, new Cell(master, 1), Map.of(
+			Direction.EAST, new Cell(VeldarItems.VELADIUM_INGOT, costs.get(Direction.EAST).count()),
+			Direction.SOUTH, south, Direction.WEST, west), reserve, definition.manaPercent(), Cell.EMPTY, notes);
 	}
 
 	private static Entry small(int id, String file, int related) {
@@ -91,10 +113,18 @@ public final class RiteEntries {
 		Item output = item(result.get("id").getAsString());
 		List<Component> lines = new ArrayList<>();
 		lines.add(line("primary", name(data.get("primary").getAsString())));
-		for (var offering : data.getAsJsonArray("offerings")) lines.add(line("offering", name(offering.getAsString())));
-		lines.add(line("output", result.has("count") ? result.get("count").getAsInt() : 1, output.getDefaultInstance().getHoverName()));
+		var offerings = new EnumMap<Direction, Cell>(Direction.class);
+		var positions = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
+		for (var offering : data.getAsJsonArray("offerings")) {
+			offerings.put(positions.get(offerings.size()), new Cell(item(offering.getAsString()), 1));
+			lines.add(line("offering", name(offering.getAsString())));
+		}
+		var product = new Cell(output, result.has("count") ? result.get("count").getAsInt() : 1);
+		lines.add(line("output", product.count(), product.hint()));
 		lines.add(line("small"));
-		return new Entry(id, 3, output, line(id + ".title"), lines, List.of(related), Knowledge.CRUCIBLE, 50);
+		var diagram = new Diagram.Rite(line("diagram.small"), true, new Cell(item(data.get("primary").getAsString()), 1),
+			offerings, List.of(), 0, product, List.of(line("small")));
+		return new Entry(id, 3, output, line(id + ".title"), lines, List.of(related), Knowledge.CRUCIBLE, 50, List.of(diagram));
 	}
 
 	private static Entry upgrade(int id, int parent, String file, int paragraphs, Integer... links) {
@@ -103,8 +133,13 @@ public final class RiteEntries {
 		List<Component> lines = new ArrayList<>();
 		lines.add(line("stage", master.getDefaultInstance().getHoverName(), data.get("required_stage").getAsInt()));
 		for (int i = 0; i < paragraphs; i++) lines.add(line(id + "." + i));
+		var tuning = Objects.requireNonNull(CrucibleRiteService.tuningFor(master.getDefaultInstance()));
+		var offerings = new EnumMap<Direction, Cell>(Direction.class);
+		offerings.put(Direction.EAST, new Cell(tuning.offering(), 1));
+		for (var cost : tuning.stockCost()) offerings.put(Direction.NORTH, new Cell(item(cost.item().toString()), cost.count()));
+		var diagram = new Diagram.Rite(line(id + ".title"), false, new Cell(master, 1), offerings, List.of(), 0, Cell.EMPTY, lines);
 		return new Entry(id, 3, id == 70 ? VeldarItems.WIDE_DIG_UPGRADE : master, line(id + ".title"),
-			lines, List.of(links), Knowledge.CRUCIBLE, parent);
+			lines, List.of(links), Knowledge.CRUCIBLE, parent, List.of(diagram));
 	}
 
 	private static Component name(String id) {
@@ -116,7 +151,8 @@ public final class RiteEntries {
 		for (int index = 0; index < paragraphs; index++) {
 			lines.add(line(id + "." + index));
 		}
-		return new Entry(id, 3, icon, line(id + ".title"), lines, List.of(links), requires, parent);
+		return new Entry(id, 3, icon, line(id + ".title"), lines, List.of(links), requires, parent,
+			id == 50 ? List.of(CraftEntries.pedestal()) : List.of());
 	}
 
 	private static Entry master(int id, String name, Integer... tuning) {
@@ -124,30 +160,40 @@ public final class RiteEntries {
 		Item master = item(masterId.toString());
 		List<Component> lines = new ArrayList<>();
 		List<Integer> links = new ArrayList<>();
-		appendPromotion("ritual/" + name + "_stage_2", "master.reserve", lines, links);
-		appendPromotion("ritual/" + name + "_stage_3", "master.reserve_iii", lines, links);
-
+		List<Diagram> diagrams = new ArrayList<>();
+		diagrams.add(promotion("ritual/" + name + "_stage_2", "master.reserve", lines, links));
+		diagrams.add(promotion("ritual/" + name + "_stage_3", "master.reserve_iii", lines, links));
 		var second = SecondTuning.find(masterId).orElseThrow();
-		lines.add(line("master.tuning_ii"));
+		var instruction = line("master.tuning_ii");
+		lines.add(instruction);
 		for (var shard : second.shards()) {
 			lines.add(line("master.shard", shard.count(), item(shard.item().toString()).getDefaultInstance().getHoverName()));
 		}
 		lines.add(line("master.alloy", 1, VeldarItems.VELADIUM_INGOT.getDefaultInstance().getHoverName()));
 		lines.add(line("master.tuning_memory", VeldarItems.SENSITIVE_THREAD.getDefaultInstance().getHoverName(),
 			VeldarItems.CHIME.getDefaultInstance().getHoverName()));
-		lines.add(line("master.tuning_effect." + name));
+		var effect = line("master.tuning_effect." + name);
+		lines.add(effect);
+		diagrams.add(tuning(master, second, Cell.EMPTY, line("diagram.tuning"), List.of(instruction, effect)));
 		links.add(9);
 		links.addAll(List.of(tuning));
-		return new Entry(id, 3, master, master.getDefaultInstance().getHoverName(), lines, links, Knowledge.CRUCIBLE, 51);
+		return new Entry(id, 3, master, master.getDefaultInstance().getHoverName(), lines, links, Knowledge.CRUCIBLE, 51, diagrams);
 	}
 
-	private static void appendPromotion(String file, String title, List<Component> lines, List<Integer> links) {
+	private static Diagram promotion(String file, String title, List<Component> lines, List<Integer> links) {
 		JsonObject definition = resource(file);
-		lines.add(line(title, definition.get("reserve_gate").getAsInt(), definition.get("mana_percent").getAsInt()));
+		var notes = new ArrayList<Component>();
+		var reserve = new ArrayList<Cell>();
+		var offerings = new EnumMap<Direction, Cell>(Direction.class);
+		int percent = definition.get("mana_percent").getAsInt();
+		var instruction = line(title, definition.get("reserve_gate").getAsInt(), percent);
+		notes.add(instruction);
+		lines.add(instruction);
 		for (var shard : definition.getAsJsonArray("shards")) {
 			JsonObject cost = shard.getAsJsonObject();
 			String itemId = cost.get("item").getAsString();
 			lines.add(line("master.shard", cost.get("count").getAsInt(), item(itemId).getDefaultInstance().getHoverName()));
+			if (definition.get("shards_enabled").getAsBoolean()) reserve.add(new Cell(item(itemId), cost.get("count").getAsInt()));
 			links.add(switch (itemId) {
 				case "veldar:rock_crystal_shard" -> 11;
 				case "veldar:morion_shard" -> 12;
@@ -157,17 +203,22 @@ public final class RiteEntries {
 				default -> throw new IllegalStateException("Unknown ritual shard " + itemId);
 			});
 		}
+		var roles = Map.of("gift", Direction.NORTH, "alloy", Direction.EAST, "memory", Direction.SOUTH, "hand", Direction.WEST);
 		for (String role : List.of("gift", "alloy", "memory", "hand")) {
-			JsonObject cost = definition.getAsJsonObject(role);
-			if (cost.has("ominous") && cost.get("ominous").getAsBoolean()) {
-				lines.add(line("master.ominous"));
-			} else if (cost.has("weakness") && cost.get("weakness").getAsBoolean()) {
-				lines.add(line("master.weakness"));
-			} else {
-				String key = cost.has("poison") && cost.get("poison").getAsBoolean() ? "poison" : role;
-				lines.add(line("master." + key, cost.get("count").getAsInt(), item(cost.get("item").getAsString()).getDefaultInstance().getHoverName()));
-			}
+			var cost = RitualRequirement.CODEC.parse(JsonOps.INSTANCE, definition.get(role)).getOrThrow();
+			Item ingredient = item(cost.item().toString());
+			Component hint;
+			if (cost.ominous()) hint = line("master.ominous");
+			else if (cost.weakness()) hint = line("master.weakness");
+			else if (cost.poison()) hint = line("master.poison", cost.count());
+			else hint = line("master." + role, cost.count(), ingredient.getDefaultInstance().getHoverName());
+			lines.add(hint);
+			if (cost.signedByOwner() || cost.ominous() || cost.weakness() || cost.poison()) notes.add(hint);
+			offerings.put(roles.get(role), new Cell(List.of(ingredient), cost.count(), hint, cost));
 		}
+		int step = definition.get("step").getAsInt();
+		return new Diagram.Rite(line("diagram.promotion", step - 1, step), false,
+			new Cell(item(definition.get("master").getAsString()), 1), offerings, reserve, percent, Cell.EMPTY, notes);
 	}
 
 	private static Item item(String id) {

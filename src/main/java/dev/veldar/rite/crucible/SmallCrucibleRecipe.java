@@ -17,7 +17,12 @@ import dev.veldar.master.Masters;
 import dev.veldar.protect.Protection;
 
 public record SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings, ItemStackTemplate result, int duration,
-		boolean allowExtras) {
+		boolean allowExtras, boolean clockwise) {
+	public SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings, ItemStackTemplate result, int duration,
+			boolean allowExtras) {
+		this(primary, offerings, result, duration, allowExtras, false);
+	}
+
 	public static final int DEFAULT_DURATION = 200;
 
 	static final Codec<SmallCrucibleRecipe> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -25,7 +30,8 @@ public record SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings
 		Ingredient.CODEC.listOf(1, 4).fieldOf("offerings").forGetter(SmallCrucibleRecipe::offerings),
 		ItemStackTemplate.CODEC.fieldOf("result").forGetter(SmallCrucibleRecipe::result),
 		Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("duration", DEFAULT_DURATION).forGetter(SmallCrucibleRecipe::duration),
-		Codec.BOOL.optionalFieldOf("allow_extras", false).forGetter(SmallCrucibleRecipe::allowExtras)
+		Codec.BOOL.optionalFieldOf("allow_extras", false).forGetter(SmallCrucibleRecipe::allowExtras),
+		Codec.BOOL.optionalFieldOf("clockwise", false).forGetter(SmallCrucibleRecipe::clockwise)
 	).apply(i, SmallCrucibleRecipe::new));
 
 	public SmallCrucibleRecipe {
@@ -48,6 +54,22 @@ public record SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings
 			if (!stack.isEmpty()) occupied++;
 		}
 		if (occupied < offerings.size() || (!allowExtras && occupied != offerings.size())) return Optional.empty();
+
+		if (clockwise) {
+			// OFFSETS runs clockwise. Never compact empty pedestals out of the ring.
+			rotation:
+			for (int start = 0; start < pedestals.size(); start++) {
+				var positions = new ArrayList<Integer>(offerings.size());
+				for (int i = 0; i < offerings.size(); i++) {
+					int index = (start + i) % pedestals.size();
+					ItemStack stack = pedestals.get(index);
+					if (!offerings.get(i).test(stack) || !canCraftWith(stack)) continue rotation;
+					positions.add(index);
+				}
+				return Optional.of(List.copyOf(positions));
+			}
+			return Optional.empty();
+		}
 
 		boolean[] used = new boolean[pedestals.size()];
 		if (!matchOffering(0, pedestals, used)) return Optional.empty();

@@ -1,0 +1,208 @@
+package dev.veldar.izbornik;
+
+import java.util.List;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.raid.Raid;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.Items;
+import org.jspecify.annotations.Nullable;
+
+import dev.veldar.item.VeldarItems;
+import dev.veldar.izbornik.Diagram.Cell;
+
+/** Coordinates are local to the paper, including while it turns. */
+final class RecipePage {
+	private static final int INK = 0xff51331d, GOLD = 0xffa57538, BLUE = 0xff27677a;
+	private static final int PAPER = 0xffead1a1, PALE = 0xffffe9b9;
+	private static final int CX = 289;
+	private static final List<Direction> CLOCKWISE = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
+	private final GuiGraphicsExtractor g;
+	private final Font font;
+	private final int mouseX, mouseY, cycle;
+	private @Nullable Component tooltip;
+
+	RecipePage(GuiGraphicsExtractor g, Font font, int mouseX, int mouseY, int ticks) {
+		this.g = g;
+		this.font = font;
+		this.mouseX = mouseX;
+		this.mouseY = mouseY;
+		this.cycle = ticks / 36;
+	}
+
+	@Nullable Component draw(Diagram diagram) {
+		if (diagram instanceof Diagram.Grid grid) grid(grid);
+		else if (diagram instanceof Diagram.Rite rite) rite(rite);
+		return tooltip;
+	}
+
+	private void grid(Diagram.Grid recipe) {
+		boolean magic = recipe.station() == Diagram.Station.MAGIC;
+		boolean foundry = recipe.station() == Diagram.Station.FOUNDRY;
+		result(recipe.result(), CX, 77);
+		int step = magic ? 18 : 21;
+		int left = magic ? 224 : CX - step;
+		for (int i = 0; i < recipe.inputs().size(); i++) {
+			int x = left + i % 3 * step;
+			int y = (magic ? 108 : 104) + i / 3 * step;
+			slot(x, y, step / 2, GOLD, PAPER);
+			item(recipe.inputs().get(i), x, y, 16);
+		}
+		if (foundry) {
+			slot(CX, 137, 10, GOLD, PAPER);
+			item(new Cell(List.of(Items.COAL, Items.CHARCOAL), 1, label("fuel")), CX, 137, 16);
+			g.fill(CX - 1, 117, CX + 1, 124, 0xffb76028);
+		}
+		if (magic) {
+			// The five crystal sockets follow the arch on the actual workbench.
+			for (int i = -2; i <= 2; i++) {
+				int x = 321 + 18 * i, y = 108 + i * i * 7;
+				slot(x, y, 9, BLUE, 0xffd4d6ba);
+				int index = i + (recipe.sockets().size() == 1 ? 0 : 2);
+				if (index >= 0 && index < recipe.sockets().size()) item(recipe.sockets().get(index), x, y, 16);
+			}
+		}
+	}
+
+	private void result(Cell cell, int x, int y) {
+		for (int sign : new int[]{-1, 1}) {
+			int edge = x + sign * 43;
+			g.fill(Math.min(edge, x), y, Math.max(edge, x), y + 1, GOLD);
+			g.fill(edge - 2, y - 1, edge + 3, y + 2, GOLD);
+			g.fill(edge - 1, y - 2, edge + 2, y + 3, GOLD);
+		}
+		slot(x, y, 12, BLUE, PALE);
+		item(cell, x, y, 18);
+	}
+
+	private void rite(Diagram.Rite recipe) {
+		boolean small = recipe.small();
+		int cy = small ? 145 : 130;
+		if (small) result(recipe.result(), CX, 77);
+		else {
+			slot(216, 72, 4, BLUE, 0xffd4d6ba);
+			slot(216, 84, 4, GOLD, PAPER);
+			text(label("near"), 223, 68, BLUE);
+			text(label("far"), 223, 80, INK);
+			if (recipe.manaPercent() > 0) {
+				text(label("ether"), 326, 166, INK);
+				text(Component.literal(recipe.manaPercent() + "%"), 326, 181, BLUE);
+			}
+			if (!recipe.reserve().isEmpty()) {
+				text(label("stock"), 212, 166, INK);
+				for (int i = 0; i < recipe.reserve().size(); i++) item(recipe.reserve().get(i), 220 + 18 * i, 186, 16);
+			}
+		}
+		// Four curved arrows mark the reading order, independent of the player's facing.
+		for (Direction dir : CLOCKWISE) {
+			int dx = dir.getStepX(), dy = dir.getStepZ();
+			for (int d = 14; d <= 24; d += 3) {
+				int x = CX + dx * d, y = cy + dy * d;
+				g.fill(x, y, x + 2, y + 2, GOLD);
+			}
+			int distance = small ? 34 : 28;
+			int x = CX + dx * distance, y = cy + dy * distance;
+			if (!small) {
+				// At distances three and four the closer pedestal blocks both outer positions.
+				for (int outer = 47; outer <= 61; outer += 14) {
+					int px = CX + dx * outer, py = cy + dy * outer;
+					pedestal(px, py, false, Cell.EMPTY);
+				}
+			}
+			pedestal(x, y, true, recipe.offerings().getOrDefault(dir, Cell.EMPTY));
+			arc(dx, dy, cy, distance);
+		}
+		slot(CX, cy, 12, GOLD, PALE);
+		item(recipe.center(), CX, cy - 3, 16);
+		icon(new Cell(VeldarItems.CRUCIBLE, 1), CX, cy + 8, 12);
+	}
+
+	private void arc(int dx, int dy, int cy, int radius) {
+		// A dotted quarter circle between consecutive pedestals, leaving their frames clear.
+		for (int degree = 28; degree <= 62; degree += 8) {
+			double angle = Math.toRadians(degree);
+			int a = (int) Math.round(radius * Math.cos(angle));
+			int b = (int) Math.round(radius * Math.sin(angle));
+			int x = CX + dx * a - dy * b, y = cy + dy * a + dx * b;
+			g.fill(x - 1, y - 1, x + 1, y + 1, GOLD);
+			if (degree == 60) {
+				for (int i = 1; i <= 3; i++) {
+					int u = x + dx * i, v = y + dy * i;
+					g.fill(u - 1, v - 1, u + 1, v + 1, GOLD);
+					u = x + dy * i;
+					v = y - dx * i;
+					g.fill(u - 1, v - 1, u + 1, v + 1, GOLD);
+				}
+			}
+		}
+	}
+
+	private void pedestal(int x, int y, boolean active, Cell cell) {
+		int radius = active ? 11 : 6;
+		slot(x, y, radius, active ? BLUE : GOLD, active ? 0xffd4d6ba : PAPER);
+		icon(new Cell(VeldarItems.PEDESTAL, 1), x, active && cell.count() > 0 ? y + 6 : y, 10);
+		if (!active) g.fill(x - 6, y - 6, x + 6, y + 6, 0x94ead1a1);
+		if (hover(x, y, radius)) tooltip = label(active ? "active" : "inactive");
+		if (cell.count() > 0) item(cell, x, y - 3, 14);
+	}
+
+	private void slot(int x, int y, int r, int border, int fill) {
+		g.fill(x - r + 1, y - r, x + r - 1, y + r, border);
+		g.fill(x - r, y - r + 1, x + r, y + r - 1, border);
+		g.fill(x - r + 1, y - r + 1, x + r - 1, y + r - 1, fill);
+		g.fill(x - r + 2, y - r + 2, x + r - 2, y - r + 3, 0x55805a2f);
+	}
+
+	private boolean hover(int x, int y, int radius) {
+		return mouseX >= x - radius && mouseX < x + radius && mouseY >= y - radius && mouseY < y + radius;
+	}
+
+	private void item(Cell cell, int x, int y, int size) {
+		if (cell.count() == 0) return;
+		if (hover(x, y, size / 2 + 1)) {
+			tooltip = cell.hint();
+			g.fill(x - 9, y - 9, x + 9, y + 9, 0x70ffffff);
+		}
+		icon(cell, x, y, size);
+		if (cell.count() > 1) {
+			String number = Integer.toString(cell.count());
+			g.text(font, number, x + 10 - font.width(number), y + 1, 0xffffffff, true);
+		}
+	}
+
+	private void icon(Cell cell, int x, int y, int size) {
+		var stack = stack(cell);
+		g.pose().pushMatrix().translate(x, y).scale(size / 16f);
+		g.item(stack, -8, -8);
+		g.pose().popMatrix();
+	}
+
+	private ItemStack stack(Cell cell) {
+		var item = cell.choices().get(cycle % cell.choices().size());
+		var cost = cell.requirement();
+		if (cost != null) {
+			if (cost.weakness()) return PotionContents.createItemStack(item, Potions.WEAKNESS);
+			if (cost.poison()) return PotionContents.createItemStack(item, Potions.POISON);
+			var level = Minecraft.getInstance().level;
+			if (cost.ominous() && level != null) {
+				return Raid.getOminousBannerInstance(level.registryAccess().lookupOrThrow(Registries.BANNER_PATTERN));
+			}
+		}
+		return item.getDefaultInstance();
+	}
+
+	private static Component label(String key) {
+		return Component.translatable("veldar.izbornik.rite.diagram." + key);
+	}
+
+	private void text(Component text, int x, int y, int color) {
+		g.text(font, text, x, y, color, false);
+	}
+}

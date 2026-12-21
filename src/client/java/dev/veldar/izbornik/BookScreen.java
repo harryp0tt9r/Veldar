@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.joml.Matrix3x2f;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -41,12 +42,10 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private static final int LINES = 13;
 	private static final int[] TAB_TOP = {69, 103, 40, 135, 166};
 	private static final String[] BRANCH_NAMES = {"atlas.craft", "memory.heading", "atlas.crystals", "atlas.crucible", "atlas.sensitive"};
-	private static final int VOICE_TOP = 144;
 	private static final int VARIANT_PAGER_Y = 195;
 	private static final Identifier ATLAS = texture("atlas");
 	private static final Identifier ISLANDS = texture("atlas_islands");
 	private static final Identifier SPREAD = texture("spread");
-	private static final Identifier PORTRAITS = texture("portraits");
 	private static final Identifier TABLE_PLATE = Veldar.id("izbornik/research_table");
 
 	private final BookAnimation animation = new BookAnimation();
@@ -57,12 +56,13 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private int page;
 	private Spread current;
 	private Spread previous;
+	private @Nullable Component ingredientTooltip;
+	private int ticks;
 	private List<Integer> nodes = List.of();
 	private boolean seenEncounter;
 	private boolean article;
 	private boolean dragging;
 	private boolean closing;
-	private boolean spoke;
 	private boolean restoredBookmark;
 	private boolean navigated;
 	private float scale;
@@ -156,7 +156,6 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private void openEntry(int node) {
 		if (!visible(node) || article && node == selected) return;
 		navigated = true;
-		stopVoice();
 		previous = article ? layout() : null;
 		animation.turn(article && node < selected);
 		if (article || !inMap(nodeX(node), nodeY(node))) locate(node);
@@ -170,12 +169,12 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		article = false;
 		previous = null;
 		animation.cancelTurn();
-		stopVoice();
 	}
 
 	@Override
 	protected void containerTick() {
 		animation.tick();
+		ticks++;
 		if (seenEncounter != menu.sensitive()) {
 			seenEncounter = menu.sensitive();
 			select(visible(selected) ? selected : 110);
@@ -192,22 +191,8 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		if (closing) return;
 		closing = true;
 		dragging = false;
-		stopVoice();
 		animation.close();
 		if (minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, BookMenu.BEGIN_CLOSE);
-	}
-
-	@Override
-	public void removed() {
-		stopVoice();
-		super.removed();
-	}
-
-	private void stopVoice() {
-		if (spoke) {
-			minecraft.getNarrator().clear();
-			spoke = false;
-		}
 	}
 
 	@Override
@@ -430,31 +415,53 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		g.text(font, text, cx - font.width(text) / 2, y, color, false);
 	}
 
+	private record Leaf(Component title, @Nullable Diagram diagram, List<FormattedCharSequence> lines) {}
 	private record Spread(int node, int variant, int page, int count, boolean known, Entry entry,
-			List<Entry> choices, List<FormattedCharSequence> lines) {}
+			List<Entry> choices, Leaf leaf) {}
 
 	private Spread layout() {
 		boolean known = unlocked(selected);
-		Entry entry = Journal.get(selected);
+		Entry root = Journal.get(selected);
 		var choices = known && selected != MEMORY ? Journal.variants(selected) : List.<Entry>of();
-		var lines = new ArrayList<FormattedCharSequence>();
-		if (selected != MEMORY) {
-			if (choices.size() > 1) {
-				if (selected == 70) lines.addAll(font.split(entry.lines().getFirst(), 155));
-				entry = choices.get(variant);
+		Entry entry = choices.size() > 1 ? choices.get(variant) : root;
+		var leaves = new ArrayList<Leaf>();
+		if (known && !entry.diagrams().isEmpty()) {
+			for (var diagram : entry.diagrams()) {
+				var notes = new ArrayList<Component>();
+				if (selected == 70) notes.add(root.lines().getFirst());
+				if (selected == 50) notes.add(entry.lines().getFirst());
+				notes.addAll(diagram.notes());
+				addLeaves(leaves, diagram.title(), diagram, notes);
 			}
-			for (var paragraph : known ? entry.lines() : Journal.hints(selected, menu.samples())) {
-				lines.addAll(font.split(paragraph, 155));
-			}
+		} else {
+			var heading = choices.size() > 1 ? entry.title() : label(BRANCH_NAMES[entry.branch()]);
+			addLeaves(leaves, heading, null, known ? entry.lines() : Journal.hints(selected, menu.samples()));
 		}
-		int count = Math.max(1, Math.ceilDiv(lines.size(), LINES));
-		return new Spread(selected, variant, Math.min(page, count - 1), count, known, entry, choices, lines);
+		int index = Math.min(page, leaves.size() - 1);
+		return new Spread(selected, variant, index, leaves.size(), known, entry, choices, leaves.get(index));
+	}
+
+	private void addLeaves(List<Leaf> leaves, Component title, @Nullable Diagram diagram, List<Component> notes) {
+		var lines = new ArrayList<FormattedCharSequence>();
+		for (var note : notes) lines.addAll(font.split(note, 155));
+		int start = 0;
+		if (diagram != null) {
+			start = diagram instanceof Diagram.Grid ? Math.min(4, lines.size()) : 0;
+			leaves.add(new Leaf(title, diagram, lines.subList(0, start)));
+			if (start == lines.size()) return;
+		}
+		do {
+			int end = Math.min(start + LINES, lines.size());
+			leaves.add(new Leaf(title, null, lines.subList(start, end)));
+			start = end;
+		} while (start < lines.size());
 	}
 
 	private static final int SPINE = WIDTH / 2;
 	private static final int EDGE = 13, TOP = 14, BOTTOM = 215;
 
 	private void drawArticle(GuiGraphicsExtractor g, int x, int y) {
+		ingredientTooltip = null;
 		current = layout();
 		page = current.page;
 		g.blit(RenderPipelines.GUI_TEXTURED, SPREAD, 0, 0, 0, 0, WIDTH, HEIGHT, WIDTH, HEIGHT);
@@ -520,7 +527,6 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		if (node != MEMORY) ribbon(g, 352, 22, menu.bookmark() == node);
 		if (node == MEMORY) {
 			paragraph(g, label(known ? "memory.story" : "memory.hint"), 211, 53, 155, INK);
-			drawCompanion(g, x, y);
 		} else drawRecord(g, spread, x, y);
 	}
 
@@ -552,7 +558,9 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 			drawLargeItem(graphics, item, 81, center - 26, gray);
 		}
 		if (hasVariants) {
-			centered(graphics, label("variant"), 99, 177, INK);
+			var caption = !spread.entry.diagrams().isEmpty() && spread.entry.diagrams().getFirst() instanceof Diagram.Rite rite && rite.small()
+				? rite.result().hint() : spread.entry.title();
+			centered(graphics, fit(caption, 151), 99, 175, INK);
 			pager(graphics, x, y, 99, VARIANT_PAGER_Y, spread.variant, spread.choices.size(), INK);
 		} else if (showStatus) centered(graphics, status(spread.node), 99, 182, INK);
 	}
@@ -563,12 +571,18 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	}
 
 	private void drawRecord(GuiGraphicsExtractor g, Spread spread, int x, int y) {
-		var lines = spread.lines;
-		int lineStart = Math.min(spread.page, Math.max(0, (lines.size() - 1) / LINES)) * LINES;
-		var heading = spread.choices.size() > 1 ? fit(spread.entry.title(), 155) : label(BRANCH_NAMES[spread.entry.branch()]);
-		g.text(font, heading, 211, 52, SELECTED, false);
-		for (int i = 0; i < LINES && i + lineStart < lines.size(); i++) {
-			g.text(font, lines.get(i + lineStart), 211, 67 + 10 * i, INK, false);
+		var leaf = spread.leaf;
+		var heading = fit(leaf.title, 155);
+		int top = 67;
+		if (leaf.diagram != null) {
+			centered(g, heading, 289, 51, SELECTED);
+			ingredientTooltip = new RecipePage(g, font, x, y, ticks).draw(leaf.diagram);
+			top = 159;
+		} else {
+			g.text(font, heading, 211, 52, SELECTED, false);
+		}
+		for (int i = 0; i < leaf.lines.size(); i++) {
+			g.text(font, leaf.lines.get(i), 211, top + 10 * i, INK, false);
 		}
 		if (spread.count > 1) pager(g, x, y, 290, 209, spread.page, spread.count, INK);
 	}
@@ -610,45 +624,18 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		pose.popMatrix();
 	}
 
-	private void drawCompanion(GuiGraphicsExtractor graphics, int x, int y) {
-		graphics.fill(211, VOICE_TOP - 8, 367, VOICE_TOP - 7, BRASS);
-		int personality = Math.clamp(menu.personality(), 0, 4);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, PORTRAITS, 211, VOICE_TOP, personality * 24, 0, 24, 24, 120, 24);
-		graphics.text(font, label("voice.name." + personality), 240, VOICE_TOP + 5, SELECTED, false);
-		int speaker = !voiceAvailable() ? BRASS : voiceHit(x, y) ? SELECTED : FADED_INK;
-		graphics.fill(345, VOICE_TOP + 6, 349, VOICE_TOP + 11, speaker);
-		graphics.fill(349, VOICE_TOP + 5, 350, VOICE_TOP + 12, speaker);
-		graphics.fill(350, VOICE_TOP + 4, 352, VOICE_TOP + 13, speaker);
-		graphics.fill(354, VOICE_TOP + 6, 355, VOICE_TOP + 11, speaker);
-		graphics.fill(357, VOICE_TOP + 5, 358, VOICE_TOP + 12, speaker);
-		paragraph(graphics, dialogue(), 211, VOICE_TOP + 29, 154, INK);
-	}
-
 	private Component articleTooltip(int x, int y) {
+		if (ingredientTooltip != null) return ingredientTooltip;
 		if (backHit(x, y)) return label("atlas.back");
+		if (current != null && current.choices.size() > 1 && inside(x, y, 23, 171, 152, 13)) return current.entry.title();
 		if (choiceAt(x, y) >= 0) return Journal.variants(selected).get(choiceAt(x, y)).title();
 		if (inside(x, y, 45, 18, 136, 21)) return nodeLabel(selected);
 		if (!showingMemory() && bookmarkHit(x, y)) return label(menu.bookmark() == selected ? "unmark" : "mark");
-		if (selected == MEMORY && voiceHit(x, y)) return label(voiceAvailable() ? "voice" : "voice.disabled");
 		return null;
 	}
 
 	private Component nodeLabel(int node) {
 		return Journal.get(node).title();
-	}
-
-	private Component dialogue() {
-		return label("voice." + (menu.memory() ? "memory." : "intro.") + Math.clamp(menu.personality(), 0, 4));
-	}
-
-	private boolean voiceAvailable() {
-		return minecraft.getNarrator().isActive() && minecraft.options.narrator().get().shouldNarrateSystem();
-	}
-
-	private void speak() {
-		if (!voiceAvailable()) return;
-		minecraft.getNarrator().saySystemNow(dialogue());
-		spoke = true;
 	}
 
 	private int paragraph(GuiGraphicsExtractor graphics, Component component, int x, int y, int maxWidth, int color) {
@@ -715,8 +702,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 			else if (choiceAt(x, y) >= 0) {
 				variant = choiceAt(x, y);
 				page = 0;
-			} else if (selected == MEMORY && voiceHit(x, y)) speak();
-			else if (!showingMemory() && bookmarkHit(x, y)) toggleBookmark();
+			} else if (!showingMemory() && bookmarkHit(x, y)) toggleBookmark();
 			else return false;
 			return true;
 		}
@@ -827,10 +813,6 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 
 	private static boolean bookmarkHit(int x, int y) {
 		return inside(x, y, 344, 18, 23, 22);
-	}
-
-	private static boolean voiceHit(int x, int y) {
-		return inside(x, y, 339, VOICE_TOP, 28, 19);
 	}
 
 	private static boolean inside(int x, int y, int left, int top, int width, int height) {

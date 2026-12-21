@@ -1,4 +1,5 @@
 {
+  "clockwise": true,
   "primary": "minecraft:cobbled_deepslate",
   "offerings": ["minecraft:amethyst_shard"],
   "result": {"id": "minecraft:polished_deepslate"}

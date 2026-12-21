@@ -33,6 +33,7 @@ import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.izbornik.BookMenu;
+import dev.veldar.izbornik.Diagram;
 import dev.veldar.izbornik.GuardSign;
 import dev.veldar.izbornik.Izbornik;
 import dev.veldar.izbornik.Journal;
@@ -160,6 +161,39 @@ public final class IzbornikKnowledgeGameTest {
 	}
 
 	@GameTest
+	public void diagramsKeepEmptySlotsCountsAndCardinalOfferings(GameTestHelper helper) {
+		var table = (Diagram.Grid) Journal.get(18).diagrams().getFirst();
+		helper.assertValueEqual(table.inputs().size(), 9, "full workbench");
+		for (int index : new int[]{0, 2, 7}) {
+			helper.assertValueEqual(table.inputs().get(index), Diagram.Cell.EMPTY, "empty cell " + index);
+		}
+		helper.assertValueEqual(table.inputs().get(1).choices().getFirst(), Items.PAPER, "paper at top center");
+		for (int index : new int[]{3, 4, 5}) {
+			helper.assertTrue(table.inputs().get(index).choices().contains(Items.OAK_PLANKS), "planks across middle");
+		}
+		for (int index : new int[]{6, 8}) {
+			helper.assertValueEqual(table.inputs().get(index).choices().getFirst(), Items.STICK, "stick " + index);
+		}
+		helper.assertValueEqual(table.result().choices().getFirst(), Izbornik.TABLE_ITEM, "study table output");
+		var powder = (Diagram.Grid) Journal.get(7).diagrams().getFirst();
+		helper.assertTrue(powder.inputs().stream().allMatch(cell -> cell.count() == 0), "empty magical grid");
+		helper.assertValueEqual(powder.sockets().getFirst().count(), 2, "two shards in one socket");
+		helper.assertValueEqual(((Diagram.Grid) Journal.get(50).diagrams().getFirst()).result().count(), 4, "pedestal yield");
+		var rites = Journal.variants(60).getFirst().diagrams();
+		helper.assertValueEqual(rites.size(), 3, "two promotions and tuning");
+		var promotion = (Diagram.Rite) rites.getFirst();
+		helper.assertValueEqual(promotion.offerings().get(Direction.NORTH).choices().getFirst(), Items.BELL, "gift north");
+		helper.assertValueEqual(promotion.offerings().get(Direction.EAST).count(), 2, "east alloy");
+		helper.assertValueEqual(promotion.offerings().get(Direction.SOUTH).choices().getFirst(), VeldarItems.RISEN_ASH, "memory south");
+		helper.assertValueEqual(promotion.offerings().get(Direction.WEST).choices().getFirst(), Items.WRITTEN_BOOK, "signature west");
+		helper.assertValueEqual(promotion.reserve().size(), 2, "shards separate from offerings");
+		helper.assertTrue(!((Diagram.Rite) rites.getLast()).offerings().containsKey(Direction.NORTH), "tuning uses stock");
+		var small = (Diagram.Rite) Journal.variants(74).getFirst().diagrams().getFirst();
+		helper.assertTrue(small.small() && small.offerings().size() == 2, "two occupied and two empty pedestals");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void alternateSurvivalRecipesKeepTheirArticleAndBookmark(GameTestHelper helper) {
 		var player = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		assertRecipeAlternatives(helper, 19, "ingredients", CrystalKind.ROCK_CRYSTAL.shard(), VeldarItems.SMOLDERING_WICK);
@@ -173,6 +207,13 @@ public final class IzbornikKnowledgeGameTest {
 	}
 
 	private static void assertRecipeAlternatives(GameTestHelper helper, int id, String line, Item primary, Item alternate) {
+		var diagrams = Journal.get(id).diagrams();
+		helper.assertValueEqual(diagrams.size(), 2, "both recipes have diagrams");
+		for (Item ingredient : new Item[]{primary, alternate}) {
+			helper.assertValueEqual(diagrams.stream().map(Diagram.Grid.class::cast)
+				.filter(grid -> grid.inputs().stream().anyMatch(cell -> cell.choices().contains(ingredient))).count(),
+				1L, "ingredient belongs to exactly one diagram " + ingredient);
+		}
 		var lines = Journal.get(id).lines().stream().map(component -> component.getContents())
 			.filter(TranslatableContents.class::isInstance).map(TranslatableContents.class::cast).toList();
 		helper.assertValueEqual(lines.stream().filter(text -> text.getKey().equals("menu.veldar.izbornik.craft.result")).count(),

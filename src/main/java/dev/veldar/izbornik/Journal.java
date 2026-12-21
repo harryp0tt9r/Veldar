@@ -70,7 +70,7 @@ public final class Journal {
 			List<Component> lines = grouped ? List.of(text("group." + id + ".body")) : first.lines();
 			int parent = parents(id).isEmpty() ? -1 : parents(id).getFirst();
 			var node = new Entry(id, first.branch(), first.icon(), title, lines, List.copyOf(related.get(id)),
-				first.requires(), parent);
+				first.requires(), parent, grouped ? List.of() : first.diagrams());
 			ENTRIES.put(id, node);
 			VARIANTS.put(id, grouped ? List.copyOf(variants) : List.of(node));
 		}

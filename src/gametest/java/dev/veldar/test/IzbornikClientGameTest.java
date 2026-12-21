@@ -201,6 +201,7 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		c.waitFor(mc -> ((BookScreen)mc.gui.screen()).showingArticle(), 40);
 		c.waitTicks(18);
 		shot(c, "memory");
+		check(!clickBook(c, 352, 153), "removed companion has no voice button");
 		c.getInput().pressKey(InputConstants.KEY_ESCAPE);
 		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && !b.showingArticle(), 40);
 		c.waitTicks(18);
@@ -409,10 +410,12 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		check(!clickBook(c, 39, 155), "old related icon position has no action");
 		expectEntry(c, 6, true);
 		openFromMap(c, 7);
+		shot(c, "magic_grid");
 		openFromMap(c, 9, "veladium");
 		openFromMap(c, 10);
 		shot(c, "crucible_recipe");
 		openFromMap(c, 50);
+		shot(c, "pedestal_grid");
 		openFromMap(c, 51);
 		shot(c, "locked_rite");
 		world.getServer().runOnServer(server -> Knowledge.study(world.getConnection().getServerPlayer(), Knowledge.CRUCIBLE));
@@ -422,10 +425,21 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		bookClick(c, 324, 209);
 		c.waitTicks(20);
 		shot(c, "rite_next");
+		openFromMap(c, 74);
+		shot(c, "small_rite");
+		bookClick(c, 133, 195);
+		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 75), "second small rite");
+		shot(c, "small_rite_single");
 		openFromMap(c, 60);
 		bookClick(c, 133, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 61), "master variant");
 		shot(c, "master");
+		for (int i = 1; i <= 4; i++) {
+			bookClick(c, 324, 209);
+			expectEntry(c, 60, true);
+			if (i == 2) shot(c, "master_stage_three");
+			if (i == 4) shot(c, "master_second_tuning");
+		}
 		bookClick(c, 65, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 60), "previous master variant");
 		openFromMap(c, 70);
@@ -481,6 +495,9 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		shot(c, "charging");
 		openFromMap(c, 35, "reverse");
 		shot(c, "charger");
+		bookClick(c, 324, 209);
+		c.waitTicks(20);
+		shot(c, "charger_alternate");
 		openFromMap(c, 36);
 		openFromMap(c, 25);
 		bookClick(c, 28, 28);

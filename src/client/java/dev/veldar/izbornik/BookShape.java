@@ -20,8 +20,10 @@ final class BookShape {
 	static final float PAGE_MARGIN = 1.25f;
 	static final float SKY_RADIUS = .29f;
 
-	static float skyReveal(float open) {
-		return Math.clamp((open - .35f) / .65f, 0, 1);
+	// Fade outwards without stretching the stars or snapping the leading edge to texels.
+	static int skyAlpha(float open, float distance) {
+		float t = Math.clamp((open - .12f - .35f * distance) / .53f, 0, 1);
+		return Math.round(255 * t * t * (3 - 2 * t));
 	}
 
 	record Box(Part part, Material material, int x, int y, int z, int w, int h, int d) {}

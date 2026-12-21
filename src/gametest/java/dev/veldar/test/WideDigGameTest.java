@@ -160,7 +160,16 @@ public class WideDigGameTest {
 		helper.assertTrue(CrucibleTestUtil.click(helper, p, center.east(2)).consumesAction(), "flint offering");
 		p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 		p.setShiftKeyDown(true);
-		helper.assertTrue(CrucibleTestUtil.click(helper, p, center).consumesAction(), "start the shipped recipe");
+		var first = CrucibleTestUtil.pedestal(helper, center.north(2));
+		var next = CrucibleTestUtil.pedestal(helper, center.east(2));
+		var opposite = CrucibleTestUtil.pedestal(helper, center.south(2));
+		opposite.placeItem(next.takeItem());
+		helper.assertFalse(CrucibleTestUtil.click(helper, p, center).consumesAction(), "gap between ingredients is refused");
+		next.placeItem(first.takeItem());
+		first.placeItem(opposite.takeItem());
+		helper.assertFalse(CrucibleTestUtil.click(helper, p, center).consumesAction(), "mirrored small rite is refused");
+		opposite.placeItem(first.takeItem());
+		helper.assertTrue(CrucibleTestUtil.click(helper, p, center).consumesAction(), "start the rotated shipped recipe");
 		p.setShiftKeyDown(false);
 
 		helper.runAfterDelay(SmallCrucibleRecipe.DEFAULT_DURATION + 2, () -> {

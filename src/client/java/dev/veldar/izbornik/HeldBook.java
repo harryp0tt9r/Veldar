@@ -17,8 +17,7 @@ final class HeldBook {
 
 	static void submit(PoseStack stack, SubmitNodeCollector nodes, int light, float open, float age) {
 		var texture = RenderTypes.entityCutout(Veldar.id("textures/item/izbornik.png"));
-		var sky = RenderTypes.entityCutout(SKY);
-		float reveal = skyReveal(open);
+		var sky = RenderTypes.entityTranslucentCull(SKY);
 		float rotation = age * .006f;
 		float cos = (float) Math.cos(rotation);
 		float sin = (float) Math.sin(rotation);
@@ -33,11 +32,11 @@ final class HeldBook {
 			nodes.submitCustomGeometry(stack, texture, (pose, vertices) -> {
 				for (Box b : PARTS) if (b.part() == part) box(pose, vertices, b, light);
 			});
-			if (reveal > 0 && part != Part.SPINE) {
+			if (skyAlpha(open, 0) > 0 && part != Part.SPINE) {
 				nodes.submitCustomGeometry(stack, sky, (pose, vertices) -> {
 					for (Box box : PARTS) {
 						if (box.part() == part && box.material() == Material.PAPER) {
-							sky(pose, vertices, box, reveal, cos, sin);
+							sky(pose, vertices, box, open, cos, sin);
 						}
 					}
 				});
@@ -64,30 +63,34 @@ final class HeldBook {
 	}
 
 	/** The two inside faces sample opposite halves of a single rotating star field. */
-	private static void sky(PoseStack.Pose pose, VertexConsumer out, Box page, float reveal, float cos, float sin) {
+	private static void sky(PoseStack.Pose pose, VertexConsumer out, Box page, float open, float cos, float sin) {
 		boolean right = page.part() == Part.BACK;
 		int normal = right ? 1 : -1;
 		float near = page.x();
-		float width = (page.w() - PAGE_MARGIN) * reveal;
-		float far = near + width;
+		float width = page.w() - PAGE_MARGIN;
 		float low = 16 - page.y() - page.h() + PAGE_MARGIN;
 		float high = low + page.h() - 2 * PAGE_MARGIN;
 		// Keep the sky just above the paper to avoid two surfaces competing for the same pixel.
 		float z = page.z() - 4 + (right ? page.d() : 0) + normal * .02f;
-		float left = right ? near : far;
-		float rightEdge = right ? far : near;
-		float uLeft = right ? 0 : -SKY_RADIUS * reveal;
-		float uRight = right ? SKY_RADIUS * reveal : 0;
-		starVertex(pose, out, left, low, z, uLeft, SKY_RADIUS, normal, cos, sin);
-		starVertex(pose, out, rightEdge, low, z, uRight, SKY_RADIUS, normal, cos, sin);
-		starVertex(pose, out, rightEdge, high, z, uRight, -SKY_RADIUS, normal, cos, sin);
-		starVertex(pose, out, left, high, z, uLeft, -SKY_RADIUS, normal, cos, sin);
+		// Interpolate alpha between fixed columns. Both leaves share the same UV at the spine.
+		for (int i = 0; i < 4; i++) {
+			float left = (right ? i : -i - 1) * .25f;
+			float end = left + .25f;
+			float x0 = near + normal * left * width, x1 = near + normal * end * width;
+			int a0 = skyAlpha(open, Math.abs(left)), a1 = skyAlpha(open, Math.abs(end));
+			if (a0 == 0 && a1 == 0) break;
+			starVertex(pose, out, x0, low, z, left, 1, normal, cos, sin, a0);
+			starVertex(pose, out, x1, low, z, end, 1, normal, cos, sin, a1);
+			starVertex(pose, out, x1, high, z, end, -1, normal, cos, sin, a1);
+			starVertex(pose, out, x0, high, z, left, -1, normal, cos, sin, a0);
+		}
 	}
 
 	private static void starVertex(PoseStack.Pose pose, VertexConsumer out, float x, float y, float z, float u, float v,
-			int normal, float cos, float sin) {
-		vertex(pose, out, x, y, z, .5f + u * cos - v * sin, .5f + u * sin + v * cos, 0, 0, normal,
-			LightCoordsUtil.FULL_BRIGHT);
+			int normal, float cos, float sin, int alpha) {
+		out.addVertex(pose, x, y, z).setColor(alpha << 24 | 0xffffff)
+			.setUv(.5f + SKY_RADIUS * (u * cos - v * sin), .5f + SKY_RADIUS * (u * sin + v * cos))
+			.setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT).setNormal(pose, 0, 0, normal);
 	}
 
 	// Local horizontal and vertical vectors define winding, UV size and the outward normal.

@@ -63,13 +63,14 @@ public final class CrucibleIntegrationGameTest {
 		BlockPos east = CENTRE.east(2);
 		BlockPos south = CENTRE.south(2);
 		helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
-		for (BlockPos at : List.of(north, east, south)) helper.setBlock(at, VeldarBlocks.PEDESTAL);
+		for (BlockPos at : List.of(north, east, south, CENTRE.south(3))) helper.setBlock(at, VeldarBlocks.PEDESTAL);
 		FakePlayer owner = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		FakePlayer visitor = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		CrucibleBlockEntity crucible = CrucibleTestUtil.crucible(helper, CENTRE);
 		PedestalBlockEntity northern = CrucibleTestUtil.pedestal(helper, north);
 		PedestalBlockEntity eastern = CrucibleTestUtil.pedestal(helper, east);
-		PedestalBlockEntity southern = CrucibleTestUtil.pedestal(helper, south);
+		PedestalBlockEntity southern = CrucibleTestUtil.pedestal(helper, CENTRE.south(3));
+		var gap = CrucibleTestUtil.pedestal(helper, south);
 		TestUtil.withMasters(helper, () -> {
 			ItemStack original = TestUtil.master(helper, "great_serpent", owner.nameAndId(), 2);
 			var instance = Artifacts.data(original).instance();
@@ -87,12 +88,21 @@ public final class CrucibleIntegrationGameTest {
 			northern.placeItem(new ItemStack(CrystalKind.SERPENTINE.shard(), 7));
 			helper.assertFalse(CrucibleTestUtil.click(helper, visitor, CENTRE).consumesAction(), "a visitor cannot install the tuning");
 			helper.assertValueEqual(northern.getItem().getCount(), 12, "the visitor spends no shards");
-			helper.assertTrue(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "the correct offerings install Tunnel");
+			gap.placeItem(new ItemStack(Items.EMERALD));
+			helper.assertFalse(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "unused active positions must be empty");
+			helper.assertTrue(gap.takeItem().is(Items.EMERALD), "a rejected extra is returned intact");
+			gap.placeItem(northern.takeItem());
+			helper.assertFalse(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "mirror is rejected");
+			northern.placeItem(eastern.takeItem());
+			eastern.placeItem(gap.takeItem());
+			helper.assertFalse(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "swapping the two ingredients cannot tune");
+			gap.placeItem(northern.takeItem());
+			helper.assertTrue(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "rotated offerings install Tunnel");
 			helper.assertValueEqual(Artifacts.data(crucible.getItem()).instance(), instance, "the same original remains in the centre");
 			helper.assertValueEqual(Artifacts.data(crucible.getItem()).upgrades(), List.of(TestUtil.id("tunnel")), "the tuning is on the original");
 			helper.assertFalse(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "the full leftover cost cannot buy the same tuning twice");
-			helper.assertValueEqual(eastern.getItem().getCount(), 1, "exactly one ingot was spent");
-			helper.assertValueEqual(northern.getItem().getCount(), 6, "exactly six shards were spent");
+			helper.assertValueEqual(gap.getItem().getCount(), 1, "exactly one ingot was spent");
+			helper.assertValueEqual(eastern.getItem().getCount(), 6, "exactly six shards were spent");
 			helper.assertValueEqual(crucible.getStock(owner.getUUID()).getFirst().getCount(), 10, "the private stock was untouched");
 			helper.assertTrue(southern.getItem().is(Items.EMERALD), "the unrelated pedestal was untouched");
 		}, "great_serpent");
@@ -100,8 +110,9 @@ public final class CrucibleIntegrationGameTest {
 	}
 
 	@GameTest
-	public void wideDigTuningNeedsOnlyEastAndWaitsForSharedPedestal(GameTestHelper helper) {
-		BlockPos east = CENTRE.east(2);
+	public void wideDigTuningNeedsOneGiftAndWaitsForSharedPedestal(GameTestHelper helper) {
+		// Share the gift alone. At distance two the neighbour's feather also fills a required gap.
+		BlockPos east = CENTRE.east(3);
 		BlockPos otherCentre = east.south(2);
 		helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
 		helper.setBlock(otherCentre, VeldarBlocks.CRUCIBLE);

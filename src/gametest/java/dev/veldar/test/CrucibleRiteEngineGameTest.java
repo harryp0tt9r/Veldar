@@ -198,6 +198,52 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void clockwisePromotionAcceptsAllRotationsAndRejectsReflections(GameTestHelper helper) {
+		for (int turn = 0; turn < 4; turn++) {
+			int offset = turn;
+			TestUtil.withMasters(helper, () -> {
+				try (Scene scene = new Scene(helper, "great_serpent", 30, 2)) {
+					scene.useShippedRite();
+					var gifts = scene.pedestals.stream().map(PedestalBlockEntity::takeItem).toList();
+					for (int i = 0; i < 4; i++) scene.pedestals.get((offset - i + 4) % 4).placeItem(gifts.get(i).copy());
+					helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "reversed order " + offset);
+					for (int i = 0; i < 4; i++) {
+						var at = scene.pedestals.get((offset + i) % 4);
+						helper.assertTrue(ItemStack.matches(at.takeItem(), gifts.get((4 - i) % 4)), "no debit on rejection");
+						at.placeItem(gifts.get(i).copy());
+					}
+					scene.startAndComplete();
+					helper.assertValueEqual(scene.entry().stage(), 2, "quarter turns " + offset);
+					for (var at : scene.pedestals) helper.assertValueEqual(at.getItem().getCount(), 2, "debit follows the role");
+				}
+			}, "great_serpent");
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void rotatedThirdStageSelectorKeepsItsPositionAfterTheMemory(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "windfall", 61, 1)) {
+				var master = TestUtil.id("windfall");
+				TestUtil.registry(helper).setStage(master, 3);
+				var addition = dev.veldar.rite.crucible.ThirdStageAdditions.recipes(master).getFirst();
+				var definition = addition.definition(dev.veldar.rite.crucible.SecondTuning.find(master).orElseThrow());
+				scene.prepareTuning(definition, new ItemStack(addition.selector().shard(), 2));
+				var items = scene.pedestals.stream().map(PedestalBlockEntity::takeItem).toList();
+				for (int i = 1; i <= 3; i++) scene.pedestals.get((i + 2) % 4).placeItem(items.get(i));
+				ManaService.set(scene.owner, 3000);
+				scene.clickTuning();
+				helper.assertFalse(scene.inactive(), "rotated selector starts the addition");
+				scene.tick(CrucibleRiteService.DURATION_TICKS);
+				helper.assertTrue(scene.entry().tuning().contains(addition.tuning()), "correct addition installed");
+				for (int i : new int[]{3, 0, 1}) helper.assertValueEqual(scene.pedestals.get(i).getItem().getCount(), 1, "exact cost");
+			}
+		}, "windfall");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void memoryRejectsOldFleshAndAshShortfall(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (Scene scene = new Scene(helper, "earth_rumble", 30, 2)) {
@@ -1121,8 +1167,7 @@ public final class CrucibleRiteEngineGameTest {
 
 				BlockPos east = CENTRE.relative(Direction.EAST, 2);
 				BlockPos south = CENTRE.relative(Direction.SOUTH, 2);
-				scene.pedestals.get(1).takeItem();
-				scene.pedestals.get(2).takeItem();
+				for (var pedestal : scene.pedestals) pedestal.takeItem();
 				owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.VELADIUM_INGOT, 2));
 				helper.assertTrue(CrucibleTestUtil.click(helper, owner, east).consumesAction(), "east offering placed");
 				owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.SENSITIVE_THREAD, 8));
@@ -1435,6 +1480,7 @@ public final class CrucibleRiteEngineGameTest {
 
 		private void prepareTuning(CrucibleRiteCatalog.Definition definition, ItemStack selector) {
 			setCrouching(owner, false);
+			pedestals.getFirst().takeItem();
 			for (Direction direction : List.of(Direction.EAST, Direction.SOUTH, Direction.WEST)) {
 				var relative = centre.relative(direction, 2);
 				var pedestal = CrucibleTestUtil.pedestal(helper, relative);
