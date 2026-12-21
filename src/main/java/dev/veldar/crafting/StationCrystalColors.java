@@ -4,7 +4,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-final class StationCrystalColors {
+public final class StationCrystalColors {
 	static final int JACINTH = 0xe16e6a;
 	static final int SERPENTINE = 0xa2bb68;
 	static final int ROCK_CRYSTAL = 0xa9d7ea;
@@ -15,7 +15,7 @@ final class StationCrystalColors {
 	private StationCrystalColors() {
 	}
 
-	static int of(ItemStack stack) {
+	public static int of(ItemStack stack) {
 		if (stack.isEmpty()) return 0;
 		if (stack.is(Items.AMETHYST_SHARD)) return 0xb586dc;
 		if (stack.is(Items.PRISMARINE_CRYSTALS)) return 0x79c4b0;

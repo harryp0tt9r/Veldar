@@ -351,24 +351,33 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		}
 	}
 
-	private static void hoverNode(ClientGameTestContext c, int id) {
+	private static void hoverBook(ClientGameTestContext c, int x, int y) {
 		double[] pos = c.computeOnClient(mc -> {
 			var b = (BookScreen)mc.gui.screen();
 			var w = mc.getWindow();
 			return new double[] {
-				b.screenX(b.nodeX(id)) * w.getScreenWidth() / w.getGuiScaledWidth(),
-				b.screenY(b.nodeY(id)) * w.getScreenHeight() / w.getGuiScaledHeight()
+				b.screenX(x) * w.getScreenWidth() / w.getGuiScaledWidth(),
+				b.screenY(y) * w.getScreenHeight() / w.getGuiScaledHeight()
 			};
 		});
 		c.getInput().setCursorPos(pos[0], pos[1]);
 		c.waitTicks(3);
 	}
 
-	private static void mapNode(ClientGameTestContext c, int id) {
-		int[] pos = c.computeOnClient(mc -> {
+	private static int[] nodePosition(ClientGameTestContext c, int id) {
+		return c.computeOnClient(mc -> {
 			var b = (BookScreen)mc.gui.screen();
 			return new int[]{b.nodeX(id), b.nodeY(id)};
 		});
+	}
+
+	private static void hoverNode(ClientGameTestContext c, int id) {
+		int[] pos = nodePosition(c, id);
+		hoverBook(c, pos[0], pos[1]);
+	}
+
+	private static void mapNode(ClientGameTestContext c, int id) {
+		int[] pos = nodePosition(c, id);
 		check(pos[0] >= 47 && pos[0] < 380 && pos[1] >= 40 && pos[1] < 204, "node on camera " + id);
 		bookClick(c, pos[0], pos[1]);
 	}
@@ -426,6 +435,7 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		c.waitTicks(20);
 		shot(c, "rite_next");
 		openFromMap(c, 74);
+		hoverBook(c, 255, 145);
 		shot(c, "small_rite");
 		bookClick(c, 133, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 75), "second small rite");

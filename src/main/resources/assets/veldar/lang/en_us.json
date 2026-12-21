@@ -822,6 +822,7 @@
 	"menu.veldar.izbornik.craft.empty_grid": "Оставь сетку пустой.",
 	"menu.veldar.izbornik.craft.materials": "Сетка - %s × %s",
 	"menu.veldar.izbornik.craft.crystals": "Гнездо - %s × %s",
+	"menu.veldar.izbornik.craft.free_socket": "Осколки можно положить в любое свободное гнездо.",
 	"menu.veldar.izbornik.craft.ingredients": "%s × %s",
 	"menu.veldar.izbornik.craft.ether": "Расход эфира - %s",
 	"menu.veldar.izbornik.craft.foundry_station": "Малая литейная кузня, %s тиков работы.",

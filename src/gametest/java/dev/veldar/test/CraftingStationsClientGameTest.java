@@ -388,6 +388,9 @@ public final class CraftingStationsClientGameTest implements FabricClientGameTes
 		}
 		moveCursor(context, 15, 15);
 		screenshot(context, "workbench_five_sockets_menu");
+		setGuiScale(context, NORMAL_SCALE);
+		screenshot(context, "workbench_five_sockets_menu_normal");
+		setGuiScale(context, SMALL_SCALE);
 		closeMenu(context);
 		context.waitFor(mc -> {
 			if (!(mc.level.getBlockEntity(bench) instanceof WorkbenchBlockEntity table)) return false;

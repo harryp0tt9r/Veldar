@@ -1,5 +1,6 @@
 package dev.veldar.izbornik;
 
+import java.util.Arrays;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
@@ -8,6 +9,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.alchemy.PotionContents;
@@ -15,6 +17,8 @@ import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
+import dev.veldar.crafting.StationCrystalColors;
+import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.izbornik.Diagram.Cell;
 
@@ -23,6 +27,8 @@ final class RecipePage {
 	private static final int INK = 0xff51331d, GOLD = 0xffa57538, BLUE = 0xff27677a;
 	private static final int PAPER = 0xffead1a1, PALE = 0xffffe9b9;
 	private static final int CX = 289;
+	private static final List<Integer> SOCKET_COLORS = Arrays.stream(CrystalKind.values())
+		.map(kind -> StationCrystalColors.of(kind.shard().getDefaultInstance())).toList();
 	private static final List<Direction> CLOCKWISE = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
 	private final GuiGraphicsExtractor g;
 	private final Font font;
@@ -60,14 +66,27 @@ final class RecipePage {
 			item(new Cell(List.of(Items.COAL, Items.CHARCOAL), 1, label("fuel")), CX, 137, 16);
 			g.fill(CX - 1, 117, CX + 1, 124, 0xffb76028);
 		}
-		if (magic) {
-			// The five crystal sockets follow the arch on the actual workbench.
-			for (int i = -2; i <= 2; i++) {
-				int x = 321 + 18 * i, y = 108 + i * i * 7;
-				slot(x, y, 9, BLUE, 0xffd4d6ba);
-				int index = i + (recipe.sockets().size() == 1 ? 0 : 2);
-				if (index >= 0 && index < recipe.sockets().size()) item(recipe.sockets().get(index), x, y, 16);
-			}
+		if (magic) sockets(recipe.sockets());
+	}
+
+	private void sockets(List<Cell> ingredients) {
+		// The colours suggest a layout. The workbench accepts each shard in any free socket.
+		Cell[] cells = new Cell[SOCKET_COLORS.size()];
+		Arrays.fill(cells, Cell.EMPTY);
+		for (Cell cell : ingredients) {
+			int index = SOCKET_COLORS.indexOf(StationCrystalColors.of(stack(cell)));
+			if (index < 0 || cells[index] != Cell.EMPTY) index = Arrays.asList(cells).indexOf(Cell.EMPTY);
+			if (index >= 0) cells[index] = cell;
+		}
+		for (int i = 0; i < cells.length; i++) {
+			int offset = i - 2;
+			// Match the arch in WorkbenchMenu, including the wider gap around the top socket.
+			int x = 321 + (Math.abs(offset) == 2 ? 18 : 22) * offset, y = 108 + offset * offset * 7;
+			Cell cell = cells[i];
+			int color = 0xff000000 | (cell == Cell.EMPTY ? SOCKET_COLORS.get(i) : StationCrystalColors.of(stack(cell)));
+			slot(x, y, 9, ARGB.srgbLerp(.4f, color, 0xff201c28), ARGB.srgbLerp(.35f, color, PALE));
+			if (cell == Cell.EMPTY && hover(x, y, 9)) tooltip = Component.translatable("menu.veldar.izbornik.craft.free_socket");
+			item(cell, x, y, 16);
 		}
 	}
 
@@ -113,10 +132,10 @@ final class RecipePage {
 				// At distances three and four the closer pedestal blocks both outer positions.
 				for (int outer = 47; outer <= 61; outer += 14) {
 					int px = CX + dx * outer, py = cy + dy * outer;
-					pedestal(px, py, false, Cell.EMPTY);
+					pedestal(px, py, false, Cell.EMPTY, "inactive");
 				}
 			}
-			pedestal(x, y, true, recipe.offerings().getOrDefault(dir, Cell.EMPTY));
+			pedestal(x, y, true, recipe.offerings().getOrDefault(dir, Cell.EMPTY), small ? null : "active");
 			arc(dx, dy, cy, distance);
 		}
 		slot(CX, cy, 12, GOLD, PALE);
@@ -144,12 +163,12 @@ final class RecipePage {
 		}
 	}
 
-	private void pedestal(int x, int y, boolean active, Cell cell) {
+	private void pedestal(int x, int y, boolean active, Cell cell, @Nullable String status) {
 		int radius = active ? 11 : 6;
 		slot(x, y, radius, active ? BLUE : GOLD, active ? 0xffd4d6ba : PAPER);
 		icon(new Cell(VeldarItems.PEDESTAL, 1), x, active && cell.count() > 0 ? y + 6 : y, 10);
 		if (!active) g.fill(x - 6, y - 6, x + 6, y + 6, 0x94ead1a1);
-		if (hover(x, y, radius)) tooltip = label(active ? "active" : "inactive");
+		if (status != null && hover(x, y, radius)) tooltip = label(status);
 		if (cell.count() > 0) item(cell, x, y - 3, 14);
 	}
 
@@ -173,7 +192,7 @@ final class RecipePage {
 		icon(cell, x, y, size);
 		if (cell.count() > 1) {
 			String number = Integer.toString(cell.count());
-			g.text(font, number, x + 10 - font.width(number), y + 1, 0xffffffff, true);
+			g.text(font, number, x + size / 2 - font.width(number), y + size / 2 - 8, 0xffffffff, true);
 		}
 	}
 
