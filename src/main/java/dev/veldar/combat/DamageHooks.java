@@ -30,7 +30,8 @@ import dev.veldar.Veldar;
  * <li>AFTER_ARMOR: the amount after armor, Resistance and enchantments, which is what is then taken from the absorption
  * hearts and the health: the damage dealt (but on a witch, see above). A transferred Bulwark hit must fit in the
  * shared reserve at this point to enter the chain. Hooks run in ascending order: ORDER_BULWARK (personal absorption),
- * ORDER_HEAVY_HIT (the Железное Сердце rider that weakens a heavy mob hit, 0.2.6; its threshold and cap see the remainder), ORDER_BONUS (raises such as the extra tenth a dried mob takes, 0.2.11, and the 20% of Гон on a marked mob, 0.2.12), ORDER_CAP (ceilings: MaceCap), so
+ * ORDER_HEAVY_HIT (the Железное Сердце rider that weakens a heavy mob hit, 0.2.6; its threshold and cap see the remainder), ORDER_BONUS (raises such as the extra tenth a dried mob takes, 0.2.11, and the 20% of Гон on a marked mob, 0.2.12), ORDER_RADUNITSA (the lights),
+ * ORDER_CAP (ceilings: MaceCap), so
  * nothing a bonus adds can lift a capped hit and a cap sees what the cuts left.</li>
  * </ul>
  * The Набат edge (0.2.6) judges the finished hit and so comes after every hook: its observer sits at ORDER_EDGE, past the
@@ -53,6 +54,8 @@ public final class DamageHooks {
 	public static final int ORDER_BULWARK = 100;
 	public static final int ORDER_HEAVY_HIT = 200;
 	public static final int ORDER_BONUS = 300;
+	// Personal light absorption sees combat bonuses before the mace ceiling and the death observer.
+	public static final int ORDER_RADUNITSA = 900;
 	public static final int ORDER_CAP = 1000;
 	// The Набат edge sees the finished hit (Tocsin.observe)
 	public static final int ORDER_EDGE = 2000;

@@ -1,0 +1,10 @@
+{
+	"kind": "passive",
+	"params": {
+		"min_damage": 3,
+		"max_absorb": 6,
+		"recharge_ticks": 400,
+		"shooter_max": 6,
+		"knockback": 0.52
+	}
+}

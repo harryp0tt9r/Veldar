@@ -122,7 +122,8 @@ public final class SignRow {
 		if (id.equals(SignIds.WAYMARKS_RUN)) sprite = Veldar.id("sign/waymarks");
 		if (id.equals(SignIds.BINDWEED_WALL)) sprite = Veldar.id("sign/bindweed");
 		if (id.equals(SignIds.BINDWEED_REFUSED) || id.equals(SignIds.ADDER_REFUSED)
-			|| id.equals(SignIds.WAYMARKS_REFUSED) || id.equals(SignIds.LEAP_REFUSED) || id.equals(SignIds.EARTHWORKS_REFUSED)) sprite = Veldar.id("sign/bindweed_unavailable");
+			|| id.equals(SignIds.WAYMARKS_REFUSED) || id.equals(SignIds.LEAP_REFUSED) || id.equals(SignIds.EARTHWORKS_REFUSED)
+			|| id.equals(SignIds.RADUNITSA_SHORTFALL)) sprite = Veldar.id("sign/bindweed_unavailable");
 		if (id.equals(SignIds.ADDER_WAIT) || id.equals(SignIds.ADDER_SEARCH)
 			|| id.equals(SignIds.WAYMARKS_WAIT) || id.equals(SignIds.LEAP_WAIT) || id.equals(SignIds.EARTHWORKS_WAIT)) sprite = Veldar.id("sign/bindweed_wait");
 		if (id.equals(SignIds.ADDER_STOPPED)) sprite = Veldar.id("sign/bindweed_stopped");

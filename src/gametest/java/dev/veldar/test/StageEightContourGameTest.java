@@ -52,7 +52,16 @@ public class StageEightContourGameTest {
 
 	@GameTest
 	public void acknowledgedContourCutsAndFillsWithOneDirt(GameTestHelper helper) {
-		withContour(helper, scene -> {
+		checkContour(helper, false);
+	}
+
+	@GameTest
+	public void tunedShovelKeepsTheSameContourOnH(GameTestHelper helper) {
+		checkContour(helper, true);
+	}
+
+	private static void checkContour(GameTestHelper helper, boolean tuned) {
+		withContour(helper, tuned, scene -> {
 			ServerPlayer player = scene.player();
 			ContourPreviewPayload old = scene.preview(helper);
 			var level = player.level();
@@ -166,6 +175,10 @@ public class StageEightContourGameTest {
 	}
 
 	private static void withContour(GameTestHelper helper, Consumer<Scene> run) {
+		withContour(helper, false, run);
+	}
+
+	private static void withContour(GameTestHelper helper, boolean tuned, Consumer<Scene> run) {
 		TestUtil.withMasters(helper, () -> {
 			var level = helper.getLevel();
 			var connected = ObeliskTestUtil.survivor(helper, 3.5, 1.5, 5.5);
@@ -181,6 +194,11 @@ public class StageEightContourGameTest {
 				Choice choice = new Choice(Artifacts.data(shovel).instance(), Contour.POWER);
 				helper.assertFalse(AbilityPreferencesService.request(player, PowerKey.H, Optional.of(choice)).rejected(),
 					"the player selected the stage-III H");
+				if (tuned) {
+					var server = level.getServer();
+					helper.assertTrue(TestUtil.command(server, server.createCommandSourceStack(),
+						"veldar tune earth_rumble veldar:radunitsa_guard").succeeded(), "the stage-III combat tuning opens");
+				}
 				BlockPos base = helper.absolutePos(new BlockPos(3, 1, 3));
 				BlockPos high = base.west().above();
 				BlockPos low = base.east();

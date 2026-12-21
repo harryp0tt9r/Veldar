@@ -72,6 +72,7 @@ import dev.veldar.rescue.Surety;
 import dev.veldar.grave.Candle;
 import dev.veldar.rumble.Earthworks;
 import dev.veldar.rumble.Contour;
+import dev.veldar.rumble.Radunitsa;
 import dev.veldar.rumble.Trench;
 import dev.veldar.rumble.WideDig;
 import dev.veldar.scheduler.VeldarScheduler;
@@ -183,6 +184,7 @@ public class Veldar implements ModInitializer {
 		dev.veldar.rumble.Obkop.init();
 		Earthworks.init();
 		Contour.init();
+		Radunitsa.init();
 		// The memory of the ten masters: the game events that count (buffered, written every 30 s, on a slot change and on leaving)
 		MemoryHooks.init();
 		// JOIN and respawn: the sweep above first, then the cooldown resync and the stale loadout

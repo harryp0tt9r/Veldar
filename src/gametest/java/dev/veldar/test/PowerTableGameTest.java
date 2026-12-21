@@ -112,7 +112,7 @@ public class PowerTableGameTest {
 	private static final Set<String> SILENT_IN_COMBAT = Set.of("leap", "hearth_path", "guide", "relay", "tocsin", "trench", "obkop", "earthworks", "radunitsa", "pitfall");
 
 	// Defined, but granted to nobody until its skill step
-	private static final Set<String> NOT_GRANTED = Set.of("wide_dig", "pitfall", "tunnel");
+	private static final Set<String> NOT_GRANTED = Set.of("wide_dig", "pitfall", "tunnel", "radunitsa_guard");
 	private static final Set<String> OFF_BY_DEFAULT = Set.of();
 
 	private static final List<Row> TABLE = List.of(
@@ -199,6 +199,8 @@ public class PowerTableGameTest {
 				Map.entry("close_ticks", 20F), Map.entry("refund_cooldown", 200F), Map.entry("damage", 10F), Map.entry("wear", 20F),
 				Map.entry("player_margin", 2F), Map.entry("npc_margin", 1F), Map.entry("player_lift_ticks", 10F), Map.entry("volume", 1.5F))),
 		row("earth_rumble", "radunitsa", "Уровень участка", PowerKind.ACTIVE, PowerKey.H, 3, 100, 4, ManaClass.WORK, List.of(), Map.of()),
+		row("earth_rumble", "radunitsa_guard", "Радуница с Отпором", PowerKind.PASSIVE, PowerKey.NONE, 3, 0, 4, ManaClass.REACTION, List.of(),
+			Map.of("min_damage", 3F, "max_absorb", 6F, "recharge_ticks", 400F, "shooter_max", 6F, "knockback", 0.52F)),
 		row("lodestar", "hearth_path", "К огню", PowerKind.ACTIVE, PowerKey.X, 1, 3600, 8, ManaClass.EVENT, List.of(),
 			Map.of("duration", 50F, "column_at", 10F, "column_height", 12F)),
 		row("lodestar", "guide", "Поводырь", PowerKind.PASSIVE, PowerKey.NONE, 2, 0, 2, ManaClass.EVENT, List.of(), Map.of("xp", 30F)),

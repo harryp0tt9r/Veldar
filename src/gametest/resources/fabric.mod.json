@@ -62,6 +62,7 @@
 			"dev.veldar.test.StageEightRescueGameTest",
 			"dev.veldar.test.StageEightWeaponsGameTest",
 			"dev.veldar.test.StageEightContourGameTest",
+			"dev.veldar.test.RadunitsaGameTest",
 			"dev.veldar.serpent.VeinWindowGameTest",
 			"dev.veldar.serpent.TunnelGameTest",
 			"dev.veldar.test.WaymarksLeapGameTest",

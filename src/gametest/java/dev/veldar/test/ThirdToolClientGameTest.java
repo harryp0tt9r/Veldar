@@ -33,6 +33,7 @@ import dev.veldar.mana.ManaService;
 import dev.veldar.power.AbilityPreferencesService;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerPreferences;
+import dev.veldar.rumble.Radunitsa;
 import dev.veldar.sign.SignIds;
 
 /** Tool prototypes through regular prospecting and construction inputs. */
@@ -45,6 +46,7 @@ public final class ThirdToolClientGameTest implements FabricClientGameTest {
 			BlockPos entrance = prepareTunnel(world);
 			openWindow(context, world, entrance);
 			levelSlope(context, world, entrance.east(15));
+			guardLights(context, world);
 		}
 	}
 
@@ -132,5 +134,28 @@ public final class ThirdToolClientGameTest implements FabricClientGameTest {
 			&& mc.level.getBlockState(masonry).is(Blocks.STONE_BRICKS) && mc.player.getOffhandItem().isEmpty(), 80);
 		context.waitTicks(16);
 		shot(context, "stage8g_level_slope_beside_masonry");
+	}
+
+	private static void guardLights(ClientGameTestContext context, TestSingleplayerContext world) {
+		check(context.computeOnClient(mc -> ClientSigns.get().stream()
+			.noneMatch(sign -> sign.sign().id().equals(SignIds.RADUNITSA_LIGHTS))), "the original shovel has no guard sign");
+		world.getServer().runOnServer(server -> {
+			check(TestUtil.command(server, server.createCommandSourceStack(), "veldar tune earth_rumble " + Radunitsa.POWER)
+				.succeeded(), "the original shovel received the separately unlocked passive");
+		});
+		context.waitFor(mc -> lights(2), 60);
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			ManaService.fill(player);
+			player.damageCooldownTime = 0;
+			player.hurtServer(player.level(), player.damageSources().fall(), 8);
+		});
+		context.waitFor(mc -> lights(1), 60);
+		shot(context, "066_radunitsa_lights_after_hit");
+	}
+
+	private static boolean lights(int count) {
+		return ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(SignIds.RADUNITSA_LIGHTS)
+			&& shown.sign().number() == count);
 	}
 }

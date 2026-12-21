@@ -1,0 +1,15 @@
+{
+	"master": "veldar:earth_rumble",
+	"tuning": "veldar:radunitsa_guard",
+	"required_stage": 3,
+	"adds": [
+		{
+			"power": "veldar:radunitsa_guard",
+			"source": "master",
+			"min_stage": 3,
+			"mana": 4,
+			"mana_class": "reaction",
+			"requires_tuning": "veldar:radunitsa_guard"
+		}
+	]
+}
