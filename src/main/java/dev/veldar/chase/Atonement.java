@@ -68,7 +68,7 @@ public final class Atonement {
 	private static final Map<UUID, Long> LOCKS = new HashMap<>();
 	private static final Map<UUID, Long> DEFLECTION_LOCKS = new HashMap<>();
 
-	private record Shot(ServerPlayer owner, UUID bow, ServerLevel level, long end) {
+	private record Shot(ServerPlayer owner, UUID bow, ServerLevel level, long end, boolean offhand) {
 	}
 
 	private record Field(ServerPlayer owner, UUID bow, ServerLevel level, Vec3 point, long end, boolean offhand) {
@@ -96,7 +96,8 @@ public final class Atonement {
 		if (entry.power().param("atonement_pass_through", 0) > 0) arrow.setAttached(PASS_THROUGH, true);
 		if (!Toggles.state(owner, POWER)) return;
 		ServerLevel level = owner.level();
-		arrow.setAttached(SHOT, new Shot(owner, artifact.instance(), level, level.getGameTime() + CHARGE_TTL));
+		arrow.setAttached(SHOT, new Shot(owner, artifact.instance(), level, level.getGameTime() + CHARGE_TTL,
+			entry.slot() == PowerSlot.OFFHAND));
 	}
 
 	private static @Nullable LoadoutEntry liveBow(ServerPlayer owner, UUID bow) {
@@ -131,7 +132,7 @@ public final class Atonement {
 		}
 		int pause = Math.max(1, Math.round(entry.power().param("pause_ticks", 10)));
 		LOCKS.put(owner.getUUID(), now + pause);
-		Field field = new Field(owner, shot.bow(), level, at, now + FIELD_TICKS, entry.slot() == PowerSlot.OFFHAND);
+		Field field = new Field(owner, shot.bow(), level, at, now + FIELD_TICKS, shot.offhand());
 		FIELDS.put(owner.getUUID(), field);
 		paint(field);
 		SignService.set(owner, FIELD, FIELD_TICKS, FIELD_TICKS, Sign.NO_NUMBER);

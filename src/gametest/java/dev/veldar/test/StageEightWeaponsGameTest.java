@@ -136,7 +136,7 @@ public class StageEightWeaponsGameTest {
 	}
 
 	@GameTest
-	public void mainHandAtonementKeepsItsLimitAfterOffhandTuning(GameTestHelper helper) {
+	public void atonementDeflectionLimitFollowsTheHandAtLaunch(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			var owner = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
 			var ally = ObeliskTestUtil.survivor(helper, 7.5, 1, 1.5);
@@ -153,12 +153,16 @@ public class StageEightWeaponsGameTest {
 			registry.restore(master, MasterEntry.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow());
 			var skeleton = testMob(helper, EntityTypes.SKELETON, 2.5, 1.5);
 			try {
-				assertMainHandDeflectsFour(helper, player, bow, skeleton);
+				assertAtonementDeflections(helper, player, bow, skeleton, EquipmentSlot.MAINHAND, EquipmentSlot.MAINHAND, 4);
 				world.setGameTime(now + 10);
 				tune(helper, "snake_tongue", "atonement_offhand");
 				var saved = MasterEntry.CODEC.encodeStart(JsonOps.INSTANCE, registry.entry(master)).getOrThrow();
 				registry.restore(master, MasterEntry.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow());
-				assertMainHandDeflectsFour(helper, player, bow, skeleton);
+				assertAtonementDeflections(helper, player, bow, skeleton, EquipmentSlot.MAINHAND, EquipmentSlot.MAINHAND, 4);
+				world.setGameTime(now + 20);
+				assertAtonementDeflections(helper, player, bow, skeleton, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND, 4);
+				world.setGameTime(now + 30);
+				assertAtonementDeflections(helper, player, bow, skeleton, EquipmentSlot.OFFHAND, EquipmentSlot.MAINHAND, 1);
 			} finally {
 				world.setGameTime(now);
 				skeleton.discard();
@@ -169,7 +173,11 @@ public class StageEightWeaponsGameTest {
 		helper.succeed();
 	}
 
-	private static void assertMainHandDeflectsFour(GameTestHelper helper, ServerPlayer player, ItemStack bow, Mob skeleton) {
+	private static void assertAtonementDeflections(GameTestHelper helper, ServerPlayer player, ItemStack bow, Mob skeleton,
+			EquipmentSlot launchHand, EquipmentSlot impactHand, long expectedDeflections) {
+		player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+		player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+		player.setItemSlot(launchHand, bow);
 		Arrow shot = new Arrow(player.level(), player, new ItemStack(Items.ARROW), bow);
 		List<Arrow> incoming = new ArrayList<>();
 		try {
@@ -178,11 +186,15 @@ public class StageEightWeaponsGameTest {
 			full(player);
 			int before = ManaService.centi(player);
 			Atonement.tag(player, bow, shot);
+			if (launchHand != impactHand) {
+				player.setItemSlot(launchHand, ItemStack.EMPTY);
+				player.setItemSlot(impactHand, bow);
+			}
 			Atonement.impact(shot, helper.absoluteVec(new Vec3(5.5, 2, 1.5)), null);
 			helper.assertValueEqual(ManaService.centi(player), before - 300, "each new field costs three Ether");
 			tickAtonement(helper);
-			helper.assertValueEqual(incoming.stream().filter(arrow -> !arrow.getDeltaMovement().equals(velocity)).count(), 4L,
-				"the main-hand field diverts four of five projectiles per tick");
+			helper.assertValueEqual(incoming.stream().filter(arrow -> !arrow.getDeltaMovement().equals(velocity)).count(), expectedDeflections,
+				"the field keeps the deflection limit for " + launchHand + " at impact in " + impactHand);
 		} finally {
 			shot.discard();
 			incoming.forEach(Arrow::discard);
