@@ -23,18 +23,15 @@ public final class Journal {
 	public static final int ENCOUNTER = 114;
 	private static final Map<Integer, Entry> ENTRIES = new LinkedHashMap<>();
 	private static final Map<Integer, List<Entry>> VARIANTS = new LinkedHashMap<>();
+	private static final int FIRST_SAMPLE_BIT = Integer.numberOfTrailingZeros(Knowledge.CRYSTAL);
 	private static final Item[] SAMPLES = {
-		Items.OAK_LEAVES, Items.OAK_LOG, Items.OAK_PLANKS, CrystalKind.ROCK_CRYSTAL.shard(),
+		CrystalKind.ROCK_CRYSTAL.shard(),
 		CrystalKind.MORION.shard(), CrystalKind.AMBER.shard(), CrystalKind.JACINTH.shard(),
 		CrystalKind.SERPENTINE.shard(), VeldarItems.CRYSTAL_POWDER, VeldarItems.VELADIUM_INGOT, VeldarItems.CRUCIBLE
 	};
 
 	static {
 		var pages = new ArrayList<Entry>();
-		for (int i = 0; i < 4; i++) {
-			pages.add(new Entry(i, 0, SAMPLES[i], text("node." + i), List.of(text("entry." + i)),
-				i == 3 ? List.of(11) : List.of(), 1 << i, -1));
-		}
 		pages.add(new Entry(MEMORY, 1, Items.MAP, text("memory.detail"), List.of(text("memory.story")), List.of(SIGN_TRACE), 0, -1));
 		pages.addAll(CraftEntries.create());
 		pages.addAll(RiteEntries.create());
@@ -107,6 +104,7 @@ public final class Journal {
 
 	public static int canonical(int id) {
 		return switch (id) {
+			case 3 -> 11;
 			case 22, 23, 24 -> 21;
 			case 26, 27, 28, 29 -> 25;
 			case 31, 32, 33, 34 -> 30;
@@ -121,15 +119,14 @@ public final class Journal {
 	/** Technological and story prerequisites shown on the atlas. */
 	public static List<Integer> parents(int id) {
 		return switch (canonical(id)) {
-			case 0, 1, 2, 3 -> List.of(18);
 			case 7 -> List.of(6);
 			case 9 -> List.of(7, 8);
 			case 10, 21, 37 -> List.of(9);
-			case 16 -> List.of(0, 1, 2, 3, 7);
+			case 16 -> List.of(6);
 			case 18 -> List.of(17);
 			case 19 -> List.of(11);
 			case 20 -> List.of(13);
-			case 25 -> List.of(11, 12, 13, 14, 15, 6);
+			case 25 -> List.of(11, 12, 13, 14, 15, 6, 18);
 			case 30 -> List.of(6, 9);
 			case 36 -> List.of(25, 35);
 			case 50 -> List.of(10);
@@ -164,10 +161,6 @@ public final class Journal {
 		return List.copyOf(ENTRIES.values());
 	}
 
-	public static Item sample(int index) {
-		return SAMPLES[index];
-	}
-
 	/** Samples required to read this article, independent of its position on the atlas. */
 	public static int requirements(int id) {
 		return get(id).requires();
@@ -181,12 +174,12 @@ public final class Journal {
 
 	static List<Component> hints(int id, int samples) {
 		if (id == MEMORY || id == SIGN_TRACE) return List.of(text("memory.hint"));
-		if (id >= 0 && id < 4) return List.of(text("hint." + id));
 		List<Component> hints = new ArrayList<>();
 		hints.add(text("study"));
 		int missing = requirements(id) & ~samples;
-		for (int i = 0; i < SAMPLES.length; i++) {
-			if ((missing & (1 << i)) != 0) hints.add(i < 4 ? text("node." + i) : SAMPLES[i].getDefaultInstance().getHoverName());
+		for (int bits = missing; bits != 0; bits &= bits - 1) {
+			int index = Integer.numberOfTrailingZeros(bits) - FIRST_SAMPLE_BIT;
+			hints.add(SAMPLES[index].getDefaultInstance().getHoverName());
 		}
 		return hints;
 	}

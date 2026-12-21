@@ -53,8 +53,6 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 	public static final int NO_ETHER = 2;
 	public static final int MISSING_CRYSTALS = 3;
 
-	private static final ResourceKey<Recipe<?>> IZBORNIK_POWDER =
-		ResourceKey.create(Registries.RECIPE, Veldar.id("izbornik_crystal_powder"));
 	private static final Set<ResourceKey<Recipe<?>>> CUTTING_RECIPES = Set.of(
 		ResourceKey.create(Registries.RECIPE, Veldar.id("cut_rock_crystal")),
 		ResourceKey.create(Registries.RECIPE, Veldar.id("cut_morion")),
@@ -449,8 +447,7 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 	}
 
 	private static boolean knowsRecipe(ServerPlayer player, ResourceKey<Recipe<?>> recipe) {
-		if (CUTTING_RECIPES.contains(recipe)) return Knowledge.canCut(Knowledge.samples(player));
-		return !recipe.equals(IZBORNIK_POWDER) || Knowledge.unlocked(Knowledge.samples(player), 3);
+		return !CUTTING_RECIPES.contains(recipe) || Knowledge.canCut(Knowledge.samples(player));
 	}
 
 	private Offers chooseOffers(ServerPlayer player, int ether) {

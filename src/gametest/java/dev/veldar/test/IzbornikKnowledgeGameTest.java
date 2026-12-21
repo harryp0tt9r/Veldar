@@ -41,10 +41,10 @@ import dev.veldar.mana.ManaService;
 import dev.veldar.sensitive.SensitiveKind;
 
 public final class IzbornikKnowledgeGameTest {
-	private static final int WOOD_SAMPLES = Knowledge.LEAVES | Knowledge.LOGS | Knowledge.PLANKS;
-	private static final int ALL_SAMPLES = WOOD_SAMPLES | Knowledge.CRYSTAL;
+	private static final int FIRST_SAMPLE = Knowledge.CRYSTAL;
+	private static final int LEGACY_WOOD_SAMPLES = 7;
 
-	private static final int COMPLETE_KNOWLEDGE = WOOD_SAMPLES | Knowledge.CUTTING
+	private static final int COMPLETE_KNOWLEDGE = Knowledge.CUTTING
 		| Knowledge.POWDER | Knowledge.VELADIUM | Knowledge.CRUCIBLE;
 	private static final int[][] GROUPS = {
 		{21, 22, 23, 24}, {25, 26, 27, 28, 29}, {30, 31, 32, 33, 34}, {60, 61, 62, 63, 64, 65, 66, 67, 68, 69},
@@ -66,7 +66,7 @@ public final class IzbornikKnowledgeGameTest {
 			verifyPrerequisites(helper, id, proven, new HashSet<>());
 			if (entry.branch() != 1 && entry.branch() != 4) technologies.add(id);
 		}
-		visit.add(0);
+		visit.add(17);
 		while (!visit.isEmpty()) {
 			int id = visit.removeFirst();
 			if (!reached.add(id)) continue;
@@ -75,7 +75,7 @@ public final class IzbornikKnowledgeGameTest {
 		}
 		helper.assertValueEqual(reached.size(), entries.size(), "every entry reachable through links");
 
-		visit.add(0);
+		visit.add(17);
 		reached.clear();
 		while (!visit.isEmpty()) {
 			int id = visit.removeFirst();
@@ -87,19 +87,16 @@ public final class IzbornikKnowledgeGameTest {
 		}
 		helper.assertValueEqual(reached, technologies, "displayed prerequisite edges connect the technology map");
 
-		for (int id : new int[]{6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 30, 50}) {
+		for (int id : new int[]{6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 30, 50}) {
 			helper.assertTrue(Journal.unlocked(id, 0, false, false), "starter route " + id);
 		}
-		for (int id = 0; id < 4; id++) {
-			helper.assertFalse(Journal.unlocked(id, 0, false, false), "sample still needs to be studied " + id);
-			helper.assertTrue(Journal.unlocked(id, 1 << id, false, false), "each basic sample is independent " + id);
-		}
+		helper.assertTrue(entries.stream().noneMatch(entry -> entry.id() >= 0 && entry.id() <= 3),
+			"the retired sample articles are absent");
 		helper.assertFalse(Journal.unlocked(21, Knowledge.VELADIUM, false, false), "armour requires powder");
 		helper.assertTrue(Journal.unlocked(21, Knowledge.VELADIUM | Knowledge.POWDER, false, false), "early ingot");
 		helper.assertFalse(Journal.unlocked(71, 0, false, false), "upgrade inherits crucible study");
 		helper.assertTrue(Journal.unlocked(71, Knowledge.CRUCIBLE, false, false), "upgrade research");
 		for (int mask = 0; mask <= COMPLETE_KNOWLEDGE; mask++) {
-			helper.assertValueEqual(Journal.unlocked(16, mask, false, false), Knowledge.unlocked(mask, 3), "server and journal agree on powder");
 			helper.assertValueEqual(Journal.unlocked(25, mask, false, false), Knowledge.canCut(mask), "server and journal agree on cutting");
 		}
 		helper.assertFalse(Journal.unlocked(Journal.ENCOUNTER, COMPLETE_KNOWLEDGE, true, false), "a sign is not a meeting");
@@ -140,7 +137,9 @@ public final class IzbornikKnowledgeGameTest {
 		}
 
 		helper.assertValueEqual(Journal.requirements(25), Knowledge.CUTTING, "cutting requires all five shards");
-		helper.assertValueEqual(Set.copyOf(Journal.parents(25)), Set.of(6, 11, 12, 13, 14, 15), "the workbench and five sources converge at cutting");
+		helper.assertValueEqual(Set.copyOf(Journal.parents(16)), Set.of(6), "the sand recipe leads from its station without a research edge");
+		helper.assertValueEqual(Set.copyOf(Journal.parents(25)), Set.of(6, 11, 12, 13, 14, 15, 18),
+			"the workbench, research table and five sources converge at cutting");
 		helper.assertValueEqual(Set.copyOf(Journal.parents(36)), Set.of(25, 35), "cutting and the crystal charger lead to charging");
 		var cutting = Journal.variants(25);
 		var results = new HashSet<>();
@@ -189,19 +188,18 @@ public final class IzbornikKnowledgeGameTest {
 	public void keepsEarlySamplesAndPersistsPlayerState(GameTestHelper helper) {
 		var player = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		var crystal = new ItemStack(CrystalKind.ROCK_CRYSTAL.shard());
-		helper.assertValueEqual(Knowledge.sample(new ItemStack(Items.SPRUCE_LEAVES)), Knowledge.LEAVES, "leaf family");
-		helper.assertValueEqual(Knowledge.sample(new ItemStack(Items.STRIPPED_BIRCH_LOG)), Knowledge.LOGS, "log family");
-		helper.assertValueEqual(Knowledge.sample(new ItemStack(Items.WARPED_PLANKS)), Knowledge.PLANKS, "plank family");
+		helper.assertValueEqual(Knowledge.sample(new ItemStack(Items.SPRUCE_LEAVES)), 0, "leaves are not research samples");
+		helper.assertValueEqual(Knowledge.sample(new ItemStack(Items.STRIPPED_BIRCH_LOG)), 0, "logs are not research samples");
+		helper.assertValueEqual(Knowledge.sample(new ItemStack(Items.WARPED_PLANKS)), 0, "planks are not research samples");
 		helper.assertValueEqual(Knowledge.sample(crystal), Knowledge.CRYSTAL, "rock crystal sample");
 		helper.assertValueEqual(Knowledge.sample(new ItemStack(Items.AMETHYST_SHARD)), 0, "amethyst is a distinct material");
 		helper.assertValueEqual(Knowledge.personality(player), -1, "personality is assigned on opening");
 		Knowledge.study(player, Knowledge.CRYSTAL | (1 << 20));
 		helper.assertValueEqual(Knowledge.samples(player), Knowledge.CRYSTAL, "unknown sample bit discarded");
-		helper.assertFalse(Knowledge.unlocked(Knowledge.samples(player), 3), "crystal waits for its prerequisites");
-		Knowledge.study(player, WOOD_SAMPLES);
-		helper.assertTrue(Knowledge.unlocked(Knowledge.samples(player), 3), "the early sample is counted automatically");
+		Knowledge.study(player, LEGACY_WOOD_SAMPLES);
+		helper.assertValueEqual(Knowledge.samples(player), FIRST_SAMPLE, "old wood mask cannot be newly studied");
 		Knowledge.inspectGuardSign(player);
-		Knowledge.bookmark(player, 3);
+		Knowledge.bookmark(player, 11);
 		Knowledge.bookmark(player, 4);
 		Knowledge.open(player);
 		int personality = Knowledge.personality(player);
@@ -215,10 +213,10 @@ public final class IzbornikKnowledgeGameTest {
 		var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, TestUtil.regs(helper));
 		player.saveWithoutId(output);
 		loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, TestUtil.regs(helper), output.buildResult()));
-		helper.assertValueEqual(Knowledge.samples(loaded), ALL_SAMPLES, "samples survive saving");
+		helper.assertValueEqual(Knowledge.samples(loaded), FIRST_SAMPLE, "samples survive saving");
 		helper.assertTrue(Knowledge.memory(loaded), "guard sign survives saving");
 		helper.assertValueEqual(Knowledge.personality(loaded), personality, "personality survives saving");
-		helper.assertValueEqual(Knowledge.bookmark(loaded), 3, "bookmark survives saving");
+		helper.assertValueEqual(Knowledge.bookmark(loaded), 11, "bookmark survives saving");
 
 		helper.succeed();
 	}
@@ -238,13 +236,24 @@ public final class IzbornikKnowledgeGameTest {
 		attachments.put("veldar:izbornik_knowledge", legacy);
 		saved.put("fabric:attachments", attachments);
 		player.load(TagValueInput.create(ProblemReporter.DISCARDING, TestUtil.regs(helper), saved));
-		helper.assertValueEqual(Knowledge.samples(player), ALL_SAMPLES, "legacy sample mask");
-		helper.assertTrue(Knowledge.unlocked(Knowledge.samples(player), 3), "legacy recipe access");
+		helper.assertValueEqual(Knowledge.samples(player), FIRST_SAMPLE | LEGACY_WOOD_SAMPLES, "legacy sample mask");
 		helper.assertFalse(Knowledge.canCut(Knowledge.samples(player)), "the old rock crystal sample counts without opening the whole process");
 		helper.assertTrue(Knowledge.memory(player), "legacy encounter memory");
 		helper.assertValueEqual(Knowledge.personality(player), 2, "legacy personality");
-		helper.assertValueEqual(Knowledge.bookmark(player), 3, "legacy bookmark");
+		helper.assertValueEqual(Knowledge.bookmark(player), 11, "legacy bookmark");
 		helper.assertFalse(Knowledge.sensitive(player), "legacy save lacks the new observation");
+
+		int fullLegacyMask = COMPLETE_KNOWLEDGE | LEGACY_WOOD_SAMPLES;
+		legacy.putInt("samples", fullLegacyMask);
+		for (int old = 0; old < 4; old++) {
+			legacy.putInt("bookmark", old);
+			player.load(TagValueInput.create(ProblemReporter.DISCARDING, TestUtil.regs(helper), saved));
+			helper.assertValueEqual(Knowledge.bookmark(player), old == 3 ? 11 : -1, "legacy bookmark " + old);
+			helper.assertValueEqual(Knowledge.samples(player), fullLegacyMask, "all other sample bits survive");
+			helper.assertTrue(Knowledge.canCut(Knowledge.samples(player)), "old cutting knowledge survives");
+		}
+		legacy.putInt("samples", FIRST_SAMPLE | LEGACY_WOOD_SAMPLES);
+		player.load(TagValueInput.create(ProblemReporter.DISCARDING, TestUtil.regs(helper), saved));
 
 		Knowledge.observeSensitive(player);
 		Knowledge.study(player, Knowledge.AMBER | Knowledge.CRUCIBLE);
@@ -256,7 +265,7 @@ public final class IzbornikKnowledgeGameTest {
 		helper.assertFalse(Knowledge.sensitive(loaded), "the observation belongs to its discoverer");
 		loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, TestUtil.regs(helper), updated.buildResult()));
 		helper.assertTrue(Knowledge.sensitive(loaded), "the observation survives saving");
-		helper.assertValueEqual(Knowledge.samples(loaded), ALL_SAMPLES | Knowledge.AMBER | Knowledge.CRUCIBLE, "old and new sample bits persist");
+		helper.assertValueEqual(Knowledge.samples(loaded), FIRST_SAMPLE | LEGACY_WOOD_SAMPLES | Knowledge.AMBER | Knowledge.CRUCIBLE, "old and new sample bits persist");
 		helper.assertValueEqual(Knowledge.bookmark(loaded), 50, "new bookmarks survive saving");
 		helper.assertValueEqual(Knowledge.personality(loaded), 2, "the legacy personality persists after study");
 		helper.assertTrue(Knowledge.memory(loaded), "the legacy memory persists after study");
@@ -315,19 +324,19 @@ public final class IzbornikKnowledgeGameTest {
 		ServerPlayer respawned = null;
 		try {
 			rules.set(GameRules.KEEP_INVENTORY, false, server);
-			Knowledge.study(player, ALL_SAMPLES);
+			Knowledge.study(player, FIRST_SAMPLE);
 			Knowledge.inspectGuardSign(player);
-			Knowledge.bookmark(player, 3);
+			Knowledge.bookmark(player, 11);
 			Knowledge.open(player);
 			int personality = Knowledge.personality(player);
 			respawned = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
 			helper.assertTrue(respawned != player, "respawn creates a new player");
-			helper.assertValueEqual(Knowledge.samples(respawned), ALL_SAMPLES, "samples survive death");
+			helper.assertValueEqual(Knowledge.samples(respawned), FIRST_SAMPLE, "samples survive death");
 			helper.assertTrue(Knowledge.memory(respawned), "guard sign survives death");
 			helper.assertValueEqual(Knowledge.personality(respawned), personality, "personality survives death");
-			helper.assertValueEqual(Knowledge.bookmark(respawned), 3, "bookmark survives death");
+			helper.assertValueEqual(Knowledge.bookmark(respawned), 11, "bookmark survives death");
 			Knowledge.bookmark(respawned, -1);
-			helper.assertValueEqual(Knowledge.bookmark(player), 3, "a write replaces the copied state");
+			helper.assertValueEqual(Knowledge.bookmark(player), 11, "a write replaces the copied state");
 		} finally {
 			rules.set(GameRules.KEEP_INVENTORY, keepInventory, server);
 			ServerPlayer listed = respawned != null ? respawned : player;
@@ -346,28 +355,28 @@ public final class IzbornikKnowledgeGameTest {
 			var first = firstConnection.player();
 			var second = secondConnection.player();
 			var book = new ItemStack(Izbornik.BOOK);
-			Knowledge.study(first, ALL_SAMPLES);
+			Knowledge.study(first, FIRST_SAMPLE);
 			var sign = new BlockPos(1, 1, 2);
 			helper.setBlock(sign, GuardSign.BLOCK);
 			var signPos = helper.absolutePos(sign);
 			var hit = new BlockHitResult(Vec3.atCenterOf(signPos), Direction.UP, signPos, false);
 			helper.assertTrue(first.gameMode.useItemOn(first, helper.getLevel(), ItemStack.EMPTY, InteractionHand.MAIN_HAND, hit)
 				.consumesAction(), "the guard sign can be inspected with an empty hand");
-			Knowledge.bookmark(first, 3);
-			Knowledge.study(second, Knowledge.LEAVES);
-			Knowledge.bookmark(second, 0);
+			Knowledge.bookmark(first, 11);
+			Knowledge.study(second, Knowledge.AMBER);
+			Knowledge.bookmark(second, 13);
 
 			first.setItemInHand(InteractionHand.MAIN_HAND, book);
 			book.use(first.level(), first, InteractionHand.MAIN_HAND);
 			helper.assertTrue(first.containerMenu instanceof BookMenu, "using the book opens the first player's menu");
 			var firstMenu = (BookMenu) first.containerMenu;
-			helper.assertValueEqual(firstMenu.samples(), ALL_SAMPLES, "first reader sees their samples");
+			helper.assertValueEqual(firstMenu.samples(), FIRST_SAMPLE, "first reader sees their samples");
 			helper.assertTrue(firstMenu.memory(), "first reader sees their guard-sign memory");
-			helper.assertValueEqual(firstMenu.bookmark(), 3, "first reader sees their bookmark");
+			helper.assertValueEqual(firstMenu.bookmark(), 11, "first reader sees their bookmark");
 			helper.assertFalse(firstMenu.sensitive(), "opening the book does not record an observation");
 			Knowledge.bookmark(first, Journal.ENCOUNTER);
 			helper.assertFalse(firstMenu.clickMenuButton(first, Journal.ENCOUNTER), "a forged button cannot bookmark the hidden encounter");
-			helper.assertValueEqual(Knowledge.bookmark(first), 3, "the previous bookmark survives both attempts");
+			helper.assertValueEqual(Knowledge.bookmark(first), 11, "the previous bookmark survives both attempts");
 			var mob = SensitiveKind.FACELESS.type().create(helper.getLevel(), EntitySpawnReason.COMMAND);
 			mob.setNoAi(true);
 			mob.setPos(helper.absoluteVec(new Vec3(3.5, 1, 2.5)));
@@ -403,10 +412,10 @@ public final class IzbornikKnowledgeGameTest {
 			transferred.use(second.level(), second, InteractionHand.MAIN_HAND);
 			helper.assertTrue(second.containerMenu instanceof BookMenu, "using the transferred book opens the second player's menu");
 			var secondMenu = (BookMenu) second.containerMenu;
-			helper.assertValueEqual(secondMenu.samples(), Knowledge.LEAVES, "second reader sees their own samples");
+			helper.assertValueEqual(secondMenu.samples(), Knowledge.AMBER, "second reader sees their own samples");
 			helper.assertFalse(secondMenu.memory(), "second reader has yet to inspect the sign");
 			helper.assertFalse(secondMenu.sensitive(), "the first reader’s observation does not transfer");
-			helper.assertValueEqual(secondMenu.bookmark(), 0, "second reader sees their own bookmark");
+			helper.assertValueEqual(secondMenu.bookmark(), 13, "second reader sees their own bookmark");
 			int secondPersonality = secondMenu.personality();
 			helper.assertTrue(secondPersonality >= 0 && secondPersonality < 5, "opening assigns the second reader a personality");
 			helper.assertValueEqual(Knowledge.personality(second), secondPersonality, "the menu shows the second reader's assigned personality");
@@ -419,54 +428,41 @@ public final class IzbornikKnowledgeGameTest {
 	}
 
 	@GameTest
-	public void powderRecipeChecksEachViewerAndConsumesExactInputs(GameTestHelper helper) {
+	public void powderRecipeNeedsNoResearchAndConsumesExactInputs(GameTestHelper helper) {
 		var station = new BlockPos(3, 1, 3);
 		helper.setBlock(station, VeldarBlocks.MAGICAL_WORKBENCH);
 		var provider = (MenuProvider) helper.getLevel().getBlockEntity(helper.absolutePos(station));
-		var unlocked = TestUtil.connect(helper);
-		var locked = TestUtil.connect(helper);
+		var connection = TestUtil.connect(helper);
 		try {
-			var smith = unlocked.player();
-			var novice = locked.player();
-			Knowledge.study(smith, ALL_SAMPLES);
-			Knowledge.study(novice, Knowledge.CRYSTAL);
-			ManaService.set(smith, 300);
-			ManaService.set(novice, 300);
-			smith.openMenu(provider).orElseThrow();
-			novice.openMenu(provider).orElseThrow();
-			var menu = (WorkbenchMenu) smith.containerMenu;
-			var otherMenu = (WorkbenchMenu) novice.containerMenu;
+			var player = connection.player();
+			helper.assertValueEqual(Knowledge.samples(player), 0, "the player starts with no research");
+			ManaService.set(player, 300);
+			player.openMenu(provider).orElseThrow();
+			var menu = (WorkbenchMenu) player.containerMenu;
 			var material = menu.getSlot(WorkbenchMenu.CRAFTING_START);
 			var crystal = menu.getSlot(WorkbenchMenu.CRYSTAL_START);
-			var rockShard = CrystalKind.ROCK_CRYSTAL.shard();
 			material.set(new ItemStack(Items.SAND, 2));
 			crystal.set(new ItemStack(Items.AMETHYST_SHARD));
 			menu.broadcastChanges();
 			helper.assertValueEqual(menu.status(), WorkbenchMenu.MISSING_CRYSTALS, "the recipe requires the actual rock crystal");
-			crystal.set(new ItemStack(rockShard, 2));
+			crystal.set(new ItemStack(CrystalKind.ROCK_CRYSTAL.shard(), 2));
 			menu.broadcastChanges();
-			otherMenu.broadcastChanges();
-			helper.assertValueEqual(menu.status(), WorkbenchMenu.READY, "researched player receives the offer");
+			helper.assertValueEqual(menu.status(), WorkbenchMenu.READY, "powder is available without research");
 			helper.assertValueEqual(menu.priceCenti(), 100, "Ether price");
-			helper.assertFalse(otherMenu.hasMagicPreview(), "the other viewer has no offer");
-			otherMenu.clicked(WorkbenchMenu.MAGIC_RESULT, 0, ContainerInput.PICKUP, novice);
-			helper.assertTrue(otherMenu.getCarried().isEmpty(), "locked pickup cannot take the result");
-			helper.assertTrue(otherMenu.quickMoveStack(novice, WorkbenchMenu.MAGIC_RESULT).isEmpty(), "locked shift-click cannot take the result");
-			helper.assertValueEqual(ManaService.centi(novice), 300, "locked attempts cost no Ether");
 
-			menu.clicked(WorkbenchMenu.MAGIC_RESULT, 0, ContainerInput.PICKUP, smith);
-			helper.assertTrue(ItemStack.matches(menu.getCarried(), new ItemStack(VeldarItems.CRYSTAL_POWDER, 2)), "unlocked pickup delivers two powder");
+			menu.clicked(WorkbenchMenu.MAGIC_RESULT, 0, ContainerInput.PICKUP, player);
+			helper.assertTrue(ItemStack.matches(menu.getCarried(), new ItemStack(VeldarItems.CRYSTAL_POWDER, 2)), "pickup delivers two powder");
 			helper.assertValueEqual(material.getItem().getCount(), 1, "uses one sand");
 			helper.assertValueEqual(crystal.getItem().getCount(), 1, "uses one shard");
-			helper.assertValueEqual(ManaService.centi(smith), 200, "unlocked pickup spends exactly 100 centi");
+			helper.assertValueEqual(ManaService.centi(player), 200, "pickup spends exactly 100 centi");
 
-			var shiftResult = menu.quickMoveStack(smith, WorkbenchMenu.MAGIC_RESULT);
-			helper.assertTrue(ItemStack.matches(shiftResult, new ItemStack(VeldarItems.CRYSTAL_POWDER, 2)), "unlocked shift-click delivers two powder");
+			var shiftResult = menu.quickMoveStack(player, WorkbenchMenu.MAGIC_RESULT);
+			helper.assertTrue(ItemStack.matches(shiftResult, new ItemStack(VeldarItems.CRYSTAL_POWDER, 2)), "shift-click delivers two powder");
 			helper.assertTrue(material.getItem().isEmpty() && crystal.getItem().isEmpty(), "second craft consumes the remaining inputs");
-			helper.assertValueEqual(ManaService.centi(smith), 100, "unlocked shift-click spends exactly 100 centi");
+			helper.assertValueEqual(ManaService.centi(player), 100, "shift-click spends exactly 100 centi");
+			helper.assertValueEqual(Knowledge.samples(player), 0, "crafting does not discover a sample");
 		} finally {
-			locked.leave();
-			unlocked.leave();
+			connection.leave();
 		}
 		helper.succeed();
 	}

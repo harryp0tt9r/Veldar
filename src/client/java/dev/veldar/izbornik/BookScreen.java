@@ -1,14 +1,11 @@
 package dev.veldar.izbornik;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 
 import org.joml.Matrix3x2f;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.veldar.crystal.CrystalKind;
-import dev.veldar.item.VeldarItems;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -20,7 +17,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private static final int WIDTH = 390;
@@ -36,18 +32,12 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private static final int MAP_BOTTOM = 204;
 	private static final int MAP_CENTER_X = 215;
 	private static final int MAP_CENTER_Y = 119;
+	private static final double OVERVIEW_ZOOM = .33;
 	private static final int MEMORY = Journal.MEMORY;
-	private static final int LINKS = 12;
 	private static final int LINES = 13;
 	private static final int[] TAB_TOP = {69, 103, 40, 135, 166};
 	private static final String[] BRANCH_NAMES = {"atlas.craft", "memory.heading", "atlas.crystals", "atlas.crucible", "atlas.sensitive"};
 	private static final int VOICE_TOP = 144;
-	private static final ItemStack[] SAMPLES = {
-		new ItemStack(Items.OAK_LEAVES), new ItemStack(Items.OAK_LOG), new ItemStack(Items.OAK_PLANKS),
-		new ItemStack(CrystalKind.ROCK_CRYSTAL.shard())
-	};
-	private static final ItemStack SAND = new ItemStack(Items.SAND);
-	private static final ItemStack POWDER = new ItemStack(VeldarItems.CRYSTAL_POWDER, 2);
 	private static final Identifier ATLAS = texture("atlas");
 	private static final Identifier ISLANDS = texture("atlas_islands");
 	private static final Identifier SPREAD = texture("spread");
@@ -79,7 +69,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	public BookScreen(BookMenu menu, Inventory inventory, Component title) {
 		super(menu, inventory, title, WIDTH, HEIGHT);
 		animation.open();
-		select(0);
+		select(17);
 	}
 
 	@Override
@@ -136,7 +126,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private void chart(int tab) {
 		navigated = true;
 		dragging = false;
-		select(switch (tab) { case 0 -> 0; case 1 -> MEMORY; case 2 -> 25; case 3 -> 50; default -> 110; });
+		select(switch (tab) { case 0 -> 17; case 1 -> MEMORY; case 2 -> 25; case 3 -> 50; default -> 110; });
 		resetMap();
 	}
 
@@ -309,7 +299,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		graphics.fill(15, top, 41, top + 26, active ? 0xff9dbdba : hover ? 0xff9d8565 : 0xff4c657d);
 		graphics.fill(16, top + 1, 40, top + 25, active ? 0xff274961 : 0xff131d32);
 		if (tab == 1) guardSign(graphics, 28, top + 13, active ? STAR : 0xffc5b2ce);
-		else graphics.item(icon(switch (tab) { case 0 -> 2; case 2 -> 11; case 3 -> 50; default -> 112; }), 20, top + 5);
+		else graphics.item(icon(switch (tab) { case 0 -> 17; case 2 -> 11; case 3 -> 50; default -> 112; }), 20, top + 5);
 	}
 
 	private static ItemStack icon(int node) {
@@ -427,33 +417,14 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	}
 
 	private record Spread(int node, int variant, int page, int count, boolean known, Entry entry,
-			List<Entry> choices, List<Integer> links, List<FormattedCharSequence> lines) {
-		int linkStart() {
-			return Math.min(page, Math.max(0, (links.size() - 1) / LINKS)) * LINKS;
-		}
-
-		int linkY() {
-			return node <= MEMORY ? 119 : 145;
-		}
-
-		int linkAt(int x, int y) {
-			int start = linkStart();
-			for (int i = 0; i < LINKS && start + i < links.size(); i++) {
-				if (inside(x, y, 29 + i % 6 * 24, linkY() + i / 6 * 24, 21, 21)) return links.get(start + i);
-			}
-			return -1;
-		}
-	}
+			List<Entry> choices, List<FormattedCharSequence> lines) {}
 
 	private Spread layout() {
 		boolean known = unlocked(selected);
 		Entry entry = Journal.get(selected);
-		var links = new LinkedHashSet<>(entry.links());
-		links.addAll(Journal.parents(selected));
-		var related = links.stream().filter(this::visible).toList();
-		var choices = known && selected > MEMORY ? Journal.variants(selected) : List.<Entry>of();
+		var choices = known && selected != MEMORY ? Journal.variants(selected) : List.<Entry>of();
 		var lines = new ArrayList<FormattedCharSequence>();
-		if (selected > MEMORY) {
+		if (selected != MEMORY) {
 			if (choices.size() > 1) {
 				if (selected == 70) lines.addAll(font.split(entry.lines().getFirst(), 155));
 				entry = choices.get(variant);
@@ -462,8 +433,8 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 				lines.addAll(font.split(paragraph, 155));
 			}
 		}
-		int count = Math.max(1, Math.max(Math.ceilDiv(lines.size(), LINES), Math.ceilDiv(related.size(), LINKS)));
-		return new Spread(selected, variant, Math.min(page, count - 1), count, known, entry, choices, related, lines);
+		int count = Math.max(1, Math.ceilDiv(lines.size(), LINES));
+		return new Spread(selected, variant, Math.min(page, count - 1), count, known, entry, choices, lines);
 	}
 
 	private static final int SPINE = WIDTH / 2;
@@ -526,39 +497,25 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 			g.centeredText(font, Component.literal("←"), 29, 24, 0xfff5e6bf);
 			g.text(font, fit(nodeLabel(node), 132), 47, 24, INK, false);
 			g.fill(20, 43, 178, 44, BRASS);
-			if (node > MEMORY) drawPlate(g, spread, x, y);
-			else drawIllustration(g, node, known);
-			drawLinks(g, spread, x, y);
+			if (node == MEMORY) drawMemoryIllustration(g, known);
+			else drawPlate(g, spread, x, y);
 			return;
 		}
 		g.text(font, fittedTitle(134), 211, 24, INK, false);
 		g.fill(211, 43, 367, 44, BRASS);
 		if (node != MEMORY) ribbon(g, 352, 22, menu.bookmark() == node);
-		if (node > MEMORY) {
-			drawRecord(g, spread, x, y);
-			return;
-		}
 		if (node == MEMORY) {
 			paragraph(g, label(known ? "memory.story" : "memory.hint"), 211, 53, 155, INK);
-		} else {
-			int next = paragraph(g, label(known ? "known" : "unknown"), 211, 53, 155, known ? SELECTED : FADED_INK);
-			paragraph(g, label((known ? "entry." : "hint.") + node), 211, next + 5, 155, INK);
-		}
-		drawCompanion(g, x, y, node == MEMORY);
+			drawCompanion(g, x, y);
+		} else drawRecord(g, spread, x, y);
 	}
 
-	private void drawIllustration(GuiGraphicsExtractor graphics, int node, boolean known) {
+	private void drawMemoryIllustration(GuiGraphicsExtractor graphics, boolean known) {
 		graphics.fill(24, 52, 174, 149, 0xffb89a6b);
 		graphics.fill(25, 53, 173, 148, 0xffdfc599);
-		drawIsland(graphics, node, 99, 90, 1.5f, !known);
-		if (node == MEMORY) {
-			guardSign(graphics, 99, 84, known ? INK : BRASS);
-			paragraph(graphics, label(known ? "memory.record" : "memory.empty"), 24, 160, 150, INK);
-		} else {
-			drawLargeItem(graphics, SAMPLES[node], 83, 64, !known);
-			if (node == 3 && unlocked(16)) drawRecipe(graphics);
-			else paragraph(graphics, label("plate." + (known ? node : "unknown")), 24, 160, 150, FADED_INK);
-		}
+		drawIsland(graphics, MEMORY, 99, 90, 1.5f, !known);
+		guardSign(graphics, 99, 84, known ? INK : BRASS);
+		paragraph(graphics, label(known ? "memory.record" : "memory.empty"), 24, 160, 150, INK);
 	}
 
 	private void drawPlate(GuiGraphicsExtractor g, Spread spread, int x, int y) {
@@ -569,13 +526,8 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		drawIsland(g, spread.node, 99, 87, 1.35f, gray);
 		drawLargeItem(g, spread.entry.icon().getDefaultInstance(), 83, 61, gray);
 		if (choices.size() > 1) {
-			for (int i = 0; i < choices.size(); i++) {
-				int left = choiceX(i, choices.size());
-				int top = 94 + 22 * (i / 5);
-				g.fill(left, top, left + 21, top + 21, i == spread.variant || choiceAt(x, y) == i ? SELECTED : BRASS);
-				g.fill(left + 1, top + 1, left + 20, top + 20, i == spread.variant ? 0xffb9d4c4 : 0xfff0d8aa);
-				g.item(choices.get(i).icon().getDefaultInstance(), left + 2, top + 2);
-			}
+			centered(g, label("variant"), 99, 118, INK);
+			pager(g, x, y, 99, 136, spread.variant, choices.size(), INK);
 		} else centered(g, status(spread.node), 99, 125, INK);
 	}
 
@@ -590,39 +542,15 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		if (spread.count > 1) pager(g, x, y, 290, 209, spread.page, spread.count, INK);
 	}
 
-	private static int choiceX(int index, int count) {
-		return 100 - 13 * Math.min(5, count) + index % 5 * 26;
-	}
-
 	private int choiceAt(int x, int y) {
 		if (!article || !unlocked(selected)) return -1;
 		int count = Journal.variants(selected).size();
-		if (count > 1) for (int i = 0; i < count; i++) {
-			if (inside(x, y, choiceX(i, count), 94 + 22 * (i / 5), 21, 21)) return i;
-		}
+		if (variant > 0 && inside(x, y, 55, 128, 20, 17)) return variant - 1;
+		if (variant + 1 < count && inside(x, y, 123, 128, 20, 17)) return variant + 1;
 		return -1;
 	}
 
 	public int selectedVariant() { return Journal.variants(selected).get(variant).id(); }
-
-	private int linkAt(int x, int y) {
-		return current == null ? -1 : current.linkAt(x, y);
-	}
-
-	private void drawLinks(GuiGraphicsExtractor g, Spread spread, int x, int y) {
-		int hover = spread.linkAt(x, y);
-		int start = spread.linkStart();
-		for (int i = 0; i < LINKS && start + i < spread.links.size(); i++) {
-			int id = spread.links.get(start + i);
-			int left = 29 + i % 6 * 24;
-			int top = spread.linkY() + i / 6 * 24;
-			g.fill(left, top, left + 21, top + 21, id == hover ? SELECTED : BRASS);
-			g.fill(left + 1, top + 1, left + 20, top + 20, id == hover ? 0xfff6eac9 : 0xffe8d2a4);
-			if (unstudied(id)) BookInk.draw(g, icon(id), left + 2, top + 2, null);
-			else g.item(icon(id), left + 2, top + 2);
-			if (!unlocked(id)) g.text(font, "?", left + 14, top + 12, INK, false);
-		}
-	}
 
 	private void pager(GuiGraphicsExtractor g, int x, int y, int cx, int cy, int index, int count, int ink) {
 		centered(g, Component.literal((index + 1) + " / " + count), cx, cy - 4, ink);
@@ -651,22 +579,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		pose.popMatrix();
 	}
 
-	private void drawRecipe(GuiGraphicsExtractor graphics) {
-		Component station = label("recipe.station");
-		graphics.text(font, station, 99 - font.width(station) / 2, 156, INK, false);
-		graphics.fill(33, 170, 165, 200, 0xffbc9c70);
-		graphics.fill(34, 171, 164, 199, 0xffe8d2a4);
-		graphics.item(SAND, 47, 177);
-		graphics.text(font, "+", 69, 182, FADED_INK, false);
-		graphics.item(SAMPLES[3], 84, 177);
-		graphics.text(font, "→", 108, 182, FADED_INK, false);
-		graphics.item(POWDER, 129, 177);
-		graphics.text(font, "2", 143, 187, INK, false);
-		Component ether = label("recipe.ether");
-		graphics.text(font, ether, 99 - font.width(ether) / 2, 205, FADED_INK, false);
-	}
-
-	private void drawCompanion(GuiGraphicsExtractor graphics, int x, int y, boolean memory) {
+	private void drawCompanion(GuiGraphicsExtractor graphics, int x, int y) {
 		graphics.fill(211, VOICE_TOP - 8, 367, VOICE_TOP - 7, BRASS);
 		int personality = Math.clamp(menu.personality(), 0, 4);
 		graphics.blit(RenderPipelines.GUI_TEXTURED, PORTRAITS, 211, VOICE_TOP, personality * 24, 0, 24, 24, 120, 24);
@@ -677,17 +590,15 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		graphics.fill(350, VOICE_TOP + 4, 352, VOICE_TOP + 13, speaker);
 		graphics.fill(354, VOICE_TOP + 6, 355, VOICE_TOP + 11, speaker);
 		graphics.fill(357, VOICE_TOP + 5, 358, VOICE_TOP + 12, speaker);
-		paragraph(graphics, dialogue(memory), 211, VOICE_TOP + 29, 154, INK);
+		paragraph(graphics, dialogue(), 211, VOICE_TOP + 29, 154, INK);
 	}
 
 	private Component articleTooltip(int x, int y) {
 		if (backHit(x, y)) return label("atlas.back");
 		if (choiceAt(x, y) >= 0) return Journal.variants(selected).get(choiceAt(x, y)).title();
-		int target = linkAt(x, y);
-		if (target >= 0) return nodeLabel(target);
 		if (inside(x, y, 45, 18, 136, 21)) return nodeLabel(selected);
 		if (!showingMemory() && bookmarkHit(x, y)) return label(menu.bookmark() == selected ? "unmark" : "mark");
-		if (selected <= MEMORY && voiceHit(x, y)) return label(voiceAvailable() ? "voice" : "voice.disabled");
+		if (selected == MEMORY && voiceHit(x, y)) return label(voiceAvailable() ? "voice" : "voice.disabled");
 		return null;
 	}
 
@@ -695,8 +606,8 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		return Journal.get(node).title();
 	}
 
-	private Component dialogue(boolean memory) {
-		return label("voice." + (memory && menu.memory() ? "memory." : "intro.") + Math.clamp(menu.personality(), 0, 4));
+	private Component dialogue() {
+		return label("voice." + (menu.memory() ? "memory." : "intro.") + Math.clamp(menu.personality(), 0, 4));
 	}
 
 	private boolean voiceAvailable() {
@@ -705,7 +616,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 
 	private void speak() {
 		if (!voiceAvailable()) return;
-		minecraft.getNarrator().saySystemNow(dialogue(showingMemory()));
+		minecraft.getNarrator().saySystemNow(dialogue());
 		spoke = true;
 	}
 
@@ -773,8 +684,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 			else if (choiceAt(x, y) >= 0) {
 				variant = choiceAt(x, y);
 				page = 0;
-			} else if (linkAt(x, y) >= 0) openEntry(linkAt(x, y));
-			else if (selected <= MEMORY && voiceHit(x, y)) speak();
+			} else if (selected == MEMORY && voiceHit(x, y)) speak();
 			else if (!showingMemory() && bookmarkHit(x, y)) toggleBookmark();
 			else return false;
 			return true;
@@ -787,7 +697,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		}
 		if (resetHit(x, y)) locate(selected);
 		else if (overviewHit(x, y)) {
-			zoom = .35;
+			zoom = OVERVIEW_ZOOM;
 			panX = (Atlas.focus(focus).x() - 220) * zoom;
 			panY = (Atlas.focus(focus).y() - 42) * zoom;
 			navigated = true;
@@ -827,7 +737,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		if (scrollY == 0) return false;
 		if (article) return flip(scrollY > 0 ? -1 : 1);
 		if (!inMap(x, y)) return false;
-		double next = Math.clamp(zoom * Math.pow(1.2, scrollY), .35, 2.25);
+		double next = Math.clamp(zoom * Math.pow(1.2, scrollY), OVERVIEW_ZOOM, 2.25);
 		panX = x - MAP_CENTER_X - (x - MAP_CENTER_X - panX) * next / zoom;
 		panY = y - MAP_CENTER_Y - (y - MAP_CENTER_Y - panY) * next / zoom;
 		zoom = next;
@@ -857,10 +767,6 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		if (!readyForInput()) return true;
 		if (event.key() == InputConstants.KEY_LEFT) return flip(-1);
 		if (event.key() == InputConstants.KEY_RIGHT) return flip(1);
-		if (event.key() >= InputConstants.KEY_1 && event.key() <= InputConstants.KEY_4) {
-			openEntry(event.key() - InputConstants.KEY_1);
-			return true;
-		}
 		if (!article && event.key() == InputConstants.KEY_RETURN) {
 			openEntry(selectedNode());
 			return true;

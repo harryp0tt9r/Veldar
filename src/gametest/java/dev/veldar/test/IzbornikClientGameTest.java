@@ -20,7 +20,6 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
@@ -58,7 +57,7 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void exercise(ClientGameTestContext c, TestSingleplayerContext world) {
-		Item[] batch = {Izbornik.BOOK, Items.BIRCH_LEAVES, Items.OAK_LOG, Items.SPRUCE_PLANKS, CrystalKind.ROCK_CRYSTAL.shard()};
+		Item[] batch = {Izbornik.BOOK, CrystalKind.ROCK_CRYSTAL.shard(), CrystalKind.MORION.shard()};
 		BlockPos table = world.getServer().computeOnServer(server -> {
 			var player = world.getConnection().getServerPlayer();
 			player.setGameMode(GameType.SURVIVAL);
@@ -98,7 +97,7 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			});
 			c.waitTick();
 		}
-		c.waitFor(mc -> ((ResearchTableScreen) mc.gui.screen()).getMenu().preview() == 15, 60);
+		c.waitFor(mc -> ((ResearchTableScreen) mc.gui.screen()).getMenu().preview() == (Knowledge.CRYSTAL | Knowledge.MORION), 60);
 		c.waitTicks(7);
 		shot(c, "desk_opening");
 		c.waitTicks(19);
@@ -127,18 +126,18 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
 		});
 		c.waitForScreen(BookScreen.class);
-		bookClick(c, 204, 168);
+		bookClick(c, 282, 62);
 		c.waitTicks(4);
 		shot(c, "cover");
 		c.waitTicks(6);
 		shot(c, "opening");
 		c.waitTicks(4);
 		shot(c, "two_hands");
-		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && b.readyForInput() && b.getMenu().samples() == 15
+		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && b.readyForInput() && b.getMenu().samples() == (Knowledge.CRYSTAL | Knowledge.MORION)
 			&& b.getMenu().memory() && b.getMenu().personality() >= 0 && BookMenu.reading(mc.player), 80);
 		check(c.computeOnClient(mc -> {
 			var screen = (BookScreen) mc.gui.screen();
-			return !screen.showingArticle() && screen.getMenu().bookmark() == -1 && screen.selectedNode() == 0;
+			return !screen.showingArticle() && screen.getMenu().bookmark() == -1 && screen.selectedNode() == 17;
 		}), "opening ignores clicks on the hidden map");
 		int voice = c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).getMenu().personality());
 		shot(c, "map");
@@ -156,8 +155,8 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			var b = (BookScreen) mc.gui.screen();
 			return new double[]{b.mapPanX(), b.mapPanY(), b.mapZoom()};
 		});
-		mapNode(c, 1);
-		expectEntry(c, 1, true);
+		mapNode(c, 16);
+		expectEntry(c, 16, true);
 		bookClick(c, 28, 28);
 		check(c.computeOnClient(mc -> {
 			var b = (BookScreen) mc.gui.screen();
@@ -168,8 +167,8 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			var b = (BookScreen) mc.gui.screen();
 			return b.mapZoom() == 1 && b.mapPanX() == 0 && b.mapPanY() == 0;
 		}), "restore the map centre and zoom");
-		bookClick(c, 204, 168);
-		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && b.showingArticle() && b.selectedNode() == 3, 40);
+		mapNode(c, 7);
+		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && b.showingArticle() && b.selectedNode() == 7, 40);
 		c.waitTicks(5);
 		shot(c, "page");
 		check(c.computeOnClient(mc -> !((BookScreen)mc.gui.screen()).readyForInput()), "page covers the controls");
@@ -179,14 +178,14 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		c.waitTicks(10);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).getMenu().bookmark() == -1), "hidden ribbon ignored");
 		bookClick(c, 355, 29);
-		c.waitFor(mc -> ((BookScreen)mc.gui.screen()).getMenu().bookmark() == 3, 60);
+		c.waitFor(mc -> ((BookScreen)mc.gui.screen()).getMenu().bookmark() == 7, 60);
 		shot(c, "recipe");
 		bookClick(c, 28, 28);
 		check(c.computeOnClient(mc -> mc.gui.screen() instanceof BookScreen b && !b.showingArticle() && b.readyForInput()),
 			"back button restores the map immediately");
 		c.waitTicks(3);
 		shot(c, "map_return");
-		bookClick(c, 204, 168);
+		mapNode(c, 7);
 		c.waitTicks(3);
 		c.getInput().pressKey(InputConstants.KEY_ESCAPE);
 		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && !b.showingArticle() && b.readyForInput(), 5);
@@ -218,8 +217,8 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
 			mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
 		});
-		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && b.selectedNode() == 3
-			&& b.getMenu().memory() && b.getMenu().personality() == voice && b.getMenu().samples() == 15, 80);
+		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && b.selectedNode() == 7
+			&& b.getMenu().memory() && b.getMenu().personality() == voice && b.getMenu().samples() == (Knowledge.CRYSTAL | Knowledge.MORION), 80);
 		c.waitFor(mc -> BookMenu.reading(mc.player), 12);
 		c.waitTicks(17);
 		shot(c, "observer");
@@ -235,10 +234,10 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		c.waitFor(mc -> ((BookScreen)mc.gui.screen()).readyForInput(), 50);
 		check(c.computeOnClient(mc -> mc.gui.screen().getTitle().getString().endsWith("земель")), "custom title");
 		shot(c, "long_title");
-		bookClick(c, 145, 61);
-		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && b.selectedNode() == 0 && b.showingArticle(), 40);
+		mapNode(c, 18);
+		expectEntry(c, 18, true);
 		c.waitTicks(19);
-		shot(c, "leaves_scale2");
+		shot(c, "powder_scale2");
 		exploreJournal(c, world);
 		c.runOnClient(mc -> mc.player.closeContainer());
 		c.waitFor(mc -> mc.gui.screen() == null && !BookMenu.reading(mc.player), 60);
@@ -282,6 +281,30 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 				&& !BookMenu.reading(mc.player) && mc.gui.screen() == null, 80);
 			c.waitTicks(28);
 			shot(c, "remote_reading");
+			// Stand above and to the side of the reader to see the inside of both pages.
+			var frontView = world.getServer().computeOnServer(server -> {
+				var viewer = world.getConnection().getServerPlayer();
+				var origin = viewer.position();
+				var actor = reader.player();
+				var step = BlockPos.containing(actor.getX() + 1.65, actor.getY(), actor.getZ() - .65);
+				viewer.level().setBlockAndUpdate(step, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+				viewer.teleportTo(actor.getX() + 1.65, step.getY() + 1, actor.getZ() - .65);
+				return origin;
+			});
+			c.waitFor(mc -> mc.player.getY() > frontView.y() + .8, 40);
+			c.runOnClient(mc -> {
+				mc.player.setYRot(54);
+				mc.player.setXRot(39);
+			});
+			c.waitTicks(8);
+			shot(c, "remote_reading_pages");
+			world.getServer().runOnServer(server ->
+				world.getConnection().getServerPlayer().teleportTo(frontView.x(), frontView.y(), frontView.z()));
+			c.waitFor(mc -> Math.abs(mc.player.getY() - frontView.y()) < .1, 40);
+			c.runOnClient(mc -> {
+				mc.player.setYRot(180);
+				mc.player.setXRot(11);
+			});
 			world.getServer().runOnServer(server -> {
 				var actor = reader.player();
 				check(actor.containerMenu.clickMenuButton(actor, BookMenu.BEGIN_CLOSE), "begin remote close");
@@ -325,17 +348,16 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		bookClick(c, pos[0], pos[1]);
 	}
 
-	private static void follow(ClientGameTestContext c, int target) {
-		follow(c, target, null);
+	private static void openFromMap(ClientGameTestContext c, int target) {
+		openFromMap(c, target, null);
 	}
 
-	private static void follow(ClientGameTestContext c, int target, String capture) {
-		int from = c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedNode());
-		var links = new java.util.LinkedHashSet<>(Journal.get(from).links());
-		links.addAll(Journal.parents(from));
-		int index = new java.util.ArrayList<>(links).indexOf(target);
-		check(index >= 0 && index < 12, "visible article link " + from + " -> " + target);
-		bookClick(c, 39 + index % 6 * 24, (from <= 4 ? 129 : 155) + index / 6 * 24);
+	private static void openFromMap(ClientGameTestContext c, int target, String capture) {
+		bookClick(c, 28, 28);
+		bookClick(c, 47, 220);
+		mapNode(c, target);
+		expectEntry(c, target, false);
+		c.getInput().pressKey(InputConstants.KEY_RETURN);
 		if (capture != null) {
 			c.waitTicks(5);
 			shot(c, capture + "_front");
@@ -360,12 +382,14 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		mapNode(c, 6);
 		expectEntry(c, 6, true);
 		shot(c, "workbench_pattern");
-		follow(c, 7);
-		follow(c, 9, "veladium");
-		follow(c, 10);
+		check(!clickBook(c, 39, 155), "old related icon position has no action");
+		expectEntry(c, 6, true);
+		openFromMap(c, 7);
+		openFromMap(c, 9, "veladium");
+		openFromMap(c, 10);
 		shot(c, "crucible_recipe");
-		follow(c, 50);
-		follow(c, 51);
+		openFromMap(c, 50);
+		openFromMap(c, 51);
 		shot(c, "locked_rite");
 		world.getServer().runOnServer(server -> Knowledge.study(world.getConnection().getServerPlayer(), Knowledge.CRUCIBLE));
 		c.waitFor(mc -> (((BookScreen) mc.gui.screen()).getMenu().samples() & Knowledge.CRUCIBLE) != 0, 60);
@@ -374,26 +398,28 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		bookClick(c, 324, 209);
 		c.waitTicks(20);
 		shot(c, "rite_next");
-		follow(c, 60);
-		bookClick(c, 71, 104);
+		openFromMap(c, 60);
+		bookClick(c, 133, 136);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 61), "master variant");
 		shot(c, "master");
-		follow(c, 70);
-		bookClick(c, 84, 104);
+		bookClick(c, 65, 136);
+		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 60), "previous master variant");
+		openFromMap(c, 70);
+		bookClick(c, 133, 136);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 71), "tuning variant");
 		shot(c, "tuning");
-		follow(c, 60);
-		follow(c, 76);
+		openFromMap(c, 60);
+		openFromMap(c, 76);
 		check(c.computeOnClient(mc -> {
 			var pages = Journal.variants(76);
 			return pages.size() == 8
 				&& pages.getFirst().lines().stream().anyMatch(line -> line.getString().contains("25%"))
 				&& pages.getLast().lines().stream().anyMatch(line -> line.getString().contains("хрусталя"));
 		}), "all eight III recipes include a localized ether price and selector");
-		bookClick(c, 97, 126);
+		for (int i = 1; i < 8; i++) bookClick(c, 133, 136);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 83), "last addition variant");
 		shot(c, "stage_three_addition");
-		follow(c, 60);
+		openFromMap(c, 60);
 		bookClick(c, 355, 29);
 		c.waitFor(mc -> ((BookScreen) mc.gui.screen()).getMenu().bookmark() == 60, 60);
 		bookClick(c, 28, 28);
@@ -415,24 +441,24 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		mapNode(c, 25);
 		expectEntry(c, 25, true);
 		shot(c, "missing");
-		follow(c, 15);
+		openFromMap(c, 15);
 		shot(c, "serpentine_source");
-		follow(c, 25);
+		openFromMap(c, 25);
 		world.getServer().runOnServer(server -> Knowledge.study(world.getConnection().getServerPlayer(), Knowledge.SERPENTINE));
 		c.waitFor(mc -> Knowledge.canCut(((BookScreen)mc.gui.screen()).getMenu().samples()), 60);
 		c.waitTicks(3);
 		for (int i = 0; i < 5; i++) {
-			bookClick(c, 45 + i * 26, 104);
+			if (i > 0) bookClick(c, 133, 136);
 			int variant = c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant());
 			check(variant == 25 + i, "cutting variant " + i);
 			shot(c, "cut_" + i);
 		}
-		follow(c, 36);
+		openFromMap(c, 36);
 		shot(c, "charging");
-		follow(c, 35, "reverse");
+		openFromMap(c, 35, "reverse");
 		shot(c, "charger");
-		follow(c, 36);
-		follow(c, 25);
+		openFromMap(c, 36);
+		openFromMap(c, 25);
 		bookClick(c, 28, 28);
 		bookClick(c, 28, 53);
 		expectEntry(c, 25, false);
@@ -451,8 +477,8 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		bookClick(c, 28, 28);
 		mapNode(c, 114);
 		expectEntry(c, 114, true);
-		follow(c, 112);
-		follow(c, 4);
+		openFromMap(c, 112);
+		openFromMap(c, 4);
 		c.runOnClient(mc -> mc.gui.screen().onClose());
 		c.waitFor(mc -> mc.gui.screen() == null, 50);
 		c.runOnClient(mc -> mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND));
@@ -469,13 +495,18 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void bookClick(ClientGameTestContext c, int x, int y) {
-		c.runOnClient(mc -> {
+		check(clickBook(c, x, y), "book click " + x + ", " + y);
+	}
+
+	private static boolean clickBook(ClientGameTestContext c, int x, int y) {
+		return c.computeOnClient(mc -> {
 			var screen = (BookScreen) mc.gui.screen();
 			float scale = Math.min(1, Math.min((screen.width-4f)/390, (screen.height-4f)/240));
 			var event = new MouseButtonEvent(screen.width*.5 + (x-195)*scale, screen.height*.5 + (y-120)*scale,
 				new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
-			check(screen.mouseClicked(event, false), "book click " + x + ", " + y);
+			boolean handled = screen.mouseClicked(event, false);
 			screen.mouseReleased(event);
+			return handled;
 		});
 	}
 

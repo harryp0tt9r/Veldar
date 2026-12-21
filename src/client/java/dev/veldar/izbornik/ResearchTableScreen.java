@@ -77,24 +77,8 @@ public final class ResearchTableScreen extends AbstractContainerScreen<ResearchT
 			graphics.text(font, text("no_new_samples"), 17, 125, FAINT_INK, false);
 			return;
 		}
-		int x = 17;
-		if ((mask & ~15) == 0) {
-			for (int bits = mask; bits != 0; bits &= bits - 1) {
-				var name = Journal.get(Integer.numberOfTrailingZeros(bits)).title();
-				graphics.text(font, name, x, 125, 0xffa8dbeb, false);
-				x += font.width(name) + 9;
-			}
-			return;
-		}
-		for (int bits = mask; bits != 0; bits &= bits - 1) {
-			int index = Integer.numberOfTrailingZeros(bits);
-			var icon = Journal.sample(index).getDefaultInstance();
-			graphics.item(icon, x, 120);
-			if (mouseX >= leftPos + x && mouseX < leftPos + x + 16 && mouseY >= topPos + 120 && mouseY < topPos + 136) {
-				graphics.setTooltipForNextFrame(index < 4 ? Journal.get(index).title() : icon.getHoverName(), mouseX, mouseY);
-			}
-			x += 23;
-		}
+		graphics.text(font, Component.translatable("menu.veldar.research_table.preview", Integer.bitCount(mask)),
+			17, 125, 0xffa8dbeb, false);
 	}
 
 	private final class StudyButton extends Button {

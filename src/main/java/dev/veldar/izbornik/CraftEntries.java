@@ -35,10 +35,9 @@ public final class CraftEntries {
 		pages.add(recipe(9, CRAFT, "veladium_ingot", 0, 8, List.of()));
 		pages.add(recipe(37, CRAFT, "veladium_block", 0, 9, List.of(58), "alloy_block"));
 		pages.add(recipe(10, CRAFT, "crucible", 0, 9, List.of(50)));
-		pages.add(recipe(16, CRAFT, "izbornik_crystal_powder", Knowledge.LEAVES | Knowledge.LOGS
-			| Knowledge.PLANKS | Knowledge.CRYSTAL, 3, List.of(7), "bonus"));
+		pages.add(recipe(16, CRAFT, "izbornik_crystal_powder", 0, 6, List.of(7), "bonus"));
 		pages.add(recipe(17, CRAFT, "izbornik", 0, -1, List.of(18, 6, 8)));
-		pages.add(recipe(18, CRAFT, "research_table", 0, 17, List.of(0, 2), "research"));
+		pages.add(recipe(18, CRAFT, "research_table", 0, 17, List.of(25), "research"));
 		pages.add(alternate(recipe(19, CRYSTALS, "cleansing_flower", 0, -1, List.of()), "cleansing_flower_from_wick"));
 		pages.add(recipe(20, CRYSTALS, "ether_infusion", 0, -1, List.of(), "infusion"));
 		pages.add(recipe(21, CRAFT, "veladium_helmet", Knowledge.POWDER | Knowledge.VELADIUM, 9, List.of(), "armor"));
@@ -46,7 +45,7 @@ public final class CraftEntries {
 		pages.add(recipe(23, CRAFT, "veladium_leggings", Knowledge.POWDER | Knowledge.VELADIUM, 9, List.of(), "armor"));
 		pages.add(recipe(24, CRAFT, "veladium_boots", Knowledge.POWDER | Knowledge.VELADIUM, 9, List.of(), "armor"));
 
-		crystal(pages, 11, 25, 30, "rock_crystal", List.of(3, 113));
+		crystal(pages, 11, 25, 30, "rock_crystal", List.of(113));
 		crystal(pages, 12, 26, 31, "morion", List.of());
 		crystal(pages, 13, 27, 32, "amber", List.of());
 		crystal(pages, 14, 28, 33, "jacinth", List.of());

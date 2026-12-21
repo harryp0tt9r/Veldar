@@ -7,7 +7,6 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -16,9 +15,6 @@ import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarItems;
 
 public final class Knowledge {
-	public static final int LEAVES = 1;
-	public static final int LOGS = 2;
-	public static final int PLANKS = 4;
 	public static final int CRYSTAL = 8;
 	public static final int MORION = 16;
 	public static final int AMBER = 32;
@@ -28,16 +24,17 @@ public final class Knowledge {
 	public static final int POWDER = 256;
 	public static final int VELADIUM = 512;
 	public static final int CRUCIBLE = 1024;
-	private static final int ALL_SAMPLES = LEAVES | LOGS | PLANKS | CUTTING | POWDER | VELADIUM | CRUCIBLE;
+	private static final int ALL_SAMPLES = CUTTING | POWDER | VELADIUM | CRUCIBLE;
+	// The low three bits remain readable so old player data keeps its original format.
+	private static final int SAVED_SAMPLE_MASK = ALL_SAMPLES | (CRYSTAL - 1);
 	private static final int PERSONALITIES = 5;
-	private static final int LAST_LEGACY_NODE = 3;
 	static final int LAST_BOOKMARK = 119;
 	private static final int UNSET = -1;
 
 	private record State(int samples, int personality, boolean memory, int bookmark, boolean sensitive) {
 		private static final State EMPTY = new State(0, UNSET, false, UNSET, false);
 		private static final Codec<State> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-			Codec.intRange(0, ALL_SAMPLES).optionalFieldOf("samples", 0).forGetter(State::samples),
+			Codec.intRange(0, SAVED_SAMPLE_MASK).optionalFieldOf("samples", 0).forGetter(State::samples),
 			Codec.intRange(UNSET, PERSONALITIES - 1).optionalFieldOf("personality", UNSET).forGetter(State::personality),
 			Codec.BOOL.optionalFieldOf("guard_sign", false).forGetter(State::memory),
 			Codec.intRange(UNSET, LAST_BOOKMARK).optionalFieldOf("bookmark", UNSET).forGetter(State::bookmark),
@@ -65,9 +62,6 @@ public final class Knowledge {
 
 	public static int sample(ItemStack stack) {
 		if (stack.isEmpty()) return 0;
-		if (stack.is(ItemTags.LEAVES)) return LEAVES;
-		if (stack.is(ItemTags.LOGS)) return LOGS;
-		if (stack.is(ItemTags.PLANKS)) return PLANKS;
 		if (stack.is(CrystalKind.ROCK_CRYSTAL.shard())) return CRYSTAL;
 		if (stack.is(CrystalKind.MORION.shard())) return MORION;
 		if (stack.is(CrystalKind.AMBER.shard())) return AMBER;
@@ -122,7 +116,8 @@ public final class Knowledge {
 	}
 
 	public static int bookmark(Player player) {
-		return Journal.canonical(state(player).bookmark());
+		int id = Journal.canonical(state(player).bookmark());
+		return Journal.bookmarkable(id) ? id : UNSET;
 	}
 
 	static boolean canBookmark(Player player, int node) {
@@ -139,11 +134,5 @@ public final class Knowledge {
 
 	public static boolean canCut(int samples) {
 		return (samples & CUTTING) == CUTTING;
-	}
-
-	public static boolean unlocked(int mask, int node) {
-		if (node < 0 || node > LAST_LEGACY_NODE) return false;
-		int required = (1 << (node + 1)) - 1;
-		return (mask & required) == required;
 	}
 }

@@ -80,9 +80,9 @@ public final class CrucibleRiteEngineGameTest {
 				owner.openMenu(level.getBlockState(deskPos).getMenuProvider(level, deskPos)).orElseThrow();
 				var research = (ResearchTableMenu) owner.containerMenu;
 				research.getSlot(0).set(book);
-				research.getSlot(ResearchTableMenu.FIRST_SAMPLE).set(new ItemStack(Items.OAK_LEAVES));
+				research.getSlot(ResearchTableMenu.FIRST_SAMPLE).set(new ItemStack(CrystalKind.ROCK_CRYSTAL.shard()));
 				helper.assertTrue(research.clickMenuButton(owner, ResearchTableMenu.STUDY_BUTTON), "survival research commits");
-				helper.assertValueEqual(Knowledge.samples(owner), Knowledge.LEAVES, "research is recorded");
+				helper.assertValueEqual(Knowledge.samples(owner), Knowledge.CRYSTAL, "research is recorded");
 				var studiedBook = research.getSlot(0).remove(1);
 				owner.closeContainer();
 				Vec3 combat = helper.absoluteVec(new Vec3(3.5, 1, 4.5));

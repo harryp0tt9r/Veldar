@@ -15,7 +15,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
 
 /** Only extraction consults live players. Geometry and model submission use a single frame snapshot. */
-public record ReadingPose(float progress, boolean crouching) {
+public record ReadingPose(float progress, boolean crouching, float age) {
 	private static final RenderStateDataKey<ReadingPose> KEY = RenderStateDataKey.create();
 	private static final WeakHashMap<Player, Motion> MOTION = new WeakHashMap<>();
 	private record Motion(float age, float progress) {}
@@ -44,7 +44,7 @@ public record ReadingPose(float progress, boolean crouching) {
 			}
 			MOTION.put(player, new Motion(age, progress));
 		}
-		state.setData(KEY, new ReadingPose(progress, state.isCrouching));
+		state.setData(KEY, new ReadingPose(progress, state.isCrouching, state.ageInTicks));
 	}
 
 	public static ReadingPose from(ArmedEntityRenderState state) {
@@ -74,7 +74,7 @@ public record ReadingPose(float progress, boolean crouching) {
 		stack.translate(0, (crouching ? .48f : .26f) + .39f*(1-lift()), -.57f + .32f*(1-lift()));
 		stack.rotateDegrees(Axis.XP, 53);
 		stack.rotateDegrees(Axis.ZP, 180);
-		book(stack, nodes, light, .0175f);
+		book(stack, nodes, light, .0175f, true);
 		stack.popPose();
 	}
 
@@ -98,13 +98,13 @@ public record ReadingPose(float progress, boolean crouching) {
 		stack.translate(0, -.025f - .32f*(1-lift()), -.82f - .14f*swing());
 		stack.rotateDegrees(Axis.XP, -18);
 		stack.rotateDegrees(Axis.ZP, (1-open()) * 9);
-		book(stack, nodes, light, .0165f);
+		book(stack, nodes, light, .0165f, false);
 		stack.popPose();
 	}
 
-	private void book(PoseStack stack, SubmitNodeCollector nodes, int light, float unit) {
+	private void book(PoseStack stack, SubmitNodeCollector nodes, int light, float unit, boolean showSky) {
 		stack.scale(unit, unit, unit);
 		stack.translate(-12*(1-open()), 0, 0);
-		HeldBook.submit(stack, nodes, light, open());
+		HeldBook.submit(stack, nodes, light, open(), showSky, age);
 	}
 }

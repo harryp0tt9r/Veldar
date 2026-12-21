@@ -50,7 +50,6 @@ public final class ResearchTableGameTest {
 			helper.assertValueEqual(menu.preview(), mask, "preview includes advanced samples");
 			helper.assertTrue(menu.clickMenuButton(player, ResearchTableMenu.STUDY_BUTTON), "advanced samples can be studied early");
 			helper.assertValueEqual(Knowledge.samples(player), mask, "all advanced samples are recorded without prerequisites");
-			helper.assertFalse(Knowledge.unlocked(mask, 3), "advanced samples cannot bypass the legacy crystal recipe prerequisites");
 			helper.assertValueEqual(menu.studyRevision(), 1, "one animation for the whole batch");
 			helper.assertFalse(Knowledge.canCut(Knowledge.samples(player)), "four other shards do not open cutting");
 			helper.assertFalse(menu.clickMenuButton(player, ResearchTableMenu.STUDY_BUTTON), "request replay cannot advance cutting");
@@ -63,7 +62,6 @@ public final class ResearchTableGameTest {
 			helper.assertValueEqual(menu.studyRevision(), 2, "only the second real study plays another animation");
 			helper.assertValueEqual(Knowledge.samples(player), mask | Knowledge.CRYSTAL, "all earlier study bits are retained");
 			helper.assertTrue(Knowledge.canCut(Knowledge.samples(player)), "the fifth kind opens cutting in the same session");
-			helper.assertFalse(Knowledge.unlocked(Knowledge.samples(player), 3), "cutting needs no wood samples");
 			player.closeContainer();
 			helper.assertValueEqual(player.getInventory().countItem(rock), 1, "the fifth shard is returned");
 			for (var item : samples) {
@@ -163,14 +161,25 @@ public final class ResearchTableGameTest {
 			player.openMenu(helper.getLevel().getBlockState(pos).getMenuProvider(helper.getLevel(), pos)).orElseThrow();
 			ResearchTableMenu menu = (ResearchTableMenu) player.containerMenu;
 
-			menu.getSlot(1).set(new ItemStack(Items.OAK_LEAVES, 3));
-			menu.getSlot(2).set(new ItemStack(Items.BIRCH_LOG, 2));
-			menu.getSlot(3).set(new ItemStack(Items.DARK_OAK_LEAVES));
-			menu.getSlot(4).set(new ItemStack(Items.SPRUCE_LOG));
-			menu.getSlot(5).set(new ItemStack(Items.BIRCH_LEAVES));
-			menu.getSlot(6).set(new ItemStack(Items.OAK_PLANKS));
-			menu.getSlot(7).set(new ItemStack(Items.SPRUCE_PLANKS));
-			menu.getSlot(8).set(new ItemStack(Items.BIRCH_PLANKS));
+			var samples = new Item[] {
+				CrystalKind.MORION.shard(), CrystalKind.AMBER.shard(), CrystalKind.JACINTH.shard(),
+				CrystalKind.SERPENTINE.shard(), VeldarItems.CRYSTAL_POWDER, VeldarItems.VELADIUM_INGOT, VeldarItems.CRUCIBLE
+			};
+			var firstSample = menu.getSlot(ResearchTableMenu.FIRST_SAMPLE);
+			for (var item : new Item[]{Items.OAK_LEAVES, Items.BIRCH_LOG, Items.SPRUCE_PLANKS}) {
+				var wood = new ItemStack(item);
+				helper.assertFalse(firstSample.mayPlace(wood), "wooden samples are retired");
+				player.getInventory().setItem(9, wood);
+				helper.assertTrue(menu.quickMoveStack(player, ResearchTableMenu.INPUT_COUNT).isEmpty(), "shift-click keeps wood in the inventory");
+				helper.assertTrue(player.getInventory().getItem(9).is(item), "rejected items are retained");
+			}
+			int mask = Knowledge.CRYSTAL;
+			for (int index = 0; index < samples.length; index++) {
+				var stack = new ItemStack(samples[index]);
+				menu.getSlot(ResearchTableMenu.FIRST_SAMPLE + index).set(stack);
+				mask |= Knowledge.sample(stack);
+			}
+			menu.getSlot(8).set(new ItemStack(samples[0]));
 			int lastSample = ResearchTableMenu.INPUT_COUNT - 1;
 			helper.assertValueEqual(lastSample - ResearchTableMenu.FIRST_SAMPLE + 1, 9, "the table has nine sample slots");
 			var shard = CrystalKind.ROCK_CRYSTAL.shard();
@@ -182,10 +191,9 @@ public final class ResearchTableGameTest {
 			helper.assertTrue(menu.quickMoveStack(player, ResearchTableMenu.INPUT_COUNT).is(Izbornik.BOOK), "shift-click routes the book to its dedicated slot");
 			helper.assertTrue(menu.hasBook(), "the book is in the stand");
 			menu.broadcastChanges();
-			int mask = Knowledge.LEAVES | Knowledge.LOGS | Knowledge.PLANKS | Knowledge.CRYSTAL;
 			helper.assertValueEqual(menu.preview(), mask, "preview deduplicates the mixed batch");
 			helper.assertTrue(menu.clickMenuButton(player, ResearchTableMenu.STUDY_BUTTON), "the mixed batch commits");
-			helper.assertValueEqual(Knowledge.samples(player), mask, "all four families are recorded");
+			helper.assertValueEqual(Knowledge.samples(player), mask, "each distinct sample is recorded");
 			helper.assertValueEqual(menu.preview(), 0, "studied families leave the preview");
 			helper.assertValueEqual(menu.studyRevision(), 1, "one animation for the whole batch");
 			helper.assertFalse(menu.clickMenuButton(player, ResearchTableMenu.STUDY_BUTTON), "replaying the same batch does nothing");
@@ -195,13 +203,9 @@ public final class ResearchTableGameTest {
 			helper.assertFalse(menu.stillValid(player), "removing the other half invalidates the menu");
 			player.closeContainer();
 			helper.assertValueEqual(player.getInventory().countItem(Izbornik.BOOK), 1, "the book is returned");
-			helper.assertValueEqual(player.getInventory().countItem(Items.OAK_LEAVES), 3, "all oak leaves are returned");
-			helper.assertValueEqual(player.getInventory().countItem(Items.DARK_OAK_LEAVES), 1, "the duplicate family is returned");
-			helper.assertValueEqual(player.getInventory().countItem(Items.BIRCH_LOG), 2, "both logs are returned");
 			helper.assertValueEqual(player.getInventory().countItem(shard), 1, "the ninth sample is returned");
-			for (var item : new Item[] {
-					Items.SPRUCE_LOG, Items.BIRCH_LEAVES, Items.OAK_PLANKS, Items.SPRUCE_PLANKS, Items.BIRCH_PLANKS}) {
-				helper.assertValueEqual(player.getInventory().countItem(item), 1, "the remaining sample is returned");
+			for (var item : samples) {
+				helper.assertValueEqual(player.getInventory().countItem(item), item == samples[0] ? 2 : 1, "all inserted samples are returned");
 			}
 			helper.succeed();
 		} finally {

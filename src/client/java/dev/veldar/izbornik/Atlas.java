@@ -14,10 +14,6 @@ final class Atlas {
 		return switch (id) {
 			case 17 -> new Point(77, 61);
 			case 18 -> new Point(80, 120);
-			case 0 -> new Point(145, 61);
-			case 1 -> new Point(147, 115);
-			case 2 -> new Point(126, 168);
-			case 3 -> new Point(204, 168);
 			case 16 -> new Point(217, 108);
 			case 6 -> new Point(306, 0);
 			case 7 -> new Point(282, 62);
