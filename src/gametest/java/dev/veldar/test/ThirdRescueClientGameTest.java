@@ -134,10 +134,12 @@ public final class ThirdRescueClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> mc.level.getBlockState(lower).is(GravesRegistry.GRAVE_BLOCK)
 			&& mc.player.getItemBySlot(EquipmentSlot.HEAD).is(VeldarItems.NIGHT_HAG), 80);
 		context.getInput().lookAt(lower.above());
-		context.waitTicks(6);
+		var thread = Veldar.id("candle_thread");
+		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(sign -> sign.sign().id().equals(thread)), 60);
 		context.getInput().pressKey(VeldarKeys.THIRD);
 		awaitCooldown(context, world, "candle");
 		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(sign -> sign.sign().id().equals(Veldar.id("candle"))), 60);
+		context.waitFor(mc -> ClientSigns.get().stream().noneMatch(sign -> sign.sign().id().equals(thread)), 60);
 		BlockPos view = lower.north(12).above(6);
 		world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().level()
 			.setBlockAndUpdate(view.below(), Blocks.POLISHED_DEEPSLATE.defaultBlockState()));

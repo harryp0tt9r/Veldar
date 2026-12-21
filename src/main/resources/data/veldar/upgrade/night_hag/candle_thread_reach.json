@@ -1,0 +1,8 @@
+{
+  "master": "veldar:night_hag",
+  "tuning": "veldar:candle_thread_reach",
+  "required_stage": 3,
+  "params": {
+    "candle_thread_reach": 240
+  }
+}

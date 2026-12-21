@@ -26,14 +26,17 @@ import dev.veldar.cooldown.CooldownService;
 import dev.veldar.grave.Candle;
 import dev.veldar.grave.ObeliskDrain;
 import dev.veldar.mana.ManaService;
+import dev.veldar.master.MasterService;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.PowerKey;
 import dev.veldar.power.table.PowerRules;
 import dev.veldar.rescue.LodgeDebt;
 import dev.veldar.rescue.Surety;
 import dev.veldar.sign.SignService;
+import eu.pb4.graves.GravesApi;
 import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveState;
+import eu.pb4.graves.other.PlayerAdditions;
 
 public class StageEightRescueGameTest {
 	@GameTest
@@ -258,6 +261,19 @@ public class StageEightRescueGameTest {
 				helper.assertTrue(ManaService.centi(player) < mana, "Candle pays once");
 				helper.assertTrue(zombie.getTarget() == null && Candle.conceals(level, zombie, player), "lose target and block reacquisition");
 				helper.assertValueEqual(ObeliskDrain.share(player, PowerRules.DEFAULT), weaker, Component.literal("only selected obelisk exempt"));
+				var time = level.getServer().getWorldData().overworldData();
+				long now = level.getGameTime();
+				try {
+					time.setGameTime(now + 3_599);
+					helper.assertValueEqual(ObeliskDrain.share(player, PowerRules.DEFAULT), weaker,
+						"the lit obelisk is exempt on the last tick of the circle");
+					time.setGameTime(now + 3_600);
+					helper.assertValueEqual(ObeliskDrain.share(player, PowerRules.DEFAULT), stronger,
+						"the lit obelisk resumes draining when the circle expires");
+					helper.assertFalse(Candle.conceals(level, zombie, player), "targeting resumes when the circle expires");
+				} finally {
+					time.setGameTime(now);
+				}
 				lit.setState(GraveState.MEMORIAL, 0);
 				helper.assertFalse(Candle.conceals(level, zombie, player), "purified obelisk ends the circle");
 			} finally {
@@ -266,6 +282,87 @@ public class StageEightRescueGameTest {
 			}
 		}, "night_hag");
 		helper.succeed();
+	}
+
+	@GameTest
+	public void candleTuningExtendsOwnThread(GameTestHelper helper) {
+		candleReach(helper, true);
+	}
+
+	@GameTest
+	public void candleTuningExtendsAllyThread(GameTestHelper helper) {
+		candleReach(helper, false);
+	}
+
+	private static void candleReach(GameTestHelper helper, boolean own) {
+		TestUtil.withMasters(helper, () -> {
+			var level = helper.getLevel();
+			var server = level.getServer();
+			BlockPos lower = helper.absolutePos(new BlockPos(2, 1, 1));
+			var keeper = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			var ally = ObeliskTestUtil.survivor(helper, 4.5, 1, 1.5);
+			try {
+				ServerPlayer player = keeper.player();
+				ServerPlayer fallen = own ? player : ally.player();
+				ItemStack helmet = TestUtil.master(helper, "night_hag", player.nameAndId(), 3);
+				helmet = TestUtil.nbtRoundTrip(helper, ItemStack.CODEC, helmet);
+				player.setItemSlot(EquipmentSlot.HEAD, helmet);
+				Grave original = candleGrave(helper, fallen, lower, level.getGameTime());
+				castCandle(helper, player, lower, 160.125, 0);
+				castCandle(helper, player, lower, 160, 16);
+				ObeliskTestUtil.clear(server, original);
+
+				Grave remote = candleGrave(helper, fallen, lower, level.getGameTime());
+				castCandle(helper, player, lower, 240, 0);
+				helper.assertTrue(MasterService.promote(server, TestUtil.id("night_hag"),
+					TestUtil.id("candle_thread_reach"), MasterService.PromoteSource.ADMIN, false).changed(),
+					"the stage-III tuning opens on the loaded helmet");
+				castCandle(helper, player, lower, 240.125, 0);
+				castCandle(helper, player, lower, 240, 16);
+				ObeliskTestUtil.clear(server, remote);
+
+				Grave expired = candleGrave(helper, fallen, lower, level.getGameTime() - 36_000);
+				castCandle(helper, player, lower, 100, 0);
+				ObeliskTestUtil.clear(server, expired);
+
+				Grave cleared = candleGrave(helper, fallen, lower, level.getGameTime());
+				cleared.setState(GraveState.MEMORIAL, 0);
+				castCandle(helper, player, lower, 100, 0);
+				ObeliskTestUtil.clear(server, cleared);
+
+				Grave empty = candleGrave(helper, fallen, lower, level.getGameTime());
+				empty.getItems().clear();
+				castCandle(helper, player, lower, 100, 0);
+				ObeliskTestUtil.clear(server, empty);
+			} finally {
+				ally.leave();
+				keeper.leave();
+			}
+		}, "night_hag");
+		helper.succeed();
+	}
+
+	private static Grave candleGrave(GameTestHelper helper, ServerPlayer fallen, BlockPos lower, long created) {
+		Grave grave = ObeliskTestUtil.make(helper.getLevel(), fallen, lower, created, new ItemStack(Items.COAL));
+		grave.enableEngine();
+		grave.setState(GraveState.OPEN, 100);
+		((PlayerAdditions) fallen).graves$setLastGrave(grave.getId());
+		GravesApi.CREATED.invoker().onCreated(grave);
+		return grave;
+	}
+
+	private static void castCandle(GameTestHelper helper, ServerPlayer player, BlockPos lower, double distance, int price) {
+		Vec3 center = Vec3.atCenterOf(lower);
+		player.snapTo(center.x + distance, center.y, center.z);
+		CooldownService.resetAll(player);
+		full(player);
+		int mana = ManaService.centi(player);
+		var report = KeyPressHandler.handle(player, PowerKey.H);
+		helper.assertValueEqual(report.fired().contains(Candle.POWER), price > 0,
+			"Candle at " + distance + " blocks: " + report.steps());
+		helper.assertValueEqual(mana - ManaService.centi(player), 100 * price, "Candle keeps the distance price cap");
+		helper.assertValueEqual(CooldownService.remainingTicks(player, Candle.POWER), price > 0 ? 900 : 0,
+			"only a successful Candle starts the 45-second cooldown");
 	}
 
 	private static void full(ServerPlayer player) {

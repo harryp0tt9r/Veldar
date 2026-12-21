@@ -33,8 +33,10 @@ import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.EffectResult;
+import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerContext;
+import dev.veldar.power.PowerDef;
 import dev.veldar.power.PowerEffect;
 import dev.veldar.power.PowerEffects;
 import dev.veldar.power.PowerGrant;
@@ -101,7 +103,7 @@ public final class Candle implements PowerEffect {
 		ServerPlayer keeper = ctx.player();
 		ServerLevel level = keeper.level();
 		if (LIT.values().stream().filter(circle -> circle.keeper().equals(keeper.getUUID())).count() >= LIMIT) return EffectResult.refused();
-		Grave grave = select(keeper);
+		Grave grave = select(keeper, threadReachSquared(ctx.power()));
 		if (grave == null) return EffectResult.refused();
 
 		PowerGrant grant = ctx.grant();
@@ -132,9 +134,14 @@ public final class Candle implements PowerEffect {
 		return EffectResult.success();
 	}
 
-	private static @Nullable Grave select(ServerPlayer keeper) {
-		Grave own = ownThread(keeper);
-		List<Grave> threads = threads(keeper);
+	private static double threadReachSquared(PowerDef power) {
+		double reach = power.param("candle_thread_reach", (float) THREAD_REACH);
+		return reach * reach;
+	}
+
+	private static @Nullable Grave select(ServerPlayer keeper, double reachSquared) {
+		Grave own = ownThread(keeper, reachSquared);
+		List<Grave> threads = threads(keeper, reachSquared);
 		if (own != null && (threads.isEmpty() || ObeliskCorruption.distanceSquared(own, keeper.position())
 			<= ObeliskCorruption.distanceSquared(threads.getFirst(), keeper.position()))) return own;
 		if (!threads.isEmpty()) return threads.getFirst();
@@ -143,18 +150,19 @@ public final class Candle implements PowerEffect {
 			.filter(grave -> available(keeper.level(), grave)).min(byDistance(keeper)).orElse(null);
 	}
 
-	private static @Nullable Grave ownThread(ServerPlayer keeper) {
+	private static @Nullable Grave ownThread(ServerPlayer keeper, double reachSquared) {
 		return GravesApi.getLastGraveOf(keeper).filter(grave -> grave.isOwner(keeper) && available(keeper.level(), grave))
 			.filter(grave -> !FINISHED_THREADS.containsKey(grave.getId()))
 			.filter(grave -> keeper.level().getGameTime() - grave.getGameCreationTime() < THREAD_TICKS)
-			.filter(grave -> ObeliskCorruption.distanceSquared(grave, keeper.position()) <= THREAD_REACH * THREAD_REACH).orElse(null);
+			.filter(grave -> ObeliskCorruption.distanceSquared(grave, keeper.position()) <= reachSquared).orElse(null);
 	}
 
-	private static List<Grave> threads(ServerPlayer keeper) {
+	private static List<Grave> threads(ServerPlayer keeper, double reachSquared) {
 		ServerLevel level = keeper.level();
 		MinecraftServer server = level.getServer();
 		return RECENT.values().stream().filter(grave -> available(level, grave))
-			.filter(grave -> ObeliskCorruption.distanceSquared(grave, keeper.position()) <= THREAD_REACH * THREAD_REACH)
+			.filter(grave -> level.getGameTime() - grave.getGameCreationTime() < THREAD_TICKS)
+			.filter(grave -> ObeliskCorruption.distanceSquared(grave, keeper.position()) <= reachSquared)
 			.filter(grave -> {
 				ServerPlayer fallen = server.getPlayerList().getPlayer(grave.getOwnerId());
 				return fallen != null && Bulwark.friendly(keeper, fallen);
@@ -221,12 +229,14 @@ public final class Candle implements PowerEffect {
 		FINISHED_THREADS.values().removeIf(end -> now >= end);
 		for (ServerPlayer keeper : server.getPlayerList().getPlayers()) {
 			refreshCircleSign(keeper);
-			if (!keeper.isAlive() || keeper.isSpectator() || LoadoutService.sounding(keeper, POWER) == null) {
+			LoadoutEntry entry = LoadoutService.sounding(keeper, POWER);
+			if (!keeper.isAlive() || keeper.isSpectator() || entry == null) {
 				SignService.remove(keeper, THREAD);
 				continue;
 			}
-			List<Grave> threads = threads(keeper);
-			Grave own = ownThread(keeper);
+			double reachSquared = threadReachSquared(entry.power());
+			List<Grave> threads = threads(keeper, reachSquared);
+			Grave own = ownThread(keeper, reachSquared);
 			int count = threads.size();
 			for (Grave grave : threads) thread(keeper, center(grave));
 			if (own != null && count < THREAD_LIMIT) {
