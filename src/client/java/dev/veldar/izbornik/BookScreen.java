@@ -12,11 +12,14 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+
+import dev.veldar.Veldar;
 
 public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private static final int WIDTH = 390;
@@ -44,6 +47,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private static final Identifier ISLANDS = texture("atlas_islands");
 	private static final Identifier SPREAD = texture("spread");
 	private static final Identifier PORTRAITS = texture("portraits");
+	private static final Identifier TABLE_PLATE = Veldar.id("izbornik/research_table");
 
 	private final BookAnimation animation = new BookAnimation();
 	private int selected;
@@ -537,10 +541,16 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		drawIllustrationFrame(graphics, bottom);
 		int center = (52 + bottom) / 2;
 		boolean gray = unstudied(spread.node);
-		var icon = spread.entry.icon();
-		boolean desk = icon == Izbornik.TABLE.asItem();
-		if (!desk) drawIsland(graphics, spread.node, 99, center + 6, 1.6f, gray);
-		drawLargeItem(graphics, icon.getDefaultInstance(), 81, center - (desk ? 18 : 26), gray);
+		var item = spread.entry.icon().getDefaultInstance();
+		boolean desk = item.is(Izbornik.TABLE_ITEM) && !gray;
+		drawIsland(graphics, spread.node, 99, center + 6, desk ? 2.35f : 1.6f, gray);
+		if (desk) {
+			// The oversized GUI model gets its own render target at the size of the illustration.
+			item.set(DataComponents.ITEM_MODEL, TABLE_PLATE);
+			graphics.item(item, 91, center - 23);
+		} else {
+			drawLargeItem(graphics, item, 81, center - 26, gray);
+		}
 		if (hasVariants) {
 			centered(graphics, label("variant"), 99, 177, INK);
 			pager(graphics, x, y, 99, VARIANT_PAGER_Y, spread.variant, spread.choices.size(), INK);

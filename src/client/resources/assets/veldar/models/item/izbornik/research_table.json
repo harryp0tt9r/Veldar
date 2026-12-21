@@ -1,0 +1,9 @@
+{
+  "parent": "veldar:item/research_table",
+  "display": {
+    "gui": {
+      "rotation": [29, 200, 0],
+      "scale": [2.2, 2.2, 2.2]
+    }
+  }
+}

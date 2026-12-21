@@ -255,6 +255,14 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		expectEntry(c, 18, true);
 		c.waitTicks(19);
 		shot(c, "enlarged_study_table_article");
+		c.runOnClient(mc -> mc.options.guiScale().set(3));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
+		expectEntry(c, 18, true);
+		checkBookLayout(c, false);
+		shot(c, "study_table_article_scale_3");
+		c.runOnClient(mc -> mc.options.guiScale().set(2));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
+		expectEntry(c, 18, true);
 		exploreJournal(c, world);
 		c.runOnClient(mc -> mc.player.closeContainer());
 		c.waitFor(mc -> mc.gui.screen() == null && !BookMenu.reading(mc.player), 60);
