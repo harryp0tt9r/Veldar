@@ -5,6 +5,9 @@ import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -19,6 +22,8 @@ import dev.veldar.channel.Flare;
 import dev.veldar.channel.PersonalAnchor;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.fx.Mote;
+import dev.veldar.fx.VeldarSound;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.data.HearthData;
 import dev.veldar.item.VeldarComponents;
@@ -32,6 +37,7 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.Powers;
 import dev.veldar.sign.SignService;
+import dev.veldar.trail.TrailMemory;
 
 public class StageEightMovementGameTest {
 	@GameTest
@@ -41,6 +47,7 @@ public class StageEightMovementGameTest {
 			var relay = TestUtil.id("relay");
 			player.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", player.nameAndId(), 3));
 			try {
+				tune(helper, "storm_petrel", "relay_ally_duration");
 				stand(helper, player, 1);
 				full(player);
 				helper.assertFalse(press(player, PowerKey.H).fired().contains(relay), "no road");
@@ -51,6 +58,8 @@ public class StageEightMovementGameTest {
 				full(player);
 				helper.assertTrue(press(player, PowerKey.H).fired().contains(relay), "one solo boost on published road");
 				helper.assertTrue(SignService.has(player, relay), "boost sign");
+				helper.assertTrue(SignService.signs(player).stream().anyMatch(sign -> sign.id().equals(relay) && sign.total() == 100),
+					"the tuned solo repeat still lasts five seconds");
 				CooldownService.resetAll(player);
 				helper.assertFalse(press(player, PowerKey.H).fired().contains(relay), "cooldown reset does not refill the road");
 				stand(helper, player, 4);
@@ -80,6 +89,59 @@ public class StageEightMovementGameTest {
 		allyRelay(helper, true);
 	}
 
+	@GameTest
+	public void allyRelayDurationFollowsTheOriginalInstance(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var wearer = ObeliskTestUtil.survivor(helper, 1.5, 2, 2.5);
+			ServerPlayer owner = wearer.player();
+			try {
+				ItemStack old = TestUtil.roundTripNbt(helper, TestUtil.master(helper, "storm_petrel", owner.nameAndId(), 3));
+				owner.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", owner.nameAndId(), 3));
+				tune(helper, "storm_petrel", "relay_ally_duration");
+				checkRelayDuration(helper, owner, 2400);
+				owner.setItemSlot(EquipmentSlot.LEGS, old);
+				checkRelayDuration(helper, owner, 1200);
+			} finally {
+				wearer.leave();
+			}
+		}, "storm_petrel");
+		helper.succeed();
+	}
+
+	private static void checkRelayDuration(GameTestHelper helper, ServerPlayer owner, int ticks) {
+		var guest = ObeliskTestUtil.survivor(helper, 2.5, 2, 4.5);
+		ServerPlayer ally = guest.player();
+		var relay = TestUtil.id("relay");
+		long now = helper.getLevel().getServer().getTickCount();
+		var clock = TrailMemory.setClock(server -> now);
+		try {
+			CooldownService.resetAll(owner);
+			stand(helper, owner, 1);
+			full(owner);
+			helper.assertTrue(press(owner, PowerKey.Z).fired().contains(Waymarks.POWER), "the owner's road begins");
+			stand(helper, owner, 2);
+			Waymarks.moved(owner);
+			owner.lookAt(Anchor.EYES, ally.getEyePosition());
+			full(owner);
+			double before = ally.getAttributeValue(Attributes.MOVEMENT_SPEED);
+			helper.assertTrue(press(owner, PowerKey.H).fired().contains(relay), "the road transfers its boost");
+			helper.assertTrue(SignService.signs(ally).stream().anyMatch(sign -> sign.id().equals(relay) && sign.total() == ticks),
+				"the recipient sees the exact transfer duration");
+			helper.assertTrue(SignService.signs(owner).stream().anyMatch(sign -> sign.id().equals(relay) && sign.total() == 400),
+				"the owner's sacrifice still lasts twenty seconds");
+			TrailMemory.setClock(server -> now + ticks - 1);
+			BeatenPath.pass(ally);
+			helper.assertTrue(ally.getAttributeValue(Attributes.MOVEMENT_SPEED) > before, "the boost is still active on its last tick");
+			TrailMemory.setClock(server -> now + ticks);
+			BeatenPath.pass(ally);
+			helper.assertValueEqual(ally.getAttributeValue(Attributes.MOVEMENT_SPEED), before, "the boost expires at the exact boundary");
+		} finally {
+			TrailMemory.setClock(clock);
+			Waymarks.removeRoad(owner.getUUID());
+			guest.leave();
+		}
+	}
+
 	private static void allyRelay(GameTestHelper helper, boolean changeTeams) {
 		TestUtil.withMasters(helper, () -> {
 			var relay = TestUtil.id("relay");
@@ -89,6 +151,7 @@ public class StageEightMovementGameTest {
 			ServerPlayer ally = guest.player();
 			try {
 				owner.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", owner.nameAndId(), 3));
+				if (!changeTeams) tune(helper, "storm_petrel", "relay_ally_duration");
 				stand(helper, owner, 1);
 				full(owner);
 				helper.assertTrue(press(owner, PowerKey.Z).fired().contains(Waymarks.POWER), "Z starts the owner's paid run");
@@ -200,6 +263,111 @@ public class StageEightMovementGameTest {
 	}
 
 	@GameTest
+	public void flareGatherRadiusFollowsTheOriginalInstanceAndKeepsSoundLocal(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var call = ObeliskTestUtil.survivor(helper, 1.5, 2, 1.5);
+			ServerPlayer caller = call.player();
+			var gather = Flare.POWER.withSuffix("_gather");
+			caller.snapTo(1_750_000.5, 180, 1_750_000.5);
+			try {
+				ItemStack old = TestUtil.roundTripNbt(helper, TestUtil.master(helper, "lodestar", caller.nameAndId(), 3));
+				caller.setItemSlot(EquipmentSlot.MAINHAND,
+					TestUtil.roundTripNbt(helper, TestUtil.master(helper, "lodestar", caller.nameAndId(), 3)));
+				checkFlareRecipient(helper, caller, 192, true, true, gather);
+				checkFlareRecipient(helper, caller, 192.125, false, false, gather);
+				tune(helper, "lodestar", "flare_gather_reach");
+				checkFlareRecipient(helper, caller, 192, true, true, gather);
+				checkFlareRecipient(helper, caller, 288, true, false, gather);
+				checkFlareRecipient(helper, caller, 288.125, false, false, gather);
+				caller.setShiftKeyDown(true);
+				checkFlareRecipient(helper, caller, 288, false, false, gather);
+				checkFlareRecipient(helper, caller, 192, true, true, Flare.POWER.withSuffix("_alarm"));
+				caller.setShiftKeyDown(false);
+				caller.setItemSlot(EquipmentSlot.MAINHAND, old);
+				checkFlareRecipient(helper, caller, 288, false, false, gather);
+			} finally {
+				call.leave();
+			}
+		}, "lodestar");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void tunedFlareSendsItsArrowOnlyToAnEligibleDistantAlly(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var call = ObeliskTestUtil.survivor(helper, 1.5, 2, 1.5);
+			var guest = ObeliskTestUtil.survivor(helper, 3.5, 2, 1.5);
+			ServerPlayer caller = call.player();
+			ServerPlayer ally = guest.player();
+			caller.snapTo(1_760_000.5, 180, 1_760_000.5);
+			ally.snapTo(1_760_288.5, 180, 1_760_000.5);
+			var gather = Flare.POWER.withSuffix("_gather");
+			var board = caller.level().getScoreboard();
+			var home = board.addPlayerTeam(caller.getPlainTextName());
+			var away = board.addPlayerTeam(ally.getPlainTextName());
+			try {
+				caller.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "lodestar", caller.nameAndId(), 3));
+				tune(helper, "lodestar", "flare_gather_reach");
+				full(caller);
+				board.addPlayerToTeam(caller.getScoreboardName(), home);
+				board.addPlayerToTeam(ally.getScoreboardName(), away);
+				helper.assertFalse(press(caller, PowerKey.H).fired().contains(Flare.POWER), "an opposing player cannot receive a distant call");
+				board.removePlayerFromTeam(ally.getScoreboardName(), away);
+				CombatClock.start(ally);
+				helper.assertFalse(press(caller, PowerKey.H).fired().contains(Flare.POWER), "combat excludes the distant ally from the call");
+				helper.assertFalse(SignService.has(ally, gather), "excluded players receive no gathering sign");
+				CombatClock.clear(ally);
+				guest.sent();
+				helper.assertTrue(press(caller, PowerKey.H).fired().contains(Flare.POWER), "the eligible ally receives the distant call");
+				helper.runAfterDelay(17, () -> {
+					try {
+						var sent = guest.sent();
+						var particles = TestUtil.Connected.only(sent, ClientboundLevelParticlesPacket.class);
+						helper.assertTrue(particles.stream().anyMatch(packet -> packet.particle() instanceof Mote mote
+							&& mote.shape() == Mote.Shape.FACET && mote.rgb() == 0xD1A6FF), "the distant ally receives the arrow particles");
+						helper.assertTrue(TestUtil.Connected.only(sent, ClientboundSoundPacket.class).stream()
+							.noneMatch(packet -> packet.getSound().value().equals(VeldarSound.HEARTH_FLARE.event())), "the distant ally hears no horn");
+					} finally {
+						guest.leave();
+						call.leave();
+					}
+					helper.succeed();
+				});
+			} catch (RuntimeException | Error failure) {
+				guest.leave();
+				call.leave();
+				throw failure;
+			} finally {
+				board.removePlayerTeam(home);
+				board.removePlayerTeam(away);
+			}
+		}, "lodestar");
+	}
+
+	private static void checkFlareRecipient(GameTestHelper helper, ServerPlayer caller, double distance, boolean receivesSign,
+											boolean hears, Identifier sign) {
+		var guest = ObeliskTestUtil.survivor(helper, 3.5, 2, 1.5);
+		ServerPlayer ally = guest.player();
+		try {
+			Vec3 at = caller.position().add(distance, 0, 0);
+			ally.snapTo(at.x, at.y, at.z);
+			guest.sent();
+			CooldownService.resetAll(caller);
+			full(caller);
+			helper.assertValueEqual(press(caller, PowerKey.H).fired().contains(Flare.POWER), receivesSign,
+				"the sole eligible listener determines whether the call fires at " + distance);
+			helper.assertValueEqual(SignService.has(ally, sign), receivesSign, "recipient sign at " + distance);
+			if (caller.isShiftKeyDown()) helper.assertFalse(SignService.has(ally, Flare.POWER.withSuffix("_gather")), "alarm never grants a bearing");
+			var notes = TestUtil.Connected.only(guest.sent(), ClientboundSoundPacket.class).stream()
+				.filter(packet -> packet.getSound().value().equals(VeldarSound.HEARTH_FLARE.event())).toList();
+			helper.assertValueEqual(notes.size(), hears ? 1 : 0, "first horn note at " + distance);
+			if (hears) helper.assertValueEqual(notes.getFirst().getVolume(), 12F, "the horn keeps its original volume");
+		} finally {
+			guest.leave();
+		}
+	}
+
+	@GameTest
 	public void soloFlareRequiresLoadedPersonalAnchorButIgnoresTransferCooldown(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			ServerPlayer player = ManaTestUtil.survivor(helper);
@@ -237,6 +405,11 @@ public class StageEightMovementGameTest {
 
 	private static DispatchReport press(ServerPlayer player, PowerKey key) {
 		return KeyPressHandler.handle(player, key);
+	}
+
+	private static void tune(GameTestHelper helper, String master, String tuning) {
+		helper.assertTrue(MasterService.promote(helper.getLevel().getServer(), TestUtil.id(master), TestUtil.id(tuning),
+			MasterService.PromoteSource.ADMIN, false).changed(), "stage III unlocks " + tuning);
 	}
 
 	private static void full(ServerPlayer player) {

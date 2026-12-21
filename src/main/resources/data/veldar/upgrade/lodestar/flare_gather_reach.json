@@ -1,0 +1,8 @@
+{
+  "master": "veldar:lodestar",
+  "tuning": "veldar:flare_gather_reach",
+  "required_stage": 3,
+  "params": {
+    "flare_gather_reach": 288
+  }
+}

@@ -25,9 +25,9 @@ Common: no power applies a vanilla effect; everything is done with attributes (t
 
 **Перекладные** (size S-M, 2 signs).
 - H through the dispatcher "hand first, then armor". Test: H on armor with a crystal weapon in hand.
-- A transient `MOVEMENT_SPEED` modifier `veldar:relay` on the recipient (`add_multiplied_total`), value taken from `RouteData` at the moment of the press. Removal after 60 s, on the recipient's logout and in the combat clock.
+- The transfer uses the shared Вешки and Торная дорога movement modifier. The recipient keeps the boost for 60 s, or 120 s with the stage III tuning `relay_ally_duration` (`relay_ally_ticks = 2400`). Its validity depends on the original leggings, road and both players. The solo repeat lasts 5 s.
 - On the wearer the Торная дорога modifier is suppressed for 20 s with the same property as for Вешки.
-- Tests: refusal when the count is below 2, with nothing spent; a repeat on the same player within their 60 s is forbidden.
+- Tests: refusal when the count is below 2, with nothing spent; a repeat on the same player while a transfer is active is forbidden.
 
 ### Settings
 
@@ -35,4 +35,4 @@ Common switches: [../MANA_CORE.md](../MANA_CORE.md), section "Common settings in
 - `power/waymarks.json` holds `run_ticks`, `run_bonus`, `step_height`, the cell limit, road duration and bonus, suppression, fade, marker spacing, radius and horn volume in `params`. `master_powers/storm_petrel.json` holds the stage-II Z grant, 18 Ether and 3600 ticks of cooldown. The former `min_cells` parameter is obsolete. Older overrides use the run defaults when the new keys are absent. `cells` is clamped to 2–250 and `marker_spacing` has a minimum of 4.
 - The planned `forge` flag and Амулет возобновления follow the forge implementation.
 - `drip {per_second_share 0.007, scale (bonus - 0.10) / 0.20}` on Торная дорога; the free part is the bonus up to +10%.
-- Planned refinement 1 (`refine_1`) raises the Вешки cell limit to 400. Planned refinement 2 (`refine_2`) gives Перекладные 90 s.
+- Planned refinement 1 (`refine_1`) raises the Вешки cell limit to 400. Stage III tuning `relay_ally_duration` extends the ally transfer to 120 s.

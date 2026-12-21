@@ -44,7 +44,7 @@ public final class Flare implements PowerEffect {
 	private static final Identifier GATHER = POWER.withSuffix("_gather");
 	private static final Identifier ALARM = POWER.withSuffix("_alarm");
 	private static final Identifier ANCHOR = POWER.withSuffix("_anchor");
-	private static final int REACH = 192;
+	private static final int SOUND_REACH = 192;
 	private static final int DIRECTION_TICKS = 1200;
 	private static final int PILLAR_TICKS = 80;
 	private static final Mote WHITE = Mote.Shape.FACET.of(0xFFFDF4, 1.65F);
@@ -89,9 +89,14 @@ public final class Flare implements PowerEffect {
 		boolean alarm = caller.isShiftKeyDown() || caller.getLastDamageSource(100) != null
 			|| !level.getEntitiesOfClass(Mob.class, caller.getBoundingBox().inflate(24),
 				mob -> mob instanceof Enemy && mob.getTarget() instanceof ServerPlayer && mob.distanceToSqr(caller) <= 24 * 24).isEmpty();
-		List<ServerPlayer> allies = level.players().stream().filter(other -> Bulwark.allies(caller, other)
-			&& other.distanceToSqr(caller) <= REACH * REACH).toList();
-		if (allies.isEmpty()) {
+		List<ServerPlayer> listeners = level.players().stream().filter(other -> other.distanceToSqr(caller) <= SOUND_REACH * SOUND_REACH
+			&& Bulwark.allies(caller, other)).toList();
+		float gatherReach = ctx.power().param("flare_gather_reach", SOUND_REACH);
+		List<ServerPlayer> distantAllies = alarm || gatherReach <= SOUND_REACH ? List.of() : level.players().stream()
+			.filter(other -> other.distanceToSqr(caller) > SOUND_REACH * SOUND_REACH
+				&& other.distanceToSqr(caller) <= gatherReach * gatherReach
+				&& Bulwark.allies(caller, other) && !CombatClock.inCombat(other)).toList();
+		if (listeners.isEmpty() && distantAllies.isEmpty()) {
 			PersonalAnchor.Binding binding = PersonalAnchor.selected(caller, ctx.stack());
 			if (binding == null || !validAnchor(level, binding.point(), true)) return EffectResult.refused();
 			DIRECTIONS.put(caller.getUUID(), new Direction(level.dimension(), caller.getUUID(), binding.point(), now + DIRECTION_TICKS));
@@ -100,18 +105,15 @@ public final class Flare implements PowerEffect {
 		}
 
 		Vec3 origin = caller.position();
-		PILLARS.put(caller.getUUID(), new Pillar(level.dimension(), origin, now, alarm, allies.stream().map(ServerPlayer::getUUID).toList()));
+		PILLARS.put(caller.getUUID(), new Pillar(level.dimension(), origin, now, alarm, listeners.stream().map(ServerPlayer::getUUID).toList()));
 		SignService.remove(caller, alarm ? GATHER : ALARM);
 		SignService.set(caller, alarm ? ALARM : GATHER, PILLAR_TICKS, PILLAR_TICKS, Sign.NO_NUMBER);
 		pillar(level, origin, AMETHYST);
 		level.gameEvent(GameEvent.INSTRUMENT_PLAY, origin, GameEvent.Context.of(caller));
-		for (ServerPlayer ally : allies) {
+		for (ServerPlayer ally : listeners) {
 			note(ally, origin, alarm ? 1.08F : .95F);
 			if (!alarm && !CombatClock.inCombat(ally)) {
-				DIRECTIONS.put(ally.getUUID(), new Direction(level.dimension(), caller.getUUID(), null, now + DIRECTION_TICKS));
-				SignService.remove(ally, ANCHOR);
-				SignService.remove(ally, ALARM);
-				SignService.set(ally, GATHER, DIRECTION_TICKS, DIRECTION_TICKS, Sign.NO_NUMBER);
+				gather(ally, caller, now);
 			} else if (alarm) {
 				Direction previous = DIRECTIONS.get(ally.getUUID());
 				if (previous != null && previous.anchor() == null && previous.caller().equals(caller.getUUID())) {
@@ -121,7 +123,15 @@ public final class Flare implements PowerEffect {
 				SignService.set(ally, ALARM, PILLAR_TICKS, PILLAR_TICKS, Sign.NO_NUMBER);
 			}
 		}
+		for (ServerPlayer ally : distantAllies) gather(ally, caller, now);
 		return EffectResult.success();
+	}
+
+	private static void gather(ServerPlayer ally, ServerPlayer caller, long now) {
+		DIRECTIONS.put(ally.getUUID(), new Direction(caller.level().dimension(), caller.getUUID(), null, now + DIRECTION_TICKS));
+		SignService.remove(ally, ANCHOR);
+		SignService.remove(ally, ALARM);
+		SignService.set(ally, GATHER, DIRECTION_TICKS, DIRECTION_TICKS, Sign.NO_NUMBER);
 	}
 
 	private static boolean validAnchor(ServerLevel level, GlobalPos anchor, boolean initialCheck) {
@@ -142,7 +152,7 @@ public final class Flare implements PowerEffect {
 			if (age >= 10 && age < 15 || active.alarm() && age >= 20 && age < 25) {
 				for (UUID id : active.listeners()) {
 					ServerPlayer ally = server.getPlayerList().getPlayer(id);
-					if (ally != null && ally.level() == level && ally.distanceToSqr(active.base()) <= REACH * REACH) {
+					if (ally != null && ally.level() == level && ally.distanceToSqr(active.base()) <= SOUND_REACH * SOUND_REACH) {
 						note(ally, active.base(), active.alarm() ? age < 15 ? .91F : .75F : 1.20F);
 					}
 				}

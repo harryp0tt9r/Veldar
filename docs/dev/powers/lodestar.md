@@ -26,7 +26,7 @@ Implementation notes for Claude and developers, split from [powers/lodestar.md](
 **Names.** The client sends a bounded name, pendant UUID, slot and expected position in `veldar:hearth_name`. Only matching destinations may be labelled. The player's `hearth_names` attachment persists through death and synchronizes to its owner. An empty name resets the label. Update both sides together and back up the save before upgrading.
 
 **Сполох** (step 0.6.9 «Перекладные и Сполох»; size S-M; 1 icon).
-- H via the dispatcher; a personal `veldar:hearth.flare` sound packet with volume 12; `GameEvent` for the sculk; a column of particles. Arrow: a packet to those who heard «Сбор» with the direction and the duration, the client draws the icon at the crosshair.
+- H via the dispatcher; a personal `veldar:hearth.flare` sound packet with volume 12; `GameEvent` for the sculk; a column of particles. The server sends a chevron of particles near the eyes of each eligible «Сбор» recipient for 60 s. The award radius is 192 blocks, or 288 with the stage III tuning `flare_gather_reach`. Sound recipients are selected separately within 192 blocks.
 - The horn (256 blocks, once per 7 s) is verified against `data/minecraft/instrument/*_goat_horn.json`.
 - Listeners: only the 3 nearest react to Сполох, not farther than 64; the next reaction of the same mob comes no sooner than after 10 s.
 - Check: «Тревога» gives no arrow; those who heard it have no arrow while the combat clock runs; Сполох itself works for the guide while the combat clock runs.

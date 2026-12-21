@@ -1,0 +1,8 @@
+{
+  "master": "veldar:storm_petrel",
+  "tuning": "veldar:relay_ally_duration",
+  "required_stage": 3,
+  "params": {
+    "relay_ally_ticks": 2400
+  }
+}

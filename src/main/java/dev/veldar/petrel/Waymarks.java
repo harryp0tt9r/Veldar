@@ -140,7 +140,7 @@ public final class Waymarks {
 		boolean spent;
 	}
 
-	private record Relay(Road road, long end, double bonus, boolean solo) {
+	private record Relay(Road road, long end, double bonus, boolean solo, boolean tuned) {
 	}
 
 	private record Ride(Road road, long leftAt) {
@@ -226,10 +226,22 @@ public final class Waymarks {
 	}
 
 	private static void tick(MinecraftServer server) {
+		long now = now(server);
+		// Tuned transfers expire on their deadline, between the usual five-tick eligibility checks if needed.
+		RELAYS.entrySet().removeIf(entry -> {
+			Relay relay = entry.getValue();
+			if (!relay.tuned() || relay.end() > now) return false;
+			ServerPlayer target = server.getPlayerList().getPlayer(entry.getKey());
+			if (target != null) {
+				BeatenPath.refreshSpeed(target);
+				SignService.remove(target, RELAY);
+			}
+			return true;
+		});
 		if (RUNS.isEmpty()) return;
 		for (Run run : List.copyOf(RUNS.values())) {
 			ServerPlayer player = run.player;
-			if (!stillWearing(player, run) || !update(run, now(server))) {
+			if (!stillWearing(player, run) || !update(run, now)) {
 				cancel(player);
 				BeatenPath.refreshSpeed(player);
 				continue;
@@ -453,10 +465,10 @@ public final class Waymarks {
 		if (!solo && (!Bulwark.allies(owner, target) || CombatClock.inCombat(target) || RELAYS.containsKey(target.getUUID()))) {
 			return EffectResult.refused();
 		}
-		int duration = solo ? SOLO_RELAY_TICKS : ALLY_RELAY_TICKS;
+		int duration = solo ? SOLO_RELAY_TICKS : (int) ctx.power().param("relay_ally_ticks", ALLY_RELAY_TICKS);
 		double bonus = Math.max(road.rules().runBonus(), Math.min(road.rules().cap(), BeatenPath.applied(owner)));
 		road.stock().spent = true;
-		RELAYS.put(target.getUUID(), new Relay(road, now + duration, bonus, solo));
+		RELAYS.put(target.getUUID(), new Relay(road, now + duration, bonus, solo, !solo && duration != ALLY_RELAY_TICKS));
 		BeatenPath.giveAway(owner, BeatenPath.now(owner.level().getServer()) + (solo ? duration : 400));
 		SignService.set(owner, RELAY, solo ? duration : 400, solo ? duration : 400, Sign.NO_NUMBER);
 		if (!solo) SignService.set(target, RELAY, duration, duration, Sign.NO_NUMBER);
