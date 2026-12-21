@@ -6,9 +6,9 @@
 
 | Мастер | Новые доводки III |
 | --- | --- |
-| Змееуст | Искупление во второй руке (`atonement_offhand`); проход сквозь отмеченных (`atonement_pass_through`) |
+| Змееуст | Искупление во второй руке (`atonement_offhand`); проход сквозь жителей, странствующих торговцев и ручных зверей (`atonement_pass_through`) |
 | Звездопад | Отскок (`star_road_bounce`); временные точки Звёздной дороги (`star_road_timed_pins`) |
-| Ветровал | Яблоки (`once_human_apples`); боевые души (`once_human_combat_souls`); запас милости (`once_human_mercy_reserve`) |
+| Бурелом | Яблоки (`once_human_apples`); боевые души (`once_human_combat_souls`); запас милости (`once_human_mercy_reserve`) |
 | Гул Земли | Радуница с Отпором (`radunitsa_guard`) |
 
 Для обычного прохождения остаются обряд подъёма на III ступень, игровой источник Слезы и обычный способ добыть эти доводки. На стенде выдачу III описывает [маршрут проверки](CHECKLIST.md).
