@@ -62,6 +62,12 @@ public final class StarRoadChunkGameTest {
 					CooldownService.resetAll(player);
 					ManaService.fill(player);
 					int before = ManaService.centi(player);
+					if (i == 3) {
+						var base = KeyPressHandler.handle(player, PowerKey.H);
+						helper.assertFalse(base.fired().contains(StarRoad.POWER), "base boots refuse the fourth pin");
+						helper.assertValueEqual(ManaService.centi(player), before, "base refusal costs nothing");
+						tune(helper, "star_road_timed_pins");
+					}
 					var report = KeyPressHandler.handle(player, PowerKey.H);
 					helper.assertTrue(report.fired().contains(StarRoad.POWER), "H sets new owned star: " + report.steps());
 					helper.assertValueEqual(before - ManaService.centi(player), 1100, "placement costs 11 Ether");
@@ -84,15 +90,15 @@ public final class StarRoadChunkGameTest {
 				roundtrip.expire(now + StarRoadData.LIFETIME - 1);
 				helper.assertValueEqual(roundtrip.stars(owner), expected, "unexpired pins remain");
 				roundtrip.expire(now + StarRoadData.LIFETIME);
-				helper.assertTrue(roundtrip.stars(owner).isEmpty(), "10 minutes expire all pins exactly once");
+				helper.assertValueEqual(roundtrip.stars(owner), expected.subList(0, 2), "only the new timed pin expires");
 
 				var legacyCodec = Codec.unboundedMap(UUIDUtil.STRING_CODEC, GlobalPos.CODEC.listOf());
 				var legacy = StarRoadData.CODEC.parse(JsonOps.INSTANCE,
 					legacyCodec.encodeStart(JsonOps.INSTANCE, Map.of(owner, expected)).getOrThrow()).getOrThrow();
 				legacy.expire(now);
-				helper.assertValueEqual(legacy.stars(owner), expected, "legacy positions get one ten-minute lifetime");
+				helper.assertValueEqual(legacy.stars(owner), expected, "legacy positions load as permanent pins");
 				legacy.expire(now + StarRoadData.LIFETIME);
-				helper.assertTrue(legacy.stars(owner).isEmpty(), "legacy pins expire as well");
+				helper.assertValueEqual(legacy.stars(owner), expected, "legacy pins stay permanent");
 
 				connection = ManaTestUtil.relog(helper, connection);
 				var returned = connection.player();
@@ -145,15 +151,18 @@ public final class StarRoadChunkGameTest {
 					level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
 					for (int y = 1; y <= 6; y++) level.setBlockAndUpdate(block.above(y), Blocks.AIR.defaultBlockState());
 				}
-				data.add(ownerId, source, now);
-				data.add(ownerId, target, now);
-				data.add(ownerId, distant, now);
-				data.add(guestId, foreignPoint, now);
+				data.add(ownerId, source, now, false);
+				data.add(ownerId, target, now, false);
+				data.add(ownerId, distant, now, false);
+				data.add(guestId, foreignPoint, now, false);
 
 				fall(guest, start);
 				helper.assertFalse(StarRoad.flying(guest), "unadmitted rider cannot follow the road");
 				helper.assertTrue(guest.getDeltaMovement().y > 0, "unadmitted rider still bounces");
 				MasterService.allow(server, TestUtil.id("starfall"), guest.nameAndId());
+				fall(guest, start);
+				helper.assertFalse(StarRoad.flying(guest), "admission alone does not unlock bounce travel");
+				tune(helper, "star_road_bounce");
 
 				CombatClock.start(guest);
 				fall(guest, start);
@@ -180,7 +189,7 @@ public final class StarRoadChunkGameTest {
 				fall(owner, start);
 				helper.assertFalse(StarRoad.flying(owner), "a closer foreign pin cannot be a destination");
 				helper.assertTrue(owner.getDeltaMovement().y > 0, "isolated pin still bounces its owner");
-				data.add(ownerId, target, now);
+				data.add(ownerId, target, now, false);
 				fall(owner, start);
 				helper.assertTrue(StarRoad.flying(owner), "the owner follows the same one-link road");
 			} finally {
@@ -192,6 +201,11 @@ public final class StarRoadChunkGameTest {
 			}
 		}, "starfall");
 		helper.succeed();
+	}
+
+	private static void tune(GameTestHelper helper, String id) {
+		helper.assertTrue(MasterService.promote(helper.getLevel().getServer(), TestUtil.id("starfall"), TestUtil.id(id),
+			MasterService.PromoteSource.ADMIN, false).changed(), "registered tuning opens on the same boots");
 	}
 
 	private static void fall(ServerPlayer player, BlockPos floor) {

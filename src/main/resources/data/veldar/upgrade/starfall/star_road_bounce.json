@@ -1,0 +1,5 @@
+{
+  "master": "veldar:starfall",
+  "tuning": "veldar:star_road_bounce",
+  "required_stage": 3
+}

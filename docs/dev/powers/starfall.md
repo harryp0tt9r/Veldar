@@ -27,8 +27,8 @@ Implementation notes for Claude and developers, split from [powers/starfall.md](
 - Only in live play: whether Скок is too cheap.
 
 **Звёздная дорога** (0.6.3).
-- H uses the normal stage-III dispatch and the existing grant of 11 Ether and 200 ticks. `StarRoadData` saves coordinates and expiration in overworld game ticks. Legacy coordinate-only entries receive one ten-minute lifetime on first load. Pinned and ordinary limits are independent.
-- The `CatchFall` bounce checks the genuine stage-III entry and its access list before selecting the nearest other star of the same placer. One checked arc runs for 24 ticks with the tossed mark active. The existing step payload interpolates the camera on the client.
+- H uses the normal stage-III dispatch and the existing grant of 11 Ether and 200 ticks. `StarRoadData` saves coordinates and expiration in overworld game ticks. Base pins and legacy coordinate-only entries are permanent. At three pins the base placement refuses. With `star_road_timed_pins`, new pins last ten minutes and the fourth replaces the oldest. Pinned and ordinary limits are independent.
+- In the base mode, aim from an owned pin and press jump in the sounding boots. The displayed arc previews the target. With `star_road_bounce`, ordinary pads made in stage III boots last ten minutes and the `CatchFall` bounce checks the genuine stage-III entry and its access list before selecting the nearest other star of the same placer. One checked arc runs for 24 ticks with the tossed mark active. The existing step payload interpolates the camera on the client.
 - The server checks both stars and access during the flight and validates the swept standing-player volume before each correction. A refused launch uses the normal bounce.
 - `StarRoadChunkGameTest` covers H, save compatibility, expiration, access, combat, foreign stars and unsafe landing. `ThirdMovementClientGameTest` covers the fall trigger, camera, two collision cases, a midflight obstruction and an ordinary bounce.
 
@@ -46,10 +46,10 @@ Key names are defined only for a few flags; the rest are numbers in the JSON. Co
 |---|---|
 | Подхват: landing from, blocks | 5 (small Падучая), 10 (large) |
 | Ring | radius 1.0 + 0.2 per block (up to 5); knockback 0.4; damage 0.4 per block above 4 (up to 6) |
-| Падучая | 2 min small, 4 min large, 10 min at stage 3; 3 ordinary, 3 pinned |
+| Падучая | 2 min small, 4 min large, 10 min with bounce tuning; 3 ordinary, 3 pinned |
 | Подхват drop | `landing_small` share 0.05, `landing_big` share 0.09 of the full reserve (1.2 and 2.2 at reserve 24) |
 | Bounce | threshold 3 blocks; 0.5 + 0.03 per block (up to 1.1); once per 1 s; the "tossed up" mark +1 s (up to 6 s) |
 | Mace on a player | at most 10 damage |
 | Скок | `forward_speed: 1.5`, `ground_forward_speed: 2.345`, `up_speed: 1.0` and `silent_in_combat: true` in `power/leap.json`. The grant holds 6 Ether and a 120-tick lock. |
-| Звёздная дорога | one link up to 24 blocks in 0.6.3; «Заронить» up to 24 blocks, large Падучая 10 min; Эфир 11; lock 10 s |
+| Звёздная дорога | one link up to 24 blocks in 0.6.3; «Заронить» up to 24 blocks,  Эфир 11; lock 10 s |
 | Combat clock | 10 s after a hit on a player |

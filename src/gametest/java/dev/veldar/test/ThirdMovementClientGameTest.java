@@ -37,6 +37,7 @@ import dev.veldar.data.HearthData;
 import dev.veldar.channel.PersonalAnchor;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
+import dev.veldar.master.MasterService;
 import dev.veldar.mana.reserve.ReserveSources;
 
 /** Stage-III movement from the same keys and equipment used in survival. */
@@ -57,6 +58,10 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 		}
 		try (TestSingleplayerContext world = save.open()) {
 			world.getConnection().waitForChunksRender();
+			jumpOnBaseRoad(context, world, start, start.south(9));
+			var tuned = world.getServer().computeOnServer(server -> MasterService.promote(server, Veldar.id("starfall"),
+				Veldar.id("star_road_bounce"), MasterService.PromoteSource.ADMIN, false).changed());
+			check(tuned, "bounce travel opens on the same boots");
 			fly(context, world, start, start.south(9));
 			blockedFlights(context, world, start);
 			bounceInCombat(context, world, start);
@@ -101,6 +106,21 @@ public final class ThirdMovementClientGameTest implements FabricClientGameTest {
 			&& hit.getBlockPos().equals(footing), 60);
 		context.getInput().pressKey(VeldarKeys.THIRD);
 		awaitCooldown(context, world, "star_road");
+	}
+
+	private static void jumpOnBaseRoad(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos end) {
+		stand(context, world, start);
+		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(end).add(0, .3, 0)));
+		context.waitTicks(12);
+		shot(context, "stage8a_star_road_preview");
+		context.getInput().holdKey(options -> options.keyJump);
+		try {
+			context.waitTicks(4);
+		} finally {
+			context.getInput().releaseKey(options -> options.keyJump);
+		}
+		context.waitFor(mc -> ClientStarRoad.cameraFeet(mc.player) != null, 60);
+		context.waitFor(mc -> mc.player.blockPosition().equals(end) && mc.player.onGround(), 100);
 	}
 
 	private static void fly(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos end) {

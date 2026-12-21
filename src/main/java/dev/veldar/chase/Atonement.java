@@ -42,6 +42,7 @@ import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
+import dev.veldar.power.PowerSlot;
 import dev.veldar.power.Toggles;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.sign.Sign;
@@ -55,9 +56,11 @@ public final class Atonement {
 	private static final int FIELD_TICKS = 60;
 	private static final double RADIUS = 3;
 	private static final double PROTECTED_RANGE = 8;
+	private static final int DEFLECTION_LIMIT = 4;
 	private static final int DEFLECTION_PAUSE = 10;
+	public static final String OFFHAND = "atonement_offhand";
 	private static final Mote GREEN = Mote.Shape.THORN.of(0x8DBB8F, 1.45F);
-	private static final AttachmentType<Boolean> PASS_THROUGH = AttachmentRegistry.create(POWER.withSuffix("_pass_through"),
+	private static final AttachmentType<Boolean> PASS_THROUGH = AttachmentRegistry.create(POWER.withSuffix("_tuned_pass_through"),
 		builder -> builder.persistent(Codec.BOOL).syncWith(ByteBufCodecs.BOOL, AttachmentSyncPredicate.all()));
 	private static final AttachmentType<Shot> SHOT = AttachmentRegistry.create(Veldar.id("atonement_shot"));
 	private static final AttachmentType<Boolean> DEFLECTED = AttachmentRegistry.create(Veldar.id("atonement_deflected"));
@@ -68,7 +71,7 @@ public final class Atonement {
 	private record Shot(ServerPlayer owner, UUID bow, ServerLevel level, long end) {
 	}
 
-	private record Field(ServerPlayer owner, UUID bow, ServerLevel level, Vec3 point, long end) {
+	private record Field(ServerPlayer owner, UUID bow, ServerLevel level, Vec3 point, long end, boolean offhand) {
 	}
 
 	private Atonement() {
@@ -88,8 +91,9 @@ public final class Atonement {
 		if (!(shooter instanceof ServerPlayer owner) || !(projectile instanceof AbstractArrow arrow)
 			|| !weapon.is(VeldarItems.SNAKE_TONGUE)) return;
 		ArtifactData artifact = Artifacts.data(weapon);
-		if (artifact == null || liveBow(owner, artifact.instance()) == null) return;
-		arrow.setAttached(PASS_THROUGH, true);
+		LoadoutEntry entry = artifact == null ? null : liveBow(owner, artifact.instance());
+		if (entry == null) return;
+		if (entry.power().param("atonement_pass_through", 0) > 0) arrow.setAttached(PASS_THROUGH, true);
 		if (!Toggles.state(owner, POWER)) return;
 		ServerLevel level = owner.level();
 		arrow.setAttached(SHOT, new Shot(owner, artifact.instance(), level, level.getGameTime() + CHARGE_TTL));
@@ -127,7 +131,7 @@ public final class Atonement {
 		}
 		int pause = Math.max(1, Math.round(entry.power().param("pause_ticks", 10)));
 		LOCKS.put(owner.getUUID(), now + pause);
-		Field field = new Field(owner, shot.bow(), level, at, now + FIELD_TICKS);
+		Field field = new Field(owner, shot.bow(), level, at, now + FIELD_TICKS, entry.slot() == PowerSlot.OFFHAND);
 		FIELDS.put(owner.getUUID(), field);
 		paint(field);
 		SignService.set(owner, FIELD, FIELD_TICKS, FIELD_TICKS, Sign.NO_NUMBER);
@@ -158,13 +162,14 @@ public final class Atonement {
 		ServerLevel level = field.level();
 		long now = level.getGameTime();
 		UUID owner = field.owner().getUUID();
-		if (DEFLECTION_LOCKS.getOrDefault(owner, Long.MIN_VALUE) > now) return;
+		if (field.offhand() && DEFLECTION_LOCKS.getOrDefault(owner, Long.MIN_VALUE) > now) return;
 		Vec3 center = field.point();
 		var protectedEntities = level.getEntitiesOfClass(LivingEntity.class, AABB.ofSize(center, 16, 16, 16),
 			entity -> entity.isAlive() && entity.distanceToSqr(center) <= PROTECTED_RANGE * PROTECTED_RANGE
 				&& protectedEntity(field.owner(), entity));
 		if (protectedEntities.isEmpty()) return;
 		AABB area = AABB.ofSize(center, 2 * RADIUS + 6, 2 * RADIUS + 6, 2 * RADIUS + 6);
+		int diverted = 0;
 		for (Projectile projectile : level.getEntitiesOfClass(Projectile.class, area, Atonement::hostile)) {
 			Vec3 movement = projectile.getDeltaMovement();
 			Vec3 velocity = movement.normalize();
@@ -194,8 +199,11 @@ public final class Atonement {
 			projectile.needsSync = true;
 			projectile.setAttached(DEFLECTED, true);
 			level.sendParticles(GREEN, from.x, from.y, from.z, 14, .24, .24, .24, .025);
-			DEFLECTION_LOCKS.put(owner, now + DEFLECTION_PAUSE);
-			return;
+			if (field.offhand()) {
+				DEFLECTION_LOCKS.put(owner, now + DEFLECTION_PAUSE);
+				return;
+			}
+			if (++diverted >= DEFLECTION_LIMIT) return;
 		}
 	}
 

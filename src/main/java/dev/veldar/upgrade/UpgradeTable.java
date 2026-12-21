@@ -39,6 +39,10 @@ public record UpgradeTable(Map<Identifier, List<UpgradeStep>> stages, Map<Identi
 		return grants.isEmpty() && params.isEmpty() ? UpgradeAdditions.EMPTY : new UpgradeAdditions(grants, params);
 	}
 
+	public boolean hasTuning(Identifier master, MasterEntry entry, Identifier id) {
+		return entry.tuning().contains(id) && tuning(master, id).filter(step -> entry.stage() >= step.requiredStage()).isPresent();
+	}
+
 	public Optional<UpgradeStep> tuning(Identifier master, Identifier id) {
 		return tuning.getOrDefault(master, List.of()).stream().filter(step -> step.tuning().equals(Optional.of(id))).findFirst();
 	}

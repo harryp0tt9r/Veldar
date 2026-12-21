@@ -2,8 +2,11 @@ package dev.veldar.test;
 
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
+import com.mojang.serialization.JsonOps;
 
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.registries.Registries;
@@ -43,11 +46,14 @@ import dev.veldar.chase.Adder;
 import dev.veldar.chase.Atonement;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
+import dev.veldar.data.MasterEntry;
+import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.drought.Census;
 import dev.veldar.drought.Drought;
 import dev.veldar.drought.Thirst;
 import dev.veldar.mana.ManaService;
+import dev.veldar.master.MasterService;
 import dev.veldar.power.AbilityPreferencesService;
 import dev.veldar.power.DispatchReport;
 import dev.veldar.power.KeyPressHandler;
@@ -130,6 +136,60 @@ public class StageEightWeaponsGameTest {
 	}
 
 	@GameTest
+	public void mainHandAtonementKeepsItsLimitAfterOffhandTuning(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var owner = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
+			var ally = ObeliskTestUtil.survivor(helper, 7.5, 1, 1.5);
+			var player = owner.player();
+			var level = player.level();
+			var world = level.getServer().getWorldData().overworldData();
+			long now = level.getGameTime();
+			ItemStack bow = TestUtil.master(helper, "snake_tongue", player.nameAndId(), 3);
+			player.setItemSlot(EquipmentSlot.MAINHAND, bow);
+			var master = TestUtil.id("snake_tongue");
+			var registry = MasterRegistry.get(level.getServer());
+			var old = MasterEntry.CODEC.encodeStart(JsonOps.INSTANCE, registry.entry(master)).getOrThrow().getAsJsonObject();
+			old.remove("tuning");
+			registry.restore(master, MasterEntry.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow());
+			var skeleton = testMob(helper, EntityTypes.SKELETON, 2.5, 1.5);
+			try {
+				assertMainHandDeflectsFour(helper, player, bow, skeleton);
+				world.setGameTime(now + 10);
+				tune(helper, "snake_tongue", "atonement_offhand");
+				var saved = MasterEntry.CODEC.encodeStart(JsonOps.INSTANCE, registry.entry(master)).getOrThrow();
+				registry.restore(master, MasterEntry.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow());
+				assertMainHandDeflectsFour(helper, player, bow, skeleton);
+			} finally {
+				world.setGameTime(now);
+				skeleton.discard();
+				ally.leave();
+				owner.leave();
+			}
+		}, "snake_tongue");
+		helper.succeed();
+	}
+
+	private static void assertMainHandDeflectsFour(GameTestHelper helper, ServerPlayer player, ItemStack bow, Mob skeleton) {
+		Arrow shot = new Arrow(player.level(), player, new ItemStack(Items.ARROW), bow);
+		List<Arrow> incoming = new ArrayList<>();
+		try {
+			for (int i = 0; i < 5; i++) incoming.add(incoming(helper, skeleton));
+			Vec3 velocity = incoming.getFirst().getDeltaMovement();
+			full(player);
+			int before = ManaService.centi(player);
+			Atonement.tag(player, bow, shot);
+			Atonement.impact(shot, helper.absoluteVec(new Vec3(5.5, 2, 1.5)), null);
+			helper.assertValueEqual(ManaService.centi(player), before - 300, "each new field costs three Ether");
+			tickAtonement(helper);
+			helper.assertValueEqual(incoming.stream().filter(arrow -> !arrow.getDeltaMovement().equals(velocity)).count(), 4L,
+				"the main-hand field diverts four of five projectiles per tick");
+		} finally {
+			shot.discard();
+			incoming.forEach(Arrow::discard);
+		}
+	}
+
+	@GameTest
 	public void offhandAtonementDeflectsOnlyOneHostileShotAndStopsOnH(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			var owner = ObeliskTestUtil.survivor(helper, 1.5, 1, 1.5);
@@ -137,6 +197,9 @@ public class StageEightWeaponsGameTest {
 			ServerPlayer player = owner.player();
 			ItemStack bow = TestUtil.master(helper, "snake_tongue", player.nameAndId(), 3);
 			player.setItemSlot(EquipmentSlot.OFFHAND, bow);
+			helper.assertFalse(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Atonement.POWER),
+				"the base bow has no offhand Отвод");
+			tune(helper, "snake_tongue", "atonement_offhand");
 			var skeleton = testMob(helper, EntityTypes.SKELETON, 2.5, 1.5);
 			var wither = testMob(helper, EntityTypes.WITHER, 2.5, 2.5);
 			Arrow boss = incoming(helper, wither);
@@ -249,6 +312,11 @@ public class StageEightWeaponsGameTest {
 			wolf.tame(victim);
 			full(player);
 			helper.assertTrue(KeyPressHandler.handle(player, PowerKey.H).fired().contains(Atonement.POWER), "switch off before firing");
+			AbstractArrow baseArrow = shoot(helper, player, bow);
+			helper.assertFalse(Atonement.passesThrough(baseArrow, villager), "base arrows still hit villagers");
+			helper.assertFalse(Atonement.passesThrough(baseArrow, wolf), "base arrows still hit pets");
+			baseArrow.discard();
+			tune(helper, "snake_tongue", "atonement_pass_through");
 			AbstractArrow arrow = shoot(helper, player, bow);
 			try {
 				int before = ManaService.centi(player);
@@ -353,6 +421,32 @@ public class StageEightWeaponsGameTest {
 				owner.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", owner.nameAndId(), 3));
 				long day = LocalDate.now(ZoneOffset.UTC).toEpochDay();
 				owner.setAttached(VeldarAttachments.WINDFALL_APPLES, new DailyDrops(day - 1, 3));
+				Zombie baseMob = zombie(helper, 3.5, 1.5);
+				try {
+					baseMob.tickCount = 100;
+					CombatClock.start(owner);
+					notifyWindfallKill(baseMob, owner);
+					helper.assertValueEqual(souls(owner), 0, "base combat kill gives no soul");
+					helper.assertValueEqual(owner.getAttached(VeldarAttachments.WINDFALL_APPLES), new DailyDrops(day - 1, 3),
+						"the base axe grants no apple");
+					tune(helper, "windfall", "once_human_apples");
+					notifyWindfallKill(baseMob, owner);
+					helper.assertValueEqual(owner.getAttached(VeldarAttachments.WINDFALL_APPLES), new DailyDrops(day, 1),
+						"the apple tuning does not require combat souls");
+					helper.assertValueEqual(souls(owner), 0, "apple tuning grants no combat souls");
+					tune(helper, "windfall", "once_human_combat_souls");
+					notifyWindfallKill(baseMob, owner);
+					helper.assertValueEqual(souls(owner), 1, "combat soul tuning now applies");
+					owner.setAttached(VeldarAttachments.WINDFALL_APPLES, new DailyDrops(day - 1, 3));
+				} finally {
+					CombatClock.clear(owner);
+					baseMob.discard();
+				}
+				ItemStack axe = owner.getMainHandItem();
+				owner.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+				tickOnceHuman(helper);
+				owner.setItemSlot(EquipmentSlot.MAINHAND, axe);
+				helper.assertValueEqual(souls(owner), 0, "begin the apple filter cases with an empty soul pool");
 				CompoundTag tag = new CompoundTag();
 				tag.putString("id", "minecraft:zombie");
 				for (var reason : List.of(EntitySpawnReason.COMMAND, EntitySpawnReason.SPAWNER, EntitySpawnReason.TRIAL_SPAWNER)) {
@@ -393,6 +487,11 @@ public class StageEightWeaponsGameTest {
 	}
 
 	// Start the kill event with a known successful drop roll, after vanilla loot has had its chance to consume randomness.
+	private static void tune(GameTestHelper helper, String master, String id) {
+		helper.assertTrue(MasterService.promote(helper.getLevel().getServer(), TestUtil.id(master), TestUtil.id(id),
+			MasterService.PromoteSource.ADMIN, false).changed(), "registered tuning opens on the same artifact");
+	}
+
 	private static void notifyWindfallKill(Zombie mob, ServerPlayer owner) {
 		long seed = 0;
 		while (true) {
@@ -417,6 +516,14 @@ public class StageEightWeaponsGameTest {
 			try {
 				owner.setItemSlot(EquipmentSlot.MAINHAND, TestUtil.master(helper, "windfall", owner.nameAndId(), 3));
 				full(owner);
+				killRisen(helper, owner);
+				owner.setHealth(10);
+				ManaService.set(owner, 600);
+				tickOnceHuman(helper);
+				helper.assertValueEqual(owner.getHealth(), 14F, "base Mercy can use the last six Ether");
+				helper.assertValueEqual(ManaService.centi(owner), 0, "base Mercy has no reserve floor");
+				world.setGameTime(now + 60);
+				tune(helper, "windfall", "once_human_mercy_reserve");
 				for (int i = 0; i < 4; i++) killRisen(helper, owner);
 				helper.assertValueEqual(souls(owner), 3, "the fourth kill keeps the pool at three");
 				owner.setHealth(10);
@@ -436,19 +543,19 @@ public class StageEightWeaponsGameTest {
 				helper.assertValueEqual(ManaService.centi(owner), floor, "Mercy spends six Ether at the exact floor");
 				helper.assertValueEqual(souls(owner), 2, "Mercy spends one soul");
 				ManaService.fill(owner);
-				world.setGameTime(now + 59);
+				world.setGameTime(now + 119);
 				tickOnceHuman(helper);
 				helper.assertValueEqual(souls(owner), 2, "Mercy waits its full three seconds");
-				world.setGameTime(now + 60);
+				world.setGameTime(now + 120);
 				CombatClock.start(ally);
 				tickOnceHuman(helper);
 				helper.assertValueEqual(owner.getHealth(), 14F, "Mercy can heal its owner and skips an ally in combat");
 				helper.assertValueEqual(ally.getHealth(), 9F, "combat silences Mercy for its recipient");
-				world.setGameTime(now + 1799);
+				world.setGameTime(now + 1859);
 				ally.setHealth(20);
 				tickOnceHuman(helper);
 				helper.assertValueEqual(souls(owner), 1, "the soul still lives at 1799 ticks");
-				world.setGameTime(now + 1800);
+				world.setGameTime(now + 1860);
 				tickOnceHuman(helper);
 				helper.assertValueEqual(souls(owner), 0, "the soul expires after ninety seconds");
 				killRisen(helper, owner);

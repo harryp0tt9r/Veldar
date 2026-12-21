@@ -23,9 +23,9 @@ The axe has no tree-felling mechanic: breaking a log with it follows the vanilla
 
 **Был человек** (step 0.6.5 «Милость и Вернуть», size M, 1 sign «Души»)
 - `OnceHuman` collects souls in `AFTER_DEATH` from direct melee kills with the sounding axe. Pools are in server memory and tied to the axe instance and level. For the future rite, mark its enemies with `veldar:ritual_risen`. Bosses in `#veldar:bosses` and the future Велдар zombie marked `veldar:boss` also give no soul or apple.
-- `OnceHumanApples` tracks successful drops on a persistent player attachment by UTC day. Regular and trial spawners stamp their risen with a persistent entity tag. Apple drops also check age and the mob loot gamerule.
+- The `once_human_combat_souls` tuning enables collection in combat. With `once_human_apples`, `OnceHumanApples` tracks successful drops on a persistent player attachment by UTC day. Regular and trial spawners stamp their risen with a persistent entity tag. Apple drops also check age and the mob loot gamerule.
 - `DeathSaves` tries Набат, Порука and «Вернуть» before the vanilla totem check. Active Порука reserves the attempt. The cooldown for «Вернуть» is stored on the saved player.
-- Sensitivity test: Милость does not lower Эфир below 10%, «Вернуть» does.
+- The `once_human_mercy_reserve` tuning keeps Эфир at or above 10% after Милость. «Вернуть» keeps its usual price and can spend below that threshold.
 
 ### Settings
 

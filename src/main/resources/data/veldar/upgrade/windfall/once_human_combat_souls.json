@@ -1,0 +1,8 @@
+{
+  "master": "veldar:windfall",
+  "tuning": "veldar:once_human_combat_souls",
+  "required_stage": 3,
+  "params": {
+    "once_human_combat_souls": 1
+  }
+}

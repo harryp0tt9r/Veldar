@@ -1,0 +1,8 @@
+{
+  "master": "veldar:starfall",
+  "tuning": "veldar:star_road_timed_pins",
+  "required_stage": 3,
+  "params": {
+    "star_road_timed_pins": 1
+  }
+}

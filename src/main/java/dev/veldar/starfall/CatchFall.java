@@ -639,7 +639,7 @@ public final class CatchFall {
 		// Room for one more: the oldest fade
 		for (int i = 0; i <= mine.size() - rules.maxMarks(); i++) TrailMemory.fade(mine.get(i));
 		Mark mark = TrailMemory.place(level, owner.getUUID(), POWER, big ? BIG : SMALL, at,
-			LoadoutService.sounding(owner, StarRoad.POWER) != null ? StarRoadData.LIFETIME : big ? rules.bigTicks() : rules.smallTicks());
+			StarRoad.extendsPads(owner) ? StarRoadData.LIFETIME : big ? rules.bigTicks() : rules.smallTicks());
 		syncSign(owner);
 		return mark;
 	}

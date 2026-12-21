@@ -94,7 +94,8 @@ public final class LoadoutService {
 			List<PowerGrant> grants = new ArrayList<>(Powers.grants(stack, data));
 			grants.addAll(additions.grants());
 			for (PowerGrant grant : grants) {
-				if (slot == PowerSlot.OFFHAND && !grant.power().equals(Atonement.POWER)) continue;
+				if (slot == PowerSlot.OFFHAND && (!grant.power().equals(Atonement.POWER)
+					|| additions.params().getOrDefault(Atonement.OFFHAND, 0F) <= 0)) continue;
 				PowerDef base = Powers.def(grant.power()).orElse(null);
 				if (base == null) continue;
 				PowerDef def = withParams(base, additions.params());
@@ -129,9 +130,7 @@ public final class LoadoutService {
 
 	private static boolean tuningAvailable(@Nullable Identifier masterId, @Nullable MasterEntry master, PowerGrant grant) {
 		if (grant.requiresTuning().isEmpty()) return true;
-		if (masterId == null || master == null || !master.tuning().contains(grant.requiresTuning().get())) return false;
-		return Upgrades.table().tuning(masterId, grant.requiresTuning().get())
-			.map(step -> master.stage() >= step.requiredStage()).orElse(false);
+		return masterId != null && master != null && Upgrades.table().hasTuning(masterId, master, grant.requiresTuning().get());
 	}
 
 	public static void markDirty(ServerPlayer player) {

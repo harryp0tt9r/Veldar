@@ -103,6 +103,13 @@ public final class OnceHuman {
 			|| mob.entityTags().contains(RITUAL_RISEN) || !HitSources.directMelee(source, owner)) return;
 		LoadoutEntry entry = axe(owner);
 		if (entry == null) return;
+		if (!CombatClock.inCombat(owner) || entry.power().param("once_human_combat_souls", 0) > 0) {
+			collectSoul(owner, mob, entry);
+		}
+		if (entry.power().param("once_human_apples", 0) > 0) OnceHumanApples.drop(owner, mob);
+	}
+
+	private static void collectSoul(ServerPlayer owner, Mob mob, LoadoutEntry entry) {
 		Pool pool = POOLS.get(owner.getUUID());
 		if (pool == null || !entry.instance().equals(pool.axe) || owner.level() != pool.level) {
 			pool = new Pool(entry.instance(), owner.level());
@@ -113,9 +120,8 @@ public final class OnceHuman {
 		if (pool.expiry.size() >= LIMIT) pool.expiry.removeFirst();
 		pool.expiry.addLast(now + SOUL_TICKS);
 		status(owner, pool, now);
-		Vec3 at = entity.position();
+		Vec3 at = mob.position();
 		pool.level.sendParticles(Mote.SOUL, at.x, at.y + .9, at.z, 8, .2, .35, .2, .015);
-		OnceHumanApples.drop(owner, mob);
 	}
 
 	private static void clearSouls(ServerPlayer player) {
@@ -178,8 +184,10 @@ public final class OnceHuman {
 			.filter(other -> other.getHealth() <= other.getMaxHealth() * .5F)
 			.min(Comparator.comparingDouble(other -> other.getHealth() / other.getMaxHealth())).orElse(null);
 		int price = price(entry, "mercy", 6);
-		if (target == null || (long) (ManaService.centi(owner) - price) * 10 < ManaService.maxCenti(owner)
-			|| !spend(owner, pool, 1, price, now)) return;
+		if (target == null) return;
+		if (entry.power().param("once_human_mercy_reserve", 0) > 0
+			&& (long) (ManaService.centi(owner) - price) * 10 < ManaService.maxCenti(owner)) return;
+		if (!spend(owner, pool, 1, price, now)) return;
 		MERCY_LOCKS.put(owner.getUUID(), now + MERCY_TICKS);
 		target.heal(4);
 		SignService.set(target, MERCY, 60, 60, Sign.NO_NUMBER);

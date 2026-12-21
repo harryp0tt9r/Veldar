@@ -1,12 +1,12 @@
 package dev.veldar.starfall;
 
 import java.util.Comparator;
-import java.util.List;
-import java.util.stream.Stream;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -18,6 +18,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.entity.Relative;
@@ -42,14 +43,18 @@ import dev.veldar.trail.TrailMemory;
 import dev.veldar.net.StarRoadStepPayload;
 import dev.veldar.petrel.BeatenPath;
 import dev.veldar.power.EffectResult;
+import dev.veldar.power.LoadoutEntry;
+import dev.veldar.power.LoadoutService;
 import dev.veldar.power.PowerContext;
 import dev.veldar.power.PowerEffect;
 import dev.veldar.power.PowerEffects;
 import dev.veldar.scheduler.VeldarScheduler;
 import dev.veldar.sign.SignService;
+import dev.veldar.upgrade.Upgrades;
 
 public final class StarRoad implements PowerEffect {
 	public static final Identifier POWER = Veldar.id("star_road");
+	private static final Identifier BOUNCE = POWER.withSuffix("_bounce");
 	private static final Identifier MASTER = Veldar.id("starfall");
 	private static final Identifier STARS = POWER.withSuffix("_stars");
 	private static final double REACH = 24;
@@ -57,9 +62,10 @@ public final class StarRoad implements PowerEffect {
 	private static final Set<Relative> KEEP_LOOK = Set.of(Relative.Y_ROT, Relative.X_ROT);
 	private static final Mote GOLD = Mote.Shape.STAR.of(0xFFC04A, .62F);
 	private static final Mote BRIGHT = Mote.Shape.STAR.of(0xFFF4CD, 1.05F);
+	private static final Map<UUID, Route> PREVIEWS = new HashMap<>();
 	private static final Map<UUID, Flight> FLIGHTS = new HashMap<>();
 
-	private record Route(UUID owner, GlobalPos source, GlobalPos destination, UUID boots) {
+	private record Route(UUID owner, GlobalPos source, GlobalPos destination, UUID boots, boolean bounce) {
 	}
 
 	private static final class Flight {
@@ -83,7 +89,10 @@ public final class StarRoad implements PowerEffect {
 		PowerEffects.register(POWER, new StarRoad());
 		VeldarScheduler.every(1, "star_road_flight", StarRoad::tick);
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> clear(handler.player));
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> FLIGHTS.clear());
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			PREVIEWS.clear();
+			FLIGHTS.clear();
+		});
 	}
 
 	@Override
@@ -103,7 +112,7 @@ public final class StarRoad implements PowerEffect {
 		StarRoadData data = StarRoadData.get(level.getServer());
 		UUID owner = player.getUUID();
 		if (freeUse(ctx)) {
-			GlobalPos selected = aimed(player, data.stars(owner));
+			GlobalPos selected = aimed(player, data.stars(owner), null);
 			if (selected == null || !data.remove(owner, selected)) return EffectResult.refused();
 		} else {
 			Vec3 from = player.getEyePosition();
@@ -115,7 +124,10 @@ public final class StarRoad implements PowerEffect {
 				return EffectResult.refused();
 			}
 			GlobalPos position = GlobalPos.of(level.dimension(), block);
-			if (!landing(player, position) || !data.add(owner, position, level.getServer().overworld().getGameTime())) return EffectResult.refused();
+			boolean timed = ctx.power().param("star_road_timed_pins", 0) > 0;
+			if (!landing(player, position) || !data.add(owner, position, level.getServer().overworld().getGameTime(), timed)) {
+				return EffectResult.refused();
+			}
 		}
 		SignService.set(player, STARS, 60, 60, data.stars(owner).size());
 		return EffectResult.success();
@@ -131,6 +143,7 @@ public final class StarRoad implements PowerEffect {
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			Flight flight = FLIGHTS.get(player.getUUID());
 			if (flight != null) advance(player, data, flight);
+			else if (server.getTickCount() % 5 == 0) preview(player, data.stars(player.getUUID()));
 		}
 		if (server.getTickCount() % 5 != 0) return;
 		for (GlobalPos point : data.positions()) {
@@ -145,6 +158,67 @@ public final class StarRoad implements PowerEffect {
 		}
 	}
 
+	private static boolean bounceEnabled(@Nullable MasterEntry boots) {
+		return boots != null && boots.stage() >= 3 && Upgrades.table().hasTuning(MASTER, boots, BOUNCE);
+	}
+
+	static boolean extendsPads(ServerPlayer player) {
+		MasterEntry boots = MasterRegistry.get(player.level().getServer()).entry(MASTER);
+		if (boots == null || !bounceEnabled(boots)) return false;
+		LoadoutEntry worn = LoadoutService.sounding(player, POWER);
+		return worn != null && worn.instance().equals(boots.instance());
+	}
+
+	private static @Nullable LoadoutEntry boots(ServerPlayer player) {
+		if (!canRide(player)) return null;
+		LoadoutEntry entry = LoadoutService.sounding(player, POWER);
+		return entry != null && entry.slot().equipmentSlot() == EquipmentSlot.FEET ? entry : null;
+	}
+
+	private static void preview(ServerPlayer player, List<GlobalPos> points) {
+		UUID owner = player.getUUID();
+		PREVIEWS.remove(owner);
+		if (points.size() < 2 || !player.onGround() || CatchFall.leapPending(player)) return;
+		LoadoutEntry entry = boots(player);
+		if (entry == null) return;
+		GlobalPos source = points.stream().filter(point -> point.dimension().equals(player.level().dimension())
+			&& center(point).distanceToSqr(player.position()) < .65 * .65).findFirst().orElse(null);
+		if (source == null || !landing(player, source)) return;
+		GlobalPos destination = aimed(player, points, source);
+		if (destination == null || !landing(player, destination) || !pathClear(player, player.position(), center(destination))) return;
+		PREVIEWS.put(owner, new Route(owner, source, destination, entry.instance(), false));
+		Vec3 end = center(destination);
+		Vec3 along = end.subtract(player.position());
+		Vec3 across = new Vec3(-along.z, 0, along.x).normalize().scale(.24);
+		for (int i = 2; i < 16; i++) {
+			Vec3 at = arc(player.position(), end, i / 16.0).add(0, .45, 0);
+			mote(player, GOLD, at.add(across));
+			mote(player, GOLD, at.subtract(across));
+		}
+		for (int i = 0; i < 10; i++) {
+			double angle = i * Math.PI / 5;
+			mote(player, BRIGHT, end.add(Math.cos(angle) * .53, .13, Math.sin(angle) * .53));
+		}
+	}
+
+	private static void mote(ServerPlayer player, Mote dust, Vec3 at) {
+		player.level().sendParticles(player, dust, false, false, at.x, at.y, at.z, 1, 0, 0, 0, 0);
+	}
+
+	public static void jump(ServerPlayer player) {
+		UUID owner = player.getUUID();
+		Route route = PREVIEWS.remove(owner);
+		LoadoutEntry entry = route == null ? null : boots(player);
+		if (entry == null || !entry.instance().equals(route.boots()) || FLIGHTS.containsKey(owner) || !player.onGround()
+			|| CatchFall.leapPending(player) || !route.source().dimension().equals(player.level().dimension())
+			|| center(route.source()).distanceToSqr(player.position()) >= .65 * .65) return;
+		StarRoadData data = StarRoadData.get(player.level().getServer());
+		if (!data.stars(owner).containsAll(List.of(route.source(), route.destination()))
+			|| !route.destination().equals(aimed(player, data.stars(owner), route.source()))
+			|| !landing(player, route.destination()) || !pathClear(player, player.position(), center(route.destination()))) return;
+		start(player, route);
+	}
+
 	static boolean flying(ServerPlayer player) {
 		return FLIGHTS.containsKey(player.getUUID());
 	}
@@ -155,7 +229,7 @@ public final class StarRoad implements PowerEffect {
 		ServerLevel level = rider.level();
 		MinecraftServer server = level.getServer();
 		MasterEntry boots = MasterRegistry.get(server).entry(MASTER);
-		if (boots == null || boots.stage() < 3 || !boots.grants(rider.getUUID())) return false;
+		if (boots == null || !bounceEnabled(boots) || !boots.grants(rider.getUUID())) return false;
 		StarRoadData data = StarRoadData.get(server);
 		GlobalPos source = GlobalPos.of(level.dimension(), floor(pad));
 		UUID owner = ordinaryOwner;
@@ -167,35 +241,40 @@ public final class StarRoad implements PowerEffect {
 		}
 		if (owner == null || !boots.grants(owner) || !landing(rider, source)) return false;
 
-		GlobalPos destination = points(data, level, owner).filter(point -> !point.equals(source))
+		GlobalPos destination = points(data, level, owner, true)
+			.filter(point -> point.dimension().equals(level.dimension()) && !point.equals(source))
 			.filter(point -> center(point).distanceToSqr(center(source)) <= REACH * REACH)
 			.min(Comparator.comparingDouble(point -> center(point).distanceToSqr(center(source)))).orElse(null);
 		Vec3 from = rider.position();
 		if (destination == null || !landing(rider, destination) || !arcClear(rider, from, center(destination))) return false;
-		FLIGHTS.put(rider.getUUID(), new Flight(new Route(owner, source, destination, boots.instance()), from));
-		BeatenPath.breakSteps(rider);
+		start(rider, new Route(owner, source, destination, boots.instance(), true));
 		return true;
+	}
+
+	private static void start(ServerPlayer player, Route route) {
+		FLIGHTS.put(player.getUUID(), new Flight(route, player.position()));
+		BeatenPath.breakSteps(player);
 	}
 
 	private static BlockPos floor(Vec3 feet) {
 		return BlockPos.containing(feet.add(0, -.01, 0));
 	}
 
-	private static Stream<GlobalPos> points(StarRoadData data, ServerLevel level, UUID owner) {
-		return Stream.concat(data.stars(owner).stream(), TrailMemory.marksOf(level.getServer(), owner).stream()
-			.filter(CatchFall::ordinary).map(mark -> GlobalPos.of(mark.level(), floor(mark.pos()))))
-			.filter(point -> point.dimension().equals(level.dimension()));
+	private static Stream<GlobalPos> points(StarRoadData data, ServerLevel level, UUID owner, boolean bounce) {
+		Stream<GlobalPos> pins = data.stars(owner).stream();
+		if (!bounce) return pins;
+		return Stream.concat(pins, TrailMemory.marksOf(level.getServer(), owner).stream()
+			.filter(CatchFall::ordinary).map(mark -> GlobalPos.of(mark.level(), floor(mark.pos()))));
 	}
 
 	private static void advance(ServerPlayer player, StarRoadData data, Flight flight) {
 		Route route = flight.route;
 		ServerLevel level = player.level();
-		MasterEntry boots = MasterRegistry.get(level.getServer()).entry(MASTER);
-		if (!canRide(player) || CatchFall.leapPending(player) || boots == null || boots.stage() < 3
-			|| !boots.instance().equals(route.boots()) || !boots.grants(player.getUUID()) || !boots.grants(route.owner())
+		if (!canRide(player) || CatchFall.leapPending(player) || !validRider(player, route)
 			|| !route.source().dimension().equals(level.dimension())
-			|| points(data, level, route.owner()).noneMatch(route.source()::equals)
-			|| points(data, level, route.owner()).noneMatch(route.destination()::equals) || !landing(player, route.destination())) {
+			|| points(data, level, route.owner(), route.bounce()).noneMatch(route.source()::equals)
+			|| points(data, level, route.owner(), route.bounce()).noneMatch(route.destination()::equals)
+			|| !landing(player, route.destination())) {
 			clear(player);
 			return;
 		}
@@ -220,6 +299,16 @@ public final class StarRoad implements PowerEffect {
 		if (flight.age == FLIGHT_TICKS) clear(player);
 	}
 
+	private static boolean validRider(ServerPlayer player, Route route) {
+		if (!route.bounce()) {
+			LoadoutEntry entry = boots(player);
+			return entry != null && entry.instance().equals(route.boots());
+		}
+		MasterEntry boots = MasterRegistry.get(player.level().getServer()).entry(MASTER);
+		return boots != null && bounceEnabled(boots) && boots.instance().equals(route.boots())
+			&& boots.grants(player.getUUID()) && boots.grants(route.owner());
+	}
+
 	public static void teleported(ServerPlayer player) {
 		Flight flight = FLIGHTS.get(player.getUUID());
 		if (flight != null && flight.advancing) return;
@@ -227,17 +316,18 @@ public final class StarRoad implements PowerEffect {
 	}
 
 	private static void clear(ServerPlayer player) {
+		PREVIEWS.remove(player.getUUID());
 		if (FLIGHTS.remove(player.getUUID()) == null) return;
 		player.resetFallDistance();
 		player.setDeltaMovement(Vec3.ZERO);
 		player.connection.send(new ClientboundSetEntityMotionPacket(player));
 	}
 
-	private static @Nullable GlobalPos aimed(ServerPlayer player, List<GlobalPos> points) {
+	private static @Nullable GlobalPos aimed(ServerPlayer player, List<GlobalPos> points, @Nullable GlobalPos exclude) {
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = player.getLookAngle();
 		ServerLevel level = player.level();
-		return points.stream().filter(point -> point.dimension().equals(level.dimension()))
+		return points.stream().filter(point -> !point.equals(exclude) && point.dimension().equals(level.dimension()))
 			.filter(point -> {
 				Vec3 at = center(point).add(0, .3, 0);
 				Vec3 offset = at.subtract(eye);

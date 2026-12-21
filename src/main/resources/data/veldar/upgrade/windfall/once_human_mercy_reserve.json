@@ -1,0 +1,8 @@
+{
+  "master": "veldar:windfall",
+  "tuning": "veldar:once_human_mercy_reserve",
+  "required_stage": 3,
+  "params": {
+    "once_human_mercy_reserve": 1
+  }
+}

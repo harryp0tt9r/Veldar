@@ -31,7 +31,7 @@ import dev.veldar.Veldar;
 public final class StarRoadData extends SavedData {
 	public static final int LIMIT = 3;
 	static final int LIFETIME = 20 * 60 * 10;
-	private static final long LEGACY = -1;
+	private static final long PERMANENT = -1;
 
 	private record Star(GlobalPos point, long expiresAt) {
 		private static final Codec<Star> TIMED = RecordCodecBuilder.create(i -> i.group(
@@ -39,7 +39,7 @@ public final class StarRoadData extends SavedData {
 			Codec.LONG.fieldOf("expires_at").forGetter(Star::expiresAt)
 		).apply(i, Star::new));
 		private static final Codec<Star> CODEC = Codec.withAlternative(TIMED, GlobalPos.CODEC,
-			point -> new Star(point, LEGACY));
+			point -> new Star(point, PERMANENT));
 	}
 
 	public static final Codec<StarRoadData> CODEC = Codec.unboundedMap(UUIDUtil.STRING_CODEC,
@@ -48,7 +48,7 @@ public final class StarRoadData extends SavedData {
 		() -> new StarRoadData(Map.of()), CODEC, null);
 	private final Map<UUID, List<Star>> stars;
 	private final Map<PadChunk, Map<BlockPos, Integer>> pads = new HashMap<>();
-	private long lastSweep = LEGACY;
+	private long lastSweep = PERMANENT;
 
 	private record PadChunk(ResourceKey<Level> dimension, long chunk) {
 		static PadChunk of(GlobalPos point) {
@@ -80,11 +80,14 @@ public final class StarRoadData extends SavedData {
 		return stars.getOrDefault(owner, List.of()).stream().map(Star::point).toList();
 	}
 
-	boolean add(UUID owner, GlobalPos point, long now) {
+	boolean add(UUID owner, GlobalPos point, long now, boolean timed) {
 		List<Star> points = new ArrayList<>(stars.getOrDefault(owner, List.of()));
 		if (points.stream().anyMatch(star -> star.point().equals(point))) return false;
-		if (points.size() == LIMIT) unindex(points.removeFirst().point());
-		points.add(new Star(point, now + LIFETIME));
+		if (points.size() == LIMIT) {
+			if (!timed) return false;
+			unindex(points.removeFirst().point());
+		}
+		points.add(new Star(point, timed ? now + LIFETIME : PERMANENT));
 		stars.put(owner, List.copyOf(points));
 		index(point);
 		setDirty();
@@ -107,11 +110,10 @@ public final class StarRoadData extends SavedData {
 		while (owners.hasNext()) {
 			var owner = owners.next();
 			List<Star> previous = owner.getValue();
-			if (previous.stream().noneMatch(star -> star.expiresAt() <= now)) continue;
+			if (previous.stream().noneMatch(star -> star.expiresAt() != PERMANENT && star.expiresAt() <= now)) continue;
 			List<Star> live = new ArrayList<>(previous.size());
 			for (Star star : previous) {
-				if (star.expiresAt() == LEGACY) live.add(new Star(star.point(), now + LIFETIME));
-				else if (star.expiresAt() > now) live.add(star);
+				if (star.expiresAt() == PERMANENT || star.expiresAt() > now) live.add(star);
 				else unindex(star.point());
 			}
 			if (live.isEmpty()) owners.remove();
