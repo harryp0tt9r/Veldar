@@ -21,6 +21,7 @@ import net.minecraft.world.item.ItemStack;
 public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private static final int WIDTH = 390;
 	private static final int HEIGHT = 240;
+	private static final float MAX_SCALE = 1.30f;
 	private static final int INK = 0xff39271d;
 	private static final int FADED_INK = 0xff755337;
 	private static final int BRASS = 0xffab8050;
@@ -38,6 +39,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private static final int[] TAB_TOP = {69, 103, 40, 135, 166};
 	private static final String[] BRANCH_NAMES = {"atlas.craft", "memory.heading", "atlas.crystals", "atlas.crucible", "atlas.sensitive"};
 	private static final int VOICE_TOP = 144;
+	private static final int VARIANT_PAGER_Y = 195;
 	private static final Identifier ATLAS = texture("atlas");
 	private static final Identifier ISLANDS = texture("atlas_islands");
 	private static final Identifier SPREAD = texture("spread");
@@ -75,9 +77,17 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	@Override
 	protected void init() {
 		super.init();
-		scale = Math.min(1, Math.min((width - 4f) / WIDTH, (height - 4f) / HEIGHT));
+		scale = Math.min(MAX_SCALE, Math.min((width - 4f) / WIDTH, (height - 4f) / HEIGHT));
 		originX = Math.round((width - WIDTH * scale) / 2);
 		originY = Math.round((height - HEIGHT * scale) / 2);
+	}
+
+	public float screenX(float x) {
+		return originX + x * scale;
+	}
+
+	public float screenY(float y) {
+		return originY + y * scale;
 	}
 
 	public int selectedNode() {
@@ -511,24 +521,33 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	}
 
 	private void drawMemoryIllustration(GuiGraphicsExtractor graphics, boolean known) {
-		graphics.fill(24, 52, 174, 149, 0xffb89a6b);
-		graphics.fill(25, 53, 173, 148, 0xffdfc599);
-		drawIsland(graphics, MEMORY, 99, 90, 1.5f, !known);
-		guardSign(graphics, 99, 84, known ? INK : BRASS);
-		paragraph(graphics, label(known ? "memory.record" : "memory.empty"), 24, 160, 150, INK);
+		drawIllustrationFrame(graphics, 175);
+		drawIsland(graphics, MEMORY, 99, 114, 2.1f, !known);
+		var pose = graphics.pose();
+		pose.pushMatrix().translate(99, 105).scale(1.65f);
+		guardSign(graphics, 0, 0, known ? INK : BRASS);
+		pose.popMatrix();
+		paragraph(graphics, label(known ? "memory.record" : "memory.empty"), 24, 183, 150, INK);
 	}
 
-	private void drawPlate(GuiGraphicsExtractor g, Spread spread, int x, int y) {
-		var choices = spread.choices;
-		g.fill(24, 52, 174, 116, 0xffb89a6b);
-		g.fill(25, 53, 173, 115, 0xffdfc599);
+	private void drawPlate(GuiGraphicsExtractor graphics, Spread spread, int x, int y) {
+		boolean hasVariants = spread.choices.size() > 1;
+		boolean showStatus = unstudied(spread.node) || studied(spread.node);
+		int bottom = hasVariants || showStatus ? 173 : 194;
+		drawIllustrationFrame(graphics, bottom);
+		int center = (52 + bottom) / 2;
 		boolean gray = unstudied(spread.node);
-		drawIsland(g, spread.node, 99, 87, 1.35f, gray);
-		drawLargeItem(g, spread.entry.icon().getDefaultInstance(), 83, 61, gray);
-		if (choices.size() > 1) {
-			centered(g, label("variant"), 99, 118, INK);
-			pager(g, x, y, 99, 136, spread.variant, choices.size(), INK);
-		} else centered(g, status(spread.node), 99, 125, INK);
+		drawIsland(graphics, spread.node, 99, center + 6, 2.15f, gray);
+		drawLargeItem(graphics, spread.entry.icon().getDefaultInstance(), 75, center - 35, gray);
+		if (hasVariants) {
+			centered(graphics, label("variant"), 99, 177, INK);
+			pager(graphics, x, y, 99, VARIANT_PAGER_Y, spread.variant, spread.choices.size(), INK);
+		} else if (showStatus) centered(graphics, status(spread.node), 99, 182, INK);
+	}
+
+	private static void drawIllustrationFrame(GuiGraphicsExtractor graphics, int bottom) {
+		graphics.fill(23, 51, 175, bottom, 0xffb89a6b);
+		graphics.fill(24, 52, 174, bottom - 1, 0xffdfc599);
 	}
 
 	private void drawRecord(GuiGraphicsExtractor g, Spread spread, int x, int y) {
@@ -545,8 +564,8 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private int choiceAt(int x, int y) {
 		if (!article || !unlocked(selected)) return -1;
 		int count = Journal.variants(selected).size();
-		if (variant > 0 && inside(x, y, 55, 128, 20, 17)) return variant - 1;
-		if (variant + 1 < count && inside(x, y, 123, 128, 20, 17)) return variant + 1;
+		if (variant > 0 && inside(x, y, 55, VARIANT_PAGER_Y - 8, 20, 17)) return variant - 1;
+		if (variant + 1 < count && inside(x, y, 123, VARIANT_PAGER_Y - 8, 20, 17)) return variant + 1;
 		return -1;
 	}
 
@@ -573,7 +592,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 
 	private void drawLargeItem(GuiGraphicsExtractor graphics, ItemStack item, int x, int y, boolean gray) {
 		var pose = graphics.pose();
-		pose.pushMatrix().translate(x, y).scale(2);
+		pose.pushMatrix().translate(x, y).scale(3);
 		if (gray) BookInk.draw(graphics, item, 0, 0, null);
 		else graphics.item(item, 0, 0);
 		pose.popMatrix();

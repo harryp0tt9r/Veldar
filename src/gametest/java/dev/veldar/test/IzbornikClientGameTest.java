@@ -142,14 +142,16 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			return !screen.showingArticle() && screen.getMenu().bookmark() == -1 && screen.selectedNode() == 17;
 		}), "opening ignores clicks on the hidden map");
 		int voice = c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).getMenu().personality());
+		checkBookLayout(c, false);
 		shot(c, "map");
 		c.runOnClient(mc -> {
 			var screen = (BookScreen) mc.gui.screen();
-			int x = screen.width/2 - 102, y = screen.height/2 + 39;
+			float x = screen.screenX(93), y = screen.screenY(159);
+			float dragX = screen.screenX(106) - x, dragY = screen.screenY(166) - y;
 			check(screen.mouseScrolled(x, y, 0, 2) && screen.mapZoom() > 1, "zoom the map");
 			double oldX = screen.mapPanX(), oldY = screen.mapPanY();
 			var event = new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
-			check(screen.mouseClicked(event, false) && screen.mouseDragged(event, 13, 7) && screen.mouseReleased(event)
+			check(screen.mouseClicked(event, false) && screen.mouseDragged(event, dragX, dragY) && screen.mouseReleased(event)
 				&& screen.mapPanX() > oldX && screen.mapPanY() > oldY, "pan the map");
 		});
 		shot(c, "zoom");
@@ -247,11 +249,12 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		}
 		c.waitFor(mc -> ((BookScreen)mc.gui.screen()).readyForInput(), 50);
 		check(c.computeOnClient(mc -> mc.gui.screen().getTitle().getString().endsWith("земель")), "custom title");
+		checkBookLayout(c, true);
 		shot(c, "long_title");
 		mapNode(c, 18);
 		expectEntry(c, 18, true);
 		c.waitTicks(19);
-		shot(c, "powder_scale2");
+		shot(c, "enlarged_study_table_article");
 		exploreJournal(c, world);
 		c.runOnClient(mc -> mc.player.closeContainer());
 		c.waitFor(mc -> mc.gui.screen() == null && !BookMenu.reading(mc.player), 60);
@@ -343,10 +346,9 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		double[] pos = c.computeOnClient(mc -> {
 			var b = (BookScreen)mc.gui.screen();
 			var w = mc.getWindow();
-			float scale = Math.min(1, Math.min((b.width - 4f) / 390, (b.height - 4f) / 240));
 			return new double[] {
-				(b.width * .5 + (b.nodeX(id) - 195) * scale) * w.getScreenWidth() / w.getGuiScaledWidth(),
-				(b.height * .5 + (b.nodeY(id) - 120) * scale) * w.getScreenHeight() / w.getGuiScaledHeight()
+				b.screenX(b.nodeX(id)) * w.getScreenWidth() / w.getGuiScaledWidth(),
+				b.screenY(b.nodeY(id)) * w.getScreenHeight() / w.getGuiScaledHeight()
 			};
 		});
 		c.getInput().setCursorPos(pos[0], pos[1]);
@@ -413,13 +415,13 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		c.waitTicks(20);
 		shot(c, "rite_next");
 		openFromMap(c, 60);
-		bookClick(c, 133, 136);
+		bookClick(c, 133, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 61), "master variant");
 		shot(c, "master");
-		bookClick(c, 65, 136);
+		bookClick(c, 65, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 60), "previous master variant");
 		openFromMap(c, 70);
-		bookClick(c, 133, 136);
+		bookClick(c, 133, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 71), "tuning variant");
 		shot(c, "tuning");
 		openFromMap(c, 60);
@@ -430,7 +432,7 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 				&& pages.getFirst().lines().stream().anyMatch(line -> line.getString().contains("25%"))
 				&& pages.getLast().lines().stream().anyMatch(line -> line.getString().contains("хрусталя"));
 		}), "all eight III recipes include a localized ether price and selector");
-		for (int i = 1; i < 8; i++) bookClick(c, 133, 136);
+		for (int i = 1; i < 8; i++) bookClick(c, 133, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 83), "last addition variant");
 		shot(c, "stage_three_addition");
 		openFromMap(c, 60);
@@ -462,7 +464,7 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		c.waitFor(mc -> Knowledge.canCut(((BookScreen)mc.gui.screen()).getMenu().samples()), 60);
 		c.waitTicks(3);
 		for (int i = 0; i < 5; i++) {
-			if (i > 0) bookClick(c, 133, 136);
+			if (i > 0) bookClick(c, 133, 195);
 			int variant = c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant());
 			check(variant == 25 + i, "cutting variant " + i);
 			shot(c, "cut_" + i);
@@ -508,6 +510,16 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		c.waitTicks(2);
 	}
 
+	private static void checkBookLayout(ClientGameTestContext c, boolean enlarged) {
+		check(c.computeOnClient(mc -> {
+			var book = (BookScreen) mc.gui.screen();
+			float width = book.screenX(390) - book.screenX(0);
+			return book.screenX(0) >= 0 && book.screenX(390) <= book.width
+				&& book.screenY(0) >= 0 && book.screenY(240) <= book.height
+				&& (!enlarged || width > 390);
+		}), enlarged ? "enlarged book fits at GUI scale 2" : "book fits at GUI scale 3");
+	}
+
 	private static void bookClick(ClientGameTestContext c, int x, int y) {
 		check(clickBook(c, x, y), "book click " + x + ", " + y);
 	}
@@ -515,8 +527,7 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 	private static boolean clickBook(ClientGameTestContext c, int x, int y) {
 		return c.computeOnClient(mc -> {
 			var screen = (BookScreen) mc.gui.screen();
-			float scale = Math.min(1, Math.min((screen.width-4f)/390, (screen.height-4f)/240));
-			var event = new MouseButtonEvent(screen.width*.5 + (x-195)*scale, screen.height*.5 + (y-120)*scale,
+			var event = new MouseButtonEvent(screen.screenX(x + .5f), screen.screenY(y + .5f),
 				new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
 			boolean handled = screen.mouseClicked(event, false);
 			screen.mouseReleased(event);
