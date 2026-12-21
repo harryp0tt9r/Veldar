@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[2]
 PROPERTIES = Path("gradle.properties")
 VERSION_CHECK = Path("src/main/java/dev/veldar/net/VersionCheck.java")
 CHECKLIST = Path("docs/CHECKLIST.md")
+GUIDES = tuple(Path("docs") / name for name in (
+    "IZBORNIK_0.5.2.md", "IZBORNIK_0.5.3.md", "LOCAL_0.6.md", "UPGRADES_0.6.12.md",
+))
 
 
 def main():
@@ -37,7 +40,7 @@ def main():
     if revision != head:
         parser.error(f"Verified revision {revision} differs from checkout HEAD {head}")
     changed_inputs = subprocess.check_output(
-        ["git", "status", "--porcelain=v1", "--", PROPERTIES, VERSION_CHECK, CHECKLIST],
+        ["git", "status", "--porcelain=v1", "--", PROPERTIES, VERSION_CHECK, CHECKLIST, *GUIDES],
         cwd=ROOT, text=True,
     ).rstrip()
     if changed_inputs:
@@ -87,7 +90,7 @@ def main():
         if (api["id"], api["version"]) != ("fabric-api", fabric):
             parser.error(f"{api_paths[0]} has unexpected Fabric API metadata")
 
-    readme = f"""# Veldar {version} · Свод 0.5 · Игра с друзьями
+    readme = f"""# Veldar {version} · Свод и плейтест
 
 Minecraft Java Edition {minecraft}, Java 25, Fabric Loader {loader}, Fabric API {fabric}.
 Сетевой протокол `{protocol}`. Проверенная ревизия `{revision}`.
@@ -96,6 +99,8 @@ Minecraft Java Edition {minecraft}, Java 25, Fabric Loader {loader}, Fabric API 
 2. Скопируйте оба файла из `client/mods` в папку `mods` клиентского профиля. Для выделенного сервера используйте оба файла из `server/mods`. Уберите из этих папок старые версии Veldar и Fabric API. Мод обелисков уже вложен в Veldar.
 3. Для одиночного прохождения запустите обычный мир. Для игры вместе запустите выделенный сервер и подключитесь к нему с клиентских профилей. Если обновляете мир, перед запуском остановите сервер и сохраните копию мира.
 4. Откройте [CHECKLIST.md](CHECKLIST.md), выберите маршрут и запишите результат. Команды и условия стенда приведены в чек-листе.
+
+На старте можно выдать одну подлинную вещь I каждому участнику. В этой сборке отсутствует игровая добыча Слезы. Подъём III и следующие этапы доступны для отдельного стендового прогона с выданной Слезой.
 
 Хеши обеих копий указаны в `SHA256SUMS`. После распаковки их можно сверить из корня набора командой `shasum -a 256 -c SHA256SUMS`.
 """
@@ -108,8 +113,7 @@ Minecraft Java Edition {minecraft}, Java 25, Fabric Loader {loader}, Fabric API 
     entries = {
         "README.md": readme.encode(),
         "CHECKLIST.md": (ROOT / CHECKLIST).read_bytes(),
-        **{name: (ROOT / "docs" / name).read_bytes() for name in
-           ("IZBORNIK_0.5.2.md", "IZBORNIK_0.5.3.md")},
+        **{path.name: (ROOT / path).read_bytes() for path in GUIDES},
         "SHA256SUMS": checksums.encode(),
         **mods,
     }
