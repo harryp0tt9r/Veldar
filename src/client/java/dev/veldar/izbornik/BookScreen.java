@@ -21,7 +21,7 @@ import net.minecraft.world.item.ItemStack;
 public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private static final int WIDTH = 390;
 	private static final int HEIGHT = 240;
-	private static final float MAX_SCALE = 1.30f;
+	private static final float MAX_SCALE = 1.15f;
 	private static final int INK = 0xff39271d;
 	private static final int FADED_INK = 0xff755337;
 	private static final int BRASS = 0xffab8050;
@@ -521,24 +521,26 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	}
 
 	private void drawMemoryIllustration(GuiGraphicsExtractor graphics, boolean known) {
-		drawIllustrationFrame(graphics, 175);
-		drawIsland(graphics, MEMORY, 99, 114, 2.1f, !known);
+		drawIllustrationFrame(graphics, 164);
+		drawIsland(graphics, MEMORY, 99, 110, 1.65f, !known);
 		var pose = graphics.pose();
-		pose.pushMatrix().translate(99, 105).scale(1.65f);
+		pose.pushMatrix().translate(99, 103).scale(1.35f);
 		guardSign(graphics, 0, 0, known ? INK : BRASS);
 		pose.popMatrix();
-		paragraph(graphics, label(known ? "memory.record" : "memory.empty"), 24, 183, 150, INK);
+		paragraph(graphics, label(known ? "memory.record" : "memory.empty"), 24, 174, 150, INK);
 	}
 
 	private void drawPlate(GuiGraphicsExtractor graphics, Spread spread, int x, int y) {
 		boolean hasVariants = spread.choices.size() > 1;
 		boolean showStatus = unstudied(spread.node) || studied(spread.node);
-		int bottom = hasVariants || showStatus ? 173 : 194;
+		int bottom = hasVariants || showStatus ? 163 : 174;
 		drawIllustrationFrame(graphics, bottom);
 		int center = (52 + bottom) / 2;
 		boolean gray = unstudied(spread.node);
-		drawIsland(graphics, spread.node, 99, center + 6, 2.15f, gray);
-		drawLargeItem(graphics, spread.entry.icon().getDefaultInstance(), 75, center - 35, gray);
+		var icon = spread.entry.icon();
+		boolean desk = icon == Izbornik.TABLE.asItem();
+		if (!desk) drawIsland(graphics, spread.node, 99, center + 6, 1.6f, gray);
+		drawLargeItem(graphics, icon.getDefaultInstance(), 81, center - (desk ? 18 : 26), gray);
 		if (hasVariants) {
 			centered(graphics, label("variant"), 99, 177, INK);
 			pager(graphics, x, y, 99, VARIANT_PAGER_Y, spread.variant, spread.choices.size(), INK);
@@ -592,7 +594,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 
 	private void drawLargeItem(GuiGraphicsExtractor graphics, ItemStack item, int x, int y, boolean gray) {
 		var pose = graphics.pose();
-		pose.pushMatrix().translate(x, y).scale(3);
+		pose.pushMatrix().translate(x, y).scale(2.25f);
 		if (gray) BookInk.draw(graphics, item, 0, 0, null);
 		else graphics.item(item, 0, 0);
 		pose.popMatrix();
