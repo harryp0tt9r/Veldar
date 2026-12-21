@@ -48,7 +48,7 @@ public final class IzbornikKnowledgeGameTest {
 		| Knowledge.POWDER | Knowledge.VELADIUM | Knowledge.CRUCIBLE;
 	private static final int[][] GROUPS = {
 		{21, 22, 23, 24}, {25, 26, 27, 28, 29}, {30, 31, 32, 33, 34}, {60, 61, 62, 63, 64, 65, 66, 67, 68, 69},
-		{70, 71, 72, 73}, {74, 75}
+		{70, 71, 72, 73}, {74, 75}, {76, 77, 78, 79, 80, 81, 82, 83}
 	};
 
 	@GameTest

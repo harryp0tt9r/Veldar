@@ -134,11 +134,26 @@ public final class CrucibleRiteService {
 			Identifier master = data.master().orElseThrow();
 			ServerLevel level = player.level();
 			MasterEntry entry = MasterRegistry.get(level.getServer()).entry(master);
-			Optional<CrucibleRiteCatalog.Definition> second = SecondTuning.find(master);
-			var south = pedestalOn(crucible.pedestals(level), Direction.SOUTH);
-			if (entry != null && entry.stage() == 3 && second.isPresent() && south != null
-				&& second.orElseThrow().offerings().get(Direction.SOUTH).matcher().test(south.pedestal().getItem(), player)) {
-				return start(player, crucible, second.orElseThrow()) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+			var second = SecondTuning.find(master);
+			if (entry != null && entry.stage() == 3 && second.isPresent()) {
+				var layout = crucible.pedestals(level);
+				var definition = second.orElseThrow();
+				var west = pedestalOn(layout, Direction.WEST);
+				ItemStack selector = west == null ? ItemStack.EMPTY : west.pedestal().getItem();
+				for (var addition : ThirdStageAdditions.recipes(master)) {
+					if (addition.selects(selector)) {
+						return start(player, crucible, addition.definition(definition))
+							? InteractionResult.SUCCESS : InteractionResult.FAIL;
+					}
+				}
+				var south = pedestalOn(layout, Direction.SOUTH);
+				if (south != null && definition.offerings().get(Direction.SOUTH).matcher().test(south.pedestal().getItem(), player)) {
+					if (CrystalKind.isShard(selector.getItem())) {
+						refuse(player, "pedestals");
+						return InteractionResult.FAIL;
+					}
+					return start(player, crucible, definition) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+				}
 			}
 		}
 		TuningOffering recipe = tuningFor(crucible.getItem());
@@ -272,7 +287,8 @@ public final class CrucibleRiteService {
 		if (!entry.isOwner(owner.getUUID()) || entry.stage() != definition.requiredStage()) return false;
 		Identifier tuning = definition.tuning();
 		if (tuning != null) {
-			return !entry.tuning().contains(tuning) && Upgrades.table().tuning(definition.master(), tuning)
+			return !entry.tuning().contains(tuning) && ThirdStageAdditions.allows(definition.master(), tuning, entry)
+				&& Upgrades.table().tuning(definition.master(), tuning)
 				.filter(upgrade -> upgrade.requiredStage() <= entry.stage()).isPresent();
 		}
 		int targetStage = definition.requiredStage() + 1;
@@ -365,13 +381,11 @@ public final class CrucibleRiteService {
 		}
 		int targetStage = rite.definition.requiredStage() + 1;
 		Identifier tuning = rite.definition.tuning();
-		String notchKey = tuning != null ? "second_tuning" : targetStage == 3 ? "remembers" : "learned_hand";
-		int day = Notch.day(level.getServer());
-		Notch notch = new Notch(notchKey, List.of(Integer.toString(day + 1)), day, Optional.of(online.getUUID()), true);
+		Notch notch = riteNotch(rite.definition, level, online);
 		ItemStack centre = crucible.getItem();
 		ItemStack notchProbe = centre.copy();
 		if (!validPedestals(rite, crucible, online) || !canComplete(online, current, rite.definition)
-			|| !Artifacts.addNotch(notchProbe, notch)) {
+			|| (notch != null && !Artifacts.addNotch(notchProbe, notch))) {
 			finishAbort(rite, null);
 			return;
 		}
@@ -392,13 +406,21 @@ public final class CrucibleRiteService {
 			throw new IllegalStateException("preflighted crucible promotion did not change: " + promoted.status());
 		}
 		if (tuning == null) CrucibleRiteReserve.award(online, rite.registryInstance, targetStage);
-		if (!Artifacts.addNotch(centre, notch)) {
+		if (notch != null && !Artifacts.addNotch(centre, notch)) {
 			throw new IllegalStateException("preflighted crucible notch did not fit");
 		}
 		Reconciler.reconcile(centre, online, MasterRegistry.get(level.getServer()));
 		crucible.syncAfterRite(rite.nonce);
 		Feedback.DONE.show(online);
 		finish(rite);
+	}
+
+	private static @Nullable Notch riteNotch(CrucibleRiteCatalog.Definition definition, ServerLevel level, ServerPlayer owner) {
+		Identifier tuning = definition.tuning();
+		if (tuning != null && !SecondTuning.find(definition.master()).orElseThrow().tuning().equals(tuning)) return null;
+		String key = tuning != null ? "second_tuning" : definition.requiredStage() == 2 ? "remembers" : "learned_hand";
+		int day = Notch.day(level.getServer());
+		return new Notch(key, List.of(Integer.toString(day + 1)), day, Optional.of(owner.getUUID()), true);
 	}
 
 	private static boolean validStructure(Rite rite, CrucibleBlockEntity crucible, ServerPlayer online) {

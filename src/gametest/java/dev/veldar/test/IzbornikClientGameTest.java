@@ -383,6 +383,17 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 71), "tuning variant");
 		shot(c, "tuning");
 		follow(c, 60);
+		follow(c, 76);
+		check(c.computeOnClient(mc -> {
+			var pages = Journal.variants(76);
+			return pages.size() == 8
+				&& pages.getFirst().lines().stream().anyMatch(line -> line.getString().contains("25%"))
+				&& pages.getLast().lines().stream().anyMatch(line -> line.getString().contains("хрусталя"));
+		}), "all eight III recipes include a localized ether price and selector");
+		bookClick(c, 97, 126);
+		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 83), "last addition variant");
+		shot(c, "stage_three_addition");
+		follow(c, 60);
 		bookClick(c, 355, 29);
 		c.waitFor(mc -> ((BookScreen) mc.gui.screen()).getMenu().bookmark() == 60, 60);
 		bookClick(c, 28, 28);

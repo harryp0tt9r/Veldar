@@ -51,6 +51,7 @@ final class Atlas {
 			case 60 -> new Point(638, 115);
 			case 70 -> new Point(630, 215);
 			case 74 -> new Point(534, 216);
+			case 76 -> new Point(700, 157);
 
 			case 110 -> new Point(-185, -57);
 			case 111 -> new Point(-106, -108);

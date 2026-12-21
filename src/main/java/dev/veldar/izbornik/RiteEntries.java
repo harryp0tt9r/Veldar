@@ -7,8 +7,10 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -17,6 +19,7 @@ import net.minecraft.world.item.Items;
 
 import dev.veldar.item.VeldarItems;
 import dev.veldar.rite.crucible.SecondTuning;
+import dev.veldar.rite.crucible.ThirdStageAdditions;
 
 /** The book describes the built-in data. Datapacks can replace the server's ritual table. */
 public final class RiteEntries {
@@ -51,7 +54,35 @@ public final class RiteEntries {
 		entries.add(upgrade(73, 64, "lodestar/lodestar_anchor", 3, 9, 11));
 		entries.add(small(74, "wide_dig_upgrade", 70));
 		entries.add(small(75, "polished_deepslate", 6));
+		var additions = new ArrayList<Entry>();
+		for (Entry master : entries) {
+			if (master.id() < 60 || master.id() > 69) continue;
+			var masterId = BuiltInRegistries.ITEM.getKey(master.icon());
+			for (var recipe : ThirdStageAdditions.recipes(masterId)) {
+				additions.add(addition(master, recipe));
+			}
+		}
+		additions.sort(Comparator.comparingInt(Entry::id));
+		entries.addAll(additions);
 		return List.copyOf(entries);
+	}
+
+	private static Entry addition(Entry master, ThirdStageAdditions.Recipe recipe) {
+		var second = SecondTuning.find(BuiltInRegistries.ITEM.getKey(master.icon())).orElseThrow();
+		var definition = recipe.definition(second);
+		var shard = definition.shards().getFirst();
+		String key = "addition." + recipe.tuning().getPath();
+		return new Entry(recipe.page(), 3, master.icon(), line(key + ".title"), List.of(
+			line("stage", master.title(), definition.requiredStage()),
+			line(key + ".effect"),
+			line("addition.rite", definition.manaPercent()),
+			line("master.shard", shard.count(), name(shard.item().toString())),
+			line("master.alloy", definition.offerings().get(Direction.EAST).count(),
+				VeldarItems.VELADIUM_INGOT.getDefaultInstance().getHoverName()),
+			line("master.tuning_memory", VeldarItems.SENSITIVE_THREAD.getDefaultInstance().getHoverName(),
+				VeldarItems.CHIME.getDefaultInstance().getHoverName()),
+			line("addition.west", recipe.selector().shard().getDefaultInstance().getHoverName())
+		), List.of(9), Knowledge.CRUCIBLE, master.id());
 	}
 
 	private static Entry small(int id, String file, int related) {

@@ -113,6 +113,7 @@ public final class Journal {
 			case 61, 62, 63, 64, 65, 66, 67, 68, 69 -> 60;
 			case 71, 72, 73 -> 70;
 			case 75 -> 74;
+			case 77, 78, 79, 80, 81, 82, 83 -> 76;
 			default -> id;
 		};
 	}
@@ -139,6 +140,7 @@ public final class Journal {
 			case 58 -> List.of(55, 37);
 			case 60 -> List.of(51, 9);
 			case 70 -> List.of(60, 74);
+			case 76 -> List.of(60);
 			case 111, 113 -> List.of(110);
 			case SIGN_TRACE -> List.of(111);
 			case ENCOUNTER -> List.of(113);

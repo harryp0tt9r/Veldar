@@ -1176,6 +1176,71 @@ public final class CrucibleRiteEngineGameTest {
 		helper.succeed();
 	}
 
+	@GameTest
+	public void everyStageThreeNodeCanBePurchasedThroughTheCrucible(GameTestHelper helper) {
+		for (String name : MASTERS) {
+			TestUtil.withMasters(helper, () -> {
+				try (Scene scene = new Scene(helper, name, 61, 1)) {
+					var master = TestUtil.id(name);
+					var second = dev.veldar.rite.crucible.SecondTuning.find(master).orElseThrow();
+					var additions = dev.veldar.rite.crucible.ThirdStageAdditions.recipes(master);
+					var registry = TestUtil.registry(helper);
+					var original = scene.entry();
+					registry.allow(master, new dev.veldar.artifact.Grant(TestUtil.player().id(), "Ally"));
+					var grants = scene.entry().allowed();
+					var memory = Artifacts.notches(scene.crucible.getItem());
+
+					registry.setStage(master, 2);
+					if (!additions.isEmpty()) {
+						var addition = additions.getFirst();
+						scene.prepareTuning(addition.definition(second), new ItemStack(addition.selector().shard(), 2));
+						scene.clickTuning();
+						helper.assertTrue(scene.inactive() && scene.entry().tuning().isEmpty(), "III node refuses stage II");
+					}
+					registry.setStage(master, 3);
+					if (name.equals("snake_tongue")) {
+						var addition = additions.getFirst();
+						scene.prepareTuning(addition.definition(second), new ItemStack(addition.selector().shard()));
+						scene.pedestals.get(2).takeItem();
+						scene.pedestals.get(0).takeItem();
+						scene.deposit(CENTRE.relative(Direction.NORTH, 2), new ItemStack(CrystalKind.JACINTH.shard(), 6));
+						scene.clickTuning();
+						helper.assertTrue(scene.inactive() && scene.entry().tuning().isEmpty(),
+							"selected III rite with missing memory cannot purchase the stage II tuning");
+						helper.assertValueEqual(scene.pedestals.get(0).getItem().getCount(), 6, "lower rite stock untouched");
+					}
+					if (name.equals("earth_rumble")) {
+						scene.prepareTuning(second, ItemStack.EMPTY);
+						scene.clickTuning();
+						helper.assertTrue(scene.inactive() && scene.entry().tuning().isEmpty(), "absorption requires Repulse");
+					}
+					for (var addition : additions) {
+						var definition = addition.definition(second);
+						var selector = new ItemStack(addition.selector().shard(), 2);
+						scene.prepareTuning(definition, selector);
+						ManaService.set(scene.owner, 1599);
+						scene.clickTuning();
+						helper.assertTrue(scene.inactive(), "25 percent of 61 rounds up to 16 ether");
+						scene.buyTuning(definition, selector);
+					}
+					helper.assertValueEqual(Artifacts.notches(scene.crucible.getItem()), memory,
+						Component.literal("optional additions preserve artifact memory"));
+					scene.prepareTuning(second, ItemStack.EMPTY);
+					scene.buyTuning(second, ItemStack.EMPTY);
+					helper.assertValueEqual(scene.entry().tuning().size(), 1 + additions.size(), Component.literal("all III nodes"));
+					helper.assertValueEqual(scene.entry().instance(), original.instance(), Component.literal("original instance"));
+					helper.assertValueEqual(scene.entry().allowed(), grants, Component.literal("existing grants"));
+					helper.assertValueEqual(scene.awards, 0, Component.literal("no reserve awards"));
+					var ops = com.mojang.serialization.JsonOps.INSTANCE;
+					var saved = MasterEntry.CODEC.encodeStart(ops, scene.entry()).getOrThrow();
+					var restored = MasterEntry.CODEC.parse(ops, saved).getOrThrow();
+					helper.assertValueEqual(restored, scene.entry(), Component.literal("purchased nodes survive serialization"));
+				}
+			}, name);
+		}
+		helper.succeed();
+	}
+
 	private static void setCrouching(ServerPlayer player, boolean crouching) {
 		player.connection.handlePlayerInput(new net.minecraft.network.protocol.game.ServerboundPlayerInputPacket(
 			new net.minecraft.world.entity.player.Input(false, false, false, false, false, crouching, false)));
@@ -1366,6 +1431,67 @@ public final class CrucibleRiteEngineGameTest {
 				result.add(player);
 			}
 			return result;
+		}
+
+		private void prepareTuning(CrucibleRiteCatalog.Definition definition, ItemStack selector) {
+			setCrouching(owner, false);
+			for (Direction direction : List.of(Direction.EAST, Direction.SOUTH, Direction.WEST)) {
+				var relative = centre.relative(direction, 2);
+				var pedestal = CrucibleTestUtil.pedestal(helper, relative);
+				owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+				if (!pedestal.getItem().isEmpty()) CrucibleTestUtil.click(helper, owner, relative);
+				var offering = switch (direction) {
+					case EAST -> new ItemStack(VeldarItems.VELADIUM_INGOT, definition.offerings().get(direction).count() + 1);
+					case SOUTH -> new ItemStack(VeldarItems.SENSITIVE_THREAD, 5);
+					case WEST -> selector.copy();
+					default -> throw new IllegalArgumentException(direction.name());
+				};
+				if (!offering.isEmpty()) deposit(relative, offering);
+			}
+			var shard = definition.shards().getFirst();
+			crucible.setStock(owner.getUUID(), List.of(new ItemStack(
+				BuiltInRegistries.ITEM.get(shard.item()).orElseThrow().value(), shard.count() + 1)));
+		}
+
+		private void clickTuning() {
+			owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+			setCrouching(owner, true);
+			CrucibleTestUtil.click(helper, owner, centre);
+		}
+
+		private void buyTuning(CrucibleRiteCatalog.Definition definition, ItemStack selector) {
+			String node = definition.tuning().toString();
+			var before = dev.veldar.upgrade.Upgrades.additions(definition.master(), entry());
+			var step = dev.veldar.upgrade.Upgrades.table().tuning(definition.master(), definition.tuning()).orElseThrow();
+			helper.assertFalse(entry().tuning().contains(definition.tuning()), node + " starts locked");
+			ManaService.set(owner, 3000);
+			clickTuning();
+			helper.assertFalse(inactive(), node + " starts on the crucible");
+			tick(CrucibleRiteService.DURATION_TICKS);
+			helper.assertTrue(entry().tuning().contains(definition.tuning()), node + " purchased");
+			helper.assertTrue(inactive(), node + " releases claims");
+			int price = selector.isEmpty() ? 13 : 16;
+			helper.assertValueEqual(ManaService.centi(owner), 3000 - 100 * price, Component.literal(node + " ether"));
+			helper.assertValueEqual(pedestals.get(1).getItem().getCount(), 1, Component.literal(node + " alloy spent"));
+			helper.assertValueEqual(pedestals.get(2).getItem().getCount(), 1, Component.literal(node + " thread spent"));
+			helper.assertValueEqual(pedestals.get(3).getItem().getCount(), selector.isEmpty() ? 0 : 1,
+				Component.literal(node + " west selector spent"));
+			var shard = definition.shards().getFirst();
+			assertStock(List.of(new ItemStack(BuiltInRegistries.ITEM.get(shard.item()).orElseThrow().value())));
+			var after = dev.veldar.upgrade.Upgrades.additions(definition.master(), entry());
+			step.params().forEach((key, value) -> {
+				helper.assertFalse(value.equals(before.params().get(key)), node + " parameter was gated");
+				helper.assertValueEqual(after.params().get(key), value, Component.literal(node + " parameter enabled"));
+			});
+			for (var grant : step.adds()) {
+				helper.assertFalse(before.grants().contains(grant), node + " power was gated");
+				helper.assertTrue(after.grants().contains(grant), node + " power enabled");
+			}
+			prepareTuning(definition, selector);
+			ManaService.set(owner, 3000);
+			clickTuning();
+			helper.assertTrue(inactive(), node + " cannot be purchased twice");
+			helper.assertValueEqual(ManaService.centi(owner), 3000, Component.literal(node + " repeat costs nothing"));
 		}
 
 		private void startAndComplete() {
