@@ -58,21 +58,23 @@ final class LostLanternLighting {
 
 		Vec3 camera = state.camera.pos;
 		Vec3 lantern = camera.add(center.x, center.y, center.z);
-		// An enlarged billboard can wrap past a nearby wall edge even with depth testing.
-		// Require the actual light source to be visible before submitting either effect.
-		if (!clear(level, camera, lantern, ClipContext.Block.VISUAL)) return;
 		int ambient = level.getMaxLocalRawBrightness(BlockPos.containing(lantern));
 		float daylight = Math.clamp((ambient - 5) / 10f, 0, 1);
-		float haloStrength = strength * Mth.lerp(daylight, 1, .35f);
-		PoseStack billboard = new PoseStack();
-		billboard.translate(center.x, center.y, center.z);
-		billboard.mulPose(new Matrix4f().rotation(state.camera.orientation));
-		float radius = Math.clamp(distance * .015f, .23f, 1.1f);
-		collector.order(2).submitCustomGeometry(billboard, SensitiveLight.ADDITIVE,
-			(pose, out) -> halo(pose, out, radius, haloStrength));
+		// Only the halo needs a clear sightline. A passing foreground edge must not
+		// switch off the entire pool of light. Each ground patch tests its own rays.
+		if (clear(level, camera, lantern, ClipContext.Block.VISUAL)) {
+			float haloStrength = strength * Mth.lerp(daylight, 1, .35f)
+				* Mth.clampedLerp(.32f, 1f, (distance - 3) / 13);
+			PoseStack billboard = new PoseStack();
+			billboard.translate(center.x, center.y, center.z);
+			billboard.mulPose(new Matrix4f().rotation(state.camera.orientation));
+			float radius = Math.clamp(distance * .015f, .23f, 1.1f);
+			collector.order(2).submitCustomGeometry(billboard, SensitiveLight.ADDITIVE,
+				(pose, out) -> halo(pose, out, radius, haloStrength));
+		}
 
 		if (distance >= 24) return;
-		float groundStrength = strength * .42f * Math.clamp((24 - distance) / 8, 0, 1)
+		float groundStrength = strength * .24f * Math.clamp((24 - distance) / 8, 0, 1)
 			* Mth.lerp(daylight, 1, .04f);
 		if (groundStrength < .008f) return;
 		List<Patch> patches = state.lanternGround.patches(level, lantern);
@@ -199,7 +201,8 @@ final class LostLanternLighting {
 		private float falloff(Vec3 lantern, double x, double z) {
 			double dx = x - lantern.x;
 			double dz = z - lantern.z;
-			double dy = y - lantern.y;
+			// Keep the ground brightness steady throughout the arm's normal range.
+			double dy = Math.max(1.5, lantern.y - y);
 			double power = Math.max(0, 1 - (dx * dx + dz * dz + 1.5 * dy * dy) / (GROUND_RADIUS * GROUND_RADIUS));
 			return (float)(power * power);
 		}

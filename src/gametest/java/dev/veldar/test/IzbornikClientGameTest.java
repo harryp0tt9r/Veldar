@@ -441,6 +441,12 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 75), "second small rite");
 		shot(c, "small_rite_single");
 		openFromMap(c, 60);
+		c.runOnClient(mc -> mc.options.guiScale().set(3));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
+		hoverBook(c, 195, 120);
+		shot(c, "iron_heart_stage_two");
+		c.runOnClient(mc -> mc.options.guiScale().set(2));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
 		bookClick(c, 133, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 61), "master variant");
 		shot(c, "master");

@@ -106,10 +106,10 @@ final class RecipePage {
 		int cy = small ? 145 : 130;
 		if (small) result(recipe.result(), CX, 77);
 		else {
-			slot(216, 72, 4, BLUE, 0xffd4d6ba);
-			slot(216, 84, 4, GOLD, PAPER);
-			text(label("near"), 223, 68, BLUE);
-			text(label("far"), 223, 80, INK);
+			slot(216, 68, 4, BLUE, 0xffd4d6ba);
+			slot(300, 68, 4, GOLD, PAPER);
+			text(label("near"), 223, 64, BLUE);
+			text(label("far"), 307, 64, INK);
 			if (recipe.manaPercent() > 0) {
 				text(label("ether"), 326, 166, INK);
 				text(Component.literal(recipe.manaPercent() + "%"), 326, 181, BLUE);
@@ -126,17 +126,15 @@ final class RecipePage {
 				int x = CX + dx * d, y = cy + dy * d;
 				g.fill(x, y, x + 2, y + 2, GOLD);
 			}
-			int distance = small ? 34 : 28;
+			int distance = small ? 34 : 37;
 			int x = CX + dx * distance, y = cy + dy * distance;
 			if (!small) {
-				// At distances three and four the closer pedestal blocks both outer positions.
-				for (int outer = 47; outer <= 61; outer += 14) {
-					int px = CX + dx * outer, py = cy + dy * outer;
-					pedestal(px, py, false, Cell.EMPTY, "inactive");
-				}
+				// Only the middle of each row lies on the axis scanned by the crucible.
+				pedestal(x - dy * 19, y + dx * 19, false, Cell.EMPTY, "inactive");
+				pedestal(x + dy * 19, y - dx * 19, false, Cell.EMPTY, "inactive");
 			}
 			pedestal(x, y, true, recipe.offerings().getOrDefault(dir, Cell.EMPTY), small ? null : "active");
-			arc(dx, dy, cy, distance);
+			arc(dx, dy, cy, small ? distance : 30);
 		}
 		slot(CX, cy, 12, GOLD, PALE);
 		item(recipe.center(), CX, cy - 3, 16);

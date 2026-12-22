@@ -195,6 +195,12 @@ public final class SensitiveRenderer extends MobRenderer<SensitiveMob, Sensitive
 			return;
 		}
 		float elapsed = SensitiveMob.REACTION_DURATION - state.reaction;
+		if (mob.kind() == SensitiveKind.LOST) {
+			// The lantern shares the emissive pass with the eyes. Avoid a white flash on a pulse.
+			float phase = Math.clamp(elapsed / SensitiveMob.REACTION_DURATION, 0, 1);
+			state.flash = .04f * (1 - Mth.cos(phase * Mth.TWO_PI));
+			return;
+		}
 		state.flash = Math.clamp(Math.min(elapsed / 2, (14 - elapsed) / 12), 0, 1);
 	}
 }

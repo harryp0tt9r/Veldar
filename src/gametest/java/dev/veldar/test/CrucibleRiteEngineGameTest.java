@@ -198,6 +198,33 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void izbornikRowsUseOnlyTheMiddlePedestals(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "iron_heart", 30, 2)) {
+				scene.useShippedRite();
+				var sides = new ArrayList<PedestalBlockEntity>();
+				for (Direction direction : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
+					BlockPos middle = CENTRE.relative(direction, 2);
+					for (Direction side : List.of(direction.getClockWise(), direction.getCounterClockWise())) {
+						BlockPos pos = middle.relative(side);
+						helper.setBlock(pos, VeldarBlocks.PEDESTAL);
+						var pedestal = CrucibleTestUtil.pedestal(helper, pos);
+						helper.assertTrue(pedestal.placeItem(new ItemStack(Items.DIAMOND)), "side pedestal filled");
+						sides.add(pedestal);
+					}
+				}
+				var layout = scene.crucible.pedestals(helper.getLevel());
+				helper.assertValueEqual(layout.stream().map(CrucibleBlockEntity.PedestalAt::pedestal).toList(),
+					scene.pedestals, "four middle pedestals clockwise from north");
+				scene.startAndComplete();
+				helper.assertValueEqual(scene.entry().stage(), 2, "Iron Heart promoted");
+				for (var side : sides) helper.assertTrue(side.getItem().is(Items.DIAMOND), "side offering untouched");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void clockwisePromotionAcceptsAllRotationsAndRejectsReflections(GameTestHelper helper) {
 		for (int turn = 0; turn < 4; turn++) {
 			int offset = turn;

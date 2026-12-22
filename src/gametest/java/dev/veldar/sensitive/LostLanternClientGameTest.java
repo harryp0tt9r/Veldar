@@ -52,6 +52,28 @@ public final class LostLanternClientGameTest implements FabricClientGameTest {
 			world.getServer().runOnServer(server -> server.tickRateManager().setFrozen(true));
 			try {
 				context.waitFor(mc -> mc.level.tickRateManager().isFrozen(), 20);
+				// Occlude the lamp, leaving the grass to either side in plain view.
+				var obstacle = BlockPos.containing(origin).south();
+				world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().level()
+					.setBlockAndUpdate(obstacle, Blocks.STONE.defaultBlockState()));
+				world.getConnection().waitForChunksRender();
+				SensitiveCombatScene.pointCamera(context, origin.add(0, .85, 0), new Vec3(0, .77, 4));
+				context.runOnClient(mc -> mc.options.fov().set(70));
+				context.waitTicks(10);
+				var unlit = frame(context, "foreground", 0);
+				var illuminated = frame(context, "foreground", intensity);
+				int softlyLit = 0;
+				for (int y = 510; y < 740; y++) {
+					for (int x = 400; x < 1200; x++) {
+						int gain = (illuminated.getRGB(x, y) & 255) - (unlit.getRGB(x, y) & 255);
+						if (gain > 35) throw new AssertionError("Lost lantern overbright on nearby ground");
+						if (gain > 6) softlyLit++;
+					}
+				}
+				if (softlyLit < 500) throw new AssertionError("Foreground block extinguished the pool of light");
+				world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().level()
+					.setBlockAndUpdate(obstacle, Blocks.AIR.defaultBlockState()));
+				world.getConnection().waitForChunksRender();
 				for (int distance : new int[]{8, 32, 56}) {
 					SensitiveCombatScene.pointCamera(context, origin.add(0, 1, 0), new Vec3(0, .62, distance));
 					context.runOnClient(mc -> mc.options.fov().set(70));
