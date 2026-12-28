@@ -30,6 +30,7 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.VeldarSeason;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.master.MasterDef;
@@ -152,7 +153,7 @@ public class UpgradeGameTest {
 			UpgradeTestUtil.tuning(MASTER, ZETA.toString(), 2, 30, UpgradeTestUtil.grant("census", "z1"), UpgradeTestUtil.grant("drought", "z2")),
 			UpgradeTestUtil.stage(MASTER, 2, 1, UpgradeTestUtil.grant("drought", "s")),
 			UpgradeTestUtil.tuning(MASTER, ALPHA.toString(), 2, 20, UpgradeTestUtil.grant("thirst", "a")));
-		MasterEntry base = new MasterEntry(UUID.randomUUID(), Optional.empty(), List.of(), 1, 2, Set.of(), 1, 0, Optional.empty());
+		MasterEntry base = new MasterEntry(UUID.randomUUID(), Optional.empty(), List.of(), 1, 2, Set.of(), 1, 0, Optional.empty(), Optional.of(OpalData.CLEAN.charged()));
 		MasterEntry raised = base.withStage(2, 2);
 		MasterEntry forward = registryWithTuning(raised, List.of(ALPHA, ZETA));
 		MasterEntry reverse = registryWithTuning(raised, List.of(ZETA, ALPHA));
@@ -163,7 +164,7 @@ public class UpgradeGameTest {
 			List.of(java.util.Map.of("s", 1.0F), java.util.Map.of("a", 1.0F), java.util.Map.of("z1", 1.0F), java.util.Map.of("z2", 1.0F)),
 			Component.literal("stage then lexicographic tuning, lists concatenated"));
 		helper.assertValueEqual(a.params().get("shared"), 30.0F, Component.literal("numeric parameters are last wins"));
-		MasterEntry lowered = base.withTuning(forward.tuning(), base.revision());
+		MasterEntry lowered = forward.withStage(base.stage(), base.revision());
 		helper.assertValueEqual(table.additions(MASTER, lowered), UpgradeAdditions.EMPTY, Component.literal("peak and tuning do not bypass stage"));
 		helper.succeed();
 	}

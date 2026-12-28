@@ -35,6 +35,7 @@ import dev.veldar.access.AccessService;
 import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.artifact.ArtifactMemory;
 import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Grant;
@@ -177,7 +178,9 @@ public class ReconcileGameTest {
 			helper.assertValueEqual(Artifacts.data(withoutTuning), legacy.withSchema(ArtifactSchema.CURRENT),
 				Component.literal("untuned migration preserves the rest of the component"));
 
-			MasterEntry tuned = before.withTuning(Set.of(WideDig.POWER, retired), before.revision());
+			MasterEntry tuned = before.withOpal(Optional.of(before.opal().orElseThrow()
+				.withTuning(OpalData.typeOfMaster(id).orElseThrow(), WideDig.POWER)
+				.withTuning(OpalData.typeOfMaster(id).orElseThrow(), retired)), before.revision());
 			registry.restore(id, tuned);
 			ItemStack loaded = TestUtil.roundTripNbt(helper, original);
 			helper.assertValueEqual(Artifacts.data(loaded), legacy, Component.literal("old data read before migration"));

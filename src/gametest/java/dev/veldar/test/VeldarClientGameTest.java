@@ -141,6 +141,7 @@ import dev.veldar.data.ManaGrowth;
 import dev.veldar.net.SignsPayload;
 import dev.veldar.power.ManaClass;
 import dev.veldar.artifact.Notches;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.channel.Channel;
 import dev.veldar.channel.ChannelService;
 import dev.veldar.chase.Chase;
@@ -1478,6 +1479,20 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		expectLines(heart, "Заслон (" + zKey + "): 8 с гасишь 60% урона после брони.",
 			"Защита и перехват ударов по друзьям делят запас 12.", "Эфир 18.");
 		check(heart.stream().noneMatch(l -> l.startsWith("Порука (")), "and none of the stage 3 Порука: " + heart);
+		context.runOnClient(mc -> {
+			int slot = MASTER_SLOTS.get("iron_heart");
+			ItemStack chest = mc.player.getInventory().getItem(slot);
+			var opal = chest.remove(VeldarComponents.OPAL);
+			check(opal != null, "issued armor has an installed Opal");
+			try {
+				List<String> empty = tooltipLines(mc, slot);
+				expectLines(empty, "Вещь мастера · узнала руку", "Ступень 2: Заслон");
+				check(empty.stream().noneMatch(line -> line.startsWith("Набат:") || line.startsWith("Заслон (")),
+					"empty armor keeps its stage and hides the active power instructions: " + empty);
+			} finally {
+				chest.set(VeldarComponents.OPAL, opal);
+			}
+		});
 		List<String> sword = tooltip(context, MASTER_SLOTS.get("dry_wind"));
 		check("Суховей".equals(sword.getFirst()), "master name first: " + sword);
 		expectLines(sword, "Вещь мастера · узнала руку", "Ступень 1: Сухота", "Ступень 2: Жажда", "Ступень 3: Перепись", "Память: 0 побеждённых");
@@ -2243,6 +2258,32 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		List<String> row = context.computeOnClient(mc -> spots(ArmorCooldownHud.layout(fourPieces(), 427, 240)));
 		check(row.equals(List.of("337,221", "355,221", "373,221", "391,221")), "one row on 427 px: " + row);
 		check(context.computeOnClient(VeldarClientGameTest::hudSweeps) == 0, "no power sweeps");
+		context.runOnClient(mc -> {
+			ItemStack chest = mc.player.getItemBySlot(EquipmentSlot.CHEST);
+			var opal = chest.get(VeldarComponents.OPAL);
+			check(opal != null, "issued chest armor has an installed Opal");
+			var oldTable = ClientPowerTable.get();
+			var grant = oldTable.grants(chest).stream().filter(power -> power.power().equals(BULWARK)).findFirst().orElseThrow();
+			var cooling = new PowerGrant(grant.power(), dev.veldar.power.GrantSource.FUSION, grant.key(), grant.priority(), grant.conditions(),
+				grant.minStage(), 100, grant.params(), grant.mana(), grant.manaClass());
+			check(cooling.hasCooldown(), "the synthetic grant keeps its timer");
+			var grants = new LinkedHashMap<>(oldTable.masters());
+			grants.put(Veldar.id("iron_heart"), List.of(cooling));
+			var cooldowns = mc.player.getCooldowns();
+			var probe = CooldownProbes.of(BULWARK);
+			try {
+				ClientPowerTable.set(new PowerTablePayload(new PowerTable(oldTable.defs(), grants, oldTable.rules(), oldTable.revision())));
+				cooldowns.addCooldown(probe, 100);
+				check(ArmorCooldownHud.cooling(mc.player, 0F).contains(chest), "installed core shows its power cooldown");
+				chest.remove(VeldarComponents.OPAL);
+				check(!ArmorCooldownHud.cooling(mc.player, 0F).contains(chest), "empty socket hides the armor cooldown");
+				check(CooldownProbes.percent(cooldowns, chest, 0F, 0.25F) == 0.25F, "empty socket preserves vanilla cooldown");
+			} finally {
+				chest.set(VeldarComponents.OPAL, opal);
+				cooldowns.removeCooldown(cooldowns.getCooldownGroup(probe));
+				ClientPowerTable.set(new PowerTablePayload(oldTable));
+			}
+		});
 		context.takeScreenshot("armor_hud_z");
 		// Left-handed: the offhand slot moves right of the hotbar (centre + 91 to + 120); the icons stay clear of it
 		singleplayer.getServer().runOnServer(server ->
@@ -2561,6 +2602,24 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		MasterViewPayload fullView = singleplayer.getServer().computeOnServer(server -> MasterViewPayload.of(MasterRegistry.get(server)));
 		context.runOnClient(mc -> {
 			try {
+				var originals = new java.util.IdentityHashMap<ItemStack, OpalData>();
+				for (EquipmentSlot slot : EquipmentSlot.values()) {
+					ItemStack stack = mc.player.getItemBySlot(slot);
+					var opal = stack.get(VeldarComponents.OPAL);
+					if (opal != null) originals.put(stack, opal);
+				}
+				check(!originals.isEmpty(), "the priced loadout has installed Opals");
+				try {
+					originals.keySet().forEach(stack -> stack.remove(VeldarComponents.OPAL));
+					check(ManaHud.cheapestReadyEvent(mc.player) == 0, "empty sockets remove the event price marker");
+					var incompatible = new OpalData(Optional.of(Veldar.id("incompatible_test_type")), List.of(), 0, Optional.empty());
+					originals.keySet().forEach(stack -> stack.set(VeldarComponents.OPAL, incompatible));
+					check(ManaHud.cheapestReadyEvent(mc.player) == 0, "incompatible cores cannot restore a price marker");
+					originals.keySet().forEach(stack -> stack.set(VeldarComponents.OPAL, OpalData.CLEAN));
+					check(ManaHud.cheapestReadyEvent(mc.player) == readyEvent, "discharged clean cores restore the base event price");
+				} finally {
+					originals.forEach((stack, opal) -> stack.set(VeldarComponents.OPAL, opal));
+				}
 				ClientMasterView.set(new MasterViewPayload(Map.of(), Map.of(), false));
 				check(ManaHud.cheapestReadyEvent(mc.player) == readyEvent, "a capped view uses the held or worn snapshot for the price tick");
 				ClientMasterView.clear();

@@ -1,6 +1,7 @@
 package dev.veldar.access;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -75,9 +76,13 @@ public final class Reconciler {
 				}
 			}
 		}
+		boolean changedOpal = false;
 		if (n.isMaster()) {
 			MasterEntry original = AccessService.originalMasterEntry(stack, n, registry);
-			List<Identifier> installed = original == null ? List.of() : List.copyOf(original.tuning());
+			var opal = original == null || d.isLegacyMasterPreview() || stack.getCount() != 1 ? null : original.opal().orElse(null);
+			changedOpal = !Objects.equals(stack.get(VeldarComponents.OPAL), opal);
+			if (changedOpal) stack.set(VeldarComponents.OPAL, opal);
+			List<Identifier> installed = opal == null ? List.of() : opal.tuning();
 			if (!n.upgrades().equals(installed)) n = n.withUpgrades(installed);
 		}
 		boolean changed = !n.equals(d);
@@ -85,8 +90,18 @@ public final class Reconciler {
 		if (changed) stack.set(VeldarComponents.ARTIFACT, n);
 		if (def.isPresent()) changed |= MasterItems.applyLook(stack, def.get(), n.stage());
 		// The holder's loadout reads access and stage from the stacks: rebuilt on the next use, not at the next tick
-		if (changed && holder != null) LoadoutService.markDirty(holder);
-		return changed || aimed;
+		if ((changed || changedOpal) && holder != null) LoadoutService.markDirty(holder);
+		return changed || changedOpal || aimed;
+	}
+
+	/** Also refreshes masters taken into an inventory from a chest after the player joined. */
+	public static void refreshOpal(ItemStack stack, ServerPlayer player) {
+		ArtifactData data = Artifacts.data(stack);
+		if (data == null || !data.isMaster() || data.schema() > ArtifactSchema.CURRENT) return;
+		MasterRegistry registry = MasterRegistry.get(player.level().getServer());
+		MasterEntry original = AccessService.originalMasterEntry(stack, data, registry);
+		var opal = original == null || data.isLegacyMasterPreview() || stack.getCount() != 1 ? null : original.opal().orElse(null);
+		if (!Objects.equals(stack.get(VeldarComponents.OPAL), opal)) reconcile(stack, player, registry);
 	}
 
 	private static void reportBlank(ServerPlayer holder, ItemStack stack, MasterDef master) {

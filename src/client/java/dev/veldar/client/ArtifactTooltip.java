@@ -61,6 +61,7 @@ public final class ArtifactTooltip {
 		Optional<Grant> owner = data.owner();
 		List<Grant> allowed = data.allowed();
 		int stage = data.stage();
+		boolean socketed = ClientMasterView.hasCompatibleOpal(data, components, status);
 		if (status instanceof ClientMasterView.Issued issued) {
 			owner = issued.entry().owner();
 			allowed = issued.entry().allowed();
@@ -68,6 +69,11 @@ public final class ArtifactTooltip {
 		}
 		if (data.isMaster()) {
 			lines.accept(Component.translatable("veldar.tooltip.master", stageName(stage)).withStyle(ChatFormatting.DARK_GRAY));
+			if (socketed) {
+				var opal = components.get(VeldarComponents.OPAL);
+				lines.accept(Component.translatable("veldar.opal.in_socket", opal.name()
+					.orElseGet(() -> Component.translatable("item.veldar.opal"))).withStyle(ChatFormatting.GRAY));
+			}
 		} else {
 			lines.accept(Component.translatable("veldar.tooltip.artifact").withStyle(ChatFormatting.DARK_GRAY));
 		}
@@ -83,7 +89,7 @@ public final class ArtifactTooltip {
 			lines.accept(Component.empty());
 			for (Component line : master.get().description(keyName())) lines.accept(line.copy().withStyle(ChatFormatting.GRAY));
 			// Describe the powers an issued item has reached
-			if (!(status instanceof ClientMasterView.Invalid)) {
+			if (socketed) {
 				for (Component line : MasterHints.lines(master.get(), stage, keyName())) lines.accept(line.copy().withStyle(ChatFormatting.DARK_AQUA));
 			}
 		}
@@ -101,7 +107,7 @@ public final class ArtifactTooltip {
 			body.forEach(lines);
 		}
 
-		if (Minecraft.getInstance().isSameThread() && data.master().filter(PersonalAnchor.LODESTAR::equals).isPresent()) {
+		if (socketed && Minecraft.getInstance().isSameThread() && data.master().filter(PersonalAnchor.LODESTAR::equals).isPresent()) {
 			lines.accept(Component.translatable("veldar.lodestar.hint", VeldarKeys.keyLabel(VeldarKeys.TRAVEL)).withStyle(ChatFormatting.GOLD));
 		}
 		var anchor = components.get(VeldarComponents.PERSONAL_ANCHOR);

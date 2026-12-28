@@ -16,8 +16,7 @@ import dev.veldar.power.PowerGrant;
  * The cooldown overlay of a stack that carries powers (§5.5). Power cooldowns run on groups no stack owns
  * (veldar:power/<path>), so vanilla never draws them; GuiGraphicsExtractorMixin asks here instead and the stack shows
  * the largest of its own group and its cooling powers. The grants come from the client's copy of the power table
- * (ClientPowerTable), never from the server's static, so a single-player game reads what the server sent. Invalid masters (by the
- * registry view) and blank masters show only what vanilla shows. Render thread only: the probes are built lazily there,
+ * (ClientPowerTable), never from the server's static, so a single-player game reads what the server sent. Masters need a compatible installed Opal to show a power cooldown. Render thread only: the probes are built lazily there,
  * one per power.
  */
 public final class CooldownProbes {
@@ -33,7 +32,7 @@ public final class CooldownProbes {
 
 	public static float percent(ItemCooldowns cooldowns, ItemStack stack, float partialTick, float vanilla) {
 		ArtifactData data = Artifacts.data(stack);
-		if (data == null || ClientMasterView.status(data) instanceof ClientMasterView.Invalid) return vanilla;
+		if (data == null || data.isMaster() && !ClientMasterView.isPoweredMaster(data, stack, ClientMasterView.status(data))) return vanilla;
 		float percent = vanilla;
 		for (PowerGrant grant : ClientPowerTable.get().grants(stack, data)) {
 			if (grant.hasCooldown()) percent = Math.max(percent, cooldowns.getCooldownPercent(of(grant.power()), partialTick));

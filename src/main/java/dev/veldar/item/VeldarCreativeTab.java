@@ -55,6 +55,8 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.CUT_ROCK_CRYSTAL);
 				output.accept(VeldarItems.CUT_MORION);
 				output.accept(VeldarItems.CUT_AMBER);
+				output.accept(VeldarItems.OPAL);
+				output.accept(VeldarItems.OPAL_TONGS);
 				output.accept(VeldarItems.CRYSTAL_CHARGER);
 				output.accept(VeldarItems.SMALL_FOUNDRY);
 				output.accept(VeldarItems.MAGICAL_WORKBENCH);

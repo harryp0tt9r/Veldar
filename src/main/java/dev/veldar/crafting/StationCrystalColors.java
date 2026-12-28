@@ -27,6 +27,7 @@ public final class StationCrystalColors {
 			case "rock_crystal_shard", "cut_rock_crystal" -> ROCK_CRYSTAL;
 			case "morion_shard", "cut_morion" -> MORION;
 			case "amber_shard", "cut_amber" -> AMBER;
+			case "opal" -> 0xd7bcd6;
 			default -> UNKNOWN_CRYSTAL;
 		};
 	}

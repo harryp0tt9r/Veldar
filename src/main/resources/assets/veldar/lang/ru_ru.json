@@ -982,5 +982,20 @@
 	"veldar.izbornik.rite.58.title": "Вознесение эфирного ядра",
 	"veldar.izbornik.rite.58.0": "Поставь три блока Веладия столбом. Нижний блок должен быть выше Y=150. Поставь сверху свечу и оставь над ней открытое небо.",
 	"veldar.izbornik.rite.58.1": "После Поглощения бездны возьми по 4 осколка каждого из пяти видов. Присядь рядом со шпилем и нажми пустой рукой на свечу.",
-	"veldar.izbornik.rite.58.2": "Оставайся в пределах 3 блоков от места начала 15 секунд. Обряд расходует осколки при завершении и даёт +6 к резерву один раз."
+	"veldar.izbornik.rite.58.2": "Оставайся в пределах 3 блоков от места начала 15 секунд. Обряд расходует осколки при завершении и даёт +6 к резерву один раз.",
+  "item.veldar.opal": "Опал",
+  "item.veldar.opal_tongs": "Щипцы",
+  "veldar.opal.clean": "Чистый",
+  "veldar.opal.tooltip": "%s · %s%%",
+  "veldar.opal.type.sword": "Меч",
+  "veldar.opal.type.bow": "Лук",
+  "veldar.opal.type.axe": "Топор",
+  "veldar.opal.type.pickaxe": "Кирка",
+  "veldar.opal.type.shovel": "Лопата",
+  "veldar.opal.type.helmet": "Шлем",
+  "veldar.opal.type.chestplate": "Нагрудник",
+  "veldar.opal.type.leggings": "Поножи",
+  "veldar.opal.type.boots": "Ботинки",
+  "veldar.opal.type.compass": "Компас",
+  "veldar.opal.in_socket": "В гнезде: %s"
 }

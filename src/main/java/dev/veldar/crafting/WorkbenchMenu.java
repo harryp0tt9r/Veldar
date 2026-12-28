@@ -63,14 +63,19 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 	private static final int STATE_ID_MASK = 0x7fff;
 	private static final int MAX_STATE_AGE = STATE_ID_MASK / 2;
 
-	private enum Kind { EMPTY, ORDINARY, MAGIC, LEGACY }
+	private enum Kind { EMPTY, ORDINARY, MAGIC, LEGACY, OPAL }
 
-	private record Offer(Kind kind, @Nullable RecipeHolder<?> recipe, ItemStack result, int status, int price, int legacySlot) {
+	private record Offer(Kind kind, @Nullable RecipeHolder<?> recipe, ItemStack result, int status, int price, int legacySlot,
+			@Nullable OpalSocketOffer socket) {
+		Offer(Kind kind, @Nullable RecipeHolder<?> recipe, ItemStack result, int status, int price, int legacySlot) {
+			this(kind, recipe, result, status, price, legacySlot, null);
+		}
 		static final Offer EMPTY = new Offer(Kind.EMPTY, null, ItemStack.EMPTY, NO_RECIPE, 0, -1);
 
 		boolean sameOffer(Offer other) {
 			return kind == other.kind && Objects.equals(recipe, other.recipe) && ItemStack.matches(result, other.result)
-				&& status == other.status && price == other.price && legacySlot == other.legacySlot;
+				&& status == other.status && price == other.price && legacySlot == other.legacySlot
+				&& (socket == null ? other.socket == null : other.socket != null && socket.sameInputs(other.socket));
 		}
 	}
 
@@ -147,7 +152,7 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 			addSlot(new Slot(grid, index, x, y) {
 				@Override
 				public boolean mayPlace(ItemStack stack) {
-					return StationRecipe.isOrdinary(stack);
+					return StationRecipe.isOrdinary(stack) || OpalSocketOffer.mayPlaceMaster(stack);
 				}
 			});
 		}
@@ -368,6 +373,9 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 			var consumption = recipe.consumption(magicInput);
 			if (consumption == null || !ManaService.spend(player, recipe.etherCenti(), null)) return ItemStack.EMPTY;
 			consumption.apply(magicInput);
+		} else if (offer.kind() == Kind.OPAL) {
+			var live = OpalSocketOffer.find(grid, player);
+			if (live == null || !live.sameInputs(offer.socket()) || !live.commit(grid, player)) return ItemStack.EMPTY;
 		} else if (offer.kind() == Kind.LEGACY) {
 			items.removeItem(offer.legacySlot(), result.getCount());
 		} else {
@@ -377,7 +385,7 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 		if (toInventory) delivery.forEach(part -> part.slot().setByPlayer(part.stack()));
 		else setCarried(result.copyWithCount(carried.getCount() + result.getCount()));
 		refreshOffer(player, true);
-		if (offer.kind() == Kind.MAGIC && workbench != null) {
+		if ((offer.kind() == Kind.MAGIC || offer.kind() == Kind.OPAL) && workbench != null) {
 			StationEffects.play(player.level(), workbench.getBlockPos(), 1.08, VeldarSound.STATION_WEAVE,
 				Mote.Shape.FACET.of(0x90dbcc, .88F), 8);
 		}
@@ -453,6 +461,9 @@ public final class WorkbenchMenu extends AbstractCraftingMenu {
 	private Offers chooseOffers(ServerPlayer player, int ether) {
 		Offer pending = legacyOffer();
 		if (pending != null) return new Offers(pending, Offer.EMPTY);
+
+		var socket = OpalSocketOffer.find(grid, player);
+		if (socket != null) return new Offers(Offer.EMPTY, new Offer(Kind.OPAL, null, socket.result(), READY, 0, -1, socket));
 
 		ItemStack ordinary = ordinaryResult(player);
 		Offer primary = ordinary.isEmpty() ? Offer.EMPTY : new Offer(Kind.ORDINARY, ordinaryMatch, ordinary, READY, 0, -1);

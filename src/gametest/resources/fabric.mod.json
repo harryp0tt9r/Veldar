@@ -110,6 +110,7 @@
 			"dev.veldar.test.ResearchTableGameTest",
 			"dev.veldar.test.ResearchDeskGameTest",
 			"dev.veldar.test.CrystalChargingGameTest",
+			"dev.veldar.test.OpalGameTest",
 			"dev.veldar.test.SmallCrucibleGameTest",
 			"dev.veldar.test.CrucibleIntegrationGameTest",
 			"dev.veldar.test.ReserveSourcesGameTest",

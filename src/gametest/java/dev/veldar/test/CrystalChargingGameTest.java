@@ -1,11 +1,15 @@
 package dev.veldar.test;
 
+import java.util.List;
+import java.util.Optional;
+
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -22,6 +26,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.crafting.CrystalChargerBlock;
 import dev.veldar.crafting.WorkbenchMenu;
 import dev.veldar.crystal.CrystalKind;
@@ -179,6 +184,52 @@ public final class CrystalChargingGameTest {
 			connection.leave();
 		}
 		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 230)
+	public void opalsChargeWithoutEtherAndKeepTheirContents(GameTestHelper helper) {
+		BlockPos other = STATION.east(2);
+		helper.setBlock(STATION, VeldarBlocks.CRYSTAL_CHARGER);
+		helper.setBlock(other, VeldarBlocks.CRYSTAL_CHARGER);
+		OpalData partial = new OpalData(Optional.of(Veldar.id("shovel")), List.of(Veldar.id("wide_dig")), 17,
+			Optional.of(Component.literal("Family Opal")));
+		var connection = TestUtil.connect(helper);
+		try {
+			var player = connection.player();
+			player.setGameMode(GameType.SURVIVAL);
+			ManaService.set(player, 0);
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.OPAL));
+			helper.assertTrue(use(player, helper.absolutePos(STATION)).consumesAction(), "clean Opal enters with zero ether");
+			player.setItemInHand(InteractionHand.MAIN_HAND, partial.toItem());
+			helper.assertTrue(use(player, helper.absolutePos(other)).consumesAction(), "partly charged Opal enters with zero ether");
+			helper.assertTrue(player.getMainHandItem().isEmpty(), "one Opal is held by each charger");
+			helper.assertValueEqual(ManaService.centi(player), 0, "no ether was spent");
+		} finally {
+			connection.leave();
+		}
+		helper.runAfterDelay(105, () -> {
+			helper.assertBlockProperty(STATION, CrystalChargerBlock.LIT, true);
+			helper.assertBlockProperty(other, CrystalChargerBlock.LIT, true);
+		});
+		helper.runAfterDelay(203, () -> {
+			helper.assertBlockProperty(STATION, CrystalChargerBlock.LIT, false);
+			helper.assertBlockProperty(other, CrystalChargerBlock.LIT, false);
+			var taker = TestUtil.connect(helper);
+			try {
+				var player = taker.player();
+				use(player, helper.absolutePos(STATION));
+				helper.assertValueEqual(OpalData.fromItem(player.getMainHandItem()), OpalData.CLEAN.charged(),
+					"first charge fills the clean core");
+				player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+				use(player, helper.absolutePos(other));
+				helper.assertValueEqual(OpalData.fromItem(player.getMainHandItem()), partial.charged(),
+					"recharge fills the core and preserves name, typing and tuning");
+				helper.assertFalse(use(player, helper.absolutePos(other)).consumesAction(), "full cores are not reinserted");
+			} finally {
+				taker.leave();
+			}
+			helper.succeed();
+		});
 	}
 
 	static InteractionResult use(ServerPlayer player, BlockPos pos) {

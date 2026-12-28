@@ -681,7 +681,7 @@ public class MasterItemsGameTest {
 			VeldarItems.RISEN_ASH, VeldarItems.SENSITIVE_THREAD, VeldarItems.SHELL_FRAGMENT, VeldarItems.GUARD_BUCKLE,
 			VeldarItems.ETHER_LENS, VeldarItems.SMOLDERING_WICK, VeldarItems.CHIME, VeldarItems.TEAR,
 			VeldarItems.CUT_JACINTH, VeldarItems.CUT_SERPENTINE, VeldarItems.CUT_ROCK_CRYSTAL,
-			VeldarItems.CUT_MORION, VeldarItems.CUT_AMBER, VeldarItems.CRYSTAL_CHARGER,
+			VeldarItems.CUT_MORION, VeldarItems.CUT_AMBER, VeldarItems.OPAL, VeldarItems.OPAL_TONGS, VeldarItems.CRYSTAL_CHARGER,
 			VeldarItems.SMALL_FOUNDRY, VeldarItems.MAGICAL_WORKBENCH, VeldarItems.ETHER_INFUSION);
 		int crafting = Masters.all().size() + 3;
 		int worldCrystals = crafting + craftingItems.size();

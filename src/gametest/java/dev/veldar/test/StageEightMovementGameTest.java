@@ -91,14 +91,25 @@ public class StageEightMovementGameTest {
 		TestUtil.withMasters(helper, () -> {
 			var wearer = ObeliskTestUtil.survivor(helper, 1.5, 2, 2.5);
 			ServerPlayer owner = wearer.player();
+			var def = TestUtil.def("storm_petrel");
+			var server = helper.getLevel().getServer();
+			var registry = TestUtil.registry(helper);
+			var untuned = MasterService.issueAdditional(server, def, owner.nameAndId(), 3);
 			try {
-				ItemStack old = TestUtil.roundTripNbt(helper, TestUtil.master(helper, "storm_petrel", owner.nameAndId(), 3));
-				owner.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, "storm_petrel", owner.nameAndId(), 3));
-				tune(helper, "storm_petrel", "relay_ally_duration");
+				ItemStack revoked = TestUtil.master(helper, def.path(), owner.nameAndId(), 3);
+				owner.setItemSlot(EquipmentSlot.LEGS, TestUtil.master(helper, def.path(), owner.nameAndId(), 3));
+				tune(helper, def.path(), "relay_ally_duration");
 				checkRelayDuration(helper, owner, 2400);
-				owner.setItemSlot(EquipmentSlot.LEGS, old);
+				owner.setItemSlot(EquipmentSlot.LEGS, TestUtil.roundTripNbt(helper, untuned.stack()));
 				checkRelayDuration(helper, owner, 1200);
+
+				owner.setItemSlot(EquipmentSlot.LEGS, TestUtil.roundTripNbt(helper, revoked));
+				stand(helper, owner, 1);
+				full(owner);
+				helper.assertFalse(press(owner, PowerKey.Z).fired().contains(Waymarks.POWER), "revoked issuance cannot start a road");
+				helper.assertFalse(owner.getItemBySlot(EquipmentSlot.LEGS).has(VeldarComponents.OPAL), "revoked issuance has no Opal");
 			} finally {
+				registry.discardAdditional(def.id(), untuned.entry().instance());
 				wearer.leave();
 			}
 		}, "storm_petrel");

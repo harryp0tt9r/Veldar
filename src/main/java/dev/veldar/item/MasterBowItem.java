@@ -2,7 +2,11 @@ package dev.veldar.item;
 
 import org.jspecify.annotations.Nullable;
 
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -10,7 +14,7 @@ import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
-
+import dev.veldar.access.Reconciler;
 import dev.veldar.access.StrangerGuard;
 import dev.veldar.chase.Adder;
 import dev.veldar.chase.Atonement;
@@ -27,6 +31,12 @@ public class MasterBowItem extends BowItem {
 	public MasterBowItem(Properties properties) {
 		super(properties);
 	}
+
+	@Override
+	public void inventoryTick(ItemStack stack, ServerLevel level, Entity holder, @Nullable EquipmentSlot slot) {
+		if (holder instanceof ServerPlayer player) Reconciler.refreshOpal(stack, player);
+	}
+
 
 	// True where vanilla asks stack.is(Items.BOW) and the stack is a master bow
 	public static boolean countsAsBow(ItemStack stack, Object item) {

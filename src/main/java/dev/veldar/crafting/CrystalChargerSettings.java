@@ -17,13 +17,15 @@ import net.minecraft.util.profiling.ProfilerFiller;
 import dev.veldar.Veldar;
 import dev.veldar.mana.ManaRules;
 
-record CrystalChargerSettings(int chargeTicks, int etherCenti) {
+record CrystalChargerSettings(int chargeTicks, int etherCenti, int opalChargeTicks) {
 	static final int MAX_TICKS = 32_767;
 	private static final Identifier FILE = Veldar.id("veldar/crystal_charger.json");
-	private static final CrystalChargerSettings DEFAULT = new CrystalChargerSettings(200, 0);
+	private static final CrystalChargerSettings DEFAULT = new CrystalChargerSettings(200, 0, 200);
 	private static final Codec<CrystalChargerSettings> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 		Codec.intRange(1, MAX_TICKS).fieldOf("charge_ticks").forGetter(CrystalChargerSettings::chargeTicks),
-		Codec.intRange(0, ManaRules.CODE_CAP * 100).fieldOf("ether_centi").forGetter(CrystalChargerSettings::etherCenti)
+		Codec.intRange(0, ManaRules.CODE_CAP * 100).fieldOf("ether_centi").forGetter(CrystalChargerSettings::etherCenti),
+		Codec.intRange(1, MAX_TICKS).optionalFieldOf("opal_charge_ticks", DEFAULT.opalChargeTicks())
+			.forGetter(CrystalChargerSettings::opalChargeTicks)
 	).apply(instance, CrystalChargerSettings::new));
 
 	private static volatile CrystalChargerSettings current = DEFAULT;

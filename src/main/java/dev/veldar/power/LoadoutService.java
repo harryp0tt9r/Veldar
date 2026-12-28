@@ -24,6 +24,8 @@ import dev.veldar.access.AccessService;
 import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
+import dev.veldar.artifact.ArtifactSchema;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.chase.Atonement;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
@@ -90,7 +92,9 @@ public final class LoadoutService {
 			MasterEntry master = AccessService.masterEntry(data, registry);
 			MasterEntry original = AccessService.originalMasterEntry(stack, data, registry);
 			int stage = master != null ? master.stage() : data.stage();
-			UpgradeAdditions additions = master == null ? UpgradeAdditions.EMPTY : Upgrades.table().additions(data.master().orElseThrow(), master, original != null);
+			boolean powered = !data.isMaster() || hasCompatibleOpal(stack, data, original);
+			UpgradeAdditions additions = original == null || !powered ? UpgradeAdditions.EMPTY
+				: Upgrades.table().additions(data.master().orElseThrow(), original);
 			List<PowerGrant> grants = new ArrayList<>(Powers.grants(stack, data));
 			grants.addAll(additions.grants());
 			for (PowerGrant grant : grants) {
@@ -99,7 +103,7 @@ public final class LoadoutService {
 				PowerDef base = Powers.def(grant.power()).orElse(null);
 				if (base == null) continue;
 				PowerDef def = withParams(base, additions.params());
-				boolean sounding = access == AccessResult.GRANTED && stage >= grant.minStage()
+				boolean sounding = powered && access == AccessResult.GRANTED && stage >= grant.minStage()
 					&& tuningAvailable(data.master().orElse(null), original, grant);
 				entries.add(new LoadoutEntry(slot, data.instance(), grant, def, access, stage, sounding));
 			}
@@ -123,9 +127,16 @@ public final class LoadoutService {
 	}
 
 	public static boolean tuningAvailable(ItemStack stack, PowerGrant grant, MasterRegistry registry) {
-		if (grant.requiresTuning().isEmpty()) return true;
 		ArtifactData data = Artifacts.data(stack);
-		return data != null && tuningAvailable(data.master().orElse(null), AccessService.originalMasterEntry(stack, data, registry), grant);
+		if (data == null) return false;
+		MasterEntry original = AccessService.originalMasterEntry(stack, data, registry);
+		return (!data.isMaster() || hasCompatibleOpal(stack, data, original))
+			&& tuningAvailable(data.master().orElse(null), original, grant);
+	}
+
+	private static boolean hasCompatibleOpal(ItemStack stack, ArtifactData data, @Nullable MasterEntry original) {
+		if (original == null || stack.getCount() != 1 || data.schema() > ArtifactSchema.CURRENT || data.isLegacyMasterPreview()) return false;
+		return original.opal().filter(opal -> OpalData.typeOfMaster(data.master().orElseThrow()).filter(opal::fits).isPresent()).isPresent();
 	}
 
 	private static boolean tuningAvailable(@Nullable Identifier masterId, @Nullable MasterEntry master, PowerGrant grant) {

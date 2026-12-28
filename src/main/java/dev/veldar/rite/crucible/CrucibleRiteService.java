@@ -215,7 +215,7 @@ public final class CrucibleRiteService {
 			|| data.master().filter(recipe.master()::equals).isEmpty() || !crucible.canTakeItem(owner, false)) return null;
 		MasterRegistry registry = MasterRegistry.get(level.getServer());
 		MasterEntry original = AccessService.originalMasterEntry(stack, data, registry);
-		return original != null && original.isOwner(owner) ? registry : null;
+		return original != null && original.opal().isPresent() && original.isOwner(owner) ? registry : null;
 	}
 
 	private static boolean promoteTuning(ServerPlayer player, CrucibleBlockEntity crucible, TuningOffering recipe) {
@@ -286,7 +286,7 @@ public final class CrucibleRiteService {
 		if (!entry.isOwner(owner.getUUID()) || entry.stage() != definition.requiredStage()) return false;
 		Identifier tuning = definition.tuning();
 		if (tuning != null) {
-			return !entry.tuning().contains(tuning) && ThirdStageAdditions.allows(definition.master(), tuning, entry)
+			return entry.opal().isPresent() && !entry.tuning().contains(tuning) && ThirdStageAdditions.allows(definition.master(), tuning, entry)
 				&& Upgrades.table().tuning(definition.master(), tuning)
 				.filter(upgrade -> upgrade.requiredStage() <= entry.stage()).isPresent();
 		}

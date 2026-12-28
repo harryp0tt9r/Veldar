@@ -136,7 +136,7 @@ public final class CrystalChargerBlock extends BaseEntityBlock {
 	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
 			InteractionHand hand, BlockHitResult hit) {
 		if (stack.isEmpty()) return InteractionResult.TRY_WITH_EMPTY_HAND;
-		if (!stack.is(CrystalChargerBlockEntity.CHARGEABLE) || player.isSpectator()) return InteractionResult.PASS;
+		if (!CrystalChargerBlockEntity.accepts(stack) || player.isSpectator()) return InteractionResult.PASS;
 		if (level.isClientSide()) return InteractionResult.SUCCESS;
 		if (!(player instanceof ServerPlayer actor) || !(level.getBlockEntity(basePos(state, pos)) instanceof CrystalChargerBlockEntity charger)) {
 			return InteractionResult.FAIL;

@@ -4,12 +4,16 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
+import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 import dev.veldar.access.AccessService;
 import dev.veldar.artifact.ArtifactData;
+import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Artifacts;
+import dev.veldar.artifact.OpalData;
+import dev.veldar.item.VeldarComponents;
 import dev.veldar.master.Masters;
 import dev.veldar.net.MasterViewPayload;
 
@@ -73,6 +77,18 @@ public final class ClientMasterView {
 		if (primary == null && current.entries().size() >= MasterViewPayload.MAX_ENTRIES) return OMITTED;
 		if (primary == null) return INVALID;
 		return new Issued(primary);
+	}
+
+	static boolean hasCompatibleOpal(ArtifactData data, DataComponentGetter components, Status status) {
+		if (status instanceof Invalid || data.schema() > ArtifactSchema.CURRENT || data.isLegacyMasterPreview()) return false;
+		if (status instanceof Issued issued && !issued.entry().instance().equals(data.instance())) return false;
+		var opal = components.get(VeldarComponents.OPAL);
+		return opal != null && data.master().flatMap(OpalData::typeOfMaster).filter(opal::fits).isPresent();
+	}
+
+	static boolean isPoweredMaster(ArtifactData data, ItemStack stack, Status status) {
+		return stack.getCount() == 1 && data.master().flatMap(Masters::byId).filter(def -> stack.is(def.item())).isPresent()
+			&& hasCompatibleOpal(data, stack, status);
 	}
 
 	/**

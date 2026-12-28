@@ -1,4 +1,5 @@
 {
   "charge_ticks": 200,
-  "ether_centi": 0
+  "ether_centi": 0,
+  "opal_charge_ticks": 200
 }

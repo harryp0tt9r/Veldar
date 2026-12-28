@@ -19,13 +19,15 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.fx.Mote;
 import dev.veldar.fx.VeldarSound;
 import dev.veldar.item.VeldarComponents;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 
 public final class CrystalChargerBlockEntity extends BlockEntity {
-	static final TagKey<Item> CHARGEABLE = TagKey.create(Registries.ITEM, Veldar.id("chargeable_crystals"));
+	private static final TagKey<Item> CHARGEABLE = TagKey.create(Registries.ITEM, Veldar.id("chargeable_crystals"));
 	private ItemStack item = ItemStack.EMPTY;
 	private int remainingTicks;
 	private int crystalColor;
@@ -38,17 +40,25 @@ public final class CrystalChargerBlockEntity extends BlockEntity {
 	boolean insert(ServerPlayer player, ItemStack held) {
 		if (!item.isEmpty() || !canCharge(held)) return false;
 		var settings = CrystalChargerSettings.current();
-		if (!ManaService.spend(player, settings.etherCenti(), null)) return false;
+		boolean opal = held.is(VeldarItems.OPAL);
+		if (!opal && !ManaService.spend(player, settings.etherCenti(), null)) return false;
 		item = held.consumeAndReturn(1, player);
-		remainingTicks = settings.chargeTicks();
+		remainingTicks = opal ? settings.opalChargeTicks() : settings.chargeTicks();
 		update();
 		accent(VeldarSound.STATION_INSERT, crystalColor, 4);
 		return true;
 	}
 
+	static boolean accepts(ItemStack stack) {
+		return stack.is(VeldarItems.OPAL) || stack.is(CHARGEABLE);
+	}
+
 	private static boolean canCharge(ItemStack stack) {
-		return stack.is(CHARGEABLE) && !stack.has(VeldarComponents.CRYSTAL_CHARGED)
-			&& StationRecipe.canUseIngredient(stack);
+		return accepts(stack) && !charged(stack) && StationRecipe.canUseIngredient(stack);
+	}
+
+	private static boolean charged(ItemStack stack) {
+		return stack.is(VeldarItems.OPAL) ? OpalData.fromItem(stack).charge() == OpalData.FULL : stack.has(VeldarComponents.CRYSTAL_CHARGED);
 	}
 
 	ItemStack take() {
@@ -70,7 +80,11 @@ public final class CrystalChargerBlockEntity extends BlockEntity {
 		if (remainingTicks == 0) return;
 		remainingTicks--;
 		if (remainingTicks == 0) {
-			item.set(VeldarComponents.CRYSTAL_CHARGED, Unit.INSTANCE);
+			if (item.is(VeldarItems.OPAL)) {
+				item.set(VeldarComponents.OPAL, item.getOrDefault(VeldarComponents.OPAL, OpalData.CLEAN).charged());
+			} else {
+				item.set(VeldarComponents.CRYSTAL_CHARGED, Unit.INSTANCE);
+			}
 			update();
 			accent(VeldarSound.STATION_CHARGED, crystalColor, 10);
 		} else {
@@ -139,7 +153,7 @@ public final class CrystalChargerBlockEntity extends BlockEntity {
 		item = input.read("item", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY);
 		crystalColor = input.getIntOr("crystal_color", StationCrystalColors.of(item));
 		// Once inserted, the slot owns the operation. Changing the tag or config does not invalidate saved progress.
-		remainingTicks = item.isEmpty() || item.has(VeldarComponents.CRYSTAL_CHARGED) ? 0
+		remainingTicks = item.isEmpty() || charged(item) ? 0
 			: Math.clamp(input.getIntOr("remaining_ticks", 0), 0, CrystalChargerSettings.MAX_TICKS);
 	}
 }

@@ -149,6 +149,7 @@ public final class MasterService {
 		ArtifactData data = new ArtifactData(ArtifactSchema.CURRENT, instance, Optional.of(def.id()), entry.stage(), List.of(),
 			entry.owner(), entry.allowed(), entry.revision(), VeldarSeason.CURRENT);
 		ItemStack stack = MasterItems.create(def, server.registryAccess(), data);
+		Reconciler.reconcile(stack, null, registry);
 		Artifacts.addNotch(stack, Notch.issued(target, Notch.day(server)));
 		Veldar.LOGGER.info("[Veldar] вручена {} игроку {} ({}, ревизия {})", def.id(), target.name(), instance, entry.revision());
 		return new Issued(stack, entry);
@@ -275,8 +276,9 @@ public final class MasterService {
 		Identifier tuning = ((Promotion.Tuning) promotion).tuning();
 		Optional<UpgradeStep> definition = Upgrades.table().tuning(master, tuning);
 		if (definition.isEmpty()) return new PromoteResult(PromoteStatus.UNKNOWN_TUNING, entry);
-		if (entry.stage() < definition.get().requiredStage()) return new PromoteResult(PromoteStatus.UNAVAILABLE, entry);
+		if (entry.opal().isEmpty() || entry.stage() < definition.get().requiredStage()) return new PromoteResult(PromoteStatus.UNAVAILABLE, entry);
 		MasterRegistry.Change change = registry.addTuning(master, instance, tuning);
+		if (change == MasterRegistry.Change.OUT_OF_RANGE) return new PromoteResult(PromoteStatus.UNAVAILABLE, entry);
 		PromoteResult result = new PromoteResult(change == MasterRegistry.Change.CHANGED ? PromoteStatus.CHANGED
 			: PromoteStatus.UNCHANGED, registry.entry(master, instance));
 		if (result.changed()) {
@@ -373,6 +375,7 @@ public final class MasterService {
 			MasterItems.fill(stack, def, server.registryAccess(), new ArtifactData(ArtifactSchema.CURRENT, instance, Optional.of(def.id()),
 				entry.stage(), List.of(), entry.owner(), entry.allowed(), entry.revision(), VeldarSeason.CURRENT));
 			Artifacts.addNotch(stack, Notch.issued(owner, Notch.day(server)));
+			Reconciler.reconcile(stack, null, registry);
 		} else {
 			registry.adopt(def.id(), data.instance(), Grant.of(owner), Mth.clamp(data.stage(), 0, def.maxStage()), tick);
 			Reconciler.reconcile(stack, null, registry);

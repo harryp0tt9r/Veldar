@@ -300,12 +300,11 @@ public final class ManaHud {
 			ItemStack stack = player.getItemBySlot(slot);
 			ArtifactData data = Artifacts.data(stack);
 			if (data == null || PowerSlot.of(stack).equipmentSlot() != slot) continue;
-			int stage = switch (ClientMasterView.status(data)) {
+			var status = ClientMasterView.status(data);
+			if (!ClientMasterView.isPoweredMaster(data, stack, status)) continue;
+			int stage = switch (status) {
 				case ClientMasterView.Issued issued -> issued.entry().grants(who) ? issued.entry().stage() : -1;
-				case ClientMasterView.Omitted omitted -> {
-					boolean matchingItem = data.master().flatMap(Masters::byId).filter(def -> stack.is(def.item())).isPresent();
-					yield matchingItem && (data.isOwner(who) || data.isAllowed(who)) ? data.stage() : -1;
-				}
+				case ClientMasterView.Omitted omitted -> (data.isOwner(who) || data.isAllowed(who)) ? data.stage() : -1;
 				default -> -1;
 			};
 			if (stage < 0) continue;

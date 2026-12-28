@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -23,6 +22,7 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Grant;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
@@ -33,7 +33,7 @@ import dev.veldar.master.Masters;
  * know is kept, logged and written back unchanged. Server thread only.
  */
 public final class MasterRegistry extends SavedData {
-	public static final int FORMAT = 2;
+	public static final int FORMAT = 3;
 	// «очнулась»: an issued master answers with its stage 1 power; the higher stages come from the Горнило (0.3), and
 	// /veldar give names a higher one for tests (0.2.1, GORNILO_UPGRADE: the give command sets stage 1)
 	public static final int ISSUED_STAGE = 1;
@@ -74,12 +74,16 @@ public final class MasterRegistry extends SavedData {
 
 	private MasterRegistry(Optional<Integer> format, Map<Identifier, MasterEntry> decoded,
 			Map<Identifier, List<MasterEntry>> additional) {
-		this.entries = ordered(decoded);
+		boolean legacy = format.orElse(1) < FORMAT;
+		Map<Identifier, MasterEntry> primary = new LinkedHashMap<>();
+		decoded.forEach((id, entry) -> primary.put(id, legacy ? entry.migrateOpal(id) : entry));
+		this.entries = ordered(primary);
 		Map<Identifier, List<MasterEntry>> groups = new LinkedHashMap<>();
 		additional.forEach((id, group) -> groups.put(id, group.stream()
+			.map(entry -> legacy ? entry.migrateOpal(id) : entry)
 			.sorted(Comparator.comparing(MasterEntry::instance)).toList()));
 		this.additional = ordered(groups);
-		if (format.orElse(1) < FORMAT) setDirty();
+		if (legacy) setDirty();
 		for (Identifier id : java.util.stream.Stream.concat(entries.keySet().stream(), additional.keySet().stream()).distinct().toList()) {
 			if (Masters.byId(id).isEmpty()) Veldar.LOGGER.warn("[Veldar] в реестре мастеров неизвестный id {}: запись сохранена как есть", id);
 		}
@@ -150,7 +154,7 @@ public final class MasterRegistry extends SavedData {
 		if (e == null || !e.isOwner(from) || from.equals(to.id())) return null;
 		List<Grant> allowed = e.allowed().stream().filter(g -> !g.id().equals(from) && !g.id().equals(to.id())).toList();
 		MasterEntry next = new MasterEntry(instance, Optional.of(to), allowed, e.stage(), e.peak(), e.tuning(),
-			e.revision() + 1, e.issuedTick(), Optional.of(to));
+			e.revision() + 1, e.issuedTick(), Optional.of(to), e.opal());
 		putInstance(id, next);
 		changed();
 		return next;
@@ -195,7 +199,7 @@ public final class MasterRegistry extends SavedData {
 		List<Grant> allowed = new ArrayList<>(e.allowed());
 		allowed.removeIf(g -> g.id().equals(owner.id()));
 		MasterEntry next = new MasterEntry(e.instance(), Optional.of(owner), allowed, Math.min(e.stage(), OWNER_CHANGE_STAGE), e.peak(),
-			e.tuning(), e.revision() + 1, e.issuedTick(), e.lastHolder());
+			e.tuning(), e.revision() + 1, e.issuedTick(), e.lastHolder(), e.opal());
 		putInstance(id, next);
 		changed();
 		return Change.CHANGED;
@@ -224,13 +228,20 @@ public final class MasterRegistry extends SavedData {
 	public Change addTuning(Identifier id, UUID instance, Identifier tuning) {
 		MasterEntry e = entry(id, instance);
 		if (e == null) return Change.NO_ENTRY;
+		var type = OpalData.typeOfMaster(id);
+		if (e.opal().isEmpty() || type.isEmpty() || !e.opal().orElseThrow().fits(type.orElseThrow())) return Change.OUT_OF_RANGE;
 		if (e.tuning().contains(tuning)) return Change.UNCHANGED;
-		Set<Identifier> next = new java.util.TreeSet<>(java.util.Comparator.comparing(Identifier::toString));
-		next.addAll(e.tuning());
-		next.add(tuning);
-		putInstance(id, e.withTuning(next, e.revision() + 1));
+		OpalData next = e.opal().orElseThrow().withTuning(type.orElseThrow(), tuning);
+		return changeOpal(id, e, Optional.of(next)) ? Change.CHANGED : Change.UNCHANGED;
+	}
+
+	/** Compare the live issuance before changing its socket. Called only after checking the recipient of the result. */
+	public boolean changeOpal(Identifier id, MasterEntry expected, Optional<OpalData> next) {
+		MasterEntry live = entry(id, expected.instance());
+		if (live == null || live.revision() != expected.revision() || live.opal().equals(next)) return false;
+		putInstance(id, live.withOpal(next, live.revision() + 1));
 		changed();
-		return Change.CHANGED;
+		return true;
 	}
 
 	// Idempotent; refreshes the name of a player already allowed; the owner needs no entry
@@ -265,7 +276,7 @@ public final class MasterRegistry extends SavedData {
 		List<Grant> allowed = new ArrayList<>(e.allowed());
 		allowed.removeIf(g -> g.id().equals(who));
 		Optional<Grant> owner = e.isOwner(who) ? Optional.empty() : e.owner();
-		putInstance(id, new MasterEntry(e.instance(), owner, allowed, e.stage(), e.peak(), e.tuning(), e.revision() + 1, e.issuedTick(), e.lastHolder()));
+		putInstance(id, new MasterEntry(e.instance(), owner, allowed, e.stage(), e.peak(), e.tuning(), e.revision() + 1, e.issuedTick(), e.lastHolder(), e.opal()));
 		changed();
 		return Change.CHANGED;
 	}

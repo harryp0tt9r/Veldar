@@ -55,6 +55,7 @@ import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.artifact.VeldarSeason;
 import dev.veldar.block.BlockBreaker;
 import dev.veldar.data.HearthData;
@@ -478,24 +479,27 @@ public class RegistryGameTest {
 			envelope.put("data", v1);
 			NbtIo.writeCompressed(envelope, file);
 
+			var expectedCore = new OpalData(Optional.of(Veldar.id("shovel")), List.of(WideDig.POWER), OpalData.FULL, Optional.empty());
+			MasterEntry migrated = legacy.withOpal(Optional.of(expectedCore), legacy.revision());
 			MasterEntry transferred;
 			try (SavedDataStorage opened = new SavedDataStorage(path, server.getFixerUpper(), server.registryAccess())) {
 				MasterRegistry loaded = opened.computeIfAbsent(MasterRegistry.TYPE);
-				helper.assertValueEqual(loaded.entry(id, first), legacy, Component.literal("all v1 registry fields survived"));
+				helper.assertValueEqual(loaded.entry(id, first), migrated, Component.literal("all v1 registry fields survived"));
 				helper.assertValueEqual(AccessService.check(reader.id(), legacyStack, loaded), AccessResult.GRANTED,
 					Component.literal("the old grant remains effective"));
 				Reconciler.reconcile(legacyStack, null, loaded);
 				helper.assertValueEqual(Artifacts.data(legacyStack).upgrades(), List.of(WideDig.POWER), Component.literal("v1 tuning"));
+				helper.assertValueEqual(legacyStack.get(VeldarComponents.OPAL), expectedCore, Component.literal("v1 tuned core"));
 				loaded.issueAdditional(id, owner, second, 43L, 3);
 				loaded.allow(id, second, recipient);
 				transferred = loaded.transfer(id, second, owner.id(), recipient);
 				opened.saveAndJoin();
 			}
 			CompoundTag saved = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap()).getCompoundOrEmpty("data");
-			helper.assertValueEqual(saved.getInt("v").orElseThrow(), 2, Component.literal("upgraded on disk"));
+			helper.assertValueEqual(saved.getInt("v").orElseThrow(), 3, Component.literal("upgraded on disk"));
 			try (SavedDataStorage reopened = new SavedDataStorage(path, server.getFixerUpper(), server.registryAccess())) {
 				MasterRegistry loaded = reopened.computeIfAbsent(MasterRegistry.TYPE);
-				helper.assertValueEqual(loaded.entry(id, first), legacy, Component.literal("the v1 instance after reopening"));
+				helper.assertValueEqual(loaded.entry(id, first), migrated, Component.literal("the v1 instance after reopening"));
 				helper.assertValueEqual(loaded.entry(id, second), transferred, Component.literal("the transferred instance after reopening"));
 				helper.assertTrue(loaded.entry(id, second).isOwner(recipient.id()) && loaded.entry(id, second).allowed().isEmpty(),
 					"the recipient is now the sole owner of the second instance");
@@ -507,6 +511,48 @@ public class RegistryGameTest {
 			Files.deleteIfExists(file.getParent());
 			Files.deleteIfExists(path);
 		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void v2CoreMigrationIsOneTimeForEachInstance(GameTestHelper helper) {
+		Identifier id = Veldar.id("earth_rumble");
+		Grant owner = grant("Старый");
+		Grant ally = grant("Гость");
+		UUID first = UUID.randomUUID();
+		UUID second = UUID.randomUUID();
+		var fixture = new MasterRegistry();
+		fixture.restore(id, new MasterEntry(first, Optional.of(owner), List.of(ally), 2, 3, Set.of(WideDig.POWER), 7, 42,
+			Optional.of(ally)));
+		fixture.issueAdditional(id, owner, second, 43, 2);
+		CompoundTag old = (CompoundTag) MasterRegistry.CODEC.encodeStart(ops(helper), fixture).getOrThrow();
+		old.putInt("v", 2);
+		old.getCompoundOrEmpty("additional").getListOrEmpty(id.toString()).getCompoundOrEmpty(0).remove("opal");
+		MasterRegistry migrated = MasterRegistry.CODEC.parse(ops(helper), old).getOrThrow();
+		MasterEntry issued = migrated.entry(id, first);
+		helper.assertValueEqual(issued.opal().orElseThrow(), new OpalData(Optional.of(Veldar.id("shovel")), List.of(WideDig.POWER),
+			OpalData.FULL, Optional.empty()), "v2 primary tuning moved to a full core");
+		helper.assertValueEqual(migrated.entry(id, second).opal().orElseThrow(), OpalData.CLEAN.charged(), "v2 additional issuance migrated");
+		helper.assertTrue(migrated.changeOpal(id, issued, Optional.empty()), "the migrated core can be removed");
+
+		MasterRegistry reopened = TestUtil.nbtRoundTrip(helper, MasterRegistry.CODEC, migrated);
+		var oldSnapshot = new ArtifactData(2, first, Optional.of(id), 2, List.of(), issued.owner(), issued.allowed(),
+			issued.revision(), VeldarSeason.CURRENT, List.of(WideDig.POWER));
+		ItemStack fromContainer = MasterItems.create(TestUtil.def(id.getPath()), TestUtil.regs(helper), oldSnapshot);
+		Artifacts.addNotch(fromContainer, new Notch("awakening", List.of("3"), 2, Optional.of(owner.id()), true));
+		fromContainer.setDamageValue(37);
+		var reloaded = TestUtil.roundTripNbt(helper, fromContainer);
+		Reconciler.reconcile(reloaded, null, reopened);
+		helper.assertTrue(reopened.entry(id, first).opal().isEmpty() && !reloaded.has(VeldarComponents.OPAL),
+			"neither reopening nor an old container snapshot restores a removed core");
+		helper.assertValueEqual(Artifacts.data(reloaded).upgrades(), List.of(), "the extracted tuning does not remain on the gear");
+		helper.assertValueEqual(Artifacts.data(reloaded).instance(), first, "instance preserved");
+		helper.assertValueEqual(Artifacts.data(reloaded).allowed(), List.of(ally), "access preserved");
+		helper.assertValueEqual(Artifacts.data(reloaded).stage(), 2, "stage preserved");
+		helper.assertValueEqual(Artifacts.notches(reloaded), Artifacts.notches(fromContainer), "notches preserved");
+		helper.assertValueEqual(reloaded.getDamageValue(), 37, "wear preserved");
+		helper.assertValueEqual(reopened.entry(id, second).opal().orElseThrow(), OpalData.CLEAN.charged(),
+			"another issuance keeps its own core after reopening");
 		helper.succeed();
 	}
 
@@ -584,7 +630,7 @@ public class RegistryGameTest {
 					MasterEntry after = registry.entry(id, secondId);
 					helper.assertTrue(giver.getMainHandItem().isEmpty() && recipient.getMainHandItem() == second, "moves the actual stack");
 					helper.assertValueEqual(after, new MasterEntry(secondId, Optional.of(Grant.of(recipient)), List.of(guest),
-						before.stage(), before.peak(), before.tuning(), before.revision() + 1, before.issuedTick(), Optional.of(Grant.of(recipient))),
+						before.stage(), before.peak(), before.tuning(), before.revision() + 1, before.issuedTick(), Optional.of(Grant.of(recipient)), before.opal()),
 						Component.literal("transfer preserves progress and updates access"));
 					helper.assertValueEqual(Artifacts.notches(second), notches, Component.literal("physical notches stay intact"));
 					helper.assertValueEqual(Artifacts.memory(second).get("ores_mined"), 150, Component.literal("physical memory stays intact"));
