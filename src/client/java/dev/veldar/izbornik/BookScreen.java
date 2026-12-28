@@ -26,6 +26,8 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private static final int WIDTH = 390;
 	private static final int HEIGHT = 240;
 	private static final float MAX_SCALE = 1.15f;
+	private static final float WIDE_MAX_SCALE = 1.35f;
+	private static final int SIDE_MARGIN = 8;
 	private static final int INK = 0xff39271d;
 	private static final int FADED_INK = 0xff755337;
 	private static final int BRASS = 0xffab8050;
@@ -49,6 +51,9 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	private static final Identifier TABLE_PLATE = Veldar.id("izbornik/research_table");
 
 	private final BookAnimation animation = new BookAnimation();
+	private final BookFriend friend = new BookFriend();
+	private ScreenRectangle friendFrame = ScreenRectangle.empty();
+	private int subtitleWidth;
 	private int selected;
 	private int branch;
 	private int variant;
@@ -78,12 +83,30 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		select(17);
 	}
 
+	public static void registerFriendPortrait() {
+		BookFriend.register();
+	}
+
 	@Override
 	protected void init() {
 		super.init();
-		scale = Math.min(MAX_SCALE, Math.min((width - 4f) / WIDTH, (height - 4f) / HEIGHT));
-		originX = Math.round((width - WIDTH * scale) / 2);
+		float fit = Math.min((width - 4f) / WIDTH, (height - 4f) / HEIGHT);
+		int wideBookSpace = width - BookFriend.WIDE_FRAME - BookFriend.GAP - 2 * SIDE_MARGIN;
+		boolean compact = wideBookSpace < Math.round(WIDTH * Math.min(MAX_SCALE, fit))
+			|| height < BookFriend.WIDE_FRAME + BookFriend.GAP + BookFriend.dialogueHeight(font, BookFriend.WIDE_FRAME) + 2 * SIDE_MARGIN;
+		int size = compact ? BookFriend.COMPACT_FRAME : BookFriend.WIDE_FRAME;
+		subtitleWidth = compact ? BookFriend.COMPACT_COLUMN : BookFriend.WIDE_FRAME;
+		int dialogueHeight = BookFriend.dialogueHeight(font, subtitleWidth);
+		size = Math.min(size, Math.max(12, height - dialogueHeight - BookFriend.GAP - 4));
+		int column = subtitleWidth + BookFriend.GAP;
+		int available = width - column - 2 * SIDE_MARGIN;
+		scale = Math.min(compact ? MAX_SCALE : WIDE_MAX_SCALE, Math.min(fit, available / (float) WIDTH));
+		int bookWidth = Math.round(WIDTH * scale);
+		originX = Math.round((width - bookWidth - column) / 2f);
 		originY = Math.round((height - HEIGHT * scale) / 2);
+		int frameX = originX + bookWidth + BookFriend.GAP + (subtitleWidth - size) / 2;
+		int frameY = Math.max(2, Math.min(originY, height - size - BookFriend.GAP - dialogueHeight - 2));
+		friendFrame = new ScreenRectangle(frameX, frameY, size, size);
 	}
 
 	public float screenX(float x) {
@@ -92,6 +115,18 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 
 	public float screenY(float y) {
 		return originY + y * scale;
+	}
+
+	public ScreenRectangle friendPortrait() {
+		return animation.readable() ? friendFrame : ScreenRectangle.empty();
+	}
+
+	public @Nullable Component friendSubtitle() {
+		return friend.subtitle();
+	}
+
+	public ScreenRectangle friendDialogue() {
+		return animation.readable() ? friend.dialogueBounds(font, friendFrame, subtitleWidth) : ScreenRectangle.empty();
 	}
 
 	public int selectedNode() {
@@ -175,6 +210,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	protected void containerTick() {
 		animation.tick();
 		ticks++;
+		friend.tick(minecraft, ticks, animation);
 		if (seenEncounter != menu.sensitive()) {
 			seenEncounter = menu.sensitive();
 			select(visible(selected) ? selected : 110);
@@ -190,9 +226,16 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	public void onClose() {
 		if (closing) return;
 		closing = true;
+		friend.stop(minecraft);
 		dragging = false;
 		animation.close();
 		if (minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, BookMenu.BEGIN_CLOSE);
+	}
+
+	@Override
+	public void removed() {
+		friend.stop(minecraft);
+		super.removed();
 	}
 
 	@Override
@@ -212,6 +255,8 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 		if (article) drawArticle(graphics, x, y);
 		else drawAtlas(graphics, x, y, 0, WIDTH);
 		pose.popMatrix();
+		friend.draw(graphics, font, friendFrame, subtitleWidth, mouseX, mouseY, ticks + delta,
+			animation.turnGlance(), animation.openingAge(), readyForInput());
 		if (readyForInput()) {
 			Component tooltip = article ? articleTooltip(x, y) : atlasTooltip(x, y);
 			if (tooltip != null) graphics.setTooltipForNextFrame(tooltip, mouseX, mouseY);
@@ -691,6 +736,10 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		if (!readyForInput()) return true;
 		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
+		if (friendFrame.containsPoint((int) Math.floor(event.x()), (int) Math.floor(event.y()))) {
+			friend.invite(minecraft, ticks, animation);
+			return true;
+		}
 		int x = localX(event.x());
 		int y = localY(event.y());
 		int cx = 290;

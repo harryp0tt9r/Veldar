@@ -42,6 +42,7 @@ public class VeldarClient implements ClientModInitializer {
 		MenuScreens.register(CraftingStations.WORKBENCH_MENU, WorkbenchScreen::new);
 		MenuScreens.register(Izbornik.TABLE_MENU, ResearchTableScreen::new);
 		MenuScreens.register(Izbornik.BOOK_MENU, BookScreen::new);
+		BookScreen.registerFriendPortrait();
 		InfusionTooltip.register();
 		VoidTerrainModels.register();
 		ObeliskRenderer.registerOutline();

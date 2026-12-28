@@ -353,6 +353,8 @@
 			"veldar:iron/transfer"
 		]
 	},
+	"izbornik.friend.greeting.ru_ru": { "sounds": [] },
+	"izbornik.friend.invitation.ru_ru": { "sounds": [] },
 	"memory.rise": {
 		"sounds": [
 			"veldar:memory/rise"

@@ -51,8 +51,18 @@ final class BookAnimation {
 		return opened >= 0 && closed < 0 && now() - opened >= OPEN;
 	}
 
+	float openingAge() {
+		return Math.max(0, now() - opened - OPEN);
+	}
+
 	boolean turning() {
 		return turned >= 0 && now() - turned < TURN;
+	}
+
+	float turnGlance() {
+		if (!turning()) return 0;
+		float lift = (float) Math.sin(Math.PI * fraction(now() - turned, TURN));
+		return lift * lift;
 	}
 
 	boolean finished() {

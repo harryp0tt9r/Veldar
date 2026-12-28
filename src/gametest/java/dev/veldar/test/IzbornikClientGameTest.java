@@ -126,6 +126,8 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
 		});
 		c.waitForScreen(BookScreen.class);
+		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).friendPortrait().width() == 0),
+			"Friend is hidden during the opening animation");
 		bookClick(c, 282, 62);
 		c.waitTicks(4);
 		shot(c, "cover");
@@ -143,6 +145,20 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		}), "opening ignores clicks on the hidden map");
 		int voice = c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).getMenu().personality());
 		checkBookLayout(c, false);
+		checkFriendLayout(c, true);
+		expectFriendLine(c, "greeting");
+		clickFriend(c);
+		expectFriendLine(c, "greeting");
+		c.waitTicks(10);
+		shot(c, "friend_compact_map");
+		c.runOnClient(mc -> mc.options.guiScale().set(2));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
+		checkFriendLayout(c, false);
+		expectFriendLine(c, "greeting");
+		shot(c, "friend_wide_map");
+		c.runOnClient(mc -> mc.options.guiScale().set(3));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
+		checkFriendLayout(c, true);
 		shot(c, "map");
 		c.runOnClient(mc -> {
 			var screen = (BookScreen) mc.gui.screen();
@@ -184,6 +200,11 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		bookClick(c, 355, 29);
 		c.waitFor(mc -> ((BookScreen)mc.gui.screen()).getMenu().bookmark() == 7, 60);
 		shot(c, "recipe");
+		c.waitFor(mc -> ((BookScreen) mc.gui.screen()).friendSubtitle() == null, 120);
+		clickFriend(c);
+		expectFriendLine(c, "invitation");
+		c.waitTicks(10);
+		shot(c, "friend_compact_spread");
 		bookClick(c, 28, 28);
 		check(c.computeOnClient(mc -> mc.gui.screen() instanceof BookScreen b && !b.showingArticle() && b.readyForInput()),
 			"back button restores the map immediately");
@@ -227,7 +248,19 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		c.waitFor(mc -> BookMenu.reading(mc.player), 12);
 		c.waitTicks(17);
 		shot(c, "observer");
-		c.runOnClient(mc -> mc.gui.screen().onClose());
+		c.waitFor(mc -> ((BookScreen) mc.gui.screen()).readyForInput(), 40);
+		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).friendSubtitle() == null),
+			"Friend greets only once per connection");
+		c.waitTicks(11);
+		shot(c, "friend_reopen");
+		clickFriend(c);
+		expectFriendLine(c, "invitation");
+		c.runOnClient(mc -> {
+			var book = (BookScreen) mc.gui.screen();
+			book.onClose();
+			check(book.friendSubtitle() == null && book.friendPortrait().width() == 0 && book.friendDialogue().width() == 0,
+				"closing the book immediately clears the dialogue and portrait");
+		});
 		c.waitFor(mc -> mc.gui.screen() == null, 30);
 		c.runOnClient(mc -> {
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
@@ -256,6 +289,21 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		expectEntry(c, 18, true);
 		c.waitTicks(19);
 		shot(c, "enlarged_study_table_article");
+		clickFriend(c);
+		expectFriendLine(c, "invitation");
+		c.waitTicks(10);
+		shot(c, "friend_wide_spread");
+		c.getInput().resizeWindow(900, 720);
+		checkFriendLayout(c, true);
+		expectFriendLine(c, "invitation");
+		expectEntry(c, 18, true);
+		c.getInput().resizeWindow(640, 480);
+		checkFriendLayout(c, true);
+		expectFriendLine(c, "invitation");
+		shot(c, "friend_tight_spread");
+		c.getInput().resizeWindow(1280, 720);
+		checkFriendLayout(c, false);
+		expectFriendLine(c, "invitation");
 		c.runOnClient(mc -> mc.options.guiScale().set(3));
 		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
 		expectEntry(c, 18, true);
@@ -549,6 +597,49 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		c.waitFor(mc -> mc.gui.screen() instanceof BookScreen b && b.selectedNode() == node
 			&& b.showingArticle() == article && b.readyForInput(), 70);
 		c.waitTicks(2);
+	}
+
+	private static void expectFriendLine(ClientGameTestContext c, String key) {
+		var expected = Component.translatable("menu.veldar.izbornik.friend." + key);
+		c.waitFor(mc -> expected.equals(((BookScreen) mc.gui.screen()).friendSubtitle()), 8);
+		check(c.computeOnClient(mc -> {
+			var book = (BookScreen) mc.gui.screen();
+			var frame = book.friendPortrait();
+			var dialogue = book.friendDialogue();
+			var rows = mc.font.split(expected, dialogue.width() - 12);
+			var name = Component.translatable("menu.veldar.izbornik.friend.name");
+			return dialogue.left() > book.screenX(390) && dialogue.right() <= book.width - 2
+				&& dialogue.top() > frame.bottom() && dialogue.bottom() <= book.height - 2
+				&& dialogue.left() + dialogue.right() == frame.left() + frame.right()
+				&& dialogue.height() == 16 + (1 + rows.size()) * mc.font.lineHeight
+				&& mc.font.width(name) <= dialogue.width() - 12
+				&& rows.stream().allMatch(row -> mc.font.width(row) <= dialogue.width() - 12);
+		}), "localized Friend dialogue fits beside the spread: " + key);
+	}
+
+	private static void clickFriend(ClientGameTestContext c) {
+		c.runOnClient(mc -> {
+			var book = (BookScreen) mc.gui.screen();
+			var frame = book.friendPortrait();
+			var event = new MouseButtonEvent(frame.left() + frame.width() / 2, frame.top() + frame.height() / 2,
+				new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+			check(book.mouseClicked(event, false), "clicked Friend");
+			book.mouseReleased(event);
+		});
+	}
+
+	private static void checkFriendLayout(ClientGameTestContext c, boolean compact) {
+		check(c.computeOnClient(mc -> {
+			var book = (BookScreen) mc.gui.screen();
+			var frame = book.friendPortrait();
+			int frameInset = compact ? 8 : 0;
+			float bookWidth = book.screenX(390) - book.screenX(0);
+			return frame.width() == (compact ? 44 : 80) && frame.width() == frame.height()
+				&& frame.top() == book.screenY(0) && frame.top() >= 0 && frame.bottom() <= book.height
+				&& frame.left() - frameInset > book.screenX(390)
+				&& Math.abs(book.screenX(0) - (book.width - frame.right() - frameInset)) <= 1
+				&& (compact ? bookWidth <= 390 * 1.15f : bookWidth > 390 * 1.15f);
+		}), compact ? "compact portrait fits to the right of the spread" : "enlarged spread and portrait are centered together");
 	}
 
 	private static void checkBookLayout(ClientGameTestContext c, boolean enlarged) {
