@@ -1,7 +1,9 @@
 package dev.veldar.crucible;
 
+import java.util.List;
 import java.util.Map;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 
@@ -28,21 +30,27 @@ public final class CrucibleVisuals {
 	}
 
 	public static int sendOfferingBeams(CrucibleBlockEntity crucible, ServerLevel level) {
-		int beams = 0;
+		BlockPos centre = crucible.getBlockPos();
 		Mote dust = Mote.Shape.FACET.of(masterColour(crucible), 0.45F);
-		for (CrucibleBlockEntity.PedestalAt at : crucible.pedestals(level)) {
-			if (at.pedestal().getItem().isEmpty()) continue;
-			double dx = at.direction().getStepX();
-			double dz = at.direction().getStepZ();
-			double centreX = crucible.getBlockPos().getX() + 0.5;
-			double centreZ = crucible.getBlockPos().getZ() + 0.5;
-			double startX = at.pos().getX() + 0.5 + dx * 0.28;
-			double startZ = at.pos().getZ() + 0.5 + dz * 0.28;
-			double endX = centreX + dx * 0.68;
-			double endZ = centreZ + dz * 0.68;
+		ArtifactData data = Artifacts.data(crucible.getItem());
+		List<PedestalBlockEntity> pedestals = data != null && data.master().isPresent() && data.stage() <= 2
+			? CrucibleStructure.findPedestals(level, centre, CrucibleLayout.LARGE)
+			: List.of();
+		if (pedestals.isEmpty()) pedestals = crucible.pedestals(level).stream().map(CrucibleBlockEntity.PedestalAt::pedestal).toList();
+		int beams = 0;
+		for (var pedestal : pedestals) {
+			if (pedestal.getItem().isEmpty()) continue;
+			BlockPos pos = pedestal.getBlockPos();
+			double distance = Math.sqrt(centre.distSqr(pos));
+			double dx = (pos.getX() - centre.getX()) / distance;
+			double dz = (pos.getZ() - centre.getZ()) / distance;
+			double startX = pos.getX() + 0.5 + dx * 0.28;
+			double startZ = pos.getZ() + 0.5 + dz * 0.28;
+			double endX = centre.getX() + 0.5 + dx * 0.68;
+			double endZ = centre.getZ() + 0.5 + dz * 0.68;
 			for (int step = 0; step < 5; step++) {
 				double t = step / 4.0;
-				double y = crucible.getBlockPos().getY() + 1.65 + Math.sin(t * Math.PI) * 0.18;
+				double y = centre.getY() + 1.65 + Math.sin(t * Math.PI) * 0.18;
 				level.sendParticles(dust, startX + (endX - startX) * t, y, startZ + (endZ - startZ) * t,
 					1, 0, 0, 0, 0);
 			}

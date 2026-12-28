@@ -41,6 +41,7 @@ import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.VeldarSeason;
 import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
@@ -232,8 +233,6 @@ public final class CrucibleIntegrationGameTest {
 		BlockPos far = ObeliskTestUtil.far(71);
 		ChunkPos chunk = ChunkPos.containing(far);
 		BlockPos centre = new BlockPos(chunk.getMinBlockX() + 8, far.getY(), chunk.getMinBlockZ() + 8);
-		List<net.minecraft.core.Direction> directions = List.of(net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.EAST,
-			net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.WEST);
 		level.getChunk(chunk.x(), chunk.z());
 		level.setChunkForced(chunk.x(), chunk.z(), true);
 		level.setBlock(centre, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
@@ -253,13 +252,17 @@ public final class CrucibleIntegrationGameTest {
 			new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(cost.item()).orElseThrow().value(),
 				cost.count() + 2)).toList();
 		original.setStock(owner.getUUID(), stock);
-		List<PedestalBlockEntity> originalPedestals = new java.util.ArrayList<>(4);
-		for (var direction : directions) {
-			BlockPos pos = centre.relative(direction, 2);
+		for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
+			BlockPos pos = centre.offset(offset);
 			level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
 			level.setBlock(pos, VeldarBlocks.PEDESTAL.defaultBlockState(), 3);
+		}
+		List<PedestalBlockEntity> originalPedestals = new java.util.ArrayList<>(4);
+		var offeringPositions = CrucibleLayout.SMALL.pedestals();
+		for (int i = 0; i < offeringPositions.size(); i++) {
+			BlockPos pos = centre.offset(offeringPositions.get(i));
 			PedestalBlockEntity pedestal = (PedestalBlockEntity) level.getBlockEntity(pos);
-			var requirement = step.requirement(direction);
+			var requirement = step.requirements().get(i);
 			owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, shippedStack(requirement, owner));
 			var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
 				net.minecraft.core.Direction.UP, pos, false);
@@ -274,7 +277,8 @@ public final class CrucibleIntegrationGameTest {
 		dev.veldar.mana.ManaService.set(owner, 3000);
 		helper.assertTrue(dev.veldar.rite.crucible.CrucibleRiteService.start(owner, original), "active rite starts in isolated chunk");
 		for (int i = 0; i < 25; i++) dev.veldar.rite.crucible.CrucibleRiteService.tick(original);
-		helper.assertTrue(originalPedestals.getFirst().getItemForRender().isEmpty(), "beam display projection is hidden before unload");
+		helper.assertTrue(originalPedestals.stream().allMatch(at -> at.getSmallAnimation() != null),
+			"each occupied pedestal has a live transient projection before unload");
 		CompoundTag savedCrucible = original.saveWithFullMetadata(TestUtil.regs(helper));
 		List<CompoundTag> savedPedestals = originalPedestals.stream().map(p -> p.saveWithFullMetadata(TestUtil.regs(helper))).toList();
 		level.getChunkSource().save(true);
@@ -296,19 +300,21 @@ public final class CrucibleIntegrationGameTest {
 				level.setChunkForced(chunk.x(), chunk.z(), true);
 				CrucibleBlockEntity loaded = (CrucibleBlockEntity) level.getBlockEntity(centre);
 				helper.assertTrue(loaded != original, "reload creates a fresh crucible");
+				helper.assertTrue(loaded.getSmallAnimation() == null, "reload clears the centre projection");
 				helper.assertValueEqual(loaded.saveWithFullMetadata(TestUtil.regs(helper)), savedCrucible,
 					Component.literal("centre stack and shard stock survive exactly once"));
 				helper.assertTrue(ItemStack.matches(centreBeforeUnload, loaded.getItemForRender()), "centre is visible after reload");
 				for (int i = 0; i < 4; i++) {
-					PedestalBlockEntity loadedPedestal = (PedestalBlockEntity) level.getBlockEntity(centre.relative(directions.get(i), 2));
+					PedestalBlockEntity loadedPedestal = (PedestalBlockEntity) level.getBlockEntity(centre.offset(offeringPositions.get(i)));
 					helper.assertTrue(loadedPedestal != originalPedestals.get(i), "reload creates a fresh used pedestal");
 					helper.assertValueEqual(loadedPedestal.saveWithFullMetadata(TestUtil.regs(helper)), savedPedestals.get(i),
 						Component.literal("offering stack survives exactly once"));
+					helper.assertTrue(loadedPedestal.getSmallAnimation() == null, "reload clears the offering projection");
 					helper.assertTrue(ItemStack.matches(loadedPedestal.getItem(), loadedPedestal.getItemForRender()),
 						"no hidden display state survives reload");
 				}
 				helper.assertTrue(dev.veldar.rite.crucible.CrucibleRiteService.state(level, centre).isEmpty(), "no rite resumes after reload");
-				for (int i = 0; i < 200; i++) dev.veldar.rite.crucible.CrucibleRiteService.tick(loaded);
+				for (int i = 0; i < 320; i++) dev.veldar.rite.crucible.CrucibleRiteService.tick(loaded);
 				helper.assertValueEqual(TestUtil.registry(helper).entry(master).stage(), 1, Component.literal("no resumed promotion"));
 				helper.assertValueEqual(dev.veldar.mana.ManaService.centi(owner), 3000, Component.literal("no resumed payment"));
 				List<ItemStack> loadedStock = loaded.getStock(owner.getUUID());

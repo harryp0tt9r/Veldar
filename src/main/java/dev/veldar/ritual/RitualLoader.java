@@ -51,6 +51,7 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 	private static final RitualRequirement MEMORY = new RitualRequirement(Veldar.id("risen_ash"), 2, false, false);
 	private static final Identifier BOOK = BuiltInRegistries.ITEM.getKey(Items.WRITTEN_BOOK);
 	private static final RitualRequirement TEAR = new RitualRequirement(Veldar.id("tear"), 1, false, false);
+	private static final Set<String> LEGACY_FIELDS = Set.of("reserve_gate", "mana_percent");
 	private static final Map<Identifier, RitualRequirement> THIRD_GIFTS = Map.of(
 		Veldar.id("iron_heart"), gift(Items.TOTEM_OF_UNDYING, 1, false),
 		Veldar.id("night_hag"), gift(Items.ECHO_SHARD, 2, false),
@@ -118,6 +119,7 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 				DataResult<RitualStep> decoded = RitualStep.CODEC.parse(ops, json);
 				Optional<RitualStep> step = decoded.result();
 				if (decoded.error().isEmpty() && step.isPresent()) {
+					checkLegacyPrice(file, json.getAsJsonObject(), step.orElseThrow(), errors);
 					steps.put(id, step.orElseThrow());
 				} else {
 					errors.add(file + ": " + decoded.error().orElseThrow().message());
@@ -158,11 +160,6 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 	private static void validate(Identifier file, RitualStep step, Map<Identifier, RitualStep> next,
 			List<String> errors) {
 		boolean third = step.step() == 3;
-		if ((!third && step.step() != 2) || step.reserveGate() != (third ? 60 : 30)
-			|| step.manaPercent() != (third ? 50 : 35)) {
-			errors.add(file + ": неверная ступень, ворота или доля эфира");
-			return;
-		}
 		if (Masters.byId(step.master()).isEmpty()) {
 			errors.add(file + ": неизвестный мастер " + step.master());
 			return;
@@ -173,7 +170,7 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 			return;
 		}
 		if (!validateShards(file, step, errors)) return;
-		for (RitualRequirement requirement : List.of(step.gift(), step.alloy(), step.memory(), step.hand())) {
+		for (RitualRequirement requirement : step.requirements()) {
 			if (!BuiltInRegistries.ITEM.containsKey(requirement.item())) {
 				errors.add(file + ": неизвестный предмет " + requirement.item());
 				return;
@@ -197,8 +194,8 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 		RitualRequirement expectedMemory = third ? TEAR : MEMORY;
 		if (!third && step.memory().equals(LEGACY_MEMORY)) {
 			// Older data packs keep their other settings and use the current offering.
-			step = new RitualStep(step.master(), step.step(), step.reserveGate(), step.manaPercent(),
-				step.shardsEnabled(), step.shards(), step.gift(), step.alloy(), MEMORY, step.hand());
+			step = new RitualStep(step.master(), step.step(), step.shardsEnabled(), step.shards(),
+				step.gift(), step.alloy(), MEMORY, step.hand());
 		}
 		if (!step.memory().equals(expectedMemory)) {
 			errors.add(file + ": Память требует " + expectedMemory.item() + " x" + expectedMemory.count());
@@ -242,7 +239,9 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 
 	private static void checkFields(Identifier file, JsonObject object, Set<String> allowed, String path, List<String> errors) {
 		for (String key : object.keySet()) {
-			if (!allowed.contains(key)) errors.add(file + ": неизвестное поле " + path + key);
+			if (!allowed.contains(key) && !(path.isEmpty() && LEGACY_FIELDS.contains(key))) {
+				errors.add(file + ": неизвестное поле " + path + key);
+			}
 		}
 		if (!path.isEmpty()) return;
 		if (object.has("shards")) checkShardFields(file, object.get("shards"), errors);
@@ -250,6 +249,16 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 			if (object.get(key) instanceof JsonObject requirement) {
 				checkFields(file, requirement, RitualRequirement.FIELDS, key + ".", errors);
 			}
+		}
+	}
+
+	private static void checkLegacyPrice(Identifier file, JsonObject object, RitualStep step, List<String> errors) {
+		if (!object.has("reserve_gate") && !object.has("mana_percent")) return;
+		JsonElement gate = object.get("reserve_gate");
+		JsonElement percent = object.get("mana_percent");
+		if (!isInteger(gate) || gate.getAsInt() != step.reserveGate()
+			|| !isInteger(percent) || percent.getAsInt() != (step.step() == 3 ? 50 : 35)) {
+			errors.add(file + ": неверные исторические значения reserve_gate и mana_percent");
 		}
 	}
 

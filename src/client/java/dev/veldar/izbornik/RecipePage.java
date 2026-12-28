@@ -18,6 +18,7 @@ import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
 import dev.veldar.crafting.StationCrystalColors;
+import dev.veldar.client.ClientMana;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.izbornik.Diagram.Cell;
@@ -138,7 +139,8 @@ final class RecipePage {
 	}
 
 	private void crucible(Diagram.Crucible recipe) {
-		int cy = 125;
+		boolean promotion = recipe.result().count() == 0;
+		int cy = promotion ? 119 : 125;
 		int step = 21;
 		for (var offset : recipe.layout().pedestals()) {
 			int dx = step * offset.getX(), dy = step * offset.getZ();
@@ -159,12 +161,25 @@ final class RecipePage {
 		item(recipe.center(), CX, cy - 3, 16);
 		icon(new Cell(VeldarItems.CRUCIBLE, 1), CX, cy + 8, 12);
 		int resultX = CX + 64;
-		Component resultLabel = label("result");
-		text(resultLabel, resultX - font.width(resultLabel) / 2, 97, INK);
-		slot(resultX, 116, 9, BLUE, PALE);
-		item(recipe.result(), resultX, 116, 15);
+		if (!promotion) {
+			Component resultLabel = label("result");
+			text(resultLabel, resultX - font.width(resultLabel) / 2, 97, INK);
+			slot(resultX, 116, 9, BLUE, PALE);
+			item(recipe.result(), resultX, 116, 15);
+		}
+		if (!recipe.stock().isEmpty()) {
+			int stockX = CX - 68;
+			Component stockLabel = label("stock");
+			text(stockLabel, stockX - font.width(stockLabel) / 2, 87, INK);
+			for (int i = 0; i < recipe.stock().size(); i++) item(recipe.stock().get(i), stockX, 106 + 20 * i, 16);
+		}
 		var cost = Component.translatable("veldar.izbornik.rite.diagram.ether_units", recipe.etherCost(), recipe.minimumReserve());
-		text(cost, CX - font.width(cost) / 2, 188, INK);
+		text(cost, CX - font.width(cost) / 2, promotion ? 176 : 188, INK);
+		ClientMana.View mana = ClientMana.get();
+		if (promotion && mana != null) {
+			var current = Component.translatable("veldar.izbornik.rite.diagram.current_ether", mana.units(), mana.maxUnits());
+			text(current, CX - font.width(current) / 2, 188, BLUE);
+		}
 	}
 
 	private void arc(int dx, int dy, int cy, int radius) {

@@ -34,6 +34,7 @@ import dev.veldar.izbornik.Izbornik;
 import dev.veldar.izbornik.Knowledge;
 import dev.veldar.izbornik.Journal;
 import dev.veldar.izbornik.ResearchTableScreen;
+import dev.veldar.item.VeldarItems;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class IzbornikClientGameTest implements FabricClientGameTest {
@@ -509,8 +510,26 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 75), "second small rite");
 		shot(c, "small_rite_single");
 		openFromMap(c, 60);
+		check(c.computeOnClient(mc -> {
+			var masters = Journal.variants(60);
+			return masters.size() == 10 && masters.stream().allMatch(entry -> {
+				var second = (Diagram.Crucible) entry.diagrams().getFirst();
+				var third = (Diagram.Crucible) entry.diagrams().get(1);
+				return second.layout() == CrucibleLayout.LARGE && third.layout() == CrucibleLayout.LARGE
+					&& second.offerings().size() == 4 && third.offerings().size() == 4
+					&& second.center().choices().contains(entry.icon()) && third.center().choices().contains(entry.icon())
+					&& second.etherCost() == 12 && second.minimumReserve() == 30
+					&& third.etherCost() == 30 && third.minimumReserve() == 60
+					&& second.stock().size() == 2 && second.stock().stream().allMatch(cell -> cell.count() == 8)
+					&& third.stock().size() == 3 && third.stock().stream().allMatch(cell -> cell.count() == 12)
+					&& third.offerings().values().stream().anyMatch(cell -> cell.count() == 1 && cell.choices().contains(VeldarItems.TEAR))
+					&& third.notes().stream().anyMatch(note -> note.getString().contains("Складень"));
+			});
+		}), "all twenty promotion pages show the large layout, fixed requirements, personal stock and the Folder source of the Tear");
 		c.runOnClient(mc -> mc.options.guiScale().set(3));
 		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
+		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
+			&& scheme.layout() == CrucibleLayout.LARGE && scheme.etherCost() == 12), "the first promotion page opens with its large layout");
 		hoverBook(c, 195, 120);
 		shot(c, "iron_heart_stage_two");
 		c.runOnClient(mc -> mc.options.guiScale().set(2));
@@ -521,7 +540,11 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		for (int i = 1; i <= 4; i++) {
 			bookClick(c, 324, 209);
 			expectEntry(c, 60, true);
-			if (i == 2) shot(c, "master_stage_three");
+			if (i == 2) {
+				check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
+					&& scheme.layout() == CrucibleLayout.LARGE && scheme.etherCost() == 30), "the second promotion page opens with its large layout");
+				shot(c, "master_stage_three");
+			}
 			if (i == 4) shot(c, "master_second_tuning");
 		}
 		bookClick(c, 65, 195);

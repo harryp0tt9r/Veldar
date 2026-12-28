@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,7 +32,8 @@ import dev.veldar.rite.crucible.CrucibleRiteCatalog.Definition;
 import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SecondTuning;
 import dev.veldar.rite.crucible.ThirdStageAdditions;
-import dev.veldar.ritual.RitualRequirement;
+import dev.veldar.ritual.RitualShardCost;
+import dev.veldar.ritual.RitualStep;
 
 /** The book describes the built-in data. Datapacks can replace the server's ritual table. */
 public final class RiteEntries {
@@ -88,9 +90,9 @@ public final class RiteEntries {
 			new BlockPos(0, 0, 2), new Cell(item(costs.get(1).getAsString()), 1));
 		int ether = data.get("ether_cost").getAsInt();
 		int reserve = data.get("minimum_reserve").getAsInt();
-		var small = new Diagram.Crucible(line("diagram.small"), CrucibleLayout.SMALL, center, offerings, ether, reserve,
+		var small = new Diagram.Crucible(line("diagram.small"), CrucibleLayout.SMALL, center, offerings, List.of(), ether, reserve,
 			result, List.of());
-		var large = new Diagram.Crucible(line("diagram.large"), CrucibleLayout.LARGE, center, offerings, ether, reserve,
+		var large = new Diagram.Crucible(line("diagram.large"), CrucibleLayout.LARGE, center, offerings, List.of(), ether, reserve,
 			result, List.of(line("diagram.run"), line("diagram.symmetry"), line("diagram.corners")));
 		return new Entry(50, 3, VeldarItems.CRUCIBLE, line("50.title"), List.of(line("50.0"), line("50.1")),
 			List.of(10, 51, 52, 74), 0, -1, List.of(CraftEntries.pedestal(), small, large));
@@ -201,19 +203,19 @@ public final class RiteEntries {
 	}
 
 	private static Diagram promotion(String file, String title, List<Component> lines, List<Integer> links) {
-		JsonObject definition = resource(file);
+		var definition = RitualStep.CODEC.parse(JsonOps.INSTANCE, resource(file)).getOrThrow();
 		var notes = new ArrayList<Component>();
-		var reserve = new ArrayList<Cell>();
-		var offerings = new EnumMap<Direction, Cell>(Direction.class);
-		int percent = definition.get("mana_percent").getAsInt();
-		var instruction = line(title, definition.get("reserve_gate").getAsInt(), percent);
+		var stock = new ArrayList<Cell>();
+		var offerings = new HashMap<BlockPos, Cell>();
+		var instruction = line(title, definition.reserveGate(), definition.etherCost());
 		notes.add(instruction);
+		notes.add(line("diagram.promotion_placement"));
 		lines.add(instruction);
-		for (var shard : definition.getAsJsonArray("shards")) {
-			JsonObject cost = shard.getAsJsonObject();
-			String itemId = cost.get("item").getAsString();
-			lines.add(line("master.shard", cost.get("count").getAsInt(), item(itemId).getDefaultInstance().getHoverName()));
-			if (definition.get("shards_enabled").getAsBoolean()) reserve.add(new Cell(item(itemId), cost.get("count").getAsInt()));
+		List<RitualShardCost> shards = definition.shardsEnabled() ? definition.shards() : List.of();
+		for (var cost : shards) {
+			String itemId = cost.item().toString();
+			lines.add(line("master.shard", cost.count(), name(itemId)));
+			stock.add(new Cell(item(itemId), cost.count()));
 			links.add(switch (itemId) {
 				case "veldar:rock_crystal_shard" -> 11;
 				case "veldar:morion_shard" -> 12;
@@ -223,9 +225,13 @@ public final class RiteEntries {
 				default -> throw new IllegalStateException("Unknown ritual shard " + itemId);
 			});
 		}
-		var roles = Map.of("gift", Direction.NORTH, "alloy", Direction.EAST, "memory", Direction.SOUTH, "hand", Direction.WEST);
-		for (String role : List.of("gift", "alloy", "memory", "hand")) {
-			var cost = RitualRequirement.CODEC.parse(JsonOps.INSTANCE, definition.get(role)).getOrThrow();
+		// The drawing shows two opposite pairs as an example of a balanced placement.
+		var positions = CrucibleLayout.SMALL.pedestals();
+		var roles = List.of("gift", "alloy", "memory", "hand");
+		var requirements = definition.requirements();
+		for (int i = 0; i < requirements.size(); i++) {
+			String role = roles.get(i);
+			var cost = requirements.get(i);
 			Item ingredient = item(cost.item().toString());
 			Component hint;
 			if (cost.ominous()) hint = line("master.ominous");
@@ -234,11 +240,12 @@ public final class RiteEntries {
 			else hint = line("master." + role, cost.count(), ingredient.getDefaultInstance().getHoverName());
 			lines.add(hint);
 			if (cost.signedByOwner() || cost.ominous() || cost.weakness() || cost.poison()) notes.add(hint);
-			offerings.put(roles.get(role), new Cell(List.of(ingredient), cost.count(), hint, cost));
+			offerings.put(positions.get(i), new Cell(List.of(ingredient), cost.count(), hint, cost));
 		}
-		int step = definition.get("step").getAsInt();
-		return new Diagram.Rite(line("diagram.promotion", step - 1, step), false,
-			new Cell(item(definition.get("master").getAsString()), 1), offerings, reserve, percent, Cell.EMPTY, notes);
+		int step = definition.step();
+		return new Diagram.Crucible(line("diagram.promotion", step - 1, step), CrucibleLayout.LARGE,
+			new Cell(item(definition.master().toString()), 1), offerings, stock, definition.etherCost(),
+			definition.reserveGate(), Cell.EMPTY, notes);
 	}
 
 	private static Item item(String id) {

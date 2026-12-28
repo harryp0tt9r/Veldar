@@ -28,26 +28,30 @@ public final class CrucibleRiteCatalog {
 		}
 	}
 
-	public record Definition(Identifier master, int requiredStage, int reserveGate, int manaPercent,
+	public record Definition(Identifier master, int requiredStage, int reserveGate, int etherCost, int manaPercent,
 			List<RitualShardCost> shards, Map<Direction, Offering> offerings, @org.jspecify.annotations.Nullable Identifier tuning) {
 		public Definition {
 			shards = List.copyOf(shards);
 			offerings = Map.copyOf(offerings);
 		}
-		public Definition(Identifier master, int reserveGate, int manaPercent, List<RitualShardCost> shards,
+		public Definition(Identifier master, int reserveGate, int etherCost, List<RitualShardCost> shards,
 				List<Offering> offerings) {
-			this(master, 1, reserveGate, manaPercent, shards, Map.of(
+			this(master, 1, reserveGate, etherCost, 0, shards, Map.of(
 				Direction.NORTH, offerings.get(0), Direction.EAST, offerings.get(1),
 				Direction.SOUTH, offerings.get(2), Direction.WEST, offerings.get(3)), null);
 		}
 
+		Definition(Identifier master, int requiredStage, int reserveGate, int manaPercent,
+				List<RitualShardCost> shards, Map<Direction, Offering> offerings, Identifier tuning) {
+			this(master, requiredStage, reserveGate, 0, manaPercent, shards, offerings, tuning);
+		}
+
 		public int price(int reserve) {
-			int cost = Math.ceilDiv(manaPercent * reserve, 100);
-			return tuning == null ? Math.max(3, cost) : cost;
+			return tuning == null ? etherCost : Math.ceilDiv(manaPercent * reserve, 100);
 		}
 
 		private static Definition of(RitualStep step) {
-			return new Definition(step.master(), step.step() - 1, step.reserveGate(), step.manaPercent(),
+			return new Definition(step.master(), step.step() - 1, step.reserveGate(), step.etherCost(), 0,
 				step.shardsEnabled() ? step.shards() : List.of(), Map.of(
 					Direction.NORTH, Offering.of(step.gift()), Direction.EAST, Offering.of(step.alloy()),
 					Direction.SOUTH, Offering.of(step.memory()), Direction.WEST, Offering.of(step.hand())), null);

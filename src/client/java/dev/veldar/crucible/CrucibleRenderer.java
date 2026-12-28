@@ -60,16 +60,17 @@ public final class CrucibleRenderer implements BlockEntityRenderer<CrucibleBlock
 			level.getBrightness(LightLayer.SKY, above));
 		SmallCrucibleAnimation small = entity.getSmallAnimation();
 		double progress = small == null ? -1 : small.progress(level.getGameTime(), partialTicks);
-		state.smallProgress = progress;
+		double effectsProgress = small == null ? -1 : small.effectsProgress(progress);
+		state.smallProgress = effectsProgress;
 		CrucibleFloor.extract(level, pos, state, small);
 		state.itemRise = CrucibleItemPose.centerRise(progress, entity.getRiteRise());
 		state.itemAnchor = CrucibleItemPose.center(progress, entity.getRiteRise());
 		state.itemRotation = CrucibleItemPose.centerYaw(progress);
 		boolean legacyLit = small == null && CrucibleLighting.isLit(entity.getBlockState());
-		float glow = legacyLit ? 0.75F : SmallCrucibleEffects.centerRune(progress);
+		float glow = legacyLit ? 0.75F : SmallCrucibleEffects.centerRune(effectsProgress);
 		state.runeBrightness = CrucibleRunes.CENTER.interpolate(entity, small != null || legacyLit,
 			level.getGameTime() + (double) partialTicks, glow);
-		state.wellBrightness = legacyLit ? state.runeBrightness * 0.6F : SmallCrucibleEffects.wellBrightness(progress);
+		state.wellBrightness = legacyLit ? state.runeBrightness * 0.6F : SmallCrucibleEffects.wellBrightness(effectsProgress);
 		state.particleDetail = 0;
 		state.particleAnimation = null;
 		if (small != null && progress < 1 && cameraPos != null

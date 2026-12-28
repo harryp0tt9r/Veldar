@@ -55,9 +55,10 @@ public sealed interface Diagram {
 		}
 	}
 	record Crucible(Component title, CrucibleLayout layout, Cell center, Map<BlockPos, Cell> offerings,
-			int etherCost, int minimumReserve, Cell result, List<Component> notes) implements Diagram {
+			List<Cell> stock, int etherCost, int minimumReserve, Cell result, List<Component> notes) implements Diagram {
 		public Crucible {
 			offerings = Map.copyOf(offerings);
+			stock = List.copyOf(stock);
 			notes = List.copyOf(notes);
 		}
 	}

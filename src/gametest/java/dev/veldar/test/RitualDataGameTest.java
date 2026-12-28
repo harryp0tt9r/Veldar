@@ -14,7 +14,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -39,6 +38,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
 
 import dev.veldar.master.MasterDef;
+import dev.veldar.rite.crucible.CrucibleRiteCatalog;
 import dev.veldar.master.Masters;
 import dev.veldar.ritual.RitualReloadResult;
 import dev.veldar.ritual.RitualRequirement;
@@ -89,28 +89,28 @@ public class RitualDataGameTest {
 				helper.assertValueEqual(step.gift().item(), Identifier.withDefaultNamespace(gift.item()), Component.literal(def.path() + " gift"));
 				helper.assertValueEqual(step.gift().count(), gift.count(), Component.literal(def.path() + " gift count"));
 				helper.assertValueEqual(step.reserveGate(), 30, Component.literal(def.path() + " gate"));
-				helper.assertValueEqual(step.manaPercent(), 35, Component.literal(def.path() + " percent"));
+				helper.assertValueEqual(step.etherCost(), 12, Component.literal(def.path() + " Ether"));
 				helper.assertTrue(step.shardsEnabled(), def.path() + " shards enabled");
 				helper.assertValueEqual(step.shards(), SHARDS.get(def.path()).stream()
 					.map(kind -> new RitualShardCost(TestUtil.id(kind + "_shard"), 8)).toList(),
 					Component.literal(def.path() + " ordered shard costs"));
 				helper.assertValueEqual(step.alloy().item(), TestUtil.id("veladium_ingot"),
 					Component.literal(def.path() + " veladium alloy"));
-				helper.assertValueEqual(step.requirement(Direction.NORTH), step.gift(), Component.literal(def.path() + " north"));
-				helper.assertValueEqual(step.requirement(Direction.EAST), step.alloy(), Component.literal(def.path() + " east"));
-				helper.assertValueEqual(step.requirement(Direction.SOUTH), step.memory(), Component.literal(def.path() + " south"));
-				helper.assertValueEqual(step.requirement(Direction.WEST), step.hand(), Component.literal(def.path() + " west"));
 				helper.assertValueEqual(step.alloy().count(), 2, Component.literal(def.path() + " alloy"));
 				helper.assertValueEqual(step.memory(), new RitualRequirement(TestUtil.id("risen_ash"), 2, false, false),
 					Component.literal(def.path() + " memory"));
 				helper.assertTrue(step.hand().signedByOwner(), def.path() + " owner book");
-				for (RitualRequirement requirement : step.requirements().values()) {
+				for (RitualRequirement requirement : step.requirements()) {
 					helper.assertTrue(BuiltInRegistries.ITEM.containsKey(requirement.item()), "26.3 item " + requirement.item());
 				}
 			}
-			RitualStep cost = result.table().stage2(Identifier.fromNamespaceAndPath("veldar", "iron_heart")).orElseThrow();
-			helper.assertValueEqual(List.of(cost.manaCost(30), cost.manaCost(32), cost.manaCost(38), cost.manaCost(49)),
-				List.of(11, 12, 14, 18), Component.literal("ceil(0.35R)"));
+			var ironHeart = TestUtil.id("iron_heart");
+			var second = CrucibleRiteCatalog.find(ironHeart, 1).orElseThrow();
+			var third = CrucibleRiteCatalog.find(ironHeart, 2).orElseThrow();
+			for (int reserve : new int[]{30, 38, 60, 61, 90}) {
+				helper.assertValueEqual(second.price(reserve), 12, "cost II remains fixed");
+				helper.assertValueEqual(third.price(reserve), 30, "cost III remains fixed");
+			}
 		} finally {
 			Rituals.restore(before);
 		}
@@ -198,6 +198,8 @@ public class RitualDataGameTest {
 			RitualTable shippedTable = RitualLoader.reloadFrom(server.getResourceManager(), server.registryAccess()).table();
 			JsonObject modern = JsonParser.parseString(shipped("iron_heart")).getAsJsonObject();
 			JsonObject legacy = modern.deepCopy();
+			legacy.addProperty("reserve_gate", 30);
+			legacy.addProperty("mana_percent", 35);
 			legacy.addProperty("shards_enabled", false);
 			legacy.remove("shards");
 			legacy.getAsJsonObject("alloy").addProperty("item", "minecraft:iron_ingot");
@@ -212,6 +214,20 @@ public class RitualDataGameTest {
 			helper.assertValueEqual(step.memory(), new RitualRequirement(TestUtil.id("risen_ash"), 2, false, false),
 				Component.literal("legacy memory uses the current ash offering"));
 			helper.assertValueEqual(loaded.table().steps().size(), shippedTable.steps().size(), Component.literal("complete mixed table"));
+			var oldSecond = CrucibleRiteCatalog.find(TestUtil.id("iron_heart"), 1).orElseThrow();
+			helper.assertValueEqual(oldSecond.price(49), 12, "the historical rate cannot change the II price");
+			JsonObject oldThird = JsonParser.parseString(shipped("iron_heart", 3)).getAsJsonObject();
+			oldThird.addProperty("reserve_gate", 60);
+			oldThird.addProperty("mana_percent", 50);
+			var oldPrices = reloadWithPack(helper, "legacy-stage-three", Map.of(
+				"veldar/ritual/iron_heart_stage_2.json", legacy.toString(),
+				"veldar/ritual/iron_heart_stage_3.json", oldThird.toString()), true);
+			helper.assertTrue(oldPrices.published(), "both historical price entries can still be loaded");
+			var oldThirdPrice = CrucibleRiteCatalog.find(TestUtil.id("iron_heart"), 2).orElseThrow();
+			helper.assertValueEqual(oldThirdPrice.price(65), 30, "the historical rate cannot change the III price");
+			oldThird.remove("mana_percent");
+			assertRejected(helper, reloadWithPack(helper, "partial-legacy-price", Map.of(
+				"veldar/ritual/iron_heart_stage_3.json", oldThird.toString()), true), oldPrices.table(), "incomplete historical price");
 
 			JsonObject disabled = modern.deepCopy();
 			disabled.addProperty("shards_enabled", false);
@@ -338,8 +354,12 @@ public class RitualDataGameTest {
 	}
 
 	private static String shipped(String master) {
+		return shipped(master, 2);
+	}
+
+	private static String shipped(String master, int stage) {
 		Path path = FabricLoader.getInstance().getModContainer("veldar").orElseThrow()
-			.findPath("data/veldar/ritual/" + master + "_stage_2.json").orElseThrow();
+			.findPath("data/veldar/ritual/" + master + "_stage_" + stage + ".json").orElseThrow();
 		try {
 			return Files.readString(path, StandardCharsets.UTF_8);
 		} catch (IOException e) {

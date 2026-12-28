@@ -20,11 +20,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
@@ -44,16 +42,19 @@ import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Notch;
 import dev.veldar.chase.Adder;
 import dev.veldar.channel.PersonalAnchor;
+import dev.veldar.crafting.StationCrystalColors;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleBlockEntity.PedestalAt;
+import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.crucible.CrucibleLighting;
+import dev.veldar.crucible.CrucibleStructure;
 import dev.veldar.crucible.CrucibleVisuals;
 import dev.veldar.crucible.PedestalBlockEntity;
+import dev.veldar.crucible.SmallCrucibleAnimation;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.item.VeldarItems;
-import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.protect.Protection;
 import dev.veldar.ritual.RitualShardCost;
@@ -138,18 +139,18 @@ public final class CrucibleRiteService {
 	}
 
 	public static InteractionResult tuneFromPedestals(ServerPlayer player, CrucibleBlockEntity crucible) {
-		var layout = crucible.pedestals(player.level());
+		ServerLevel level = player.level();
+		var layout = crucible.pedestals(level);
 		ArtifactData data = Artifacts.data(crucible.getItem());
 		if (data != null && data.master().isPresent()) {
 			Identifier master = data.master().orElseThrow();
-			ServerLevel level = player.level();
 			MasterEntry entry = MasterRegistry.get(level.getServer()).entry(master, data.instance());
 			var second = SecondTuning.find(master);
 			if (entry != null && entry.stage() == 3 && second.isPresent()) {
 				var definition = second.orElseThrow();
 				for (var addition : ThirdStageAdditions.recipes(master)) {
 					var candidate = addition.definition(definition);
-					if (match(layout, candidate.offerings(), player) != null) {
+					if (match(level, layout, candidate.offerings(), player) != null) {
 						return start(player, crucible, candidate) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 					}
 				}
@@ -165,7 +166,7 @@ public final class CrucibleRiteService {
 		var pattern = recipe.pattern();
 		if (layout.stream().noneMatch(at -> pattern.values().stream()
 				.anyMatch(cost -> cost.matcher().test(at.pedestal().getItem(), player)))) return InteractionResult.PASS;
-		var match = match(layout, pattern, player);
+		var match = match(level, layout, pattern, player);
 		if (match == null) {
 			Feedback.EMPTY.show(player);
 			return InteractionResult.FAIL;
@@ -188,7 +189,7 @@ public final class CrucibleRiteService {
 				return InteractionResult.FAIL;
 			}
 			for (int i = 0; i < positions.size(); i++) {
-				match.layout().get(i).pedestal().consumeForRite(nonce, match.costs().get(i).count());
+				match.pedestals().get(i).consumeForRite(nonce, match.offerings().get(i).cost().count());
 			}
 			syncTuning(crucible, registry);
 			Feedback.DONE.show(player);
@@ -265,20 +266,32 @@ public final class CrucibleRiteService {
 		int price = definition.price(reserve);
 		CrucibleRitePayment payment = CrucibleRitePayment.of(initialPayers(level, pos, owner, entry), price);
 		if (!payment.canPay()) return refuse(owner, "ether");
-		var match = match(crucible.pedestals(level), definition.offerings(), owner);
+		var match = match(level, crucible, definition, owner);
 		if (match == null) return refuse(owner, "pedestals");
+		int corners = definition.tuning() == null ? CrucibleStructure.stabilizerMask(level, pos) : 0;
+		if (corners < 0) return refuse(owner, "pedestals");
 
 		UUID nonce = UUID.randomUUID();
 		List<BlockPos> positions = match.positions();
 		if (!tryClaim(centre, nonce, positions)) return refuse(owner, "busy");
-		List<ItemStack> snapshots = match.layout().stream().map(at -> at.pedestal().getItem().copy()).toList();
+		List<ItemStack> snapshots = match.pedestals().stream().map(at -> at.getItem().copy()).toList();
+		LargeCrucibleBalance balance = definition.tuning() == null
+			? LargeCrucibleBalance.measure(snapshots, Integer.bitCount(corners), DURATION_TICKS)
+			: new LargeCrucibleBalance(100, DURATION_TICKS);
 		Rite rite = new Rite(centre, nonce, owner, master, data.instance(), entry.instance(), entry.revision(), definition,
-			price, payment, positions, match.costs(), snapshots, level.getGameTime());
+			price, payment, positions, match.offerings(), snapshots, level.getGameTime(), corners, balance.duration());
 		RITES.put(centre, rite);
 		crucible.invalidateStrike();
 		CrucibleLighting.set(level, centre.pos(), true);
-		for (BlockPos pedestal : positions) CrucibleLighting.set(level, pedestal, true);
-		if (definition.requiredStage() >= 2) Feedback.WAIT.show(owner);
+		for (var offering : rite.offerings) CrucibleLighting.set(level, offering.pos(), true);
+		if (rite.large()) {
+			animatePromotion(crucible, match, rite, balance.stability());
+			Feedback.RITE.show(owner);
+			Veldar.LOGGER.debug("Promotion of {} to stage {} at {} started with {} stabilizers, stability {} and duration {} ticks",
+				master, definition.requiredStage() + 1, centre, Integer.bitCount(corners), balance.stability(), balance.duration());
+		} else if (definition.requiredStage() >= 2) {
+			Feedback.WAIT.show(owner);
+		}
 		return true;
 	}
 
@@ -300,17 +313,59 @@ public final class CrucibleRiteService {
 
 	// Directions in recipe data are relative to the drawing. Keep physical positions in recipe order
 	// so pull effects, claims and debits refer to the same offering after a rotation.
-	private record Match(List<PedestalAt> layout, List<Offering> costs) {
+	private record OfferingAt(BlockPos pos, Offering cost) {
+	}
+
+	private record Match(List<PedestalBlockEntity> pedestals, List<OfferingAt> offerings) {
 		List<BlockPos> positions() {
-			return layout.stream().map(PedestalAt::pos).toList();
+			return pedestals.stream().map(BlockEntity::getBlockPos).toList();
 		}
 	}
 
-	private static @Nullable Match match(List<PedestalAt> layout, Map<Direction, Offering> pattern, ServerPlayer owner) {
+	private static @Nullable Match match(ServerLevel level, CrucibleBlockEntity crucible,
+			CrucibleRiteCatalog.Definition definition, ServerPlayer owner) {
+		if (definition.tuning() != null) return match(level, crucible.pedestals(level), definition.offerings(), owner);
+		var pedestals = CrucibleStructure.findPedestals(level, crucible.getBlockPos(), CrucibleLayout.LARGE);
+		if (pedestals.isEmpty()) return null;
+		var costs = CLOCKWISE.stream().map(definition.offerings()::get).toList();
+		var occupied = pedestals.stream().filter(at -> !at.getItem().isEmpty()).toList();
+		if (occupied.size() != costs.size()) return null;
+		for (var at : occupied) {
+			if (Protection.needsKeeping(at.getItem()) || !level.mayInteract(owner, at.getBlockPos())) return null;
+		}
+		var positions = CrucibleOfferingMatch.assign(costs.size(), occupied.size(),
+			(cost, pedestal) -> costs.get(cost).matches(occupied.get(pedestal).getItem(), owner));
+		if (positions.isEmpty()) return null;
+		var offerings = new ArrayList<OfferingAt>(costs.size());
+		var assigned = positions.orElseThrow();
+		for (int i = 0; i < assigned.size(); i++) {
+			offerings.add(new OfferingAt(occupied.get(assigned.get(i)).getBlockPos(), costs.get(i)));
+		}
+		return new Match(pedestals, offerings);
+	}
+
+	private static void animatePromotion(CrucibleBlockEntity crucible, Match match, Rite rite, int stability) {
+		var positions = rite.offerings.stream().map(OfferingAt::pos).toList();
+		int primaryColor = StationCrystalColors.of(crucible.getItem(), SmallCrucibleAnimation.DEFAULT_COLOR);
+		var colors = positions.stream().map(pos -> {
+			ItemStack stack = rite.snapshots.get(rite.pedestals.indexOf(pos));
+			return StationCrystalColors.of(stack, primaryColor);
+		}).toList();
+		crucible.setSmallAnimation(new SmallCrucibleAnimation(rite.startTick, rite.duration, positions, -1, true, colors, stability, true));
+		for (var at : match.pedestals()) {
+			int index = positions.indexOf(at.getBlockPos());
+			if (index >= 0) {
+				at.setSmallAnimation(new SmallCrucibleAnimation(rite.startTick, rite.duration, positions,
+					index, true, colors, stability, true));
+			}
+		}
+	}
+
+	private static @Nullable Match match(ServerLevel level, List<PedestalAt> layout, Map<Direction, Offering> pattern, ServerPlayer owner) {
 		rotation:
 		for (Rotation rotation : Rotation.values()) {
-			var ordered = new ArrayList<PedestalAt>(4);
-			var costs = new ArrayList<Offering>(4);
+			var ordered = new ArrayList<PedestalBlockEntity>(4);
+			var costs = new ArrayList<OfferingAt>(4);
 			for (Direction role : CLOCKWISE) {
 				var at = pedestalOn(layout, rotation.rotate(role));
 				var cost = pattern.get(role);
@@ -321,9 +376,9 @@ public final class CrucibleRiteService {
 				if (at == null) continue rotation;
 				ItemStack stack = at.pedestal().getItem();
 				if (!cost.matches(stack, owner) || Protection.needsKeeping(stack)
-						|| !owner.level().mayInteract(owner, at.pos())) continue rotation;
-				ordered.add(at);
-				costs.add(cost);
+						|| !level.mayInteract(owner, at.pos())) continue rotation;
+				ordered.add(at.pedestal());
+				costs.add(new OfferingAt(at.pos(), cost));
 			}
 			return new Match(ordered, costs);
 		}
@@ -354,7 +409,7 @@ public final class CrucibleRiteService {
 		}
 		rite.elapsed++;
 		rite.activeHelpers.removeIf(player -> !eligibleHelper(player, level, centre.pos()));
-		if (rite.elapsed >= DURATION_TICKS) {
+		if (rite.elapsed >= rite.duration) {
 			commit(rite, crucible, online);
 			return;
 		}
@@ -362,19 +417,28 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
-		if (rite.elapsed == 20 && rite.definition.requiredStage() == 2 && rite.definition.tuning() == null) {
+		if (rite.large() && rite.definition.requiredStage() == 2 && rite.elapsed == rite.offeringEnd(1)) {
 			rite.risen.addAll(RitualRisen.spawn(level, rite.centre.pos(), online));
 		}
 		runVisual(rite, crucible, level);
 	}
 
 	private static void runVisual(Rite rite, CrucibleBlockEntity crucible, ServerLevel level) {
-		if (rite.elapsed < rite.pedestals.size() * 20) {
+		if (rite.large()) {
+			while (rite.absorbed < rite.offerings.size() && rite.elapsed >= rite.offeringEnd(rite.absorbed + 1)) {
+				CrucibleLighting.set(level, rite.offerings.get(rite.absorbed++).pos(), false);
+			}
+			int etherStart = rite.cancellationCutoff();
+			if (rite.elapsed >= etherStart && rite.elapsed < rite.tickAt(SmallCrucibleAnimation.PROMOTION_RISE_START)) {
+				CrucibleVisuals.sendRiteEther(crucible, level, rite.owner, rite.elapsed - etherStart);
+			}
+		} else if (rite.elapsed < rite.offerings.size() * 20) {
 			int index = rite.elapsed / 20;
-			CrucibleVisuals.sendRitePull(crucible, level, rite.pedestals.get(index), rite.elapsed % 20);
+			BlockPos pos = rite.offerings.get(index).pos();
+			CrucibleVisuals.sendRitePull(crucible, level, pos, rite.elapsed % 20);
 			if (rite.elapsed % 20 == 19) {
-				setHidden(rite, index, true);
-				CrucibleLighting.set(level, rite.pedestals.get(index), false);
+				setHidden(rite, pos, true);
+				CrucibleLighting.set(level, pos, false);
 			}
 		} else if (rite.elapsed >= BEAM_END_TICK && rite.elapsed < 120) {
 			CrucibleVisuals.sendRiteEther(crucible, level, rite.owner, rite.elapsed - BEAM_END_TICK);
@@ -392,6 +456,7 @@ public final class CrucibleRiteService {
 			return;
 		}
 		if (CrucibleRiteRules.reserve(online) < rite.definition.reserveGate()) {
+			refuse(online, "reserve");
 			finishAbort(rite, null);
 			return;
 		}
@@ -403,7 +468,7 @@ public final class CrucibleRiteService {
 		}
 		CrucibleRitePayment payment = paymentWithActiveHelpers(rite, rite.initialPayment, online, level);
 		if (!payment.canPay()) {
-			Feedback.EMPTY.show(online);
+			refuse(online, "ether");
 			finishAbort(rite, null);
 			return;
 		}
@@ -420,9 +485,9 @@ public final class CrucibleRiteService {
 
 		COMPLETED.add(rite.nonce);
 		trimCompleted();
-		for (int i = 0; i < rite.pedestals.size(); i++) {
-			BlockEntity entity = level.getBlockEntity(rite.pedestals.get(i));
-			((PedestalBlockEntity) entity).consumeForRite(rite.nonce, rite.offerings.get(i).count());
+		for (var offering : rite.offerings) {
+			BlockEntity entity = level.getBlockEntity(offering.pos());
+			((PedestalBlockEntity) entity).consumeForRite(rite.nonce, offering.cost().count());
 		}
 		payment.spend();
 		shards.orElseThrow().spend(crucible, online.getUUID());
@@ -475,10 +540,11 @@ public final class CrucibleRiteService {
 
 	private static boolean validPedestals(Rite rite, CrucibleBlockEntity crucible, ServerPlayer online) {
 		if (!(crucible.getLevel() instanceof ServerLevel level)) return false;
-		var match = match(crucible.pedestals(level), rite.definition.offerings(), online);
+		if (rite.large() && CrucibleStructure.stabilizerMask(level, rite.centre.pos()) != rite.stabilizers) return false;
+		var match = match(level, crucible, rite.definition, online);
 		if (match == null || !match.positions().equals(rite.pedestals)) return false;
-		for (int i = 0; i < match.layout().size(); i++) {
-			if (!ItemStack.matches(rite.snapshots.get(i), match.layout().get(i).pedestal().getItem())) return false;
+		for (int i = 0; i < match.pedestals().size(); i++) {
+			if (!ItemStack.matches(rite.snapshots.get(i), match.pedestals().get(i).getItem())) return false;
 		}
 		return true;
 	}
@@ -582,7 +648,7 @@ public final class CrucibleRiteService {
 			Feedback.WAIT.show(player);
 			return true;
 		}
-		if (rite.elapsed < BEAM_END_TICK) {
+		if (rite.elapsed < rite.cancellationCutoff()) {
 			Feedback.STOPPED.show(player);
 			finishAbort(rite, null);
 		}
@@ -621,19 +687,28 @@ public final class CrucibleRiteService {
 			if (centreLevel.hasChunkAt(pos) && centreLevel.getBlockEntity(pos) instanceof CrucibleBlockEntity crucible) {
 				crucible.setRiteRise(0);
 				crucible.invalidateStrike();
+				if (rite.large()) crucible.setSmallAnimation(null);
 			}
 			CrucibleLighting.set(centreLevel, pos, false);
-			for (BlockPos pedestal : rite.pedestals) CrucibleLighting.set(centreLevel, pedestal, false);
+			for (var offering : rite.offerings) {
+				BlockPos pedestal = offering.pos();
+				CrucibleLighting.set(centreLevel, pedestal, false);
+				if (rite.large()) {
+					if (CrucibleStructure.loadedEntity(centreLevel, pedestal) instanceof PedestalBlockEntity at) {
+						at.setSmallAnimation(null);
+					}
+				} else {
+					setHidden(rite, pedestal, false);
+				}
+			}
 		}
 		RITES.remove(rite.centre);
-		for (int i = 0; i < rite.pedestals.size(); i++) setHidden(rite, i, false);
 		releaseClaims(rite.centre, rite.nonce, rite.pedestals);
 	}
 
-	private static void setHidden(Rite rite, int index, boolean hidden) {
+	private static void setHidden(Rite rite, BlockPos pos, boolean hidden) {
 		ServerLevel level = rite.owner.level().getServer().getLevel(rite.centre.dimension());
 		if (level == null) return;
-		BlockPos pos = rite.pedestals.get(index);
 		if (level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof PedestalBlockEntity pedestal) {
 			pedestal.setRiteHidden(rite.nonce, hidden);
 		}
@@ -665,6 +740,7 @@ public final class CrucibleRiteService {
 	}
 
 	private static boolean refuse(ServerPlayer player, String reason) {
+		Veldar.LOGGER.debug("Crucible rite refused for {}: {}", player.getUUID(), reason);
 		Feedback sign = switch (reason) {
 			case "busy" -> Feedback.WAIT;
 			case "shards", "ether", "pedestals", "reserve" -> Feedback.EMPTY;
@@ -764,16 +840,19 @@ public final class CrucibleRiteService {
 		private final CrucibleRitePayment initialPayment;
 		private final List<ServerPlayer> activeHelpers;
 		private final List<BlockPos> pedestals;
-		private final List<CrucibleRiteCatalog.Offering> offerings;
+		private final List<OfferingAt> offerings;
 		private final List<ItemStack> snapshots;
 		private final List<SensitiveMob> risen = new ArrayList<>();
 		private final long startTick;
+		private final int stabilizers;
+		private final int duration;
 		private int elapsed;
+		private int absorbed;
 		private @Nullable AbortFlag abortFlag;
 
 		private Rite(GlobalPos centre, UUID nonce, ServerPlayer owner, Identifier master, UUID instance, UUID registryInstance, int revision,
 				CrucibleRiteCatalog.Definition definition, int price, CrucibleRitePayment initialPayment,
-				List<BlockPos> pedestals, List<CrucibleRiteCatalog.Offering> offerings, List<ItemStack> snapshots, long startTick) {
+				List<BlockPos> pedestals, List<OfferingAt> offerings, List<ItemStack> snapshots, long startTick, int stabilizers, int duration) {
 			this.centre = centre;
 			this.nonce = nonce;
 			this.owner = owner;
@@ -789,14 +868,32 @@ public final class CrucibleRiteService {
 			this.offerings = List.copyOf(offerings);
 			this.snapshots = snapshots.stream().map(ItemStack::copy).toList();
 			this.startTick = startTick;
+			this.stabilizers = stabilizers;
+			this.duration = duration;
+		}
+
+		private boolean large() {
+			return definition.tuning() == null;
+		}
+
+		private int tickAt(double progress) {
+			return (int) Math.ceil(duration * progress);
+		}
+
+		private int offeringEnd(int offering) {
+			return tickAt(SmallCrucibleAnimation.promotionOfferingBoundary(offering, offerings.size()));
+		}
+
+		private int cancellationCutoff() {
+			return large() ? tickAt(SmallCrucibleAnimation.PROMOTION_ABSORPTION_END) : BEAM_END_TICK;
 		}
 
 		private String phase() {
-			if (elapsed < 20) return "PULL_GIFT";
-			if (elapsed < 40) return "PULL_ALLOY";
-			if (elapsed < 60) return "PULL_MEMORY";
-			if (elapsed < 80) return "PULL_HAND";
-			if (elapsed < 120) return "ETHER";
+			if (elapsed < (large() ? offeringEnd(1) : 20)) return "PULL_GIFT";
+			if (elapsed < (large() ? offeringEnd(2) : 40)) return "PULL_ALLOY";
+			if (elapsed < (large() ? offeringEnd(3) : 60)) return "PULL_MEMORY";
+			if (elapsed < cancellationCutoff()) return "PULL_HAND";
+			if (elapsed < (large() ? tickAt(SmallCrucibleAnimation.PROMOTION_RISE_START) : 120)) return "ETHER";
 			return "RISE";
 		}
 	}

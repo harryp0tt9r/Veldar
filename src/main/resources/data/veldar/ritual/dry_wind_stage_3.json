@@ -1,8 +1,6 @@
 {
   "master": "veldar:dry_wind",
   "step": 3,
-  "reserve_gate": 60,
-  "mana_percent": 50,
   "shards_enabled": true,
   "shards": [
     { "item": "veldar:rock_crystal_shard", "count": 12 },

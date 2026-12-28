@@ -32,6 +32,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import dev.veldar.Veldar;
 import dev.veldar.access.AccessResult;
 import dev.veldar.access.AccessService;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleItemPose;
 import dev.veldar.crucible.CrucibleLayout;
@@ -40,14 +41,19 @@ import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.crucible.PedestalRenderer;
 import dev.veldar.crafting.StationCrystalColors;
 import dev.veldar.data.ManaGrowth;
+import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.mana.ManaHooks;
+import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
+import dev.veldar.mana.reserve.ReserveCredit;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.VersionCheck;
+import dev.veldar.rite.crucible.CrucibleRiteReserve;
 import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SmallCrucibleRites;
 
@@ -162,25 +168,45 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			check(renderState(context, centre).itemLightCoords >>> 20 == 15, "day readability returns without a brightness override");
 			context.takeScreenshot("crucible_034_day_after_night");
 			restartSnapshot = startActiveRite(singleplayer, centre);
+			context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+				&& crucible.getSmallAnimation() != null && crucible.getSmallAnimation().promotion(), 40);
+			check(renderState(context, centre).floorLines == 12, "the promotion projects the large floor plan on the client");
 			save = singleplayer.getWorldSave();
 		}
 
-		try (TestSingleplayerContext singleplayer = save.open()) {
-			singleplayer.getConnection().waitForChunksRender();
-			BlockPos reopenedCentre = centre;
-			context.waitFor(mc -> mc.level.getBlockEntity(reopenedCentre) instanceof CrucibleBlockEntity crucible && !crucible.getItemForRender().isEmpty(), 40);
-			check(!renderState(context, reopenedCentre).item.isEmpty(), "the centre item survives reopening in the client render state");
-			check(renderStates(context, reopenedCentre).stream().noneMatch(state -> state.item.isEmpty()), "all pedestal items survive reopening");
-			assertRestartedRite(singleplayer, reopenedCentre, restartSnapshot);
-			aim(context, reopenedCentre, new Vec3(reopenedCentre.getX() + 0.5, reopenedCentre.getY() + 1.0, reopenedCentre.getZ() + 0.5));
-			context.takeScreenshot("crucible_034_reopened");
-			check(context.computeOnClient(mc -> mc.getConnection() != null && mc.player != null), "the second client connection is live");
-		}
+		reopenPromotionWorld(context, save, centre, restartSnapshot);
 		legacy033World(context);
 		smallRiteLateTrackingAndRestart(context);
 		largeFloorPulse(context);
 		leftClickAboveRim(context);
 		check(VersionCheck.accepted() >= 2, "both client joins completed the existing version handshake");
+	}
+
+	private static void reopenPromotionWorld(ClientGameTestContext context, TestWorldSave save, BlockPos centre, RestartSnapshot interrupted) {
+		var previousRegen = ManaHooks.setRegenPause(player -> true);
+		try {
+			RestartSnapshot completed;
+			try (TestSingleplayerContext singleplayer = save.open()) {
+				singleplayer.getConnection().waitForChunksRender();
+				context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+					&& !crucible.getItemForRender().isEmpty(), 40);
+				check(!renderState(context, centre).item.isEmpty(), "the centre item survives reopening in the client render state");
+				check(renderStates(context, centre).stream().noneMatch(state -> state.item.isEmpty()), "all pedestal items survive reopening");
+				assertRestartedRite(singleplayer, centre, interrupted);
+				aim(context, centre, new Vec3(centre.getX() + 0.5, centre.getY() + 1.0, centre.getZ() + 0.5));
+				context.takeScreenshot("crucible_034_reopened");
+				check(context.computeOnClient(mc -> mc.getConnection() != null && mc.player != null), "the second client connection is live");
+				completed = completeRestartedRite(singleplayer, centre, interrupted);
+			}
+			try (TestSingleplayerContext singleplayer = save.open()) {
+				singleplayer.getConnection().waitForChunksRender();
+				context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
+					&& Artifacts.data(crucible.getItem()) != null && Artifacts.data(crucible.getItem()).stage() == 2, 40);
+				assertRestartedRite(singleplayer, centre, completed);
+			}
+		} finally {
+			ManaHooks.setRegenPause(previousRegen);
+		}
 	}
 
 	private static void largeFloorPulse(ClientGameTestContext context) {
@@ -535,11 +561,17 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 				new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(cost.item()).orElseThrow().value(),
 					cost.count() + 2)).toList();
 			crucible.setStock(owner.getUUID(), stock);
-			List<ItemStack> offerings = new java.util.ArrayList<>(4);
-			for (Direction direction : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
-				PedestalBlockEntity pedestal = (PedestalBlockEntity) server.overworld().getBlockEntity(centre.relative(direction, 2));
+			for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
+				BlockPos pos = centre.offset(offset);
+				if (!(server.overworld().getBlockEntity(pos) instanceof PedestalBlockEntity)) {
+					server.overworld().setBlockAndUpdate(pos, VeldarBlocks.PEDESTAL.defaultBlockState());
+				}
+			}
+			var positions = CrucibleLayout.SMALL.pedestals();
+			for (int i = 0; i < positions.size(); i++) {
+				PedestalBlockEntity pedestal = (PedestalBlockEntity) server.overworld().getBlockEntity(centre.offset(positions.get(i)));
 				pedestal.takeItem();
-				var requirement = step.requirement(direction);
+				var requirement = step.requirements().get(i);
 				ItemStack stack = requirement.poison()
 					? net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.TIPPED_ARROW,
 						net.minecraft.world.item.alchemy.Potions.POISON)
@@ -551,7 +583,6 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 							owner.getGameProfile().name(), 0, List.of(), true));
 				}
 				check(pedestal.placeItem(stack), "restart fixture offering is stored");
-				offerings.add(pedestal.getItem().copy());
 			}
 			List<dev.veldar.mana.reserve.CampId> camps = new java.util.ArrayList<>(4);
 			for (int i = 0; i < 4; i++) {
@@ -565,12 +596,47 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			for (int i = 0; i < 25; i++) dev.veldar.rite.crucible.CrucibleRiteService.tick(crucible);
 			check(dev.veldar.rite.crucible.CrucibleRiteService.state(server.overworld(), centre).isPresent(),
 				"rite is still active immediately before the real server stop");
-			var ops = server.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
-			return new RestartSnapshot(ItemStack.CODEC.encodeStart(ops, crucible.getItem()).getOrThrow(),
-				offerings.stream().map(stack -> ItemStack.CODEC.encodeStart(ops, stack).getOrThrow()).toList(),
-				stock.stream().map(stack -> ItemStack.CODEC.encodeStart(ops, stack).getOrThrow()).toList(),
-				dev.veldar.data.MasterRegistry.get(server).entry(Veldar.id("dry_wind")).revision(), 3000);
+			return snapshot(owner, crucible);
 		});
+	}
+
+	private static RestartSnapshot completeRestartedRite(TestSingleplayerContext singleplayer, BlockPos centre, RestartSnapshot interrupted) {
+		return singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer owner = singleplayer.getConnection().getServerPlayer();
+			var crucible = (CrucibleBlockEntity) server.overworld().getBlockEntity(centre);
+			check(CrucibleRiteService.start(owner, crucible), "the player restarts the promotion explicitly");
+			int duration = crucible.getSmallAnimation().duration();
+			for (int i = 0; i < duration; i++) CrucibleRiteService.tick(crucible);
+			var completed = snapshot(owner, crucible);
+			check(completed.instance().equals(interrupted.instance()) && completed.stage() == 2,
+				"the original instance reaches stage II");
+			check(Artifacts.data(crucible.getItem()).stage() == 2, "stage II applies to the centre item immediately");
+			check(completed.revision() == interrupted.revision() + 1, "the promotion writes one revision");
+			check(completed.manaCenti() == interrupted.manaCenti() - 1200, "the promotion spends exactly 12 Ether");
+			check(completed.reserve() == interrupted.reserve() + 8, "promotion awards eight reserve once");
+			check(completed.credits().equals(List.of(new ReserveCredit(CrucibleRiteReserve.STAGE_2.id(), completed.instance()))),
+				"the only reserve credit belongs to the promoted instance");
+			var remainingStock = crucible.getStock(owner.getUUID());
+			check(remainingStock.size() == 2 && remainingStock.stream().allMatch(item -> item.getCount() == 2),
+				"promotion spends exactly the listed shards");
+			return completed;
+		});
+	}
+
+	private static RestartSnapshot snapshot(ServerPlayer owner, CrucibleBlockEntity crucible) {
+		var level = owner.level();
+		var server = level.getServer();
+		var ops = server.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+		var data = Artifacts.data(crucible.getItem());
+		var entry = MasterRegistry.get(server).entry(data.master().orElseThrow(), data.instance());
+		var offerings = CrucibleLayout.SMALL.pedestals().stream().map(offset -> {
+			var at = (PedestalBlockEntity) level.getBlockEntity(crucible.getBlockPos().offset(offset));
+			return ItemStack.CODEC.encodeStart(ops, at.getItem()).getOrThrow();
+		}).toList();
+		var stock = crucible.getStock(owner.getUUID()).stream().map(stack -> ItemStack.CODEC.encodeStart(ops, stack).getOrThrow()).toList();
+		return new RestartSnapshot(ItemStack.CODEC.encodeStart(ops, crucible.getItem()).getOrThrow(), offerings, stock,
+			data.instance(), entry.stage(), entry.revision(), ManaService.centi(owner), ManaRules.reserve(owner),
+			VeldarAttachments.growth(owner).credits());
 	}
 
 	private static void assertRestartedRite(TestSingleplayerContext singleplayer, BlockPos centre, RestartSnapshot snapshot) {
@@ -582,9 +648,14 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			check(!dev.veldar.rite.crucible.CrucibleRiteService.isClaimed(crucible), "the new server has no centre claim");
 			check(sameExactStack(snapshot.centre(), crucible.getItemForRender(), server.registryAccess()),
 				"restart centre stack is visible and exact");
-			for (int i = 0; i < 4; i++) {
-				PedestalBlockEntity pedestal = (PedestalBlockEntity) server.overworld().getBlockEntity(
-					centre.relative(List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST).get(i), 2));
+			check(crucible.getSmallAnimation() == null, "restart clears the centre projection");
+			for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
+				var pedestal = (PedestalBlockEntity) server.overworld().getBlockEntity(centre.offset(offset));
+				check(!dev.veldar.rite.crucible.CrucibleRiteService.isClaimed(pedestal), "restart releases every pedestal");
+				check(pedestal.getSmallAnimation() == null, "restart clears the offering projection");
+			}
+			for (int i = 0; i < snapshot.offerings().size(); i++) {
+				var pedestal = (PedestalBlockEntity) server.overworld().getBlockEntity(centre.offset(CrucibleLayout.SMALL.pedestals().get(i)));
 				check(!dev.veldar.rite.crucible.CrucibleRiteService.isClaimed(pedestal), "the new server has no pedestal claim");
 				check(sameExactStack(snapshot.offerings().get(i), pedestal.getItem(), server.registryAccess()),
 					"restart offering remains exact");
@@ -592,7 +663,7 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			}
 			check(server.overworld().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
 				new net.minecraft.world.phys.AABB(centre).inflate(8)).isEmpty(), "restart creates no lost or duplicate item entities");
-			for (int i = 0; i < 200; i++) dev.veldar.rite.crucible.CrucibleRiteService.tick(crucible);
+			for (int i = 0; i < 320; i++) dev.veldar.rite.crucible.CrucibleRiteService.tick(crucible);
 			check(dev.veldar.mana.ManaService.centi(owner) == snapshot.manaCenti(), "restart does not charge mana");
 			List<ItemStack> loadedStock = crucible.getStock(owner.getUUID());
 			check(loadedStock.size() == snapshot.stock().size(), "restart preserves every stock stack");
@@ -600,8 +671,14 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 				check(sameExactStack(snapshot.stock().get(i), loadedStock.get(i), server.registryAccess()),
 					"restart does not charge shards");
 			}
-			var entry = dev.veldar.data.MasterRegistry.get(server).entry(Veldar.id("dry_wind"));
-			check(entry.stage() == 1 && entry.revision() == snapshot.revision(), "restart does not promote or mutate the master");
+			var entry = MasterRegistry.get(server).entry(Veldar.id("dry_wind"), snapshot.instance());
+			var data = Artifacts.data(crucible.getItem());
+			check(data.instance().equals(snapshot.instance()) && data.stage() == snapshot.stage(),
+				"restart keeps the instance and its stage on the centre stack");
+			check(entry.stage() == snapshot.stage() && entry.revision() == snapshot.revision(),
+				"restart keeps the instance stage and revision in the registry");
+			check(ManaRules.reserve(owner) == snapshot.reserve() && VeldarAttachments.growth(owner).credits().equals(snapshot.credits()),
+				"restart keeps the earned reserve without a second award");
 			check(dev.veldar.rite.crucible.CrucibleRiteService.state(server.overworld(), centre).isEmpty(),
 				"rite remains inactive after post-restart ticks");
 			return null;
@@ -615,7 +692,8 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 	}
 
 	private record RestartSnapshot(net.minecraft.nbt.Tag centre, List<net.minecraft.nbt.Tag> offerings,
-		List<net.minecraft.nbt.Tag> stock, int revision, int manaCenti) {
+		List<net.minecraft.nbt.Tag> stock, UUID instance, int stage, int revision, int manaCenti,
+		int reserve, List<ReserveCredit> credits) {
 	}
 
 	private static CrucibleRenderer.State renderState(ClientGameTestContext context, BlockPos pos) {

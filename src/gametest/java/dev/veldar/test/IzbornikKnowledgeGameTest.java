@@ -2,6 +2,7 @@ package dev.veldar.test;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -29,6 +30,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.crafting.WorkbenchMenu;
+import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
@@ -161,7 +163,7 @@ public final class IzbornikKnowledgeGameTest {
 	}
 
 	@GameTest
-	public void diagramsKeepEmptySlotsCountsAndCardinalOfferings(GameTestHelper helper) {
+	public void diagramsKeepEmptySlotsCountsAndSeparatePersonalStock(GameTestHelper helper) {
 		var table = (Diagram.Grid) Journal.get(18).diagrams().getFirst();
 		helper.assertValueEqual(table.inputs().size(), 9, "full workbench");
 		for (int index : new int[]{0, 2, 7}) {
@@ -181,12 +183,22 @@ public final class IzbornikKnowledgeGameTest {
 		helper.assertValueEqual(((Diagram.Grid) Journal.get(50).diagrams().getFirst()).result().count(), 4, "pedestal yield");
 		var rites = Journal.variants(60).getFirst().diagrams();
 		helper.assertValueEqual(rites.size(), 3, "two promotions and tuning");
-		var promotion = (Diagram.Rite) rites.getFirst();
-		helper.assertValueEqual(promotion.offerings().get(Direction.NORTH).choices().getFirst(), Items.BELL, "gift north");
-		helper.assertValueEqual(promotion.offerings().get(Direction.EAST).count(), 2, "east alloy");
-		helper.assertValueEqual(promotion.offerings().get(Direction.SOUTH).choices().getFirst(), VeldarItems.RISEN_ASH, "memory south");
-		helper.assertValueEqual(promotion.offerings().get(Direction.WEST).choices().getFirst(), Items.WRITTEN_BOOK, "signature west");
-		helper.assertValueEqual(promotion.reserve().size(), 2, "shards separate from offerings");
+		var second = (Diagram.Crucible) rites.getFirst();
+		var third = (Diagram.Crucible) rites.get(1);
+		var positions = CrucibleLayout.SMALL.pedestals();
+		for (var promotion : List.of(second, third)) {
+			helper.assertValueEqual(promotion.layout(), CrucibleLayout.LARGE, "promotions show all twelve possible positions");
+			helper.assertValueEqual(promotion.offerings().keySet(), Set.copyOf(positions), "the diagram uses four example positions");
+			helper.assertValueEqual(promotion.offerings().get(positions.get(3)).choices().getFirst(), Items.WRITTEN_BOOK,
+				"the sample includes the signed book");
+		}
+		helper.assertValueEqual(second.offerings().get(positions.get(0)).choices().getFirst(), Items.BELL, "stage II gift");
+		helper.assertValueEqual(second.offerings().get(positions.get(1)).count(), 2, "stage II alloy");
+		helper.assertValueEqual(second.offerings().get(positions.get(2)).choices().getFirst(), VeldarItems.RISEN_ASH, "stage II memory");
+		helper.assertValueEqual(second.stock().size(), 2, "stage II shards separate from offerings");
+		helper.assertValueEqual(third.offerings().get(positions.get(1)).count(), 4, "stage III alloy");
+		helper.assertValueEqual(third.offerings().get(positions.get(2)).choices().getFirst(), VeldarItems.TEAR, "stage III memory");
+		helper.assertValueEqual(third.stock().size(), 3, "stage III shards separate from offerings");
 		helper.assertTrue(!((Diagram.Rite) rites.getLast()).offerings().containsKey(Direction.NORTH), "tuning uses stock");
 		var small = (Diagram.Rite) Journal.variants(74).getFirst().diagrams().getFirst();
 		helper.assertTrue(small.small() && small.offerings().size() == 2, "two occupied and two empty pedestals");

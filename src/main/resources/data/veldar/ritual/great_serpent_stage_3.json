@@ -1,8 +1,6 @@
 {
   "master": "veldar:great_serpent",
   "step": 3,
-  "reserve_gate": 60,
-  "mana_percent": 50,
   "shards_enabled": true,
   "shards": [
     { "item": "veldar:serpentine_shard", "count": 12 },

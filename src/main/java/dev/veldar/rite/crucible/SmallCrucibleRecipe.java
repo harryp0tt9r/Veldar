@@ -1,7 +1,6 @@
 package dev.veldar.rite.crucible;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -118,31 +117,11 @@ public record SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings
 		return Optional.of(List.copyOf(ordered));
 	}
 
-	// Find an assignment for overlapping ingredients without factorial backtracking over twelve slots.
 	private Optional<List<Integer>> matchLarge(List<ItemStack> stacks) {
-		int[] assigned = new int[stacks.size()];
-		Arrays.fill(assigned, -1);
-		for (int ingredient = 0; ingredient < offerings.size(); ingredient++) {
-			if (!assignLarge(ingredient, stacks, assigned, new boolean[stacks.size()])) return Optional.empty();
-		}
-		List<Integer> ordered = new ArrayList<>(offerings.size());
-		for (int slot = 0; slot < assigned.length; slot++) {
-			if (assigned[slot] >= 0) ordered.add(slot);
-		}
-		return Optional.of(List.copyOf(ordered));
-	}
-
-	private boolean assignLarge(int ingredient, List<ItemStack> stacks, int[] assigned, boolean[] visited) {
-		for (int slot = 0; slot < stacks.size(); slot++) {
+		return CrucibleOfferingMatch.assign(offerings.size(), stacks.size(), (ingredient, slot) -> {
 			ItemStack stack = stacks.get(slot);
-			if (visited[slot] || !offerings.get(ingredient).test(stack) || !canCraftWith(stack)) continue;
-			visited[slot] = true;
-			if (assigned[slot] == -1 || assignLarge(assigned[slot], stacks, assigned, visited)) {
-				assigned[slot] = ingredient;
-				return true;
-			}
-		}
-		return false;
+			return offerings.get(ingredient).test(stack) && canCraftWith(stack);
+		}).map(positions -> positions.stream().sorted().toList());
 	}
 
 	// Overlapping tags can require reassigning an earlier ingredient to a different pedestal.

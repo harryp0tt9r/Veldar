@@ -93,8 +93,10 @@ public final class SensitiveLootGameTest {
 	private static void assertDrops(GameTestHelper helper, List<ItemStack> drops, SensitiveKind kind, Item rare) {
 		helper.assertTrue(count(drops, VeldarItems.RISEN_ASH) == 1, kind + " gives exactly one ash");
 		helper.assertTrue(count(drops, rare) <= 1, kind + " gives at most one rare find per kill");
-		helper.assertTrue(drops.stream().allMatch(stack -> stack.is(VeldarItems.RISEN_ASH) || stack.is(rare)),
-			kind + " gives only ash and its own rare find");
+		boolean folder = kind == SensitiveKind.FOLDER;
+		helper.assertValueEqual(count(drops, VeldarItems.TEAR), folder ? 1 : 0, "only the Folder gives one guaranteed Tear");
+		helper.assertTrue(drops.stream().allMatch(stack -> stack.is(VeldarItems.RISEN_ASH) || stack.is(rare)
+			|| folder && stack.is(VeldarItems.TEAR)), kind + " gives only its documented loot");
 	}
 
 	private static int count(List<ItemStack> drops, Item item) {

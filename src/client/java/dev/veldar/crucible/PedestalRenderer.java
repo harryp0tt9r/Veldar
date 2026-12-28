@@ -49,7 +49,7 @@ public final class PedestalRenderer implements BlockEntityRenderer<PedestalBlock
 			level.getBrightness(LightLayer.SKY, above));
 		SmallCrucibleAnimation small = entity.getSmallAnimation();
 		boolean participating = small != null && small.offeringIndex() >= 0;
-		double progress = participating ? small.progress(level.getGameTime(), partialTicks) : -1;
+		double progress = participating ? small.effectsProgress(small.progress(level.getGameTime(), partialTicks)) : -1;
 		int index = participating ? small.offeringIndex() : -1;
 		int count = participating ? small.offerings().size() : 0;
 		state.itemAnchor = CrucibleItemPose.pedestal(progress, index, count);
