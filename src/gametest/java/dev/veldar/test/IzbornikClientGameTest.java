@@ -495,6 +495,14 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			&& scheme.layout() == CrucibleLayout.LARGE && scheme.center().choices().size() == 5
 			&& scheme.result().choices().contains(VeldarItems.CRUCIBLE_STABILIZER)), "the large Svetets stabilizer recipe is open");
 		shotUnobstructed(c, "crucible_large_layout");
+		c.runOnClient(mc -> mc.options.guiScale().set(3));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
+		shotUnobstructed(c, "crucible_large_layout_scale_3");
+		bookClick(c, 324, 209);
+		expectEntry(c, 50, true);
+		shotUnobstructed(c, "crucible_large_notes");
+		c.runOnClient(mc -> mc.options.guiScale().set(2));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
 		openFromMap(c, 51);
 		shot(c, "locked_rite");
 		world.getServer().runOnServer(server -> Knowledge.study(world.getConnection().getServerPlayer(), Knowledge.CRUCIBLE));
@@ -554,6 +562,11 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
 			&& !scheme.stock().isEmpty()), "the second honing page shows its personal stock price");
 		shotUnobstructed(c, "master_second_tuning");
+		c.runOnClient(mc -> mc.options.guiScale().set(3));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
+		shotUnobstructed(c, "master_second_tuning_scale_3");
+		c.runOnClient(mc -> mc.options.guiScale().set(2));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
 		bookClick(c, 65, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 60), "previous master variant");
 		openFromMap(c, 70);

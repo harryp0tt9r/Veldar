@@ -95,7 +95,7 @@ public final class RiteEntries {
 		var small = new Diagram.Crucible(line("diagram.small"), CrucibleLayout.SMALL, center, smallOfferings, List.of(), ether, reserve,
 			result, List.of());
 		var large = new Diagram.Crucible(line("diagram.large"), CrucibleLayout.LARGE, center, largeOfferings, List.of(), ether, reserve,
-			result, List.of(line("diagram.run"), line("diagram.symmetry"), line("diagram.corners")));
+			result, List.of(line("diagram.stabilizers"), line("diagram.run"), line("diagram.symmetry")));
 		return new Entry(50, 3, VeldarItems.CRUCIBLE, line("50.title"), List.of(line("50.0"), line("50.1")),
 			List.of(10, 51, 52, 74), 0, -1, List.of(CraftEntries.pedestal(), small, large));
 	}

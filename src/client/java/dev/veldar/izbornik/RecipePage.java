@@ -21,7 +21,6 @@ import dev.veldar.crafting.StationCrystalColors;
 import dev.veldar.client.ClientMana;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.crucible.CrucibleLayout;
-import dev.veldar.item.VeldarItems;
 import dev.veldar.izbornik.Diagram.Cell;
 
 /** Coordinates are local to the paper, including while it turns. */
@@ -128,12 +127,11 @@ final class RecipePage {
 
 			int distance = small ? 34 : 37;
 			int x = CX + dx * distance, y = cy + dy * distance;
-			pedestal(x, y, recipe.offerings().getOrDefault(dir, Cell.EMPTY), small ? null : "active");
+			offeringSlot(x, y, 9, recipe.offerings().getOrDefault(dir, Cell.EMPTY), small ? null : "active");
 			arc(dx, dy, cy, small ? distance : 30);
 		}
 		slot(CX, cy, 12, GOLD, PALE);
-		item(recipe.center(), CX, cy - 3, 16);
-		icon(new Cell(VeldarItems.CRUCIBLE, 1), CX, cy + 8, 12);
+		item(recipe.center(), CX, cy, 16);
 	}
 
 	private void crucible(Diagram.Crucible recipe) {
@@ -141,22 +139,16 @@ final class RecipePage {
 		boolean hasStock = !recipe.stock().isEmpty();
 		boolean promotion = !hasResult && recipe.etherCost() > 0;
 		int diagramX = hasResult ? CX - 14 : hasStock ? CX + 14 : CX;
-		int cy = 119;
-		int step = recipe.layout() == CrucibleLayout.LARGE ? 16 : 23;
+		boolean large = recipe.layout() == CrucibleLayout.LARGE;
+		int cy = large ? 117 : 119;
+		int step = large ? 16 : 23;
 		for (var offset : recipe.layout().pedestals()) {
 			int x = diagramX + step * offset.getX(), y = cy + step * offset.getZ();
 			Cell cell = recipe.offerings().getOrDefault(offset, Cell.EMPTY);
-			cruciblePedestal(x, y, cell);
-		}
-		for (var offset : recipe.layout().corners()) {
-			int x = diagramX + step * offset.getX(), y = cy + step * offset.getZ();
-			slot(x, y, 9, GOLD, PAPER);
-			item(new Cell(VeldarItems.CRUCIBLE_STABILIZER, 1), x, y, 14);
-			if (hover(x, y, 9)) tooltip = label("optional_corner");
+			offeringSlot(x, y, 7, cell, cell.count() > 0 ? "used_pedestal" : "empty_pedestal");
 		}
 		slot(diagramX, cy, 14, GOLD, PALE);
-		icon(new Cell(VeldarItems.CRUCIBLE, 1), diagramX, cy + 8, 12);
-		item(recipe.center(), diagramX, cy - 4, 17);
+		item(recipe.center(), diagramX, cy, 17);
 		int resultX = CX + 68;
 		if (hasResult) {
 			Component resultLabel = label("result");
@@ -204,22 +196,11 @@ final class RecipePage {
 		}
 	}
 
-	private void cruciblePedestal(int x, int y, Cell cell) {
+	private void offeringSlot(int x, int y, int radius, Cell cell, @Nullable String status) {
 		boolean occupied = cell.count() > 0;
-		int radius = 7;
 		slot(x, y, radius, occupied ? BLUE : 0xffc6a575, occupied ? 0xffd4d6ba : PAPER);
-		icon(new Cell(VeldarItems.PEDESTAL, 1), x, occupied ? y + 5 : y, 9);
-		if (hover(x, y, radius)) tooltip = label(occupied ? "used_pedestal" : "empty_pedestal");
-		if (occupied) item(cell, x, y - 3, 13);
-	}
-
-	private void pedestal(int x, int y, Cell cell, @Nullable String status) {
-		boolean occupied = cell.count() > 0;
-		int radius = occupied ? 10 : 9;
-		slot(x, y, radius, occupied ? BLUE : GOLD, occupied ? 0xffd4d6ba : PAPER);
-		icon(new Cell(VeldarItems.PEDESTAL, 1), x, occupied ? y + 5 : y, 10);
 		if (status != null && hover(x, y, radius)) tooltip = label(status);
-		if (occupied) item(cell, x, y - 3, 14);
+		item(cell, x, y, radius * 2 - 1);
 	}
 
 	private void slot(int x, int y, int r, int border, int fill) {
