@@ -94,15 +94,18 @@ public class CrucibleGameTest {
 		PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, CENTRE);
 		FakePlayer player = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 2));
-		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "place stack by hand");
-		helper.assertTrue(player.getMainHandItem().isEmpty(), "placement moves the complete stack without a copy");
-		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 5));
-		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "refill by hand");
-		helper.assertTrue(player.getMainHandItem().isEmpty(), "refill moves every held item");
-		helper.assertValueEqual(pedestal.getItem().getCount(), 7, net.minecraft.network.chat.Component.literal("two plus five"));
-		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "take stack by hand");
-		helper.assertValueEqual(player.getMainHandItem().getCount(), 7, net.minecraft.network.chat.Component.literal("whole stack returned"));
-		helper.assertTrue(pedestal.getItem().isEmpty(), "taking the stack empties the pedestal");
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "place one item by hand");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "one diamond remains in hand");
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "occupied slot handles the interaction");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "an occupied pedestal cannot absorb another item");
+		helper.assertValueEqual(pedestal.getItem().getCount(), 1, "the pedestal still has one diamond");
+		ItemStack legacy = new ItemStack(Items.DIAMOND, 7);
+		legacy.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("saved diamonds"));
+		CrucibleTestUtil.loadLegacyStack(pedestal, TestUtil.regs(helper), legacy);
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTRE).consumesAction(), "take old stack by hand");
+		helper.assertTrue(ItemStack.matches(player.getMainHandItem(), legacy), "the whole legacy stack and components are returned");
+		helper.assertTrue(pedestal.getItem().isEmpty(), "retrieval empties the pedestal");
 		pedestal.placeItem(new ItemStack(Items.EMERALD));
 		PedestalBlockEntity loaded = CrucibleTestUtil.freshPedestal(helper, pedestal);
 		helper.assertTrue(ItemStack.matches(new ItemStack(Items.EMERALD), loaded.getItem()), "new object has stack");
@@ -231,7 +234,7 @@ public class CrucibleGameTest {
 	public void pedestalBreakAndCreativeDrops(GameTestHelper helper) {
 		helper.setBlock(CENTRE, VeldarBlocks.PEDESTAL);
 		PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, CENTRE);
-		pedestal.placeItem(new ItemStack(Items.DIAMOND, 2));
+		CrucibleTestUtil.loadLegacyStack(pedestal, TestUtil.regs(helper), new ItemStack(Items.DIAMOND, 2));
 		FakePlayer creative = TestUtil.fakePlayer(helper, GameType.CREATIVE);
 		helper.assertTrue(creative.gameMode.destroyBlock(helper.absolutePos(CENTRE)), "pedestal break");
 		helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, new ItemStack(Items.DIAMOND)), 2,

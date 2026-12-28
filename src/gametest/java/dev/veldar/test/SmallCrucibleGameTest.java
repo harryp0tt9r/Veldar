@@ -287,13 +287,23 @@ public class SmallCrucibleGameTest {
 			CrucibleTestUtil.click(helper, player, CENTER);
 			helper.assertTrue(crucible.getItem().getCount() == 2 && player.getMainHandItem().getCount() == 64,
 				"nonempty hand cannot take an ordinary result");
-			// A pickup with only one available slot unit used to partially add a copy of a pedestal stack.
+			// A click with a held item cannot transfer part of an old pedestal stack into a mergeable slot.
 			player.getInventory().setItem(1, new ItemStack(Items.STICK, 63));
 			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BLAZE_ROD, 64));
 			east.takeItem();
 			put(helper, east, Items.STICK, 3);
-			helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER.east(2)).consumesAction(), "partial capacity cannot take a legacy stack");
-			helper.assertTrue(east.getItem().getCount() == 3 && player.getInventory().getItem(1).getCount() == 63, "failed pickup does not insert a partial copy");
+			CrucibleTestUtil.click(helper, player, CENTER.east(2));
+			helper.assertTrue(east.getItem().getCount() == 3 && player.getInventory().getItem(1).getCount() == 63,
+				"an occupied hand leaves the whole stack on the pedestal");
+			player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+			helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER.east(2), InteractionHand.OFF_HAND).consumesAction(),
+				"an empty off-hand cannot retrieve the stack with only one item of storage capacity");
+			helper.assertTrue(east.getItem().getCount() == 3 && player.getInventory().getItem(1).getCount() == 63,
+				"an unsuccessful pickup does not insert a partial copy");
+			player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER.east(2)).consumesAction(), "an empty main hand retrieves the legacy stack");
+			helper.assertTrue(east.getItem().isEmpty() && player.getInventory().countItem(Items.STICK) == 66,
+				"retrieving returns all three items exactly once");
 			player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 			helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "output is available after freeing the hand");
 			helper.assertTrue(ItemStack.matches(player.getMainHandItem(), new ItemStack(Items.POLISHED_ANDESITE, 2)), "output is delivered once");
@@ -379,7 +389,7 @@ public class SmallCrucibleGameTest {
 	}
 
 	@GameTest
-	public void legacyCenterKeepsStackPlacementOnSharedPosition(GameTestHelper helper) {
+	public void legacyCenterUsesSinglePlacementOnSharedPosition(GameTestHelper helper) {
 		CrucibleBlockEntity ordinary = build(helper, CENTER);
 		putPrimary(helper, ordinary, Items.COBBLED_DEEPSLATE);
 		BlockPos shared = CENTER.east(2);
@@ -392,10 +402,10 @@ public class SmallCrucibleGameTest {
 			helper.assertTrue(legacy.placeItem(helper.getLevel(), owner.id(), artifact), "legacy center accepts the owner's artifact");
 			ServerPlayer player = player(helper);
 			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT, 4));
-			helper.assertTrue(CrucibleTestUtil.click(helper, player, shared).consumesAction(), "legacy shared pedestal accepts a stack");
-			helper.assertTrue(player.getMainHandItem().isEmpty(), "legacy staging keeps moving the entire held stack");
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, shared).consumesAction(), "the shared pedestal accepts one item");
+			helper.assertValueEqual(player.getMainHandItem().getCount(), 3, "the rest stays in hand beside a legacy centre");
 			PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, shared);
-			helper.assertValueEqual(pedestal.getItem().getCount(), 4, Component.literal("shared pedestal preserves legacy stacking"));
+			helper.assertValueEqual(pedestal.getItem().getCount(), 1, "shared placement uses one item");
 			legacy.takeItem(owner.id(), false);
 		}, "dry_wind");
 		helper.succeed();
@@ -481,14 +491,14 @@ public class SmallCrucibleGameTest {
 		}
 		level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(center).inflate(8))
 			.forEach(net.minecraft.world.entity.Entity::discard);
-		BlockPos northPos = center.north(2);
-		PedestalBlockEntity north = (PedestalBlockEntity) level.getBlockEntity(northPos);
 		boolean large = layout == CrucibleLayout.LARGE;
+		BlockPos northPos = center.north(large ? 3 : 2);
+		PedestalBlockEntity north = (PedestalBlockEntity) level.getBlockEntity(northPos);
 		ServerPlayer player = large ? playerWithReserve(helper) : player(helper);
 		int ether = ManaService.centi(player);
 		putPrimary(helper, crucible, large ? Svetets.JACINTH.item() : Items.COBBLED_DEEPSLATE);
 		put(helper, north, large ? VeldarItems.VELADIUM_INGOT : Items.AMETHYST_SHARD, 4);
-		if (large) put(helper, (PedestalBlockEntity) level.getBlockEntity(center.south(2)), Items.REDSTONE, 1);
+		if (large) put(helper, (PedestalBlockEntity) level.getBlockEntity(center.south(3)), Items.REDSTONE, 1);
 		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "far rite starts with only loaded chunks");
 		var centerBefore = crucible.saveWithFullMetadata(TestUtil.regs(helper));
 		var northBefore = north.saveWithFullMetadata(TestUtil.regs(helper));
@@ -543,8 +553,8 @@ public class SmallCrucibleGameTest {
 	@GameTest(maxTicks = 430)
 	public void largeStabilizerRiteRunsWithTenEmptySlotsAndNoStabilizers(GameTestHelper helper) {
 		CrucibleBlockEntity center = buildLarge(helper, CENTER);
-		BlockPos northWest = CENTER.offset(-1, 0, -2);
-		BlockPos southEast = CENTER.offset(1, 0, 2);
+		BlockPos northWest = CENTER.offset(-1, 0, -3);
+		BlockPos southEast = CENTER.offset(1, 0, 3);
 		putStabilizerInputs(helper, center, northWest, southEast);
 		ServerPlayer player = playerWithReserve(helper);
 		player.setShiftKeyDown(true);
@@ -571,8 +581,8 @@ public class SmallCrucibleGameTest {
 		for (BlockPos offset : CrucibleLayout.LARGE.corners()) {
 			helper.setBlock(CENTER.offset(offset), VeldarBlocks.CRUCIBLE_STABILIZER);
 		}
-		BlockPos east = CENTER.east(2);
-		BlockPos north = CENTER.north(2);
+		BlockPos east = CENTER.east(3);
+		BlockPos north = CENTER.north(3);
 		putStabilizerInputs(helper, center, east, north);
 		ServerPlayer player = playerWithReserve(helper);
 		helper.assertTrue(SmallCrucibleRites.start(player, center), "same ingredients can be rearranged freely");
@@ -591,11 +601,11 @@ public class SmallCrucibleGameTest {
 	@GameTest(maxTicks = 110)
 	public void largeOnlyRecipeRejectsElevenPedestalsAndRejectsAnExtraOffering(GameTestHelper helper) {
 		CrucibleBlockEntity center = buildLarge(helper, CENTER);
-		BlockPos flank = CENTER.offset(-1, 0, -2);
+		BlockPos flank = CENTER.offset(-1, 0, -3);
 		helper.setBlock(flank, Blocks.AIR);
 		putPrimary(helper, center, Items.SMOOTH_STONE);
-		put(helper, CrucibleTestUtil.pedestal(helper, CENTER.north(2)), Items.LAPIS_LAZULI, 1);
-		put(helper, CrucibleTestUtil.pedestal(helper, CENTER.south(2)), Items.LAPIS_LAZULI, 1);
+		put(helper, CrucibleTestUtil.pedestal(helper, CENTER.north(3)), Items.LAPIS_LAZULI, 1);
+		put(helper, CrucibleTestUtil.pedestal(helper, CENTER.south(3)), Items.LAPIS_LAZULI, 1);
 		ServerPlayer player = player(helper);
 		helper.assertFalse(SmallCrucibleRites.start(player, center), "eleven pedestals cannot substitute for twelve");
 		helper.setBlock(flank, VeldarBlocks.PEDESTAL);
@@ -618,10 +628,10 @@ public class SmallCrucibleGameTest {
 	@GameTest
 	public void neighboringLargeCentersCannotClaimEvenASharedEmptyPedestal(GameTestHelper helper) {
 		CrucibleBlockEntity first = buildLarge(helper, CENTER);
-		BlockPos neighbor = CENTER.east(4);
+		BlockPos neighbor = CENTER.east(6);
 		CrucibleBlockEntity second = buildLarge(helper, neighbor);
-		putStabilizerInputs(helper, first, CENTER.north(2), CENTER.south(2));
-		putStabilizerInputs(helper, second, neighbor.north(2), neighbor.south(2));
+		putStabilizerInputs(helper, first, CENTER.north(3), CENTER.south(3));
+		putStabilizerInputs(helper, second, neighbor.north(3), neighbor.south(3));
 		ServerPlayer player = playerWithReserve(helper);
 		helper.assertTrue(SmallCrucibleRites.start(player, first), "first center acquires the shared row");
 		helper.assertFalse(SmallCrucibleRites.start(player, second), "a neighboring center cannot borrow claimed empty positions");
@@ -685,6 +695,8 @@ public class SmallCrucibleGameTest {
 	}
 
 	private static void put(GameTestHelper helper, PedestalBlockEntity pedestal, Item item, int count) {
-		helper.assertTrue(pedestal.placeItem(new ItemStack(item, count)), "fixture offering placed");
+		helper.assertTrue(pedestal.getItem().isEmpty(), "fixture pedestal is empty");
+		if (count > 1) CrucibleTestUtil.loadLegacyStack(pedestal, TestUtil.regs(helper), new ItemStack(item, count));
+		else helper.assertTrue(pedestal.placeItem(new ItemStack(item)), "fixture offering placed");
 	}
 }

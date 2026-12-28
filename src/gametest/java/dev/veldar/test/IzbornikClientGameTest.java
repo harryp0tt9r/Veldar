@@ -492,8 +492,9 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		bookClick(c, 324, 209);
 		c.waitTicks(20);
 		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
-			&& scheme.layout() == CrucibleLayout.LARGE), "the large crucible diagram is open");
-		shot(c, "crucible_large_layout");
+			&& scheme.layout() == CrucibleLayout.LARGE && scheme.center().choices().size() == 5
+			&& scheme.result().choices().contains(VeldarItems.CRUCIBLE_STABILIZER)), "the large Svetets stabilizer recipe is open");
+		shotUnobstructed(c, "crucible_large_layout");
 		openFromMap(c, 51);
 		shot(c, "locked_rite");
 		world.getServer().runOnServer(server -> Knowledge.study(world.getConnection().getServerPlayer(), Knowledge.CRUCIBLE));
@@ -516,37 +517,43 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 				var second = (Diagram.Crucible) entry.diagrams().getFirst();
 				var third = (Diagram.Crucible) entry.diagrams().get(1);
 				return second.layout() == CrucibleLayout.LARGE && third.layout() == CrucibleLayout.LARGE
-					&& second.offerings().size() == 4 && third.offerings().size() == 4
+					&& java.util.stream.Stream.of(second, third).allMatch(diagram ->
+						diagram.offerings().size() < 12
+						&& CrucibleLayout.LARGE.pedestals().containsAll(diagram.offerings().keySet())
+						&& diagram.offerings().values().stream().allMatch(cell -> cell.count() == 1))
+					&& second.offerings().values().stream().filter(cell -> cell.choices().contains(VeldarItems.RISEN_ASH)).count() == 2
 					&& second.center().choices().contains(entry.icon()) && third.center().choices().contains(entry.icon())
 					&& second.etherCost() == 12 && second.minimumReserve() == 30
 					&& third.etherCost() == 30 && third.minimumReserve() == 60
-					&& second.stock().size() == 2 && second.stock().stream().allMatch(cell -> cell.count() == 8)
-					&& third.stock().size() == 3 && third.stock().stream().allMatch(cell -> cell.count() == 12)
+					&& second.stock().isEmpty() && third.stock().isEmpty()
 					&& third.offerings().values().stream().anyMatch(cell -> cell.count() == 1 && cell.choices().contains(VeldarItems.TEAR))
 					&& third.notes().stream().anyMatch(note -> note.getString().contains("Складень"));
 			});
-		}), "all twenty promotion pages show the large layout, fixed requirements, personal stock and the Folder source of the Tear");
+		}), "all twenty promotion pages show the large layout, fixed requirements, and the Folder source of the Tear");
 		c.runOnClient(mc -> mc.options.guiScale().set(3));
 		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
 		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
 			&& scheme.layout() == CrucibleLayout.LARGE && scheme.etherCost() == 12), "the first promotion page opens with its large layout");
-		hoverBook(c, 195, 120);
-		shot(c, "iron_heart_stage_two");
+		shotUnobstructed(c, "iron_heart_stage_two");
+		c.runOnClient(mc -> mc.options.guiScale().set(2));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
+		shotUnobstructed(c, "iron_heart_stage_two_scale_2");
+		openCrucibleDiagram(c, 60, 30, 0);
+		shotUnobstructed(c, "iron_heart_stage_three_scale_2");
+		c.runOnClient(mc -> mc.options.guiScale().set(3));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
+		shotUnobstructed(c, "iron_heart_stage_three_scale_3");
 		c.runOnClient(mc -> mc.options.guiScale().set(2));
 		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
 		bookClick(c, 133, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 61), "master variant");
 		shot(c, "master");
-		for (int i = 1; i <= 4; i++) {
-			bookClick(c, 324, 209);
-			expectEntry(c, 60, true);
-			if (i == 2) {
-				check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
-					&& scheme.layout() == CrucibleLayout.LARGE && scheme.etherCost() == 30), "the second promotion page opens with its large layout");
-				shot(c, "master_stage_three");
-			}
-			if (i == 4) shot(c, "master_second_tuning");
-		}
+		openCrucibleDiagram(c, 61, 30, 0);
+		shotUnobstructed(c, "master_stage_three");
+		openCrucibleDiagram(c, 61, 0, 20);
+		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
+			&& !scheme.stock().isEmpty()), "the second honing page shows its personal stock price");
+		shotUnobstructed(c, "master_second_tuning");
 		bookClick(c, 65, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 60), "previous master variant");
 		openFromMap(c, 70);
@@ -722,6 +729,26 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			check(screen.mouseClicked(click, false), "clicked " + x + ", " + y);
 			screen.mouseReleased(click);
 		});
+	}
+
+	private static void openCrucibleDiagram(ClientGameTestContext c, int variant, int etherCost, int manaPercent) {
+		expectEntry(c, 60, true);
+		for (int attempt = 0; attempt < 8; attempt++) {
+			if (c.computeOnClient(mc -> mc.gui.screen() instanceof BookScreen screen
+					&& screen.selectedVariant() == variant
+					&& screen.displayedDiagram() instanceof Diagram.Crucible scheme
+					&& scheme.layout() == CrucibleLayout.LARGE
+					&& scheme.etherCost() == etherCost && scheme.manaPercent() == manaPercent)) return;
+			bookClick(c, 324, 209);
+			expectEntry(c, 60, true);
+		}
+		throw new AssertionError("Crucible diagram missing on variant " + variant
+			+ " for " + etherCost + " Ether and " + manaPercent + "% reserve");
+	}
+
+	private static void shotUnobstructed(ClientGameTestContext c, String name) {
+		hoverBook(c, 5, 230);
+		shot(c, name);
 	}
 
 	private static void shot(ClientGameTestContext c, String name) {

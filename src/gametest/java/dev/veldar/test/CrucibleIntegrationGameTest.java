@@ -26,6 +26,7 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.SavedDataStorage;
@@ -77,8 +78,8 @@ public final class CrucibleIntegrationGameTest {
 			var instance = Artifacts.data(original).instance();
 			owner.setItemInHand(InteractionHand.MAIN_HAND, original);
 			helper.assertTrue(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "the owner places the original in the centre");
-			eastern.placeItem(new ItemStack(VeldarItems.VELADIUM_INGOT, 2));
-			northern.placeItem(new ItemStack(CrystalKind.SERPENTINE.shard(), 5));
+			CrucibleTestUtil.loadLegacyStack(eastern, TestUtil.regs(helper), new ItemStack(VeldarItems.VELADIUM_INGOT, 2));
+			CrucibleTestUtil.loadLegacyStack(northern, TestUtil.regs(helper), new ItemStack(CrystalKind.SERPENTINE.shard(), 5));
 			southern.placeItem(new ItemStack(Items.EMERALD));
 			crucible.setStock(owner.getUUID(), List.of(new ItemStack(CrystalKind.SERPENTINE.shard(), 10)));
 			owner.setShiftKeyDown(true);
@@ -86,18 +87,18 @@ public final class CrucibleIntegrationGameTest {
 			helper.assertFalse(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "five shards are refused despite the stocked crucible");
 			helper.assertValueEqual(eastern.getItem().getCount(), 2, "the ingots remain after refusal");
 			helper.assertValueEqual(northern.getItem().getCount(), 5, "the shards remain after refusal");
-			northern.placeItem(new ItemStack(CrystalKind.SERPENTINE.shard(), 7));
+			CrucibleTestUtil.loadLegacyStack(northern, TestUtil.regs(helper), new ItemStack(CrystalKind.SERPENTINE.shard(), 12));
 			helper.assertFalse(CrucibleTestUtil.click(helper, visitor, CENTRE).consumesAction(), "a visitor cannot install the tuning");
 			helper.assertValueEqual(northern.getItem().getCount(), 12, "the visitor spends no shards");
 			gap.placeItem(new ItemStack(Items.EMERALD));
 			helper.assertFalse(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "unused active positions must be empty");
 			helper.assertTrue(gap.takeItem().is(Items.EMERALD), "a rejected extra is returned intact");
-			gap.placeItem(northern.takeItem());
+			CrucibleTestUtil.loadLegacyStack(gap, TestUtil.regs(helper), northern.takeItem());
 			helper.assertFalse(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "mirror is rejected");
-			northern.placeItem(eastern.takeItem());
-			eastern.placeItem(gap.takeItem());
+			CrucibleTestUtil.loadLegacyStack(northern, TestUtil.regs(helper), eastern.takeItem());
+			CrucibleTestUtil.loadLegacyStack(eastern, TestUtil.regs(helper), gap.takeItem());
 			helper.assertFalse(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "swapping the two ingredients cannot tune");
-			gap.placeItem(northern.takeItem());
+			CrucibleTestUtil.loadLegacyStack(gap, TestUtil.regs(helper), northern.takeItem());
 			helper.assertTrue(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "rotated offerings install Tunnel");
 			helper.assertValueEqual(Artifacts.data(crucible.getItem()).instance(), instance, "the same original remains in the centre");
 			helper.assertValueEqual(Artifacts.data(crucible.getItem()).upgrades(), List.of(TestUtil.id("tunnel")), "the tuning is on the original");
@@ -156,6 +157,46 @@ public final class CrucibleIntegrationGameTest {
 			helper.assertValueEqual(Artifacts.data(crucible.getItem()).stage(), 1, "the tuning preserves stage one");
 			helper.succeed();
 		}, "earth_rumble"));
+	}
+
+	@GameTest
+	public void wideDigTuningAcceptsOneGiftOnAnExpandedFlank(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
+			for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
+				helper.setBlock(CENTRE.offset(offset), VeldarBlocks.PEDESTAL);
+			}
+			BlockPos flank = CENTRE.offset(-1, 0, -3);
+			BlockPos last = CENTRE.offset(CrucibleLayout.LARGE.pedestals().getLast());
+			helper.setBlock(last, Blocks.AIR);
+			FakePlayer owner = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			var stand = helper.absolutePos(CENTRE.north());
+			owner.snapTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+			ItemStack original = TestUtil.master(helper, "earth_rumble", owner.nameAndId());
+			var instance = Artifacts.data(original).instance();
+			owner.setItemInHand(InteractionHand.MAIN_HAND, original);
+			helper.assertTrue(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "place the genuine shovel");
+			owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.WIDE_DIG_UPGRADE));
+			helper.assertTrue(CrucibleTestUtil.click(helper, owner, flank).consumesAction(), "place the one upgrade on a flank");
+			helper.assertTrue(owner.getMainHandItem().isEmpty(), "the gift left the owner's hand");
+			owner.setShiftKeyDown(true);
+			var crucible = CrucibleTestUtil.crucible(helper, CENTRE);
+			CrucibleTestUtil.click(helper, owner, CENTRE);
+			var before = Artifacts.data(crucible.getItem());
+			helper.assertValueEqual(before.instance(), instance, "the incomplete contour keeps the original shovel");
+			helper.assertTrue(before.upgrades().isEmpty(), "the incomplete contour cannot install Wide Dig");
+			var offering = CrucibleTestUtil.pedestal(helper, flank);
+			helper.assertTrue(ItemStack.matches(offering.getItem(), new ItemStack(VeldarItems.WIDE_DIG_UPGRADE)),
+				"the incomplete contour preserves the gift");
+			helper.setBlock(last, VeldarBlocks.PEDESTAL);
+			helper.assertTrue(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "the completed contour accepts one flank gift");
+			var tuned = Artifacts.data(crucible.getItem());
+			helper.assertValueEqual(tuned.instance(), instance, "the original shovel is tuned in place");
+			helper.assertValueEqual(tuned.upgrades(), List.of(TestUtil.id("wide_dig")), "Wide Dig is applied exactly once");
+			helper.assertTrue(offering.getItem().isEmpty(), "exactly one gift was spent");
+			owner.setShiftKeyDown(false);
+		}, "earth_rumble");
+		helper.succeed();
 	}
 
 	@GameTest(maxTicks = 600)
@@ -248,9 +289,7 @@ public final class CrucibleIntegrationGameTest {
 		helper.assertTrue(original.placeItem(level, ownerId.id(), genuine), "active rite centre stored");
 		ItemStack centreBeforeUnload = original.getItem().copy();
 		var step = dev.veldar.ritual.Rituals.stage2(master).orElseThrow();
-		List<ItemStack> stock = step.shards().stream().map(cost ->
-			new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(cost.item()).orElseThrow().value(),
-				cost.count() + 2)).toList();
+		List<ItemStack> stock = CrucibleTestUtil.legacyDryWindStock();
 		original.setStock(owner.getUUID(), stock);
 		for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
 			BlockPos pos = centre.offset(offset);
@@ -258,18 +297,21 @@ public final class CrucibleIntegrationGameTest {
 			level.setBlock(pos, VeldarBlocks.PEDESTAL.defaultBlockState(), 3);
 		}
 		List<PedestalBlockEntity> originalPedestals = new java.util.ArrayList<>(4);
-		var offeringPositions = CrucibleLayout.SMALL.pedestals();
-		for (int i = 0; i < offeringPositions.size(); i++) {
-			BlockPos pos = centre.offset(offeringPositions.get(i));
-			PedestalBlockEntity pedestal = (PedestalBlockEntity) level.getBlockEntity(pos);
-			var requirement = step.requirements().get(i);
-			owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, shippedStack(requirement, owner));
-			var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
-				net.minecraft.core.Direction.UP, pos, false);
-			helper.assertTrue(owner.gameMode.useItemOn(owner, level, owner.getMainHandItem(),
-				net.minecraft.world.InteractionHand.MAIN_HAND, hit).consumesAction(), "active rite offering placed by hand");
-			helper.assertTrue(owner.getMainHandItem().isEmpty(), "active rite offering leaves the hand exactly once");
-			originalPedestals.add(pedestal);
+		var offeringPositions = CrucibleLayout.LARGE.pedestals();
+		int slot = 0;
+		for (var requirement : step.requirements()) {
+			owner.setItemInHand(InteractionHand.MAIN_HAND, shippedStack(requirement, owner));
+			for (int unit = 0; unit < requirement.count(); unit++) {
+				BlockPos pos = centre.offset(offeringPositions.get(slot++));
+				PedestalBlockEntity pedestal = (PedestalBlockEntity) level.getBlockEntity(pos);
+				var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
+					net.minecraft.core.Direction.UP, pos, false);
+				helper.assertTrue(owner.gameMode.useItemOn(owner, level, owner.getMainHandItem(),
+					InteractionHand.MAIN_HAND, hit).consumesAction(), "active rite offering placed by hand");
+				helper.assertValueEqual(pedestal.getItem().getCount(), 1, "one item goes onto each pedestal");
+				originalPedestals.add(pedestal);
+			}
+			helper.assertTrue(owner.getMainHandItem().isEmpty(), "all required offerings leave the hand exactly once");
 		}
 		level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
 			new net.minecraft.world.phys.AABB(centre).inflate(8)).forEach(net.minecraft.world.entity.Entity::discard);
@@ -304,7 +346,7 @@ public final class CrucibleIntegrationGameTest {
 				helper.assertValueEqual(loaded.saveWithFullMetadata(TestUtil.regs(helper)), savedCrucible,
 					Component.literal("centre stack and shard stock survive exactly once"));
 				helper.assertTrue(ItemStack.matches(centreBeforeUnload, loaded.getItemForRender()), "centre is visible after reload");
-				for (int i = 0; i < 4; i++) {
+				for (int i = 0; i < originalPedestals.size(); i++) {
 					PedestalBlockEntity loadedPedestal = (PedestalBlockEntity) level.getBlockEntity(centre.offset(offeringPositions.get(i)));
 					helper.assertTrue(loadedPedestal != originalPedestals.get(i), "reload creates a fresh used pedestal");
 					helper.assertValueEqual(loadedPedestal.saveWithFullMetadata(TestUtil.regs(helper)), savedPedestals.get(i),
@@ -341,7 +383,7 @@ public final class CrucibleIntegrationGameTest {
 		});
 	}
 
-	@GameTest(maxTicks = 400)
+	@GameTest(maxTicks = 400, environment = "veldar-test:crucible_reload")
 	public void realReloadKeepsContentsAndRecipe(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
@@ -465,7 +507,7 @@ public final class CrucibleIntegrationGameTest {
 				Items.TIPPED_ARROW, net.minecraft.world.item.alchemy.Potions.POISON)
 			: new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM
 				.get(requirement.item()).orElseThrow().value());
-		stack.setCount(requirement.count() + 2);
+		stack.setCount(requirement.count());
 		if (requirement.signedByOwner()) {
 			stack.set(net.minecraft.core.component.DataComponents.WRITTEN_BOOK_CONTENT,
 				new net.minecraft.world.item.component.WrittenBookContent(

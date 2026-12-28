@@ -32,7 +32,7 @@ import dev.veldar.rite.crucible.CrucibleRiteCatalog.Definition;
 import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SecondTuning;
 import dev.veldar.rite.crucible.ThirdStageAdditions;
-import dev.veldar.ritual.RitualShardCost;
+import dev.veldar.ritual.RitualRequirement;
 import dev.veldar.ritual.RitualStep;
 
 /** The book describes the built-in data. Datapacks can replace the server's ritual table. */
@@ -86,16 +86,24 @@ public final class RiteEntries {
 		var center = new Cell(Arrays.stream(Svetets.values()).<Item>map(Svetets::item).toList(), 1, line("diagram.any_svetets"));
 		var result = new Cell(item(data.getAsJsonObject("result").get("id").getAsString()), 1);
 		var costs = data.getAsJsonArray("offerings");
-		var offerings = Map.of(new BlockPos(0, 0, -2), new Cell(item(costs.get(0).getAsString()), 1),
-			new BlockPos(0, 0, 2), new Cell(item(costs.get(1).getAsString()), 1));
+		var first = new Cell(item(costs.get(0).getAsString()), 1);
+		var second = new Cell(item(costs.get(1).getAsString()), 1);
+		var smallOfferings = oppositeOfferings(CrucibleLayout.SMALL, first, second);
+		var largeOfferings = oppositeOfferings(CrucibleLayout.LARGE, first, second);
 		int ether = data.get("ether_cost").getAsInt();
 		int reserve = data.get("minimum_reserve").getAsInt();
-		var small = new Diagram.Crucible(line("diagram.small"), CrucibleLayout.SMALL, center, offerings, List.of(), ether, reserve,
+		var small = new Diagram.Crucible(line("diagram.small"), CrucibleLayout.SMALL, center, smallOfferings, List.of(), ether, reserve,
 			result, List.of());
-		var large = new Diagram.Crucible(line("diagram.large"), CrucibleLayout.LARGE, center, offerings, List.of(), ether, reserve,
+		var large = new Diagram.Crucible(line("diagram.large"), CrucibleLayout.LARGE, center, largeOfferings, List.of(), ether, reserve,
 			result, List.of(line("diagram.run"), line("diagram.symmetry"), line("diagram.corners")));
 		return new Entry(50, 3, VeldarItems.CRUCIBLE, line("50.title"), List.of(line("50.0"), line("50.1")),
 			List.of(10, 51, 52, 74), 0, -1, List.of(CraftEntries.pedestal(), small, large));
+	}
+
+	private static Map<BlockPos, Cell> oppositeOfferings(CrucibleLayout layout, Cell first, Cell second) {
+		var positions = layout.pedestals();
+		int middle = positions.size() / 8;
+		return Map.of(positions.get(middle), first, positions.get(middle + positions.size() / 2), second);
 	}
 
 	private static Entry addition(Entry master, ThirdStageAdditions.Recipe recipe) {
@@ -121,13 +129,16 @@ public final class RiteEntries {
 
 	private static Diagram tuning(Item master, Definition definition, Cell west, Component title, List<Component> notes) {
 		var costs = definition.offerings();
-		var south = new Cell(List.of(VeldarItems.SENSITIVE_THREAD, VeldarItems.CHIME), costs.get(Direction.SOUTH).count(),
-			line("master.tuning_memory", VeldarItems.SENSITIVE_THREAD.getDefaultInstance().getHoverName(),
-				VeldarItems.CHIME.getDefaultInstance().getHoverName()));
+		var memory = new Cell(List.of(VeldarItems.SENSITIVE_THREAD, VeldarItems.CHIME),
+			costs.get(Direction.SOUTH).count(), line("diagram.honing_memory_item",
+				VeldarItems.SENSITIVE_THREAD.getDefaultInstance().getHoverName(), VeldarItems.CHIME.getDefaultInstance().getHoverName()));
 		var reserve = definition.shards().stream().map(c -> new Cell(item(c.item().toString()), c.count())).toList();
-		return new Diagram.Rite(title, false, new Cell(master, 1), Map.of(
-			Direction.EAST, new Cell(VeldarItems.VELADIUM_INGOT, costs.get(Direction.EAST).count()),
-			Direction.SOUTH, south, Direction.WEST, west), reserve, definition.manaPercent(), Cell.EMPTY, notes);
+		var instructions = new ArrayList<>(notes);
+		instructions.add(line("diagram.honing_placement"));
+		instructions.add(line("diagram.honing_memory"));
+		return new Diagram.Crucible(title, CrucibleLayout.LARGE, new Cell(master, 1),
+			separateOfferings(List.of(new Cell(VeldarItems.VELADIUM_INGOT, costs.get(Direction.EAST).count()), memory, west)),
+			reserve, 0, 0, Cell.EMPTY, instructions, definition.manaPercent());
 	}
 
 	private static Entry small(int id, String file, int related) {
@@ -157,10 +168,16 @@ public final class RiteEntries {
 		lines.add(line("stage", master.getDefaultInstance().getHoverName(), data.get("required_stage").getAsInt()));
 		for (int i = 0; i < paragraphs; i++) lines.add(line(id + "." + i));
 		var tuning = Objects.requireNonNull(CrucibleRiteService.tuningFor(master.getDefaultInstance()));
-		var offerings = new EnumMap<Direction, Cell>(Direction.class);
-		offerings.put(Direction.EAST, new Cell(tuning.offering(), 1));
-		for (var cost : tuning.stockCost()) offerings.put(Direction.NORTH, new Cell(item(cost.item().toString()), cost.count()));
-		var diagram = new Diagram.Rite(line(id + ".title"), false, new Cell(master, 1), offerings, List.of(), 0, Cell.EMPTY, lines);
+		var gift = new Cell(tuning.offering(), 1);
+		var stock = tuning.stockCost().stream().map(cost -> new Cell(item(cost.item().toString()), cost.count())).toList();
+		Diagram diagram;
+		if (stock.isEmpty()) {
+			diagram = new Diagram.Rite(line(id + ".title"), false, new Cell(master, 1),
+				Map.of(Direction.EAST, gift), List.of(), 0, Cell.EMPTY, lines);
+		} else {
+			diagram = new Diagram.Crucible(line(id + ".title"), CrucibleLayout.LARGE, new Cell(master, 1),
+				separateOfferings(List.of(stock.getFirst(), gift)), List.of(), 0, 0, Cell.EMPTY, lines);
+		}
 		return new Entry(id, 3, id == 70 ? VeldarItems.WIDE_DIG_UPGRADE : master, line(id + ".title"),
 			lines, List.of(links), Knowledge.CRUCIBLE, parent, List.of(diagram));
 	}
@@ -183,8 +200,8 @@ public final class RiteEntries {
 		List<Component> lines = new ArrayList<>();
 		List<Integer> links = new ArrayList<>();
 		List<Diagram> diagrams = new ArrayList<>();
-		diagrams.add(promotion("ritual/" + name + "_stage_2", "master.reserve", lines, links));
-		diagrams.add(promotion("ritual/" + name + "_stage_3", "master.reserve_iii", lines, links));
+		diagrams.add(promotion("ritual/" + name + "_stage_2", "master.reserve", lines));
+		diagrams.add(promotion("ritual/" + name + "_stage_3", "master.reserve_iii", lines));
 		var second = SecondTuning.find(masterId).orElseThrow();
 		var instruction = line("master.tuning_ii");
 		lines.add(instruction);
@@ -202,50 +219,62 @@ public final class RiteEntries {
 		return new Entry(id, 3, master, master.getDefaultInstance().getHoverName(), lines, links, Knowledge.CRUCIBLE, 51, diagrams);
 	}
 
-	private static Diagram promotion(String file, String title, List<Component> lines, List<Integer> links) {
+	private static Diagram promotion(String file, String title, List<Component> lines) {
 		var definition = RitualStep.CODEC.parse(JsonOps.INSTANCE, resource(file)).getOrThrow();
 		var notes = new ArrayList<Component>();
-		var stock = new ArrayList<Cell>();
-		var offerings = new HashMap<BlockPos, Cell>();
+		var offerings = new ArrayList<Cell>();
 		var instruction = line(title, definition.reserveGate(), definition.etherCost());
 		notes.add(instruction);
 		notes.add(line("diagram.promotion_placement"));
+		notes.add(line("diagram.rebuild"));
 		lines.add(instruction);
-		List<RitualShardCost> shards = definition.shardsEnabled() ? definition.shards() : List.of();
-		for (var cost : shards) {
-			String itemId = cost.item().toString();
-			lines.add(line("master.shard", cost.count(), name(itemId)));
-			stock.add(new Cell(item(itemId), cost.count()));
-			links.add(switch (itemId) {
-				case "veldar:rock_crystal_shard" -> 11;
-				case "veldar:morion_shard" -> 12;
-				case "veldar:amber_shard" -> 13;
-				case "veldar:jacinth_shard" -> 14;
-				case "veldar:serpentine_shard" -> 15;
-				default -> throw new IllegalStateException("Unknown ritual shard " + itemId);
-			});
-		}
-		// The drawing shows two opposite pairs as an example of a balanced placement.
-		var positions = CrucibleLayout.SMALL.pedestals();
 		var roles = List.of("gift", "alloy", "memory", "hand");
 		var requirements = definition.requirements();
 		for (int i = 0; i < requirements.size(); i++) {
 			String role = roles.get(i);
 			var cost = requirements.get(i);
 			Item ingredient = item(cost.item().toString());
-			Component hint;
-			if (cost.ominous()) hint = line("master.ominous");
-			else if (cost.weakness()) hint = line("master.weakness");
-			else if (cost.poison()) hint = line("master.poison", cost.count());
-			else hint = line("master." + role, cost.count(), ingredient.getDefaultInstance().getHoverName());
-			lines.add(hint);
-			if (cost.signedByOwner() || cost.ominous() || cost.weakness() || cost.poison()) notes.add(hint);
-			offerings.put(positions.get(i), new Cell(List.of(ingredient), cost.count(), hint, cost));
+			Component total = promotionHint(role, cost, ingredient);
+			lines.add(total);
+			notes.add(total);
+			var unit = cost.single();
+			offerings.add(new Cell(List.of(ingredient), cost.count(), promotionHint(role, unit, ingredient), unit));
 		}
 		int step = definition.step();
 		return new Diagram.Crucible(line("diagram.promotion", step - 1, step), CrucibleLayout.LARGE,
-			new Cell(item(definition.master().toString()), 1), offerings, stock, definition.etherCost(),
+			new Cell(item(definition.master().toString()), 1), separateOfferings(offerings), List.of(), definition.etherCost(),
 			definition.reserveGate(), Cell.EMPTY, notes);
+	}
+
+	private static Component promotionHint(String role, RitualRequirement cost, Item ingredient) {
+		if (cost.ominous()) return line("master.ominous");
+		if (cost.weakness()) return line("master.weakness");
+		if (cost.poison()) return cost.count() == 1 ? line("master.poison_single") : line("master.poison", cost.count());
+		return line("master." + role, cost.count(), ingredient.getDefaultInstance().getHoverName());
+	}
+
+	/** Place repeated items in opposite pairs before putting the remaining singles on the ring. */
+	private static Map<BlockPos, Cell> separateOfferings(List<Cell> offerings) {
+		var ring = CrucibleLayout.LARGE.pedestals();
+		var pairs = List.of(1, 4, 0, 2, 3, 5);
+		var cells = new HashMap<BlockPos, Cell>();
+		var singles = new ArrayList<Cell>();
+		int pair = 0;
+		int half = ring.size() / 2;
+		for (Cell cell : offerings) {
+			var unit = new Cell(cell.choices(), 1, cell.hint(), cell.requirement());
+			for (int i = 0; i < cell.count() / 2; i++) {
+				int index = pairs.get(pair++);
+				cells.put(ring.get(index), unit);
+				cells.put(ring.get(index + half), unit);
+			}
+			if (cell.count() % 2 != 0) singles.add(unit);
+		}
+		for (int i = 0; i < singles.size(); i++) {
+			int index = pairs.get(pair + i / 2) + (i % 2) * half;
+			cells.put(ring.get(index), singles.get(i));
+		}
+		return cells;
 	}
 
 	private static Item item(String id) {

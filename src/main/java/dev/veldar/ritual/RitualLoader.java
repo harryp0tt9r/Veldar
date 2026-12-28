@@ -70,9 +70,15 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 		Veldar.id("storm_petrel"), gift(Items.GOAT_HORN, 1, false),
 		Veldar.id("starfall"), gift(Items.FIREWORK_STAR, 3, false),
 		Veldar.id("dry_wind"), gift(Items.CRYING_OBSIDIAN, 2, false),
+		Veldar.id("snake_tongue"), gift(Items.TIPPED_ARROW, 6, true),
+		Veldar.id("great_serpent"), gift(Items.GOLD_INGOT, 6, false),
+		Veldar.id("windfall"), gift(Items.GOLDEN_APPLE, 1, false),
+		Veldar.id("earth_rumble"), gift(Items.ROTTEN_FLESH, 6, false),
+		Veldar.id("lodestar"), gift(Items.AMETHYST_SHARD, 6, false)
+	);
+	private static final Map<Identifier, RitualRequirement> LEGACY_GIFTS = Map.of(
 		Veldar.id("snake_tongue"), gift(Items.TIPPED_ARROW, 8, true),
 		Veldar.id("great_serpent"), gift(Items.GOLD_INGOT, 10, false),
-		Veldar.id("windfall"), gift(Items.GOLDEN_APPLE, 1, false),
 		Veldar.id("earth_rumble"), gift(Items.ROTTEN_FLESH, 16, false),
 		Veldar.id("lodestar"), gift(Items.AMETHYST_SHARD, 16, false)
 	);
@@ -181,7 +187,7 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 			}
 		}
 		RitualRequirement expectedGift = (third ? THIRD_GIFTS : GIFTS).get(step.master());
-		if (!step.gift().equals(expectedGift)) {
+		if (!step.gift().equals(expectedGift) && (third || !step.gift().equals(LEGACY_GIFTS.get(step.master())))) {
 			errors.add(file + ": Дар требует " + expectedGift.item() + " x" + expectedGift.count()
 				+ (expectedGift.poison() ? " с ядом" : ""));
 			return;
@@ -192,12 +198,12 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 			return;
 		}
 		RitualRequirement expectedMemory = third ? TEAR : MEMORY;
+		RitualRequirement memory = step.memory();
 		if (!third && step.memory().equals(LEGACY_MEMORY)) {
 			// Older data packs keep their other settings and use the current offering.
-			step = new RitualStep(step.master(), step.step(), step.shardsEnabled(), step.shards(),
-				step.gift(), step.alloy(), MEMORY, step.hand());
+			memory = MEMORY;
 		}
-		if (!step.memory().equals(expectedMemory)) {
+		if (!memory.equals(expectedMemory)) {
 			errors.add(file + ": Память требует " + expectedMemory.item() + " x" + expectedMemory.count());
 			return;
 		}
@@ -205,12 +211,13 @@ public final class RitualLoader extends SimplePreparableReloadListener<RitualLoa
 			errors.add(file + ": Рука требует подписанную владельцем книгу");
 			return;
 		}
-		next.put(step.master(), step);
+		next.put(step.master(), new RitualStep(step.master(), step.step(), false, List.of(),
+			expectedGift, step.alloy(), memory, step.hand()));
 	}
 
 	private static boolean validateShards(Identifier file, RitualStep step, List<String> errors) {
 		boolean third = step.step() == 3;
-		if (third ? !step.shardsEnabled() || step.shards().size() != 3 : step.shards().size() != (step.shardsEnabled() ? 2 : 0)) {
+		if (step.shards().size() != (step.shardsEnabled() ? (third ? 3 : 2) : 0)) {
 			errors.add(file + ": неверное число видов осколков");
 			return false;
 		}

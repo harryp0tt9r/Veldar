@@ -12,7 +12,6 @@ import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.core.BlockPos;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.level.LightLayer;
@@ -24,10 +23,6 @@ public final class CrucibleRenderer implements BlockEntityRenderer<CrucibleBlock
 	public static final class State extends BlockEntityRenderState {
 		public ItemStackRenderState item = new ItemStackRenderState();
 		public int itemLightCoords;
-		public int floorLines;
-		public @Nullable BlockPos pulseOffset;
-		public double pulseProgress;
-		public int pulseColor;
 		public float itemRise;
 		public Vec3 itemAnchor = CrucibleItemPose.center(-1, 0);
 		float itemRotation;
@@ -62,7 +57,6 @@ public final class CrucibleRenderer implements BlockEntityRenderer<CrucibleBlock
 		double progress = small == null ? -1 : small.progress(level.getGameTime(), partialTicks);
 		double effectsProgress = small == null ? -1 : small.effectsProgress(progress);
 		state.smallProgress = effectsProgress;
-		CrucibleFloor.extract(level, pos, state, small);
 		state.itemRise = CrucibleItemPose.centerRise(progress, entity.getRiteRise());
 		state.itemAnchor = CrucibleItemPose.center(progress, entity.getRiteRise());
 		state.itemRotation = CrucibleItemPose.centerYaw(progress);
@@ -84,7 +78,6 @@ public final class CrucibleRenderer implements BlockEntityRenderer<CrucibleBlock
 
 	@Override
 	public void submit(State state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
-		CrucibleFloor.submit(poseStack, collector, state);
 		CrucibleRunes.CENTER.submit(poseStack, collector, state.runeBrightness, state.wellBrightness);
 		if (state.particleAnimation != null) {
 			SmallCrucibleEffects.submit(poseStack, collector, camera, state.blockPos,

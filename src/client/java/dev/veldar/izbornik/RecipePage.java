@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import dev.veldar.crafting.StationCrystalColors;
 import dev.veldar.client.ClientMana;
 import dev.veldar.crystal.CrystalKind;
+import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.izbornik.Diagram.Cell;
 
@@ -124,10 +125,7 @@ final class RecipePage {
 		// Four curved arrows mark the reading order, independent of the player's facing.
 		for (Direction dir : CLOCKWISE) {
 			int dx = dir.getStepX(), dy = dir.getStepZ();
-			for (int d = 14; d <= 24; d += 3) {
-				int x = CX + dx * d, y = cy + dy * d;
-				g.fill(x, y, x + 2, y + 2, GOLD);
-			}
+
 			int distance = small ? 34 : 37;
 			int x = CX + dx * distance, y = cy + dy * distance;
 			pedestal(x, y, recipe.offerings().getOrDefault(dir, Cell.EMPTY), small ? null : "active");
@@ -139,46 +137,50 @@ final class RecipePage {
 	}
 
 	private void crucible(Diagram.Crucible recipe) {
-		boolean promotion = recipe.result().count() == 0;
-		int cy = promotion ? 119 : 125;
-		int step = 21;
+		boolean hasResult = recipe.result().count() > 0;
+		boolean hasStock = !recipe.stock().isEmpty();
+		boolean promotion = !hasResult && recipe.etherCost() > 0;
+		int diagramX = hasResult ? CX - 14 : hasStock ? CX + 14 : CX;
+		int cy = 119;
+		int step = recipe.layout() == CrucibleLayout.LARGE ? 16 : 23;
 		for (var offset : recipe.layout().pedestals()) {
-			int dx = step * offset.getX(), dy = step * offset.getZ();
-			for (int dot = 13; dot < 34; dot += 4) {
-				int x = CX + dx * dot / (2 * step), y = cy + dy * dot / (2 * step);
-				g.fill(x, y, x + 2, y + 2, GOLD);
-			}
+			int x = diagramX + step * offset.getX(), y = cy + step * offset.getZ();
 			Cell cell = recipe.offerings().getOrDefault(offset, Cell.EMPTY);
-			pedestal(CX + dx, cy + dy, cell, cell.count() == 0 ? "empty_pedestal" : "used_pedestal");
+			cruciblePedestal(x, y, cell);
 		}
 		for (var offset : recipe.layout().corners()) {
-			int x = CX + step * offset.getX(), y = cy + step * offset.getZ();
+			int x = diagramX + step * offset.getX(), y = cy + step * offset.getZ();
 			slot(x, y, 9, GOLD, PAPER);
 			item(new Cell(VeldarItems.CRUCIBLE_STABILIZER, 1), x, y, 14);
 			if (hover(x, y, 9)) tooltip = label("optional_corner");
 		}
-		slot(CX, cy, 12, GOLD, PALE);
-		item(recipe.center(), CX, cy - 3, 16);
-		icon(new Cell(VeldarItems.CRUCIBLE, 1), CX, cy + 8, 12);
-		int resultX = CX + 64;
-		if (!promotion) {
+		slot(diagramX, cy, 14, GOLD, PALE);
+		icon(new Cell(VeldarItems.CRUCIBLE, 1), diagramX, cy + 8, 12);
+		item(recipe.center(), diagramX, cy - 4, 17);
+		int resultX = CX + 68;
+		if (hasResult) {
 			Component resultLabel = label("result");
 			text(resultLabel, resultX - font.width(resultLabel) / 2, 97, INK);
 			slot(resultX, 116, 9, BLUE, PALE);
 			item(recipe.result(), resultX, 116, 15);
 		}
-		if (!recipe.stock().isEmpty()) {
-			int stockX = CX - 68;
+		if (hasStock) {
+			int stockX = CX - 64;
 			Component stockLabel = label("stock");
 			text(stockLabel, stockX - font.width(stockLabel) / 2, 87, INK);
 			for (int i = 0; i < recipe.stock().size(); i++) item(recipe.stock().get(i), stockX, 106 + 20 * i, 16);
 		}
-		var cost = Component.translatable("veldar.izbornik.rite.diagram.ether_units", recipe.etherCost(), recipe.minimumReserve());
-		text(cost, CX - font.width(cost) / 2, promotion ? 176 : 188, INK);
+		if (recipe.manaPercent() > 0) {
+			var cost = Component.translatable("veldar.izbornik.rite.diagram.ether_percent", recipe.manaPercent());
+			text(cost, CX - font.width(cost) / 2, 185, INK);
+		} else if (recipe.etherCost() > 0 || recipe.minimumReserve() > 0) {
+			var cost = Component.translatable("veldar.izbornik.rite.diagram.ether_units", recipe.etherCost(), recipe.minimumReserve());
+			text(cost, CX - font.width(cost) / 2, promotion ? 179 : 185, INK);
+		}
 		ClientMana.View mana = ClientMana.get();
 		if (promotion && mana != null) {
 			var current = Component.translatable("veldar.izbornik.rite.diagram.current_ether", mana.units(), mana.maxUnits());
-			text(current, CX - font.width(current) / 2, 188, BLUE);
+			text(current, CX - font.width(current) / 2, 191, BLUE);
 		}
 	}
 
@@ -200,6 +202,15 @@ final class RecipePage {
 				}
 			}
 		}
+	}
+
+	private void cruciblePedestal(int x, int y, Cell cell) {
+		boolean occupied = cell.count() > 0;
+		int radius = 7;
+		slot(x, y, radius, occupied ? BLUE : 0xffc6a575, occupied ? 0xffd4d6ba : PAPER);
+		icon(new Cell(VeldarItems.PEDESTAL, 1), x, occupied ? y + 5 : y, 9);
+		if (hover(x, y, radius)) tooltip = label(occupied ? "used_pedestal" : "empty_pedestal");
+		if (occupied) item(cell, x, y - 3, 13);
 	}
 
 	private void pedestal(int x, int y, Cell cell, @Nullable String status) {

@@ -9,7 +9,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -20,7 +19,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import dev.veldar.Veldar;
 import dev.veldar.fx.VeldarSound;
-import dev.veldar.artifact.Artifacts;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.crucible.CrucibleLighting;
@@ -40,45 +38,6 @@ public final class SmallCrucibleRites {
 
 	static void init() {
 		SmallCrucibleRecipes.register();
-	}
-
-	public static boolean usesSinglePlacement(ServerLevel level, BlockPos pedestal) {
-		for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
-			BlockPos center = pedestal.subtract(offset);
-			if (CrucibleStructure.loadedEntity(level, center) instanceof CrucibleBlockEntity crucible
-				&& SmallCrucibleRecipe.isOrdinary(crucible.getItem())
-				&& SmallCrucibleRecipes.current().values().stream()
-					.anyMatch(recipe -> recipe.primary().test(crucible.getItem())
-						&& (recipe.layout() != SmallCrucibleRecipe.Layout.SMALL || CrucibleLayout.SMALL.pedestals().contains(offset)))) {
-				return !hasMasterCenter(level, pedestal);
-			}
-		}
-		return false;
-	}
-
-	private static boolean hasMasterCenter(ServerLevel level, BlockPos pedestal) {
-		for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
-			BlockPos center = pedestal.subtract(offset);
-			if (CrucibleStructure.loadedEntity(level, center) instanceof CrucibleBlockEntity crucible
-				&& Artifacts.isMaster(crucible.getItem())
-				&& !CrucibleStructure.findPedestals(level, center, CrucibleLayout.LARGE).isEmpty()) return true;
-		}
-		for (Direction direction : Direction.Plane.HORIZONTAL) {
-			for (int distance = 2; distance <= 4; distance++) {
-				BlockPos center = pedestal.relative(direction, distance);
-				if (CrucibleStructure.loadedEntity(level, center) instanceof CrucibleBlockEntity crucible
-					&& Artifacts.isMaster(crucible.getItem())
-					&& isNearestLegacyPedestal(level, center, direction.getOpposite(), distance)) return true;
-			}
-		}
-		return false;
-	}
-
-	private static boolean isNearestLegacyPedestal(ServerLevel level, BlockPos center, Direction side, int distance) {
-		for (int step = 2; step < distance; step++) {
-			if (CrucibleStructure.loadedEntity(level, center.relative(side, step)) instanceof PedestalBlockEntity) return false;
-		}
-		return true;
 	}
 
 	public static boolean toggle(ServerPlayer player, CrucibleBlockEntity crucible) {
@@ -104,25 +63,31 @@ public final class SmallCrucibleRites {
 		if (existing != null) return existing.player.getUUID().equals(player.getUUID());
 		if (!SmallCrucibleRecipe.isOrdinary(crucible.getItem()) || CrucibleRiteService.isClaimed(crucible)) return false;
 		List<PedestalBlockEntity> small = CrucibleStructure.findPedestals(level, center.pos(), CrucibleLayout.SMALL);
-		if (small.isEmpty()) return false;
 		List<PedestalBlockEntity> large = CrucibleStructure.findPedestals(level, center.pos(), CrucibleLayout.LARGE);
 		List<ItemStack> smallSlots = snapshots(small);
 		List<ItemStack> largeSlots = snapshots(large);
 		for (var entry : SmallCrucibleRecipes.current().entrySet()) {
 			SmallCrucibleRecipe recipe = entry.getValue();
-			boolean useLarge = recipe.layout() != SmallCrucibleRecipe.Layout.SMALL && !large.isEmpty();
-			List<ItemStack> slots = useLarge ? largeSlots : smallSlots;
-			var matched = recipe.match(crucible.getItem(), slots);
-			if (matched.isPresent()) {
-				return start(level, player, center, crucible, useLarge ? large : small, slots, entry.getKey(),
-					recipe, matched.orElseThrow(), useLarge);
+			if (!large.isEmpty()) {
+				var matched = recipe.match(crucible.getItem(), largeSlots);
+				if (matched.isPresent()) {
+					return start(level, player, center, crucible, large, largeSlots, entry.getKey(),
+						recipe, matched.orElseThrow(), true);
+				}
+			}
+			if (!small.isEmpty()) {
+				var matched = recipe.match(crucible.getItem(), smallSlots);
+				if (matched.isPresent()) {
+					return start(level, player, center, crucible, small, smallSlots, entry.getKey(),
+						recipe, matched.orElseThrow(), false);
+				}
 			}
 		}
 		return false;
 	}
 
 	private static List<ItemStack> snapshots(List<PedestalBlockEntity> pedestals) {
-		return pedestals.stream().map(pedestal -> pedestal.getItem().copy()).toList();
+		return pedestals.stream().map(PedestalBlockEntity::getItem).toList();
 	}
 
 	private static boolean start(ServerLevel level, ServerPlayer player, GlobalPos center, CrucibleBlockEntity crucible,

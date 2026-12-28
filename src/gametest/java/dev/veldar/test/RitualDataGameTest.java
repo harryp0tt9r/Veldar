@@ -42,7 +42,6 @@ import dev.veldar.rite.crucible.CrucibleRiteCatalog;
 import dev.veldar.master.Masters;
 import dev.veldar.ritual.RitualReloadResult;
 import dev.veldar.ritual.RitualRequirement;
-import dev.veldar.ritual.RitualShardCost;
 import dev.veldar.ritual.RitualStep;
 import dev.veldar.ritual.RitualTable;
 import dev.veldar.ritual.Rituals;
@@ -55,28 +54,28 @@ public class RitualDataGameTest {
 		"storm_petrel", new Gift("goat_horn", 1),
 		"starfall", new Gift("firework_star", 3),
 		"dry_wind", new Gift("crying_obsidian", 2),
-		"snake_tongue", new Gift("tipped_arrow", 8),
-		"great_serpent", new Gift("gold_ingot", 10),
+		"snake_tongue", new Gift("tipped_arrow", 6),
+		"great_serpent", new Gift("gold_ingot", 6),
 		"windfall", new Gift("golden_apple", 1),
-		"earth_rumble", new Gift("rotten_flesh", 16),
-		"lodestar", new Gift("amethyst_shard", 16)
+		"earth_rumble", new Gift("rotten_flesh", 6),
+		"lodestar", new Gift("amethyst_shard", 6)
 	);
 
-	private static final Map<String, List<String>> SHARDS = Map.of(
-		"iron_heart", List.of("rock_crystal", "morion"),
-		"night_hag", List.of("serpentine", "morion"),
-		"storm_petrel", List.of("rock_crystal", "amber"),
-		"starfall", List.of("amber", "morion"),
-		"dry_wind", List.of("rock_crystal", "jacinth"),
-		"snake_tongue", List.of("jacinth", "serpentine"),
-		"great_serpent", List.of("serpentine", "amber"),
-		"windfall", List.of("jacinth", "amber"),
-		"earth_rumble", List.of("jacinth", "morion"),
-		"lodestar", List.of("rock_crystal", "serpentine")
+	private static final Map<String, Gift> THIRD_GIFTS = Map.of(
+		"iron_heart", new Gift("totem_of_undying", 1),
+		"night_hag", new Gift("echo_shard", 2),
+		"storm_petrel", new Gift("saddle", 1),
+		"starfall", new Gift("shulker_shell", 2),
+		"dry_wind", new Gift("wither_skeleton_skull", 1),
+		"snake_tongue", new Gift("white_banner", 1),
+		"great_serpent", new Gift("ancient_debris", 1),
+		"windfall", new Gift("splash_potion", 1),
+		"earth_rumble", new Gift("sculk_catalyst", 1),
+		"lodestar", new Gift("ender_eye", 3)
 	);
 
 	@GameTest
-	public void shippedStageTwoTable(GameTestHelper helper) {
+	public void shippedPromotionTables(GameTestHelper helper) {
 		RitualTable before = Rituals.table();
 		try {
 			RitualReloadResult result = RitualLoader.reloadFrom(server(helper).getResourceManager(), server(helper).registryAccess());
@@ -90,10 +89,26 @@ public class RitualDataGameTest {
 				helper.assertValueEqual(step.gift().count(), gift.count(), Component.literal(def.path() + " gift count"));
 				helper.assertValueEqual(step.reserveGate(), 30, Component.literal(def.path() + " gate"));
 				helper.assertValueEqual(step.etherCost(), 12, Component.literal(def.path() + " Ether"));
-				helper.assertTrue(step.shardsEnabled(), def.path() + " shards enabled");
-				helper.assertValueEqual(step.shards(), SHARDS.get(def.path()).stream()
-					.map(kind -> new RitualShardCost(TestUtil.id(kind + "_shard"), 8)).toList(),
-					Component.literal(def.path() + " ordered shard costs"));
+				helper.assertTrue(!step.shardsEnabled() && step.shards().isEmpty(), def.path() + " II has no stock costs");
+				var thirdStep = result.table().stage3(def.id()).orElseThrow();
+				Gift thirdGift = THIRD_GIFTS.get(def.path());
+				helper.assertValueEqual(thirdStep.gift().item(), Identifier.withDefaultNamespace(thirdGift.item()),
+					Component.literal(def.path() + " III gift"));
+				helper.assertValueEqual(thirdStep.gift().count(), thirdGift.count(), def.path() + " III gift count");
+				helper.assertValueEqual(thirdStep.gift().ominous(), def.path().equals("snake_tongue"), def.path() + " ominous banner predicate");
+				helper.assertValueEqual(thirdStep.gift().weakness(), def.path().equals("windfall"), def.path() + " weakness potion predicate");
+				helper.assertValueEqual(thirdStep.alloy().count(), 4, def.path() + " III alloy count");
+				helper.assertValueEqual(thirdStep.alloy().item(), TestUtil.id("veladium_ingot"), Component.literal(def.path() + " III alloy"));
+				helper.assertValueEqual(thirdStep.reserveGate(), 60, def.path() + " III reserve");
+				helper.assertValueEqual(thirdStep.etherCost(), 30, def.path() + " III Ether");
+				helper.assertTrue(thirdStep.hand().signedByOwner(), def.path() + " III owner book");
+				helper.assertTrue(!thirdStep.shardsEnabled() && thirdStep.shards().isEmpty(), def.path() + " III has no stock costs");
+				helper.assertValueEqual(thirdStep.memory(), new RitualRequirement(TestUtil.id("tear"), 1, false, false),
+					Component.literal(def.path() + " III requires one Tear"));
+				for (var promotion : List.of(step, thirdStep)) {
+					helper.assertTrue(promotion.requirements().stream().mapToInt(RitualRequirement::count).sum() <= 12,
+						def.path() + " fits the twelve single-item pedestals");
+				}
 				helper.assertValueEqual(step.alloy().item(), TestUtil.id("veladium_ingot"),
 					Component.literal(def.path() + " veladium alloy"));
 				helper.assertValueEqual(step.alloy().count(), 2, Component.literal(def.path() + " alloy"));
@@ -235,6 +250,16 @@ public class RitualDataGameTest {
 			RitualReloadResult modernDisabled = reloadWithPack(helper, "disabled-veladium", ironHeart(disabled), true);
 			helper.assertTrue(modernDisabled.published() && modernDisabled.errors().isEmpty(), "modern alloy may keep shards disabled");
 			RitualTable good = modernDisabled.table();
+			JsonArray legacyShards = JsonParser.parseString("""
+				[{"item":"veldar:rock_crystal_shard","count":8},{"item":"veldar:morion_shard","count":8}]
+				""").getAsJsonArray();
+			modern.add("shards", legacyShards);
+			modern.addProperty("shards_enabled", true);
+			RitualReloadResult accepted = reloadWithPack(helper, "legacy-valid-shards", ironHeart(modern), true);
+			helper.assertTrue(accepted.published() && accepted.errors().isEmpty(), "old shard prices can still be read");
+			helper.assertTrue(accepted.table().stage2(TestUtil.id("iron_heart")).orElseThrow().shards().isEmpty(),
+				"published promotions ignore valid legacy shard prices");
+			good = accepted.table();
 			assertRejected(helper, reloadWithPack(helper, "missing-shard-cost", ironHeart(withoutShards(modern)), true),
 				good, "enabled without costs");
 			JsonObject disabledWithPrice = modern.deepCopy();

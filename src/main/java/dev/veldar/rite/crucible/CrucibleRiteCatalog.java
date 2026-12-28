@@ -24,14 +24,14 @@ public final class CrucibleRiteCatalog {
 		}
 
 		private static Offering of(RitualRequirement requirement) {
-			return new Offering(requirement.count(), requirement::matches);
+			return new Offering(requirement.count(), requirement.single()::matches);
 		}
 	}
 
 	public record Definition(Identifier master, int requiredStage, int reserveGate, int etherCost, int manaPercent,
 			List<RitualShardCost> shards, Map<Direction, Offering> offerings, @org.jspecify.annotations.Nullable Identifier tuning) {
 		public Definition {
-			shards = List.copyOf(shards);
+			shards = tuning == null ? List.of() : List.copyOf(shards);
 			offerings = Map.copyOf(offerings);
 		}
 		public Definition(Identifier master, int reserveGate, int etherCost, List<RitualShardCost> shards,
@@ -52,7 +52,7 @@ public final class CrucibleRiteCatalog {
 
 		private static Definition of(RitualStep step) {
 			return new Definition(step.master(), step.step() - 1, step.reserveGate(), step.etherCost(), 0,
-				step.shardsEnabled() ? step.shards() : List.of(), Map.of(
+				List.of(), Map.of(
 					Direction.NORTH, Offering.of(step.gift()), Direction.EAST, Offering.of(step.alloy()),
 					Direction.SOUTH, Offering.of(step.memory()), Direction.WEST, Offering.of(step.hand())), null);
 		}

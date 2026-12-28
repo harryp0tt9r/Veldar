@@ -19,7 +19,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import dev.veldar.sign.Feedback;
 import dev.veldar.rite.crucible.CrucibleRiteService;
-import dev.veldar.rite.crucible.SmallCrucibleRites;
 
 public final class PedestalBlock extends BaseEntityBlock {
 	public PedestalBlock(Properties properties) {
@@ -51,7 +50,7 @@ public final class PedestalBlock extends BaseEntityBlock {
 	protected InteractionResult useItemOn(ItemStack held, BlockState state, Level level, BlockPos pos, Player player,
 			InteractionHand hand, BlockHitResult hit) {
 		if (!(level.getBlockEntity(pos) instanceof PedestalBlockEntity pedestal)) return InteractionResult.PASS;
-		if (!(level instanceof ServerLevel serverLevel)) return InteractionResult.SUCCESS;
+		if (!(level instanceof ServerLevel)) return InteractionResult.SUCCESS;
 		if (CrucibleRiteService.isClaimed(pedestal)) {
 			if (CrucibleRiteService.isClaimedBySmallRite(pedestal)) {
 				return held.isEmpty() ? InteractionResult.FAIL : InteractionResult.CONSUME;
@@ -59,19 +58,14 @@ public final class PedestalBlock extends BaseEntityBlock {
 			Feedback.WAIT.show(player);
 			return InteractionResult.FAIL;
 		}
-		boolean single = SmallCrucibleRites.usesSinglePlacement(serverLevel, pos);
-		if (!pedestal.getItem().isEmpty()) {
-			if (single && !held.isEmpty()) return InteractionResult.CONSUME;
-			boolean take = held.isEmpty() || (!ItemStack.isSameItemSameComponents(pedestal.getItem(), held)
-				|| pedestal.getItem().getCount() == pedestal.getItem().getMaxStackSize());
-			if (take) {
-				if (!CrucibleService.transferToPlayer(player, pedestal.getItem())) return InteractionResult.FAIL;
-				pedestal.takeItem();
-				return InteractionResult.SUCCESS;
-			}
+		ItemStack stored = pedestal.getItem();
+		if (!stored.isEmpty()) {
+			if (!held.isEmpty()) return InteractionResult.CONSUME;
+			if (!CrucibleService.transferToPlayer(player, stored)) return InteractionResult.FAIL;
+			pedestal.takeItem();
+			return InteractionResult.SUCCESS;
 		}
-		boolean placed = single ? pedestal.placeSingleItem(held) : pedestal.placeItem(held);
-		return placed ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+		return pedestal.placeSingleItem(held) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 	}
 
 	@Override

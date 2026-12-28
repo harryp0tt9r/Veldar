@@ -185,24 +185,53 @@ public final class IzbornikKnowledgeGameTest {
 		helper.assertValueEqual(rites.size(), 3, "two promotions and tuning");
 		var second = (Diagram.Crucible) rites.getFirst();
 		var third = (Diagram.Crucible) rites.get(1);
-		var positions = CrucibleLayout.SMALL.pedestals();
 		for (var promotion : List.of(second, third)) {
 			helper.assertValueEqual(promotion.layout(), CrucibleLayout.LARGE, "promotions show all twelve possible positions");
-			helper.assertValueEqual(promotion.offerings().keySet(), Set.copyOf(positions), "the diagram uses four example positions");
-			helper.assertValueEqual(promotion.offerings().get(positions.get(3)).choices().getFirst(), Items.WRITTEN_BOOK,
-				"the sample includes the signed book");
+			helper.assertTrue(CrucibleLayout.LARGE.pedestals().containsAll(promotion.offerings().keySet()),
+				"the offering cells occupy physical positions on the expanded contour");
+			helper.assertTrue(promotion.offerings().values().stream().allMatch(cell -> cell.count() == 1),
+				"every cell contains one item");
+			helper.assertValueEqual(offeringsOf(promotion, Items.WRITTEN_BOOK), 1L, "the sample includes the signed book");
+			helper.assertTrue(promotion.stock().isEmpty(), "promotions have no personal stock prices");
 		}
-		helper.assertValueEqual(second.offerings().get(positions.get(0)).choices().getFirst(), Items.BELL, "stage II gift");
-		helper.assertValueEqual(second.offerings().get(positions.get(1)).count(), 2, "stage II alloy");
-		helper.assertValueEqual(second.offerings().get(positions.get(2)).choices().getFirst(), VeldarItems.RISEN_ASH, "stage II memory");
-		helper.assertValueEqual(second.stock().size(), 2, "stage II shards separate from offerings");
-		helper.assertValueEqual(third.offerings().get(positions.get(1)).count(), 4, "stage III alloy");
-		helper.assertValueEqual(third.offerings().get(positions.get(2)).choices().getFirst(), VeldarItems.TEAR, "stage III memory");
-		helper.assertValueEqual(third.stock().size(), 3, "stage III shards separate from offerings");
-		helper.assertTrue(!((Diagram.Rite) rites.getLast()).offerings().containsKey(Direction.NORTH), "tuning uses stock");
+		helper.assertValueEqual(offeringsOf(second, Items.BELL), 1L, "stage II gift");
+		helper.assertValueEqual(offeringsOf(second, VeldarItems.VELADIUM_INGOT), 2L, "stage II has two separate alloy cells");
+		helper.assertValueEqual(offeringsOf(second, VeldarItems.RISEN_ASH), 2L, "stage II has two separate memory cells");
+		helper.assertValueEqual(offeringsOf(third, VeldarItems.VELADIUM_INGOT), 4L, "stage III has four separate alloy cells");
+		helper.assertValueEqual(offeringsOf(third, VeldarItems.TEAR), 1L, "stage III memory");
+		var tuning = (Diagram.Crucible) rites.getLast();
+		helper.assertTrue(!tuning.stock().isEmpty(), "tuning keeps its separate stock prices");
 		var small = (Diagram.Rite) Journal.variants(74).getFirst().diagrams().getFirst();
 		helper.assertTrue(small.small() && small.offerings().size() == 2, "two occupied and two empty pedestals");
 		helper.succeed();
+	}
+
+	@GameTest
+	public void firstTuningsShowSevenPhysicalOfferingsAndExplainTheHandMethod(GameTestHelper helper) {
+		var shards = List.of(CrystalKind.SERPENTINE, CrystalKind.JACINTH, CrystalKind.ROCK_CRYSTAL);
+		var variants = Journal.variants(70);
+		for (int id = 71; id <= 73; id++) {
+			int page = id;
+			var diagrams = variants.stream().filter(entry -> entry.id() == page).findFirst().orElseThrow().diagrams();
+			helper.assertValueEqual(diagrams.size(), 1, "one physical arrangement on page " + id);
+			var setup = (Diagram.Crucible) diagrams.getFirst();
+			helper.assertValueEqual(setup.layout(), CrucibleLayout.LARGE, "expanded contour on page " + id);
+			helper.assertValueEqual(setup.offerings().size(), 7, "seven occupied cells on page " + id);
+			helper.assertTrue(CrucibleLayout.LARGE.pedestals().containsAll(setup.offerings().keySet())
+				&& setup.offerings().values().stream().allMatch(cell -> cell.count() == 1), "one item per physical slot");
+			helper.assertValueEqual(offeringsOf(setup, VeldarItems.VELADIUM_INGOT), 1L, "one physical ingot");
+			helper.assertValueEqual(offeringsOf(setup, shards.get(id - 71).shard()), 6L, "six physical shards");
+			helper.assertTrue(setup.stock().isEmpty(), "no stock is charged for the pictured pedestal method");
+			String handMethod = "veldar.izbornik.rite." + id + ".1";
+			helper.assertTrue(setup.notes().stream().anyMatch(note ->
+				note.getContents() instanceof TranslatableContents text && text.getKey().equals(handMethod)),
+				"the alternate hand method is explained in the page text");
+		}
+		helper.succeed();
+	}
+
+	private static long offeringsOf(Diagram.Crucible diagram, net.minecraft.world.item.Item item) {
+		return diagram.offerings().values().stream().filter(cell -> cell.choices().contains(item)).count();
 	}
 
 	@GameTest

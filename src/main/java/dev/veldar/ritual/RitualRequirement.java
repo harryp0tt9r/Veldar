@@ -33,6 +33,10 @@ public record RitualRequirement(Identifier item, int count, boolean signedByOwne
 		this(item, count, signedByOwner, poison, false, false);
 	}
 
+	public RitualRequirement single() {
+		return new RitualRequirement(item, 1, signedByOwner, poison, weakness, ominous);
+	}
+
 	public boolean matches(ItemStack stack, Player owner) {
 		if (!stack.is(BuiltInRegistries.ITEM.get(item).orElseThrow().value()) || stack.getCount() < count) return false;
 		if (signedByOwner) {

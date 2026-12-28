@@ -141,6 +141,7 @@ public final class CrucibleRiteService {
 	public static InteractionResult tuneFromPedestals(ServerPlayer player, CrucibleBlockEntity crucible) {
 		ServerLevel level = player.level();
 		var layout = crucible.pedestals(level);
+		var expanded = CrucibleStructure.findPedestals(level, crucible.getBlockPos(), CrucibleLayout.LARGE);
 		ArtifactData data = Artifacts.data(crucible.getItem());
 		if (data != null && data.master().isPresent()) {
 			Identifier master = data.master().orElseThrow();
@@ -150,13 +151,14 @@ public final class CrucibleRiteService {
 				var definition = second.orElseThrow();
 				for (var addition : ThirdStageAdditions.recipes(master)) {
 					var candidate = addition.definition(definition);
-					if (match(level, layout, candidate.offerings(), player) != null) {
+					if (matchHoning(level, layout, expanded, candidate.offerings(), player) != null) {
 						return start(player, crucible, candidate) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 					}
 				}
 				// A memory offering selects the longer rite even if another ingredient is missing.
 				var memory = definition.offerings().get(Direction.SOUTH);
-				if (layout.stream().anyMatch(at -> memory.matcher().test(at.pedestal().getItem(), player))) {
+				if (layout.stream().anyMatch(at -> memory.matcher().test(at.pedestal().getItem(), player))
+						|| expanded.stream().anyMatch(at -> memory.matcher().test(at.getItem(), player))) {
 					return start(player, crucible, definition) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 				}
 			}
@@ -164,10 +166,12 @@ public final class CrucibleRiteService {
 		TuningOffering recipe = tuningFor(crucible.getItem());
 		if (recipe == null) return InteractionResult.PASS;
 		var pattern = recipe.pattern();
-		if (layout.stream().noneMatch(at -> pattern.values().stream()
-				.anyMatch(cost -> cost.matcher().test(at.pedestal().getItem(), player)))) return InteractionResult.PASS;
 		var match = match(level, layout, pattern, player);
+		if (match == null) match = matchSingle(level, expanded, pattern, player);
 		if (match == null) {
+			boolean hasIngredient = layout.stream().anyMatch(at -> matchesAny(at.pedestal().getItem(), pattern, player))
+				|| expanded.stream().anyMatch(at -> matchesAny(at.getItem(), pattern, player));
+			if (!hasIngredient) return InteractionResult.PASS;
 			Feedback.EMPTY.show(player);
 			return InteractionResult.FAIL;
 		}
@@ -188,8 +192,9 @@ public final class CrucibleRiteService {
 				Feedback.REFUSED.show(player);
 				return InteractionResult.FAIL;
 			}
-			for (int i = 0; i < positions.size(); i++) {
-				match.pedestals().get(i).consumeForRite(nonce, match.offerings().get(i).cost().count());
+			for (var offering : match.offerings()) {
+				var pedestal = (PedestalBlockEntity) level.getBlockEntity(offering.pos());
+				pedestal.consumeForRite(nonce, offering.cost().count());
 			}
 			syncTuning(crucible, registry);
 			Feedback.DONE.show(player);
@@ -197,6 +202,10 @@ public final class CrucibleRiteService {
 		} finally {
 			releaseClaims(centre, nonce, positions);
 		}
+	}
+
+	private static boolean matchesAny(ItemStack stack, Map<Direction, Offering> pattern, ServerPlayer player) {
+		return pattern.values().stream().anyMatch(cost -> cost.matcher().test(stack, player));
 	}
 
 	private static @Nullable PedestalAt pedestalOn(List<PedestalAt> layout, Direction direction) {
@@ -267,7 +276,12 @@ public final class CrucibleRiteService {
 		CrucibleRitePayment payment = CrucibleRitePayment.of(initialPayers(level, pos, owner, entry), price);
 		if (!payment.canPay()) return refuse(owner, "ether");
 		var match = match(level, crucible, definition, owner);
-		if (match == null) return refuse(owner, "pedestals");
+		if (match == null) {
+			boolean oldLayout = definition.tuning() == null
+				&& CrucibleStructure.findPedestals(level, pos, CrucibleLayout.LARGE).isEmpty()
+				&& !CrucibleStructure.findPedestals(level, pos, CrucibleLayout.LEGACY_LARGE).isEmpty();
+			return refuse(owner, oldLayout ? "old_layout" : "pedestals");
+		}
 		int corners = definition.tuning() == null ? CrucibleStructure.stabilizerMask(level, pos) : 0;
 		if (corners < 0) return refuse(owner, "pedestals");
 
@@ -324,17 +338,48 @@ public final class CrucibleRiteService {
 
 	private static @Nullable Match match(ServerLevel level, CrucibleBlockEntity crucible,
 			CrucibleRiteCatalog.Definition definition, ServerPlayer owner) {
-		if (definition.tuning() != null) return match(level, crucible.pedestals(level), definition.offerings(), owner);
 		var pedestals = CrucibleStructure.findPedestals(level, crucible.getBlockPos(), CrucibleLayout.LARGE);
+		if (definition.tuning() != null) {
+			return matchHoning(level, crucible.pedestals(level), pedestals, definition.offerings(), owner);
+		}
+		return matchSingle(level, pedestals, definition.offerings(), owner);
+	}
+
+	private static @Nullable Match matchHoning(ServerLevel level, List<PedestalAt> legacy,
+			List<PedestalBlockEntity> pedestals, Map<Direction, Offering> pattern, ServerPlayer owner) {
+		var old = match(level, legacy, pattern, owner);
+		if (old != null || pedestals.isEmpty()) return old;
+		// In the old layout the memory was one homogeneous stack. Keep that requirement.
+		for (Item item : List.of(VeldarItems.SENSITIVE_THREAD, VeldarItems.CHIME)) {
+			var singlePattern = new java.util.EnumMap<Direction, Offering>(pattern);
+			var memory = pattern.get(Direction.SOUTH);
+			singlePattern.put(Direction.SOUTH, new Offering(memory.count(), (stack, player) -> stack.is(item)));
+			var result = matchSingle(level, pedestals, singlePattern, owner);
+			if (result != null) return result;
+		}
+		return null;
+	}
+
+	private static @Nullable Match matchSingle(ServerLevel level, List<PedestalBlockEntity> pedestals,
+			Map<Direction, Offering> pattern, ServerPlayer owner) {
 		if (pedestals.isEmpty()) return null;
-		var costs = CLOCKWISE.stream().map(definition.offerings()::get).toList();
+		var costs = new ArrayList<Offering>();
+		for (Direction direction : CLOCKWISE) {
+			Offering cost = pattern.get(direction);
+			if (cost == null) continue;
+			var unit = new Offering(1, cost.matcher());
+			for (int i = 0; i < cost.count(); i++) costs.add(unit);
+		}
 		var occupied = pedestals.stream().filter(at -> !at.getItem().isEmpty()).toList();
 		if (occupied.size() != costs.size()) return null;
-		for (var at : occupied) {
-			if (Protection.needsKeeping(at.getItem()) || !level.mayInteract(owner, at.getBlockPos())) return null;
+		var stacks = occupied.stream().map(PedestalBlockEntity::getItem).toList();
+		for (int i = 0; i < stacks.size(); i++) {
+			ItemStack stack = stacks.get(i);
+			if (stack.getCount() != 1 || Protection.needsKeeping(stack)
+					|| !level.mayInteract(owner, occupied.get(i).getBlockPos())) return null;
 		}
 		var positions = CrucibleOfferingMatch.assign(costs.size(), occupied.size(),
-			(cost, pedestal) -> costs.get(cost).matches(occupied.get(pedestal).getItem(), owner));
+			(cost, pedestal) -> costs.get(cost).matches(stacks.get(pedestal), owner));
 		if (positions.isEmpty()) return null;
 		var offerings = new ArrayList<OfferingAt>(costs.size());
 		var assigned = positions.orElseThrow();
@@ -432,11 +477,14 @@ public final class CrucibleRiteService {
 			if (rite.elapsed >= etherStart && rite.elapsed < rite.tickAt(SmallCrucibleAnimation.PROMOTION_RISE_START)) {
 				CrucibleVisuals.sendRiteEther(crucible, level, rite.owner, rite.elapsed - etherStart);
 			}
-		} else if (rite.elapsed < rite.offerings.size() * 20) {
-			int index = rite.elapsed / 20;
+		} else if (rite.elapsed < Math.min(rite.offerings.size() * 20, BEAM_END_TICK)) {
+			int pullTicks = Math.min(rite.offerings.size() * 20, BEAM_END_TICK);
+			int step = rite.elapsed * rite.offerings.size() * 20 / pullTicks;
+			int nextStep = (rite.elapsed + 1) * rite.offerings.size() * 20 / pullTicks;
+			int index = step / 20;
 			BlockPos pos = rite.offerings.get(index).pos();
-			CrucibleVisuals.sendRitePull(crucible, level, pos, rite.elapsed % 20);
-			if (rite.elapsed % 20 == 19) {
+			CrucibleVisuals.sendRitePull(crucible, level, pos, step % 20);
+			if (nextStep / 20 > index) {
 				setHidden(rite, pos, true);
 				CrucibleLighting.set(level, pos, false);
 			}

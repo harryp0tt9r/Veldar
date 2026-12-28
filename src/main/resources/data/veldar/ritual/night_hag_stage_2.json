@@ -1,11 +1,6 @@
 {
   "master": "veldar:night_hag",
   "step": 2,
-  "shards_enabled": true,
-  "shards": [
-    { "item": "veldar:serpentine_shard", "count": 8 },
-    { "item": "veldar:morion_shard", "count": 8 }
-  ],
   "gift": { "item": "minecraft:carved_pumpkin", "count": 1 },
   "alloy": { "item": "veldar:veladium_ingot", "count": 2 },
   "memory": { "item": "veldar:risen_ash", "count": 2 },

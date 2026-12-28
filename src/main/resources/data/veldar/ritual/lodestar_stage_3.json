@@ -1,12 +1,6 @@
 {
   "master": "veldar:lodestar",
   "step": 3,
-  "shards_enabled": true,
-  "shards": [
-    { "item": "veldar:rock_crystal_shard", "count": 12 },
-    { "item": "veldar:serpentine_shard", "count": 12 },
-    { "item": "veldar:amber_shard", "count": 12 }
-  ],
   "gift": { "item": "minecraft:ender_eye", "count": 3 },
   "alloy": { "item": "veldar:veladium_ingot", "count": 4 },
   "memory": { "item": "veldar:tear", "count": 1 },

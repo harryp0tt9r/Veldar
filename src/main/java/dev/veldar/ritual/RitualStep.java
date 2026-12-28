@@ -15,7 +15,7 @@ public record RitualStep(Identifier master, int step, boolean shardsEnabled,
 	public static final Codec<RitualStep> CODEC = RecordCodecBuilder.create(i -> i.group(
 		Identifier.CODEC.fieldOf("master").forGetter(RitualStep::master),
 		Codec.intRange(2, 3).fieldOf("step").forGetter(RitualStep::step),
-		Codec.BOOL.fieldOf("shards_enabled").forGetter(RitualStep::shardsEnabled),
+		Codec.BOOL.optionalFieldOf("shards_enabled", false).forGetter(RitualStep::shardsEnabled),
 		RitualShardCost.CODEC.listOf(0, 3).optionalFieldOf("shards", List.of()).forGetter(RitualStep::shards),
 		RitualRequirement.CODEC.fieldOf("gift").forGetter(RitualStep::gift),
 		RitualRequirement.CODEC.fieldOf("alloy").forGetter(RitualStep::alloy),

@@ -1,12 +1,6 @@
 {
   "master": "veldar:windfall",
   "step": 3,
-  "shards_enabled": true,
-  "shards": [
-    { "item": "veldar:jacinth_shard", "count": 12 },
-    { "item": "veldar:amber_shard", "count": 12 },
-    { "item": "veldar:rock_crystal_shard", "count": 12 }
-  ],
   "gift": { "item": "minecraft:splash_potion", "count": 1, "weakness": true },
   "alloy": { "item": "veldar:veladium_ingot", "count": 4 },
   "memory": { "item": "veldar:tear", "count": 1 },

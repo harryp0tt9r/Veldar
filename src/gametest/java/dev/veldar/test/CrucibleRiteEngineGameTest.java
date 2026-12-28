@@ -133,8 +133,7 @@ public final class CrucibleRiteEngineGameTest {
 				// The fixture supplies the genuine first-stage item, ritual progress, armor and non-ash costs.
 				try (Scene scene = new Scene(helper, "iron_heart", 30, 2, owner, null)) {
 					scene.useShippedRite(earned);
-					var memory = CrucibleTestUtil.pedestal(helper, CENTRE.south(2));
-					helper.assertValueEqual(memory.getItem().getCount(), 2, "Memory holds the looted ash");
+					helper.assertValueEqual(scene.pedestals.stream().filter(at -> at.getItem().is(VeldarItems.RISEN_ASH)).count(), 2L, "two separate pedestals hold the looted ash");
 					var instance = scene.entry().instance();
 					owner.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, false, false, false));
 					owner.setItemSlot(EquipmentSlot.HEAD, new ItemStack(VeldarItems.VELADIUM_HELMET));
@@ -144,7 +143,7 @@ public final class CrucibleRiteEngineGameTest {
 					helper.assertValueEqual(ManaRules.reserve(owner), 30, "Awakening and four worn pieces open II with zero camps");
 					ManaService.set(owner, 1200);
 					scene.startAndComplete();
-					helper.assertTrue(memory.getItem().isEmpty(), "the rite consumes both looted ash");
+					helper.assertTrue(scene.pedestals.stream().noneMatch(at -> at.getItem().is(VeldarItems.RISEN_ASH)), "the rite consumes both looted ash");
 					helper.assertValueEqual(scene.entry().stage(), 2, "the same player attains stage II");
 					helper.assertValueEqual(scene.entry().instance(), instance, "promotion preserves the genuine instance");
 					helper.assertValueEqual(ManaService.centi(owner), 0, "the solo rite spends exactly 12 Ether");
@@ -234,7 +233,7 @@ public final class CrucibleRiteEngineGameTest {
 						int secondShare = paired ? 1500 : 3000;
 						ManaService.set(owner, secondShare);
 						if (paired) ManaService.set(ally, secondShare);
-						var memory = CrucibleTestUtil.pedestal(helper, CENTRE.south(2));
+						var memory = CrucibleTestUtil.pedestal(helper, CENTRE.south(3));
 						helper.assertTrue(ItemStack.matches(memory.getItem(), VeldarItems.TEAR.getDefaultInstance()), "the looted Tear is the Memory offering");
 						helper.assertTrue(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "start stage III with the looted Tear");
 						scene.tick(160);
@@ -264,27 +263,24 @@ public final class CrucibleRiteEngineGameTest {
 					scene.useShippedRite();
 					List<ItemStack> stock = scene.crucible.getStock(scene.owner.getUUID());
 					int revision = scene.entry().revision();
-					PedestalBlockEntity memory = CrucibleTestUtil.pedestal(helper, CENTRE.south(2));
-					helper.assertTrue(ItemStack.matches(memory.getItem(), new ItemStack(VeldarItems.RISEN_ASH, 4)),
-						master + " Memory starts with four ash");
+					helper.assertValueEqual(scene.pedestals.stream().filter(at -> at.getItem().is(VeldarItems.RISEN_ASH)).count(),
+						2L, master + " Memory occupies two pedestals");
 					scene.setSidePedestals(false);
 					helper.assertFalse(CrucibleTestUtil.click(helper, scene.owner, CENTRE).consumesAction(), master + " refuses the small layout");
 					scene.setSidePedestals(true);
 					scene.startAndComplete();
-					helper.assertTrue(ItemStack.matches(memory.getItem(), new ItemStack(VeldarItems.RISEN_ASH, 2)),
-						master + " Memory spends exactly two ash");
 					helper.assertValueEqual(scene.entry().stage(), 2, Component.literal(master + " stage"));
 					helper.assertValueEqual(scene.entry().peak(), 2, Component.literal(master + " peak"));
 					helper.assertValueEqual(scene.entry().revision(), revision + 1, Component.literal(master + " one revision"));
 					helper.assertValueEqual(dev.veldar.mana.ManaRules.reserve(scene.owner), 38, Component.literal(master + " +8 reserve"));
 					helper.assertValueEqual(ManaService.centi(scene.owner), 1800, Component.literal(master + " exact price and empty depth"));
-					scene.assertStock(stock.stream().map(stack -> stack.copyWithCount(2)).toList());
+					scene.assertStock(stock);
 					var receipt = new dev.veldar.mana.reserve.ReserveCredit(TestUtil.id("crucible_stage_2"), scene.entry().instance());
 					helper.assertTrue(dev.veldar.data.VeldarAttachments.growth(scene.owner).credits().contains(receipt),
 						master + " persistent genuine-instance receipt");
 					for (PedestalBlockEntity pedestal : scene.pedestals) {
-						helper.assertValueEqual(pedestal.getItem().getCount(), 2, Component.literal(master + " exact shrink"));
-						helper.assertTrue(pedestal.getUpdateTag(TestUtil.regs(helper)).contains("item"), "visible after commit");
+						helper.assertTrue(pedestal.getItem().isEmpty() && pedestal.getItemForRender().isEmpty(),
+							master + " each required offering is consumed once");
 					}
 					helper.assertValueEqual(Artifacts.notches(scene.crucible.getItem()).entries().stream()
 						.filter(notch -> notch.kind().equals("learned_hand")).count(), 1L, Component.literal("one pinned notch"));
@@ -299,15 +295,15 @@ public final class CrucibleRiteEngineGameTest {
 		TestUtil.withMasters(helper, () -> {
 			try (Scene scene = new Scene(helper, "iron_heart", 30, 2)) {
 				scene.useShippedRite();
-				BlockPos side = CENTRE.offset(CrucibleLayout.LARGE.pedestals().getFirst());
+				BlockPos side = CENTRE.offset(CrucibleLayout.LARGE.pedestals().getLast());
 				helper.setBlock(side, Blocks.AIR);
 				helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "an absent empty pedestal blocks ascent");
 				helper.setBlock(side, VeldarBlocks.PEDESTAL);
 				var empty = CrucibleTestUtil.pedestal(helper, side);
 				helper.assertTrue(empty.placeItem(new ItemStack(Items.DIAMOND)), "place an unrelated extra");
-				helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "the offering set rejects a fifth stack");
+				helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "the offering set rejects a surplus item");
 				helper.assertTrue(empty.takeItem().is(Items.DIAMOND), "the rejected extra is intact");
-				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "the full layout with eight empty positions starts");
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "the full layout with empty positions starts");
 				helper.assertValueEqual(scene.state().claims().size(), 13, "the centre and all twelve pedestals are claimed");
 				helper.assertTrue(CrucibleRiteService.isClaimed(empty), "the unused slot is claimed");
 				helper.assertFalse(empty.placeItem(new ItemStack(Items.DIAMOND)), "cannot add an extra during the rite");
@@ -322,6 +318,34 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
+	public void promotionRejectsTheRightItemsCombinedInALegacyStack(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "iron_heart", 30, 2)) {
+				scene.useShippedRite();
+				var ash = scene.pedestals.stream().filter(at -> at.getItem().is(VeldarItems.RISEN_ASH)).toList();
+				helper.assertValueEqual(ash.size(), 2, "two distinct places hold the same kind of offering");
+				ItemStack combined = ash.getFirst().takeItem();
+				combined.grow(ash.getLast().takeItem().getCount());
+				CrucibleTestUtil.loadLegacyStack(ash.getFirst(), TestUtil.regs(helper), combined);
+				var stock = scene.crucible.getStock(scene.owner.getUUID());
+				helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "an exact total combined on one pedestal fails");
+				helper.assertTrue(ItemStack.matches(ash.getFirst().getItem(), combined), "failed start preserves the legacy stack");
+				scene.assertStock(stock);
+				helper.assertValueEqual(ManaService.centi(scene.owner), 3000, "failed start leaves Ether untouched");
+				BlockPos first = CENTRE.south(3);
+				BlockPos last = CENTRE.offset(CrucibleLayout.LARGE.pedestals().get(6));
+				helper.assertTrue(CrucibleTestUtil.click(helper, scene.owner, first).consumesAction(), "take the combined stack");
+				helper.assertTrue(ItemStack.matches(scene.owner.getMainHandItem(), combined), "retrieval preserves both ash");
+				helper.assertTrue(CrucibleTestUtil.click(helper, scene.owner, first).consumesAction(), "place the first ash");
+				helper.assertTrue(CrucibleTestUtil.click(helper, scene.owner, last).consumesAction(), "place the second ash separately");
+				scene.startAndComplete();
+				scene.assertStock(stock);
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void largePromotionIsUnorderedAndStabilizersScaleDuration(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			for (int count = 0; count <= 4; count++) {
@@ -330,39 +354,40 @@ public final class CrucibleRiteEngineGameTest {
 					scene.setStabilizers(count);
 					var gifts = scene.pedestals.stream().map(PedestalBlockEntity::takeItem).toList();
 					var offsets = CrucibleLayout.LARGE.pedestals();
-					// These four positions make one opposite pair. Each iteration permutes the four gifts.
-					int[] positions = {0, 6, 3, 1};
+					int[] positions = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+					helper.assertValueEqual(gifts.size(), positions.length, "Great Serpent offers eleven individual items");
 					for (int i = 0; i < positions.length; i++) {
 						var at = CrucibleTestUtil.pedestal(helper, CENTRE.offset(offsets.get(positions[i])));
-						helper.assertTrue(at.placeItem(gifts.get((count - i + 4) % 4)), "place an offering on an arbitrary pedestal");
+						helper.assertTrue(at.placeItem(gifts.get((count + i) % gifts.size())), "place an offering on an arbitrary pedestal");
 					}
 					helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "arbitrary order starts with " + count + " stabilizers");
 					var animation = scene.crucible.getSmallAnimation();
-					int duration = 320 - count * 40;
-					helper.assertValueEqual(animation.stability(), 30 + count * 10, "stability counts the physical pair and corners");
-					helper.assertValueEqual(animation.duration(), duration, "stabilizers scale the duration");
-					helper.assertValueEqual(animation.offerings().size(), 4, "only the occupied positions animate");
+					int duration = animation.duration();
+					helper.assertValueEqual(animation.stability(), 54 + count * 10, "five physical pairs plus the corners");
+					helper.assertValueEqual(duration, 320 - count * 40, "the corners scale the duration separately from the offering set");
+					helper.assertValueEqual(animation.offerings().size(), gifts.size(), "only the occupied positions animate");
 					helper.assertTrue(animation.promotion(), "the synchronized animation uses the promotion schedule");
 					var level = helper.getLevel();
 					BlockPos first = animation.offerings().getFirst();
 					BlockPos last = animation.offerings().getLast();
-					int offeringTicks = duration / 8;
-					scene.tick(offeringTicks - 1);
+					int firstBoundary = (int) Math.ceil(duration * dev.veldar.crucible.SmallCrucibleAnimation.promotionOfferingBoundary(1, gifts.size()));
+					scene.tick(firstBoundary - 1);
 					helper.assertValueEqual(scene.state().phase(), "PULL_GIFT", "the first offering is still being pulled");
 					helper.assertTrue(CrucibleLighting.isLit(level.getBlockState(first)), "first offering lights until its phase ends");
 					scene.tick(1);
 					helper.assertValueEqual(scene.state().phase(), "PULL_ALLOY", "the next offering starts at the boundary");
 					helper.assertFalse(CrucibleLighting.isLit(level.getBlockState(first)), "first light goes out at the boundary");
-					scene.tick(3 * offeringTicks - 1);
+					scene.tick(duration / 2 - firstBoundary - 1);
 					helper.assertValueEqual(scene.state().phase(), "PULL_HAND", "the last pull lasts until the midpoint");
 					helper.assertTrue(CrucibleLighting.isLit(level.getBlockState(last)), "the last offering is still lit");
 					double justBefore = animation.effectsProgress((double) (duration / 2 - 1) / duration);
-					helper.assertTrue(CrucibleItemPose.offeringTime(justBefore, 3, 4) < 1, "the rendered last pull has not ended early");
+					helper.assertTrue(CrucibleItemPose.offeringTime(justBefore, gifts.size() - 1, gifts.size()) < 1,
+						"the rendered last pull has not ended early");
 					scene.tick(1);
 					helper.assertValueEqual(scene.state().phase(), "ETHER", "Ether starts at the midpoint");
 					helper.assertFalse(CrucibleLighting.isLit(level.getBlockState(last)), "all lights are out before the Ether phase");
-					helper.assertValueEqual(CrucibleItemPose.offeringTime(animation.effectsProgress(.5), 3, 4), 1.0,
-						"the client finishes the final offering at the same midpoint");
+					helper.assertValueEqual(CrucibleItemPose.offeringTime(animation.effectsProgress(.5), gifts.size() - 1, gifts.size()),
+						1.0, "the client finishes the final offering at the same midpoint");
 					helper.assertTrue(CrucibleRiteService.shiftCancel(scene.owner, scene.crucible), "shift use is handled at the midpoint");
 					helper.assertFalse(scene.inactive(), "free cancellation closes exactly when the Ether phase starts");
 					scene.tick(duration / 4);
@@ -374,7 +399,7 @@ public final class CrucibleRiteEngineGameTest {
 					helper.assertValueEqual(scene.entry().stage(), 2, "promoted at the scaled duration");
 					for (int i : positions) {
 						var at = CrucibleTestUtil.pedestal(helper, CENTRE.offset(offsets.get(i)));
-						helper.assertValueEqual(at.getItem().getCount(), 2, "debit follows the matched stack");
+						helper.assertTrue(at.getItem().isEmpty(), "debit follows each matched item");
 					}
 				}
 			}
@@ -392,7 +417,7 @@ public final class CrucibleRiteEngineGameTest {
 				var definition = addition.definition(dev.veldar.rite.crucible.SecondTuning.find(master).orElseThrow());
 				scene.prepareTuning(definition, new ItemStack(addition.selector().shard(), 2));
 				var items = scene.pedestals.stream().map(PedestalBlockEntity::takeItem).toList();
-				for (int i = 1; i <= 3; i++) scene.pedestals.get((i + 2) % 4).placeItem(items.get(i));
+				for (int i = 1; i <= 3; i++) CrucibleTestUtil.loadLegacyStack(scene.pedestals.get((i + 2) % 4), TestUtil.regs(helper), items.get(i));
 				ManaService.set(scene.owner, 3000);
 				scene.clickTuning();
 				helper.assertFalse(scene.inactive(), "rotated selector starts the addition");
@@ -410,10 +435,10 @@ public final class CrucibleRiteEngineGameTest {
 			try (Scene scene = new Scene(helper, "earth_rumble", 30, 2)) {
 				scene.useShippedRite();
 				var stock = scene.crucible.getStock(scene.owner.getUUID());
-				PedestalBlockEntity memory = CrucibleTestUtil.pedestal(helper, CENTRE.south(2));
-				for (ItemStack offering : List.of(new ItemStack(Items.ROTTEN_FLESH, 6), new ItemStack(VeldarItems.RISEN_ASH))) {
+				PedestalBlockEntity memory = CrucibleTestUtil.pedestal(helper, CENTRE.south(3));
+				for (ItemStack offering : List.of(new ItemStack(Items.ROTTEN_FLESH), ItemStack.EMPTY)) {
 					memory.takeItem();
-					helper.assertTrue(memory.placeItem(offering.copy()), "Memory pedestal receives the wrong offer");
+					if (!offering.isEmpty()) helper.assertTrue(memory.placeItem(offering.copy()), "Memory pedestal receives the wrong offer");
 					helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "ritual rejects incorrectly supplied Memory");
 					helper.assertTrue(ItemStack.matches(memory.getItem(), offering), "Memory stack is untouched on rejection");
 					helper.assertTrue(scene.inactive(), "no rite starts");
@@ -438,10 +463,7 @@ public final class CrucibleRiteEngineGameTest {
 				helper.assertValueEqual(scene.entry().stage(), 1, Component.literal("stage unchanged"));
 				helper.assertValueEqual(ManaService.centi(scene.owner), 3000, Component.literal("Ether unchanged"));
 				for (PedestalBlockEntity pedestal : scene.pedestals) {
-					helper.assertValueEqual(pedestal.getItem().getCount(),
-						dev.veldar.ritual.Rituals.stage2(TestUtil.id("dry_wind")).orElseThrow()
-							.requirements().get(scene.pedestals.indexOf(pedestal)).count() + 2,
-						Component.literal("offering unchanged"));
+					helper.assertValueEqual(pedestal.getItem().getCount(), 1, "every offering remains in its slot");
 				}
 			}
 		}, "dry_wind");
@@ -498,52 +520,38 @@ public final class CrucibleRiteEngineGameTest {
 				List<ItemStack> stock = List.of(protectedShard, new ItemStack(rockCrystal, 7),
 					new ItemStack(CrystalKind.JACINTH.shard(), 8));
 				scene.crucible.setStock(scene.owner.getUUID(), stock);
-				helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible),
-					"protected shards in old stock cannot cover a shortfall");
+				scene.startAndComplete();
 				scene.assertStock(stock);
-				scene.assertUnchanged(3000);
+				helper.assertValueEqual(ManaService.centi(scene.owner), 1800, "only Ether is spent");
 			}
 		}, "dry_wind");
 		helper.succeed();
 	}
 
 	@GameTest
-	public void shardShortfallsAndDuplicateNonceDoNotPartiallyPay(GameTestHelper helper) {
+	public void legacyStockAndDuplicateNonceDoNotPartiallyPay(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
 				scene.useShippedRite();
 				ItemStack legacy = new ItemStack(Items.DIAMOND, 3);
 				legacy.set(DataComponents.CUSTOM_NAME, Component.literal("old stock"));
-				Item rockCrystal = CrystalKind.ROCK_CRYSTAL.shard();
-				Item jacinth = CrystalKind.JACINTH.shard();
-				List<ItemStack> shortStock = List.of(legacy, new ItemStack(rockCrystal, 9), new ItemStack(jacinth, 7));
-				scene.crucible.setStock(scene.owner.getUUID(), shortStock);
+				List<ItemStack> stock = List.of(legacy, new ItemStack(CrystalKind.JACINTH.shard(), 7));
+				scene.crucible.setStock(scene.owner.getUUID(), stock);
 				ServerPlayer assistant = scene.addHelpers(1).get(1);
-				List<ItemStack> assistantStock = List.of(new ItemStack(jacinth, 12));
+				List<ItemStack> assistantStock = List.of(new ItemStack(CrystalKind.JACINTH.shard(), 12));
 				scene.crucible.setStock(assistant.getUUID(), assistantStock);
-				helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "another player's shards do not cover a shortfall");
-				scene.assertUnchanged(3000);
-				scene.assertStock(shortStock);
-
-				List<ItemStack> fullStock = List.of(legacy, new ItemStack(rockCrystal, 3), new ItemStack(rockCrystal, 6),
-					new ItemStack(jacinth, 8));
-				scene.crucible.setStock(scene.owner.getUUID(), fullStock);
-				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "full stock starts the rite across several stacks");
+				ManaService.set(scene.owner, 599);
+				helper.assertFalse(CrucibleRiteService.start(scene.owner, scene.crucible), "insufficient owner Ether refuses the start");
+				scene.assertUnchanged(599);
+				scene.assertStock(stock);
+				ManaService.set(scene.owner, 3000);
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "legacy stock shortfall never gates ascent");
 				UUID expired = scene.state().nonce();
-				scene.tick(159);
-				scene.crucible.setStock(scene.owner.getUUID(), shortStock);
-				scene.tick(1);
-				scene.assertUnchanged(3000);
-				scene.assertStock(shortStock);
-				helper.assertValueEqual(ManaService.centi(assistant), 1800, Component.literal("shard shortfall charges no Ether"));
-
-				scene.crucible.setStock(scene.owner.getUUID(), fullStock);
-				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "retry after restocking");
 				scene.tick(159);
 				ManaService.set(assistant, 0);
 				scene.tick(1);
 				scene.assertUnchanged(3000);
-				scene.assertStock(fullStock);
+				scene.assertStock(stock);
 
 				ManaService.set(assistant, 1800);
 				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "retry after Ether replenishment");
@@ -551,21 +559,20 @@ public final class CrucibleRiteEngineGameTest {
 				helper.assertFalse(CrucibleRiteService.commitNonceForTest(helper.getLevel(), scene.crucible.getBlockPos(), expired),
 					"old nonce cannot complete a new rite");
 				scene.tick(160);
-				List<ItemStack> remaining = List.of(legacy, new ItemStack(rockCrystal));
-				scene.assertStock(remaining);
+				scene.assertStock(stock);
 				helper.assertFalse(CrucibleRiteService.commitNonceForTest(helper.getLevel(), scene.crucible.getBlockPos(), nonce),
-					"replaying the completed nonce cannot take shards");
-				scene.assertStock(remaining);
+					"replaying the completed nonce cannot debit resources");
+				scene.assertStock(stock);
 				helper.assertTrue(ItemStack.matches(scene.crucible.getStock(assistant.getUUID()).getFirst(), assistantStock.getFirst()),
 					"assistant's shard stock stays separate");
-				helper.assertValueEqual(scene.entry().stage(), 2, Component.literal("the genuine retry completes"));
+				helper.assertValueEqual(scene.entry().stage(), 2, "the genuine retry completes");
 			}
 		}, "dry_wind");
 		helper.succeed();
 	}
 
 	@GameTest
-	public void shardPenaltyChargesExactlyHalfOrNeitherResource(GameTestHelper helper) {
+	public void penaltyChargesExactlyHalfEtherAndPreservesLegacyStock(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			for (String shortfall : List.of("none", "shards", "ether", "cancel")) {
 				try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
@@ -586,9 +593,9 @@ public final class CrucibleRiteEngineGameTest {
 						scene.owner.snapTo(scene.owner.getX() + 6, scene.owner.getY(), scene.owner.getZ());
 					}
 					scene.tick(2);
-					boolean charged = shortfall.equals("none");
+					boolean charged = shortfall.equals("none") || shortfall.equals("shards");
 					scene.assertUnchanged(charged ? beforeEther - 600 : beforeEther);
-					scene.assertStock(charged ? stock.stream().map(stack -> stack.copyWithCount(6)).toList() : stock);
+					scene.assertStock(stock);
 					helper.assertTrue(ItemStack.matches(scene.crucible.getItem(), centre), "failure preserves the centre item");
 					for (int i = 0; i < offerings.size(); i++) {
 						helper.assertTrue(ItemStack.matches(offerings.get(i), scene.pedestals.get(i).getItem()),
@@ -914,7 +921,7 @@ public final class CrucibleRiteEngineGameTest {
 					helper.assertValueEqual(ManaService.centi(assistant), pvp ? 1800 : 1500,
 						"the helper's share is charged exactly once");
 					scene.assertUnchanged(pvp ? 3000 : 2700);
-					if (!pvp) stock.forEach(stack -> stack.shrink(4));
+
 					scene.assertStock(stock);
 					helper.assertTrue(ItemStack.matches(centre, scene.crucible.getItem()), "the rite leaves the centre stack");
 					helper.assertFalse(CrucibleRiteService.isClaimed(scene.crucible), "the centre claim is released");
@@ -952,7 +959,7 @@ public final class CrucibleRiteEngineGameTest {
 						helper.assertTrue(owner.level() == nether, "the rite leader is in the other dimension");
 						scene.tick(1);
 						scene.assertUnchanged(changeCorner ? 3000 : 2400);
-						if (!changeCorner) stock.forEach(stack -> stack.shrink(4));
+
 						scene.assertStock(stock);
 						helper.assertTrue(ItemStack.matches(scene.crucible.getItem(), centre), "the master is preserved");
 					} finally {
@@ -973,7 +980,7 @@ public final class CrucibleRiteEngineGameTest {
 				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "structure rite started");
 				helper.assertValueEqual(scene.state().claims().size(), 13, Component.literal("all claims acquired"));
 				helper.assertTrue(scene.pedestals.getFirst().takeItem().isEmpty(), "claimed pedestal rejects manual take");
-				helper.getLevel().removeBlock(helper.absolutePos(CENTRE.north(2)), false);
+				helper.getLevel().removeBlock(helper.absolutePos(CENTRE.north(3)), false);
 				scene.assertUnchanged(1800);
 				helper.assertTrue(scene.crucible.getUpdateTag(TestUtil.regs(helper)).contains("item"), "centre survives");
 			}
@@ -995,7 +1002,7 @@ public final class CrucibleRiteEngineGameTest {
 	public void sharedPedestalClaimsAreAtomicAndReleased(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (Scene first = new Scene(helper, "dry_wind", 30, 2);
-					Scene second = new Scene(helper, "windfall", 30, 2, null, null, CENTRE.north(4))) {
+					Scene second = new Scene(helper, "windfall", 30, 2, null, null, CENTRE.north(6))) {
 				CrucibleRiteCatalog.bindForTest(id -> id.equals(TestUtil.id("dry_wind")) || id.equals(TestUtil.id("windfall"))
 					? Optional.of(Scene.definition(id)) : Optional.empty());
 				CrucibleRiteRules.bindReserveForTest(player -> 30);
@@ -1005,7 +1012,7 @@ public final class CrucibleRiteEngineGameTest {
 				helper.assertTrue(second.inactive(), "second has no partial rite");
 				CrucibleRiteService.abort(helper.getLevel(), helper.absolutePos(CENTRE));
 				helper.assertTrue(CrucibleRiteService.start(second.owner, second.crucible), "released shared pedestal can be claimed");
-				CrucibleRiteService.abort(helper.getLevel(), helper.absolutePos(CENTRE.north(4)));
+				CrucibleRiteService.abort(helper.getLevel(), helper.absolutePos(CENTRE.north(6)));
 			}
 		}, "dry_wind", "windfall");
 		helper.succeed();
@@ -1020,7 +1027,7 @@ public final class CrucibleRiteEngineGameTest {
 					scene.tick(25);
 					ItemStack centreBefore = scene.crucible.getItem().copy();
 					List<ItemStack> offeringsBefore = scene.pedestals.stream().map(p -> p.getItem().copy()).toList();
-					BlockPos broken = breakCrucible ? CENTRE : CENTRE.north(2);
+					BlockPos broken = breakCrucible ? CENTRE : CENTRE.north(3);
 					helper.assertTrue(helper.getLevel().destroyBlock(helper.absolutePos(broken), true), "block destroyed during beams");
 					scene.assertUnchanged(1800);
 					if (breakCrucible) {
@@ -1029,9 +1036,9 @@ public final class CrucibleRiteEngineGameTest {
 						helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE, new ItemStack(dev.veldar.item.VeldarItems.CRUCIBLE)), 1,
 							Component.literal("one crucible self drop"));
 					} else {
-						helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE.north(2), offeringsBefore.getFirst()), 5,
+						helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE.north(3), offeringsBefore.getFirst()), 1,
 							Component.literal("whole offering stack dropped once"));
-						helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE.north(2),
+						helper.assertValueEqual(CrucibleTestUtil.countNearby(helper, CENTRE.north(3),
 							new ItemStack(dev.veldar.item.VeldarItems.PEDESTAL)), 1, Component.literal("one pedestal self drop"));
 						helper.assertTrue(ItemStack.matches(centreBefore, scene.crucible.getItem()), "centre stack survives pedestal break");
 					}
@@ -1105,11 +1112,11 @@ public final class CrucibleRiteEngineGameTest {
 						.anyMatch(notch -> notch.kind().equals("remembers")), name + " records remembers");
 					helper.assertValueEqual(ManaService.centi(scene.owner), 0, Component.literal(name + " exact ether debit"));
 					helper.assertValueEqual(ManaRules.reserve(scene.owner), realReserve + 12, Component.literal(name + " gains reserve"));
-					stock.forEach(stack -> stack.shrink(12));
+
 					scene.assertStock(stock);
 					for (int i = 0; i < gifts.size(); i++) {
 						ItemStack remainder = gifts.get(i);
-						remainder.shrink(step.requirements().get(i).count());
+						remainder.shrink(1);
 						helper.assertTrue(ItemStack.matches(scene.pedestals.get(i).getItem(), remainder), name + " exact offering " + i);
 					}
 					helper.assertFalse(CrucibleRiteService.commitNonceForTest(helper.getLevel(), helper.absolutePos(CENTRE), nonce),
@@ -1265,7 +1272,7 @@ public final class CrucibleRiteEngineGameTest {
 				helper.assertValueEqual(scene.entry().stage(), 2, Component.literal("stage unchanged after paid abort"));
 				helper.assertValueEqual(ManaService.centi(scene.owner), 2200, Component.literal("owner pays 8 of the half price"));
 				helper.assertValueEqual(ManaService.centi(ally), 1100, Component.literal("assistant pays 7 of the half price"));
-				stock.forEach(stack -> stack.shrink(6));
+
 				scene.assertStock(stock);
 				for (int i = 0; i < gifts.size(); i++) {
 					helper.assertTrue(ItemStack.matches(scene.pedestals.get(i).getItemForRender(), gifts.get(i)),
@@ -1310,7 +1317,7 @@ public final class CrucibleRiteEngineGameTest {
 				centreBefore = crucible.getItem().copy();
 				offeringsBefore = pedestals.stream().map(p -> p.getItem().copy()).toList();
 			}
-			List<BlockPos> automated = List.of(CENTRE, CENTRE.north(2));
+			List<BlockPos> automated = List.of(CENTRE, CENTRE.north(3));
 			List<net.minecraft.world.level.block.entity.HopperBlockEntity> extractionHoppers = new ArrayList<>();
 			List<net.minecraft.world.level.block.entity.HopperBlockEntity> insertionHoppers = new ArrayList<>();
 			for (BlockPos relative : automated) {
@@ -1381,11 +1388,11 @@ public final class CrucibleRiteEngineGameTest {
 
 				BlockPos east = CENTRE.relative(Direction.EAST, 2);
 				BlockPos south = CENTRE.relative(Direction.SOUTH, 2);
-				for (var pedestal : scene.pedestals) pedestal.takeItem();
-				owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.VELADIUM_INGOT, 2));
-				helper.assertTrue(CrucibleTestUtil.click(helper, owner, east).consumesAction(), "east offering placed");
-				owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.SENSITIVE_THREAD, 8));
-				helper.assertTrue(CrucibleTestUtil.click(helper, owner, south).consumesAction(), "south offering placed");
+				scene.useLegacyTuningPedestals();
+				CrucibleTestUtil.loadLegacyStack(CrucibleTestUtil.pedestal(helper, east), TestUtil.regs(helper),
+					new ItemStack(VeldarItems.VELADIUM_INGOT, 2));
+				CrucibleTestUtil.loadLegacyStack(CrucibleTestUtil.pedestal(helper, south), TestUtil.regs(helper),
+					new ItemStack(VeldarItems.SENSITIVE_THREAD, 8));
 
 				setCrouching(owner, true);
 				ManaService.set(owner, 1199);
@@ -1422,13 +1429,19 @@ public final class CrucibleRiteEngineGameTest {
 
 	@GameTest
 	public void everySecondTuningReferencesAStageThreeUpgrade(GameTestHelper helper) {
+		var historicalShards = java.util.Map.of(
+			"iron_heart", CrystalKind.MORION, "night_hag", CrystalKind.MORION, "storm_petrel", CrystalKind.AMBER,
+			"starfall", CrystalKind.MORION, "dry_wind", CrystalKind.JACINTH, "snake_tongue", CrystalKind.SERPENTINE,
+			"great_serpent", CrystalKind.AMBER, "windfall", CrystalKind.AMBER, "earth_rumble", CrystalKind.MORION,
+			"lodestar", CrystalKind.SERPENTINE);
 		for (String name : MASTERS) {
 			var master = TestUtil.id(name);
 			var definition = dev.veldar.rite.crucible.SecondTuning.find(master).orElseThrow();
 			var step = dev.veldar.upgrade.Upgrades.table().tuning(master, definition.tuning()).orElseThrow();
-			var promotion = dev.veldar.ritual.Rituals.table().stage3(master).orElseThrow();
-			helper.assertValueEqual(definition.shards().getFirst().item(), promotion.shards().get(1).item(),
-				Component.literal(name + " uses the master's second shard"));
+			var shard = definition.shards().getFirst();
+			helper.assertValueEqual(shard.item(), BuiltInRegistries.ITEM.getKey(historicalShards.get(name).shard()),
+				Component.literal(name + " tuning keeps its original shard kind"));
+			helper.assertValueEqual(shard.count(), 6, name + " tuning keeps its original shard price");
 			helper.assertValueEqual(step.requiredStage(), 3, Component.literal(name + " tuning is stage III only"));
 			helper.assertValueEqual(definition.price(72), 15, Component.literal(name + " rounded tuning price"));
 		}
@@ -1462,7 +1475,7 @@ public final class CrucibleRiteEngineGameTest {
 						scene.prepareTuning(addition.definition(second), new ItemStack(addition.selector().shard()));
 						scene.pedestals.get(2).takeItem();
 						scene.pedestals.get(0).takeItem();
-						scene.deposit(CENTRE.relative(Direction.NORTH, 2), new ItemStack(CrystalKind.JACINTH.shard(), 6));
+						CrucibleTestUtil.loadLegacyStack(scene.pedestals.get(0), TestUtil.regs(helper), new ItemStack(CrystalKind.JACINTH.shard(), 6));
 						scene.clickTuning();
 						helper.assertTrue(scene.inactive() && scene.entry().tuning().isEmpty(),
 							"selected III rite with missing memory cannot purchase the stage II tuning");
@@ -1552,14 +1565,18 @@ public final class CrucibleRiteEngineGameTest {
 			}
 			setStabilizers(4);
 			for (BlockPos offset : CrucibleLayout.SMALL.pedestals()) {
-				BlockPos relative = centre.offset(offset);
+				helper.setBlock(centre.offset(offset), VeldarBlocks.PEDESTAL);
+				CrucibleTestUtil.pedestal(helper, centre.offset(offset)).takeItem();
+			}
+			for (Direction direction : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
+				BlockPos relative = centre.relative(direction, 3);
 				PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, relative);
-				pedestal.takeItem();
-				owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT, stackCount));
+				owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT, stackCount));
 				helper.assertTrue(CrucibleTestUtil.click(helper, owner, relative).consumesAction(), "initial offering placed by hand");
-				helper.assertTrue(owner.getMainHandItem().isEmpty(), "initial offering hand is empty");
+				helper.assertValueEqual(owner.getMainHandItem().getCount(), stackCount - 1, "the hand spends exactly one");
 				pedestals.add(pedestal);
 			}
+			owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 			owner.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, reserve30Growth());
 			ManaService.set(owner, 1800);
 			CrucibleRiteRules.bindReserveForTest(player -> player.getUUID().equals(owner.getUUID()) ? reserve : 100);
@@ -1586,16 +1603,17 @@ public final class CrucibleRiteEngineGameTest {
 		}
 
 		private void setSidePedestals(boolean present) {
-			for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
-				if (!CrucibleLayout.SMALL.pedestals().contains(offset)) {
-					helper.setBlock(centre.offset(offset), present ? VeldarBlocks.PEDESTAL : Blocks.AIR);
-				}
+			BlockPos last = centre.offset(CrucibleLayout.LARGE.pedestals().getLast());
+			if (!present) {
+				helper.assertTrue(CrucibleTestUtil.pedestal(helper, last).getItem().isEmpty(), "fixture leaves the last flank free");
+				for (BlockPos offset : CrucibleLayout.LEGACY_LARGE.pedestals()) helper.setBlock(centre.offset(offset), VeldarBlocks.PEDESTAL);
 			}
+			helper.setBlock(last, present ? VeldarBlocks.PEDESTAL : Blocks.AIR);
 		}
 
 		private static CrucibleRiteCatalog.Definition definition(net.minecraft.resources.Identifier id) {
 			List<CrucibleRiteCatalog.Offering> offerings = new ArrayList<>(4);
-			for (int i = 0; i < 4; i++) offerings.add(new CrucibleRiteCatalog.Offering(2,
+			for (int i = 0; i < 4; i++) offerings.add(new CrucibleRiteCatalog.Offering(1,
 				(stack, ownerName) -> stack.is(Items.IRON_INGOT)));
 			return new CrucibleRiteCatalog.Definition(id, 30, 12, List.of(), offerings);
 		}
@@ -1628,31 +1646,30 @@ public final class CrucibleRiteEngineGameTest {
 		}
 
 		private void useShippedRite(dev.veldar.ritual.RitualStep step, ItemStack earnedMemory) {
-			List<Direction> directions = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST);
-			for (int i = 0; i < 4; i++) {
-				PedestalBlockEntity pedestal = pedestals.get(i);
-				BlockPos relative = centre.relative(directions.get(i), 2);
-				owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-				helper.assertTrue(CrucibleTestUtil.click(helper, owner, relative).consumesAction(), "old offering taken by hand");
-				helper.assertTrue(pedestal.getItem().isEmpty(), "taking the old offering empties the pedestal");
-				owner.getInventory().clearContent();
-				var requirement = step.requirements().get(i);
-				boolean useEarnedMemory = directions.get(i) == Direction.SOUTH && !earnedMemory.isEmpty();
-				ItemStack offering = useEarnedMemory ? earnedMemory : shippedStack(requirement, step.step());
-				int expectedCount = offering.getCount();
-				owner.setItemInHand(InteractionHand.MAIN_HAND, offering);
-				helper.assertTrue(CrucibleTestUtil.click(helper, owner, relative).consumesAction(), "shipped offering placed by hand");
-				helper.assertTrue(owner.getMainHandItem().isEmpty(), "complete shipped offering leaves the hand");
-				helper.assertValueEqual(pedestal.getItem().getCount(), expectedCount,
-					Component.literal("shipped offering count placed without direct mutation"));
+			List<BlockPos> offsets = CrucibleLayout.LARGE.pedestals();
+			for (BlockPos offset : offsets) CrucibleTestUtil.pedestal(helper, centre.offset(offset)).takeItem();
+			pedestals.clear();
+			int[] extraPositions = {0, 6, 2, 8, 3, 9, 5, 11};
+			int extra = 0;
+			for (int role = 0; role < step.requirements().size(); role++) {
+				var requirement = step.requirements().get(role);
+				ItemStack offering = role == 2 && !earnedMemory.isEmpty() ? earnedMemory : shippedStack(requirement);
+				for (int unit = 0; unit < requirement.count(); unit++) {
+					BlockPos relative = centre.offset(offsets.get(unit == 0 ? 1 + 3 * role : extraPositions[extra++]));
+					PedestalBlockEntity pedestal = CrucibleTestUtil.pedestal(helper, relative);
+					owner.setItemInHand(InteractionHand.MAIN_HAND, offering);
+					helper.assertTrue(CrucibleTestUtil.click(helper, owner, relative).consumesAction(), "shipped offering placed by hand");
+					helper.assertValueEqual(pedestal.getItem().getCount(), 1, "one physical offering occupies this pedestal");
+					pedestals.add(pedestal);
+				}
+				helper.assertTrue(owner.getMainHandItem().isEmpty(), "each required item occupies a separate pedestal");
 			}
 			owner.setAttached(dev.veldar.data.VeldarAttachments.MANA_GROWTH, reserve30Growth());
 			CrucibleRiteCatalog.resetForTest();
 			CrucibleRiteReserve.resetForTest();
 			CrucibleRiteRules.resetReserveForTest();
 			ManaService.set(owner, 3000);
-			crucible.setStock(owner.getUUID(), step.shards().stream().map(cost ->
-				new ItemStack(BuiltInRegistries.ITEM.get(cost.item()).orElseThrow().value(), cost.count() + 2)).toList());
+			crucible.setStock(owner.getUUID(), CrucibleTestUtil.legacyDryWindStock());
 		}
 
 		private void deposit(BlockPos position, ItemStack shards) {
@@ -1669,7 +1686,7 @@ public final class CrucibleRiteEngineGameTest {
 			}
 		}
 
-		private ItemStack shippedStack(dev.veldar.ritual.RitualRequirement requirement, int stage) {
+		private ItemStack shippedStack(dev.veldar.ritual.RitualRequirement requirement) {
 			ItemStack stack = requirement.poison()
 				? net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.TIPPED_ARROW,
 					net.minecraft.world.item.alchemy.Potions.POISON)
@@ -1682,7 +1699,7 @@ public final class CrucibleRiteEngineGameTest {
 				stack = net.minecraft.world.entity.raid.Raid.getOminousBannerInstance(owner.registryAccess()
 					.lookupOrThrow(net.minecraft.core.registries.Registries.BANNER_PATTERN));
 			}
-			stack.setCount(stage == 3 ? Math.min(stack.getMaxStackSize(), requirement.count() + 2) : requirement.count() + 2);
+			stack.setCount(requirement.count());
 			if (requirement.signedByOwner()) {
 				stack.set(DataComponents.WRITTEN_BOOK_CONTENT, new net.minecraft.world.item.component.WrittenBookContent(
 					net.minecraft.server.network.Filterable.passThrough("Рука"), owner.getGameProfile().name(), 0, List.of(), true));
@@ -1707,9 +1724,17 @@ public final class CrucibleRiteEngineGameTest {
 			return result;
 		}
 
+		private void useLegacyTuningPedestals() {
+			for (var pedestal : pedestals) pedestal.takeItem();
+			pedestals.clear();
+			for (BlockPos offset : CrucibleLayout.SMALL.pedestals()) {
+				pedestals.add(CrucibleTestUtil.pedestal(helper, centre.offset(offset)));
+			}
+		}
+
 		private void prepareTuning(CrucibleRiteCatalog.Definition definition, ItemStack selector) {
 			setCrouching(owner, false);
-			pedestals.getFirst().takeItem();
+			useLegacyTuningPedestals();
 			for (Direction direction : List.of(Direction.EAST, Direction.SOUTH, Direction.WEST)) {
 				var relative = centre.relative(direction, 2);
 				var pedestal = CrucibleTestUtil.pedestal(helper, relative);
@@ -1721,7 +1746,7 @@ public final class CrucibleRiteEngineGameTest {
 					case WEST -> selector.copy();
 					default -> throw new IllegalArgumentException(direction.name());
 				};
-				if (!offering.isEmpty()) deposit(relative, offering);
+				if (!offering.isEmpty()) CrucibleTestUtil.loadLegacyStack(pedestal, TestUtil.regs(helper), offering);
 			}
 			var shard = definition.shards().getFirst();
 			crucible.setStock(owner.getUUID(), List.of(new ItemStack(
@@ -1797,7 +1822,7 @@ public final class CrucibleRiteEngineGameTest {
 			helper.assertValueEqual(entry().stage(), 1, Component.literal("stage unchanged"));
 			helper.assertValueEqual(awards, 0, Component.literal("no reserve award"));
 			for (PedestalBlockEntity pedestal : pedestals) {
-				if (!pedestal.isRemoved()) helper.assertTrue(pedestal.getItem().getCount() >= 2, "offerings remain");
+				if (!pedestal.isRemoved()) helper.assertTrue(pedestal.getItem().getCount() == 1, "offerings remain");
 			}
 		}
 

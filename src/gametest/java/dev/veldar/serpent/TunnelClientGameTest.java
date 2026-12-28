@@ -31,6 +31,7 @@ import dev.veldar.client.ClientSigns;
 import dev.veldar.client.VeldarKeys;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleItemPose;
+import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarBlocks;
@@ -129,8 +130,8 @@ public final class TunnelClientGameTest implements FabricClientGameTest {
 				player.level().setBlockAndUpdate(floor, Blocks.DEEPSLATE_TILES.defaultBlockState());
 			}
 			player.level().setBlockAndUpdate(at, VeldarBlocks.CRUCIBLE.defaultBlockState());
-			for (BlockPos pedestal : List.of(at.north(2), at.east(2))) {
-				player.level().setBlockAndUpdate(pedestal, VeldarBlocks.PEDESTAL.defaultBlockState());
+			for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
+				player.level().setBlockAndUpdate(at.offset(offset), VeldarBlocks.PEDESTAL.defaultBlockState());
 			}
 			player.setItemInHand(InteractionHand.MAIN_HAND, MasterService.reissue(server,
 				Masters.byId(TestUtil.id("great_serpent")).orElseThrow(), player.nameAndId(), 2).stack());
@@ -143,8 +144,11 @@ public final class TunnelClientGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(options -> options.keyUse);
 		context.waitFor(mc -> mc.level.getBlockEntity(centre) instanceof CrucibleBlockEntity crucible
 			&& crucible.getItem().is(VeldarItems.GREAT_SERPENT), 60);
-		placeOffering(context, world, centre.east(2), new ItemStack(VeldarItems.VELADIUM_INGOT));
-		placeOffering(context, world, centre.north(2), new ItemStack(CrystalKind.SERPENTINE.shard(), 6));
+		var rowPositions = CrucibleLayout.LARGE.pedestals();
+		placeOffering(context, world, centre, rowPositions.get(7), new ItemStack(VeldarItems.VELADIUM_INGOT));
+		for (BlockPos offset : rowPositions.subList(0, 6)) {
+			placeOffering(context, world, centre, offset, new ItemStack(CrystalKind.SERPENTINE.shard()));
+		}
 		context.takeScreenshot("pedestal_tuning_offerings");
 		aimAt(context, centre);
 		context.waitFor(mc -> mc.player.getMainHandItem().isEmpty(), 60);
@@ -162,13 +166,14 @@ public final class TunnelClientGameTest implements FabricClientGameTest {
 		var instance = world.getServer().computeOnServer(server -> {
 			var player = world.getConnection().getServerPlayer();
 			var crucible = (CrucibleBlockEntity) player.level().getBlockEntity(centre);
-			for (BlockPos pedestal : List.of(centre.east(2), centre.north(2))) {
-				check(((PedestalBlockEntity) player.level().getBlockEntity(pedestal)).getItem().isEmpty(), "the offering was consumed");
+			for (BlockPos offset : rowPositions) {
+				check(((PedestalBlockEntity) player.level().getBlockEntity(centre.offset(offset))).getItem().isEmpty(),
+					"each offering was consumed on the expanded contour");
 			}
 			return Artifacts.data(crucible.getItem()).instance();
 		});
-		// Face the flat item model from the front, as in the dedicated strike scenario.
-		BlockPos strikeStand = centre.south(3);
+		// Stand inside the expanded row and face the flat item model from the front.
+		BlockPos strikeStand = centre.south(2);
 		world.getServer().runOnServer(server ->
 			world.getConnection().getServerPlayer().teleportTo(strikeStand.getX() + .5, strikeStand.getY(), strikeStand.getZ() + .5));
 		context.waitFor(mc -> mc.player.blockPosition().equals(strikeStand) && !mc.player.isShiftKeyDown(), 60);
@@ -191,10 +196,17 @@ public final class TunnelClientGameTest implements FabricClientGameTest {
 			&& Artifacts.data(mc.player.getMainHandItem()).instance().equals(instance), 60);
 	}
 
-	private static void placeOffering(ClientGameTestContext context, TestSingleplayerContext world, BlockPos at, ItemStack offering) {
-		world.getServer().runOnServer(server ->
-			world.getConnection().getServerPlayer().setItemInHand(InteractionHand.MAIN_HAND, offering));
-		context.waitFor(mc -> mc.player.getMainHandItem().is(offering.getItem()), 60);
+	private static void placeOffering(ClientGameTestContext context, TestSingleplayerContext world, BlockPos centre,
+			BlockPos offset, ItemStack offering) {
+		BlockPos at = centre.offset(offset);
+		Vec3 stand = Vec3.atBottomCenterOf(centre).add(offset.getX() * .45, 0, offset.getZ() * .45);
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			player.teleportTo(stand.x, stand.y, stand.z);
+			player.setItemInHand(InteractionHand.MAIN_HAND, offering);
+		});
+		context.waitFor(mc -> mc.player.position().distanceToSqr(stand) < .02
+			&& mc.player.getMainHandItem().is(offering.getItem()), 60);
 		aimAt(context, at);
 		context.getInput().pressKey(options -> options.keyUse);
 		context.waitFor(mc -> mc.level.getBlockEntity(at) instanceof PedestalBlockEntity pedestal && !pedestal.getItem().isEmpty(), 60);

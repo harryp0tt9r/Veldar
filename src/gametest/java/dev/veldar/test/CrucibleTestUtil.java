@@ -56,10 +56,28 @@ final class CrucibleTestUtil {
 		return fresh;
 	}
 
+	// Write the same item field used by worlds saved before single-item placement.
+	static void loadLegacyStack(PedestalBlockEntity pedestal, net.minecraft.core.HolderLookup.Provider registries,
+			ItemStack stack) {
+		CompoundTag tag = pedestal.saveWithFullMetadata(registries);
+		tag.store("item", ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), stack);
+		pedestal.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(
+			net.minecraft.util.ProblemReporter.DISCARDING, registries, tag));
+	}
+
+	static java.util.List<ItemStack> legacyDryWindStock() {
+		return java.util.List.of(new ItemStack(dev.veldar.crystal.CrystalKind.ROCK_CRYSTAL.shard(), 14),
+			new ItemStack(dev.veldar.crystal.CrystalKind.JACINTH.shard(), 14));
+	}
+
 	static InteractionResult click(GameTestHelper helper, ServerPlayer player, BlockPos relative) {
+		return click(helper, player, relative, InteractionHand.MAIN_HAND);
+	}
+
+	static InteractionResult click(GameTestHelper helper, ServerPlayer player, BlockPos relative, InteractionHand hand) {
 		BlockPos at = helper.absolutePos(relative);
 		BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false);
-		return player.gameMode.useItemOn(player, helper.getLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+		return player.gameMode.useItemOn(player, helper.getLevel(), player.getItemInHand(hand), hand, hit);
 	}
 
 	static int countNearby(GameTestHelper helper, BlockPos relative, ItemStack expected) {
