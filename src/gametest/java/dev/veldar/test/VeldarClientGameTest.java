@@ -173,6 +173,7 @@ import dev.veldar.mana.ManaStats;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
+import dev.veldar.net.MasterViewPayload;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
 import dev.veldar.patrol.Patrol;
@@ -1905,6 +1906,34 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		check(!context.computeOnClient(mc -> ClientMasterView.refuses(mc.player.getUUID(), mc.player.getInventory().getItem(oldSlot))),
 			"the current owner can use the earlier stack");
 
+		// The same item type can now have an independent live tooltip and client refusal.
+		int extraSlot = 35;
+		UUID extra = singleplayer.getServer().computeOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			check(player.getInventory().getItem(extraSlot).isEmpty(), "free slot for the extra master");
+			var issued = MasterService.issueAdditional(server, Masters.byId(dryWind).orElseThrow(), player.nameAndId(), 3);
+			player.getInventory().setItem(extraSlot, issued.stack());
+			player.getInventory().setChanged();
+			return issued.entry().instance();
+		});
+		try {
+			context.waitFor(mc -> {
+				ItemStack stack = mc.player.getInventory().getItem(extraSlot);
+				ArtifactData data = stack.get(VeldarComponents.ARTIFACT);
+				return data != null && ClientMasterView.status(data) instanceof ClientMasterView.Issued issued
+					&& issued.entry().instance().equals(extra) && issued.entry().stage() == 3;
+			});
+			expectLines(tooltip(context, extraSlot), "Вещь мастера · помнит", "Владелец: " + name);
+			check(context.computeOnClient(mc -> ClientMasterView.refuses(mc.player.getUUID(), mc.player.getInventory().getItem(swordSlot))
+				&& !ClientMasterView.refuses(mc.player.getUUID(), mc.player.getInventory().getItem(extraSlot))),
+				"client refusal follows each UUID, even for the same master type");
+		} finally {
+			singleplayer.getServer().runOnServer(server -> {
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				player.getInventory().setItem(extraSlot, ItemStack.EMPTY);
+				MasterRegistry.get(server).discardAdditional(dryWind, extra);
+			});
+		}
 	}
 
 	// After the reopen: the registry entries and issued stacks survived the save
@@ -2528,6 +2557,18 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 		Veldar.LOGGER.info("[test] the cheapest ready event of the loadout costs {}", readyEvent);
 		check(readyEvent > 0, "the loadout has an event that is ready, or the tick is not tested");
 		context.waitFor(mc -> ManaHud.remainderUnits() == readyEvent, 40);
+
+		MasterViewPayload fullView = singleplayer.getServer().computeOnServer(server -> MasterViewPayload.of(MasterRegistry.get(server)));
+		context.runOnClient(mc -> {
+			try {
+				ClientMasterView.set(new MasterViewPayload(Map.of(), Map.of(), false));
+				check(ManaHud.cheapestReadyEvent(mc.player) == readyEvent, "a capped view uses the held or worn snapshot for the price tick");
+				ClientMasterView.clear();
+				check(ManaHud.cheapestReadyEvent(mc.player) == 0, "a missing view does not predict an event price");
+			} finally {
+				ClientMasterView.set(fullView);
+			}
+		});
 
 		bindweedPrices(context, singleplayer, max);
 		singleplayer.getServer().runOnServer(server -> ManaService.set(singleplayer.getConnection().getServerPlayer(), 650));

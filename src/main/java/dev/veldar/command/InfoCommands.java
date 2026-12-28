@@ -155,22 +155,28 @@ public final class InfoCommands {
 		VeldarCommands.reply(source, Component.translatable(CommandTexts.LIST_HEADER));
 		List<Component> lines = new ArrayList<>();
 		for (MasterDef def : Masters.all()) {
-			MasterEntry e = registry.entry(def.id());
-			if (e == null) {
-				lines.add(Component.translatable(CommandTexts.LIST_UNISSUED, Texts.master(def.id())));
-			} else if (e.lastHolder().isPresent()) {
-				lines.add(Component.translatable(CommandTexts.LIST_ISSUED_HOLDER, Texts.master(def.id()), VeldarCommands.owner(e.owner().orElse(null)),
-					VeldarCommands.names(e.allowed()), CommandTexts.stageValue(e.stage()), Texts.player(e.lastHolder().get())));
-			} else {
-				lines.add(Component.translatable(CommandTexts.LIST_ISSUED, Texts.master(def.id()), VeldarCommands.owner(e.owner().orElse(null)),
-					VeldarCommands.names(e.allowed()), CommandTexts.stageValue(e.stage())));
+			List<MasterEntry> entries = registry.instances(def.id());
+			if (entries.isEmpty()) lines.add(Component.translatable(CommandTexts.LIST_UNISSUED, Texts.master(def.id())));
+			for (MasterEntry entry : entries) {
+				Component name = Texts.master(def.id());
+				if (entries.size() > 1) name = name.copy().append(" (" + entry.instance() + ")");
+				lines.add(issuedLine(name, entry));
 			}
 		}
-		for (Identifier id : registry.entries().keySet()) {
-			if (Masters.byId(id).isEmpty()) lines.add(Component.translatable(CommandTexts.LIST_UNKNOWN, id.toString()));
-		}
+		registry.instances().stream().map(MasterRegistry.Instance::master).distinct()
+			.filter(id -> Masters.byId(id).isEmpty())
+			.forEach(id -> lines.add(Component.translatable(CommandTexts.LIST_UNKNOWN, id.toString())));
 		for (Component line : lines) source.sendSuccess(() -> Component.literal(INDENT).append(line), false);
 		return 1;
+	}
+
+	private static Component issuedLine(Component name, MasterEntry entry) {
+		Component owner = VeldarCommands.owner(entry.owner().orElse(null));
+		Component allowed = VeldarCommands.names(entry.allowed());
+		Component stage = CommandTexts.stageValue(entry.stage());
+		return entry.lastHolder().<Component>map(holder ->
+			Component.translatable(CommandTexts.LIST_ISSUED_HOLDER, name, owner, allowed, stage, Texts.player(holder)))
+			.orElseGet(() -> Component.translatable(CommandTexts.LIST_ISSUED, name, owner, allowed, stage));
 	}
 
 	/**
@@ -186,7 +192,7 @@ public final class InfoCommands {
 		lines.add(Component.translatable(CommandTexts.HELP_KEY_X, key.apply(MasterDef.KEY_X)));
 		lines.add(Component.translatable(CommandTexts.HELP_KEY_Z, key.apply(MasterDef.KEY_Z)));
 		lines.add(Component.translatable(CommandTexts.HELP_KEY_H, key.apply(Texts.KEY_THIRD), key.apply(Texts.KEY_RECALL)));
-		lines.add(Component.translatable(CommandTexts.HELP_HELP, Texts.cmd(Texts.CMD_HELP)));
+		lines.add(Component.translatable(CommandTexts.HELP_TRANSFER, TransferCommand.syntax()));
 		lines.add(Component.translatable(CommandTexts.HELP_TOOLTIP));
 		// The player's own client answers it (HudSettingsCommand); the server only knows it
 		lines.add(Component.translatable(HudTexts.HELP, HudCommand.syntax()));

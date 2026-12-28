@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -70,11 +72,11 @@ public final class AccessCommands {
 		NameAndId who = VeldarCommands.profile(ctx, VeldarCommands.ARG_PLAYER);
 		CommandSourceStack source = ctx.getSource();
 		switch (target) {
-			case ArtifactTarget.Master(MasterDef def) -> ownerOf(source, def, who);
+			case ArtifactTarget.Master(MasterDef def) -> ownerOf(source, def, null, who);
 			case ArtifactTarget.Held _ -> {
 				HeldItem hand = HeldItem.of(VeldarCommands.player(source));
 				switch (hand.kind()) {
-					case ISSUED -> ownerOf(source, hand.def(), who);
+					case ISSUED -> ownerOf(source, hand.def(), hand.entry().instance(), who);
 					case UNISSUED, BLANK -> adopt(source, hand, who);
 					case PLAYER_ARTIFACT -> {
 						ArtifactData data = hand.data();
@@ -93,11 +95,12 @@ public final class AccessCommands {
 	}
 
 	// «Полоз: владелец - Аня, ступень 1.»: the stage after the change, which a new owner caps at 1
-	private static void ownerOf(CommandSourceStack source, MasterDef def, NameAndId who) throws CommandSyntaxException {
+	private static void ownerOf(CommandSourceStack source, MasterDef def, @Nullable UUID instance, NameAndId who) throws CommandSyntaxException {
 		MinecraftServer server = source.getServer();
-		switch (MasterService.setOwner(server, def.id(), who)) {
+		MasterEntry before = target(server, def, instance);
+		switch (MasterService.setOwner(server, def.id(), before.instance(), who)) {
 			case CHANGED -> {
-				MasterEntry entry = MasterRegistry.get(server).entry(def.id());
+				MasterEntry entry = MasterRegistry.get(server).entry(def.id(), before.instance());
 				VeldarCommands.report(source, Component.translatable(CommandTexts.OWNER_DONE, Texts.master(def.id()), who.name(), entry.stage()));
 			}
 			case UNCHANGED -> throw VeldarCommands.failure(CommandTexts.OWNER_SAME, Texts.master(def.id()), who.name());
@@ -118,12 +121,12 @@ public final class AccessCommands {
 		NameAndId who = VeldarCommands.profile(ctx, VeldarCommands.ARG_PLAYER);
 		CommandSourceStack source = ctx.getSource();
 		switch (target) {
-			case ArtifactTarget.Master(MasterDef def) -> allowOne(source, def, who);
+			case ArtifactTarget.Master(MasterDef def) -> allowOne(source, def, null, who);
 			case ArtifactTarget.All _ -> allowAll(source, who);
 			case ArtifactTarget.Held _ -> {
 				HeldItem hand = HeldItem.of(VeldarCommands.player(source));
 				switch (hand.kind()) {
-					case ISSUED -> allowOne(source, hand.def(), who);
+					case ISSUED -> allowOne(source, hand.def(), hand.entry().instance(), who);
 					case PLAYER_ARTIFACT -> {
 						ArtifactData data = hand.data();
 						if (data.isOwner(who.id())) throw VeldarCommands.failure(CommandTexts.ALLOW_OWNER, hand.label(), who.name());
@@ -145,13 +148,14 @@ public final class AccessCommands {
 	}
 
 	// «Полоз: допуск - Аня, Боря.»: the whole list after the change
-	private static void allowOne(CommandSourceStack source, MasterDef def, NameAndId who) throws CommandSyntaxException {
+	private static void allowOne(CommandSourceStack source, MasterDef def, @Nullable UUID instance, NameAndId who) throws CommandSyntaxException {
 		Component master = Texts.master(def.id());
-		switch (MasterService.allow(source.getServer(), def.id(), who)) {
-			case CHANGED -> VeldarCommands.report(source, allowedLine(source.getServer(), CommandTexts.ALLOW_DONE, def));
+		MinecraftServer server = source.getServer();
+		MasterEntry before = target(server, def, instance);
+		switch (MasterService.allow(server, def.id(), before.instance(), who)) {
+			case CHANGED -> VeldarCommands.report(source, allowedLine(server, CommandTexts.ALLOW_DONE, def.id(), before.instance()));
 			case UNCHANGED -> {
-				MasterEntry entry = MasterRegistry.get(source.getServer()).entry(def.id());
-				throw entry.isOwner(who.id())
+				throw before.isOwner(who.id())
 					? VeldarCommands.failure(CommandTexts.ALLOW_OWNER, master, who.name())
 					: VeldarCommands.failure(CommandTexts.ALLOW_SAME, master, who.name());
 			}
@@ -166,14 +170,14 @@ public final class AccessCommands {
 	 */
 	private static void allowAll(CommandSourceStack source, NameAndId who) throws CommandSyntaxException {
 		MinecraftServer server = source.getServer();
-		List<MasterDef> changed = new ArrayList<>();
+		List<MasterRegistry.Instance> changed = new ArrayList<>();
 		List<Component> full = new ArrayList<>();
-		List<MasterDef> issued = issued(server);
+		List<MasterRegistry.Instance> issued = issued(server);
 		if (issued.isEmpty()) throw VeldarCommands.failure(CommandTexts.NONE_ISSUED);
-		for (MasterDef def : issued) {
-			switch (MasterService.allow(server, def.id(), who)) {
-				case CHANGED -> changed.add(def);
-				case FULL -> full.add(Texts.master(def.id()));
+		for (MasterRegistry.Instance instance : issued) {
+			switch (MasterService.allow(server, instance.master(), instance.entry().instance(), who)) {
+				case CHANGED -> changed.add(instance);
+				case FULL -> full.add(Texts.master(instance.master()));
 				default -> {
 				}
 			}
@@ -183,7 +187,9 @@ public final class AccessCommands {
 			throw VeldarCommands.failure(CommandTexts.ALLOW_ALL_SAME, who.name());
 		}
 		if (!full.isEmpty()) source.sendFailure(Component.translatable(CommandTexts.ALLOW_FULL, VeldarCommands.joined(full), ArtifactData.MAX_ALLOWED));
-		for (MasterDef def : changed) VeldarCommands.report(source, allowedLine(server, CommandTexts.ALLOW_DONE, def));
+		for (MasterRegistry.Instance instance : changed) {
+			VeldarCommands.report(source, allowedLine(server, CommandTexts.ALLOW_DONE, instance.master(), instance.entry().instance()));
+		}
 	}
 
 	private static int deny(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -192,14 +198,16 @@ public final class AccessCommands {
 		CommandSourceStack source = ctx.getSource();
 		MinecraftServer server = source.getServer();
 		switch (target) {
-			case ArtifactTarget.Master(MasterDef def) -> denyOne(source, def, who);
+			case ArtifactTarget.Master(MasterDef def) -> denyOne(source, def, null, who);
 			case ArtifactTarget.All _ -> {
-				List<MasterDef> issued = issued(server);
+				List<MasterRegistry.Instance> issued = issued(server);
 				if (issued.isEmpty()) throw VeldarCommands.failure(CommandTexts.NONE_ISSUED);
 				List<Component> lines = new ArrayList<>();
-				for (MasterDef def : issued) {
-					boolean owned = MasterRegistry.get(server).entry(def.id()).isOwner(who.id());
-					if (MasterService.deny(server, def.id(), who.id()) == MasterRegistry.Change.CHANGED) lines.add(deniedLine(server, def, owned));
+				for (MasterRegistry.Instance instance : issued) {
+					MasterEntry entry = instance.entry();
+					if (MasterService.deny(server, instance.master(), entry.instance(), who.id()) == MasterRegistry.Change.CHANGED) {
+						lines.add(deniedLine(server, instance.master(), entry.instance(), entry.isOwner(who.id())));
+					}
 				}
 				if (lines.isEmpty()) throw VeldarCommands.failure(CommandTexts.DENY_ALL_SAME, who.name());
 				for (Component line : lines) VeldarCommands.report(source, line);
@@ -207,7 +215,7 @@ public final class AccessCommands {
 			case ArtifactTarget.Held _ -> {
 				HeldItem hand = HeldItem.of(VeldarCommands.player(source));
 				switch (hand.kind()) {
-					case ISSUED -> denyOne(source, hand.def(), who);
+					case ISSUED -> denyOne(source, hand.def(), hand.entry().instance(), who);
 					case PLAYER_ARTIFACT -> {
 						ArtifactData data = hand.data();
 						if (!data.isOwner(who.id()) && !data.isAllowed(who.id())) {
@@ -229,35 +237,35 @@ public final class AccessCommands {
 	}
 
 	// Deny takes the ownership too: then the line says the master has no owner now
-	private static void denyOne(CommandSourceStack source, MasterDef def, NameAndId who) throws CommandSyntaxException {
+	private static void denyOne(CommandSourceStack source, MasterDef def, @Nullable UUID instance, NameAndId who) throws CommandSyntaxException {
 		MinecraftServer server = source.getServer();
-		MasterEntry before = MasterRegistry.get(server).entry(def.id());
-		boolean owned = before != null && before.isOwner(who.id());
-		switch (MasterService.deny(server, def.id(), who.id())) {
-			case CHANGED -> VeldarCommands.report(source, deniedLine(server, def, owned));
+		MasterEntry before = target(server, def, instance);
+		boolean owned = before.isOwner(who.id());
+		switch (MasterService.deny(server, def.id(), before.instance(), who.id())) {
+			case CHANGED -> VeldarCommands.report(source, deniedLine(server, def.id(), before.instance(), owned));
 			case UNCHANGED -> throw VeldarCommands.failure(CommandTexts.DENY_SAME, Texts.master(def.id()), who.name());
 			default -> throw notIssued(def);
 		}
 	}
 
-	private static Component deniedLine(MinecraftServer server, MasterDef def, boolean ownerGone) {
-		return allowedLine(server, ownerGone ? CommandTexts.DENY_OWNER_GONE : CommandTexts.DENY_DONE, def);
+	private static Component deniedLine(MinecraftServer server, Identifier master, UUID instance, boolean ownerGone) {
+		return allowedLine(server, ownerGone ? CommandTexts.DENY_OWNER_GONE : CommandTexts.DENY_DONE, master, instance);
 	}
 
 	// «Полоз: допуск - Аня, Боря.» from the registry as it is now
-	private static Component allowedLine(MinecraftServer server, String key, MasterDef def) {
-		return Component.translatable(key, Texts.master(def.id()), VeldarCommands.names(MasterRegistry.get(server).entry(def.id()).allowed()));
+	private static Component allowedLine(MinecraftServer server, String key, Identifier master, UUID instance) {
+		return Component.translatable(key, Texts.master(master), VeldarCommands.names(MasterRegistry.get(server).entry(master, instance).allowed()));
 	}
 
 	// «Аня: допуск - Полоз (владелец), Ночница.»: the masters this player may use, the owned ones first and marked, each
 	// part in table order; ids the table does not know answer nobody and are left out
 	private static int access(CommandContext<CommandSourceStack> ctx, NameAndId who) {
-		MasterRegistry registry = MasterRegistry.get(ctx.getSource().getServer());
 		List<Component> owned = new ArrayList<>();
 		List<Component> allowed = new ArrayList<>();
-		for (Identifier id : registry.mastersOf(who.id())) {
-			if (Masters.byId(id).isEmpty()) continue;
-			if (registry.entry(id).isOwner(who.id())) {
+		for (MasterRegistry.Instance instance : issued(ctx.getSource().getServer())) {
+			Identifier id = instance.master();
+			if (!instance.entry().grants(who.id())) continue;
+			if (instance.entry().isOwner(who.id())) {
 				owned.add(Component.translatable(CommandTexts.ACCESS_OWNER, Texts.master(id)));
 			} else {
 				allowed.add(Texts.master(id));
@@ -272,9 +280,15 @@ public final class AccessCommands {
 	}
 
 	// The issued masters of the table, in table order
-	private static List<MasterDef> issued(MinecraftServer server) {
+	private static List<MasterRegistry.Instance> issued(MinecraftServer server) {
+		return MasterRegistry.get(server).instances().stream().filter(i -> Masters.byId(i.master()).isPresent()).toList();
+	}
+
+	static MasterEntry target(MinecraftServer server, MasterDef def, @Nullable UUID instance) throws CommandSyntaxException {
 		MasterRegistry registry = MasterRegistry.get(server);
-		return Masters.all().stream().filter(def -> registry.entry(def.id()) != null).toList();
+		MasterEntry entry = instance == null ? registry.entry(def.id()) : registry.entry(def.id(), instance);
+		if (entry == null) throw notIssued(def);
+		return entry;
 	}
 
 	static CommandSyntaxException notIssued(MasterDef def) {

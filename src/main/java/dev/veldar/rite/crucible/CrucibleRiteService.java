@@ -130,7 +130,7 @@ public final class CrucibleRiteService {
 		if (registry == null || Protection.needsKeeping(offering)) return InteractionResult.FAIL;
 		UUID owner = player.getUUID();
 		var payment = CrucibleRiteShards.plan(crucible, owner, recipe.stockCost(), false);
-		if (payment.isEmpty() || !promoteTuning(player, recipe)) return InteractionResult.FAIL;
+		if (payment.isEmpty() || !promoteTuning(player, crucible, recipe)) return InteractionResult.FAIL;
 		payment.orElseThrow().spend(crucible, owner);
 		offering.shrink(1);
 		syncTuning(crucible, registry);
@@ -143,7 +143,7 @@ public final class CrucibleRiteService {
 		if (data != null && data.master().isPresent()) {
 			Identifier master = data.master().orElseThrow();
 			ServerLevel level = player.level();
-			MasterEntry entry = MasterRegistry.get(level.getServer()).entry(master);
+			MasterEntry entry = MasterRegistry.get(level.getServer()).entry(master, data.instance());
 			var second = SecondTuning.find(master);
 			if (entry != null && entry.stage() == 3 && second.isPresent()) {
 				var definition = second.orElseThrow();
@@ -183,7 +183,7 @@ public final class CrucibleRiteService {
 			return InteractionResult.FAIL;
 		}
 		try {
-			if (!promoteTuning(player, recipe)) {
+			if (!promoteTuning(player, crucible, recipe)) {
 				Feedback.REFUSED.show(player);
 				return InteractionResult.FAIL;
 			}
@@ -218,8 +218,9 @@ public final class CrucibleRiteService {
 		return original != null && original.isOwner(owner) ? registry : null;
 	}
 
-	private static boolean promoteTuning(ServerPlayer player, TuningOffering recipe) {
-		return MasterService.promote(player.level().getServer(), recipe.master(), recipe.tuning(),
+	private static boolean promoteTuning(ServerPlayer player, CrucibleBlockEntity crucible, TuningOffering recipe) {
+		UUID instance = Artifacts.data(crucible.getItem()).instance();
+		return MasterService.promote(player.level().getServer(), recipe.master(), instance, new MasterService.Promotion.Tuning(recipe.tuning()),
 			MasterService.PromoteSource.RITE, false).changed();
 	}
 
@@ -232,7 +233,7 @@ public final class CrucibleRiteService {
 		ArtifactData data = Artifacts.data(crucible.getItem());
 		if (data == null || data.master().isEmpty()) return refuse(owner, "owner");
 		Identifier master = data.master().orElseThrow();
-		MasterEntry entry = MasterRegistry.get(owner.level().getServer()).entry(master);
+		MasterEntry entry = MasterRegistry.get(owner.level().getServer()).entry(master, data.instance());
 		if (entry == null) return refuse(owner, "owner");
 		return CrucibleRiteCatalog.find(master, entry.stage())
 			.map(definition -> start(owner, crucible, definition)).orElseGet(() -> refuse(owner, "data"));
@@ -249,7 +250,7 @@ public final class CrucibleRiteService {
 		ArtifactData data = Artifacts.data(centreStack);
 		Identifier master = definition.master();
 		MasterRegistry registry = MasterRegistry.get(level.getServer());
-		MasterEntry entry = registry.entry(master);
+		MasterEntry entry = data == null ? null : AccessService.originalMasterEntry(centreStack, data, registry);
 		if (data == null || data.master().filter(master::equals).isEmpty() || entry == null
 			|| !crucible.isMasterOwner(centreStack, owner.getUUID()) || !canComplete(owner, entry, definition)
 			|| definition.requiredStage() >= 2 && (data.schema() > ArtifactSchema.CURRENT
@@ -385,7 +386,7 @@ public final class CrucibleRiteService {
 	private static void commit(Rite rite, CrucibleBlockEntity crucible, ServerPlayer online) {
 		if (COMPLETED.contains(rite.nonce) || RITES.get(rite.centre) != rite) return;
 		ServerLevel level = (ServerLevel) crucible.getLevel();
-		MasterEntry current = MasterRegistry.get(level.getServer()).entry(rite.master);
+		MasterEntry current = MasterRegistry.get(level.getServer()).entry(rite.master, rite.registryInstance);
 		if (current == null || !validCentreAndClaims(rite, crucible, online)) {
 			finishAbort(rite, null);
 			return;
@@ -426,7 +427,8 @@ public final class CrucibleRiteService {
 		payment.spend();
 		shards.orElseThrow().spend(crucible, online.getUUID());
 		MasterService.PromoteResult promoted = tuning != null
-			? MasterService.promote(level.getServer(), rite.master, tuning, MasterService.PromoteSource.RITE, false)
+			? MasterService.promote(level.getServer(), rite.master, rite.registryInstance,
+				new MasterService.Promotion.Tuning(tuning), MasterService.PromoteSource.RITE, false)
 			: MasterService.promoteRite(level.getServer(), rite.master, rite.registryInstance,
 				online.getUUID(), rite.revision, targetStage);
 		if (!promoted.changed()) {
@@ -464,7 +466,7 @@ public final class CrucibleRiteService {
 			|| !data.instance().equals(rite.instance) || stack.getCount() != 1
 			|| !crucible.isMasterOwner(stack, online.getUUID())) return false;
 		MasterRegistry registry = MasterRegistry.get(level.getServer());
-		MasterEntry entry = registry.entry(rite.master);
+		MasterEntry entry = registry.entry(rite.master, rite.registryInstance);
 		if (rite.definition.requiredStage() >= 2 && (data.schema() > ArtifactSchema.CURRENT
 			|| AccessService.originalMasterEntry(stack, data, registry) == null)) return false;
 		return entry != null && entry.stage() == rite.definition.requiredStage() && entry.revision() == rite.revision

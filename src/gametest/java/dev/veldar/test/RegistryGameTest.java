@@ -1,5 +1,7 @@
 package dev.veldar.test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +22,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
@@ -27,23 +31,32 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.players.NameAndId;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.SavedDataStorage;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.Veldar;
 import dev.veldar.access.AccessResult;
 import dev.veldar.access.AccessService;
+import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.ArtifactData;
+import dev.veldar.artifact.ArtifactMemory;
 import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.VeldarSeason;
+import dev.veldar.block.BlockBreaker;
 import dev.veldar.data.HearthData;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
@@ -53,6 +66,9 @@ import dev.veldar.master.MasterItems;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.MasterViewPayload;
+import dev.veldar.power.LoadoutService;
+import dev.veldar.recall.Recall;
+import dev.veldar.rumble.WideDig;
 
 // The world registry of the masters (veldar:masters) and the Hearth data: codecs, dirty marks, issue, owner, stage,
 // adopt, the queries and the client view. Every test that touches the server's registry restores it in the same step.
@@ -428,6 +444,178 @@ public class RegistryGameTest {
 			decodeFailed = true;
 		}
 		helper.assertTrue(decodeFailed, (MasterViewPayload.MAX_ENTRIES + 1) + " entries must fail to decode");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void legacyWorldReopensWithIndependentInstances(GameTestHelper helper) throws Exception {
+		MinecraftServer server = helper.getLevel().getServer();
+		Identifier id = Veldar.id("earth_rumble");
+		Grant owner = grant("Старый");
+		Grant reader = grant("Гость");
+		Grant recipient = grant("Новый");
+		UUID first = UUID.randomUUID();
+		UUID second = UUID.randomUUID();
+		MasterEntry legacy = new MasterEntry(first, Optional.of(owner), List.of(reader), 2, 3, Set.of(WideDig.POWER),
+			7, 42L, Optional.of(reader));
+		ArtifactData legacySnapshot = new ArtifactData(2, first, Optional.of(id), 2, List.of(),
+			legacy.owner(), legacy.allowed(), legacy.revision(), VeldarSeason.CURRENT);
+		ItemStack legacyStack = MasterItems.create(TestUtil.def("earth_rumble"), server.registryAccess(), legacySnapshot);
+		Artifacts.addNotch(legacyStack, new Notch("awakening", List.of("3"), 2, Optional.of(owner.id()), true));
+
+		Path path = Files.createTempDirectory("veldar-master-migration-");
+		Path file = path.resolve("veldar/masters.dat");
+		try {
+			// Write a SavedData envelope, then place the exact 0.6.13 registry layout inside it.
+			try (SavedDataStorage old = new SavedDataStorage(path, server.getFixerUpper(), server.registryAccess())) {
+				old.computeIfAbsent(MasterRegistry.TYPE).restore(id, legacy);
+				old.saveAndJoin();
+			}
+			CompoundTag envelope = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+			CompoundTag v1 = new CompoundTag();
+			v1.putInt("v", 1);
+			v1.put("masters", envelope.getCompoundOrEmpty("data").getCompoundOrEmpty("masters"));
+			envelope.put("data", v1);
+			NbtIo.writeCompressed(envelope, file);
+
+			MasterEntry transferred;
+			try (SavedDataStorage opened = new SavedDataStorage(path, server.getFixerUpper(), server.registryAccess())) {
+				MasterRegistry loaded = opened.computeIfAbsent(MasterRegistry.TYPE);
+				helper.assertValueEqual(loaded.entry(id, first), legacy, Component.literal("all v1 registry fields survived"));
+				helper.assertValueEqual(AccessService.check(reader.id(), legacyStack, loaded), AccessResult.GRANTED,
+					Component.literal("the old grant remains effective"));
+				Reconciler.reconcile(legacyStack, null, loaded);
+				helper.assertValueEqual(Artifacts.data(legacyStack).upgrades(), List.of(WideDig.POWER), Component.literal("v1 tuning"));
+				loaded.issueAdditional(id, owner, second, 43L, 3);
+				loaded.allow(id, second, recipient);
+				transferred = loaded.transfer(id, second, owner.id(), recipient);
+				opened.saveAndJoin();
+			}
+			CompoundTag saved = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap()).getCompoundOrEmpty("data");
+			helper.assertValueEqual(saved.getInt("v").orElseThrow(), 2, Component.literal("upgraded on disk"));
+			try (SavedDataStorage reopened = new SavedDataStorage(path, server.getFixerUpper(), server.registryAccess())) {
+				MasterRegistry loaded = reopened.computeIfAbsent(MasterRegistry.TYPE);
+				helper.assertValueEqual(loaded.entry(id, first), legacy, Component.literal("the v1 instance after reopening"));
+				helper.assertValueEqual(loaded.entry(id, second), transferred, Component.literal("the transferred instance after reopening"));
+				helper.assertTrue(loaded.entry(id, second).isOwner(recipient.id()) && loaded.entry(id, second).allowed().isEmpty(),
+					"the recipient is now the sole owner of the second instance");
+				ItemStack reloaded = TestUtil.roundTripNbt(helper, legacyStack);
+				helper.assertTrue(TestUtil.sameInstance(reloaded, legacyStack), "the legacy stack keeps its notch and tuning");
+			}
+		} finally {
+			Files.deleteIfExists(file);
+			Files.deleteIfExists(file.getParent());
+			Files.deleteIfExists(path);
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void transferOnlySelectedInstance(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		Identifier id = Veldar.id("earth_rumble");
+		TestUtil.Connected giverConnection = TestUtil.connect(helper);
+		TestUtil.Connected recipientConnection = TestUtil.connect(helper);
+		try {
+			TestUtil.withMasters(helper, () -> {
+				var giver = giverConnection.player();
+				var recipient = recipientConnection.player();
+				giver.setGameMode(GameType.SURVIVAL);
+				recipient.setGameMode(GameType.SURVIVAL);
+				MasterRegistry registry = TestUtil.registry(helper);
+				ItemStack first = TestUtil.master(helper, "earth_rumble", giver.nameAndId());
+				UUID firstId = Artifacts.data(first).instance();
+				MasterEntry primary = registry.entry(id);
+				String additional = "veldar give earth_rumble 2 " + giver.getPlainTextName() + " additional";
+				TestUtil.Reply issue = TestUtil.command(server, server.createCommandSourceStack(), additional);
+				helper.assertTrue(issue.succeeded(), "the additional give command succeeds: " + issue);
+				ItemStack second = giver.getMainHandItem();
+				UUID secondId = Artifacts.data(second).instance();
+				helper.assertFalse(firstId.equals(secondId), "the two stacks have distinct ids");
+				try {
+					String setStage = "veldar stage hand 3";
+					String tune = "veldar tune hand veldar:wide_dig";
+					var admin = giver.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER);
+					helper.assertTrue(TestUtil.command(server, admin, setStage).succeeded(), "stage hand selects the second UUID");
+					helper.assertTrue(TestUtil.command(server, admin, tune).succeeded(), "tune hand selects the second UUID");
+					registry.setStage(id, secondId, 2);
+					Grant guest = grant("Гость");
+					registry.allow(id, secondId, guest);
+					registry.allow(id, secondId, Grant.of(recipient));
+					Artifacts.addNotch(second, new Notch("awakening", List.of("5"), 4, Optional.of(giver.getUUID()), true));
+					second.set(VeldarComponents.MEMORY, ArtifactMemory.EMPTY.set("ores_mined", 150));
+					var notches = Artifacts.notches(second);
+					MasterEntry before = registry.entry(id, secondId);
+					helper.assertFalse(Artifacts.notches(first).equals(notches), "notches belong to the physical stack");
+					helper.assertValueEqual(registry.entry(id, firstId), primary, Component.literal("identity-scoped state mutations"));
+					helper.assertTrue(!primary.grants(guest.id()) && before.grants(guest.id()), "the guest can use the second stack only");
+
+					giver.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+					giver.getMainHandItem().set(VeldarComponents.ARTIFACT, Artifacts.data(second));
+					helper.assertValueEqual(MasterService.transfer(giver, recipient), MasterService.TransferResult.INVALID_ITEM,
+						Component.literal("matching UUID on a different item is not genuine"));
+					giver.setItemInHand(InteractionHand.MAIN_HAND, first);
+					ItemStack reissued = TestUtil.master(helper, "earth_rumble", giver.nameAndId());
+					MasterEntry newPrimary = registry.entry(id);
+					helper.assertValueEqual(MasterService.transfer(giver, recipient), MasterService.TransferResult.INVALID_ITEM,
+						Component.literal("the superseded stack cannot be transferred"));
+					helper.assertValueEqual(AccessService.check(giver.getUUID(), first, registry), AccessResult.GRANTED,
+						Component.literal("the superseded stack still has legacy basic access"));
+					helper.assertValueEqual(registry.entry(id, secondId), before, Component.literal("primary reissue leaves the second untouched"));
+
+					giver.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+					recipient.setItemInHand(InteractionHand.MAIN_HAND, second);
+					helper.assertValueEqual(MasterService.transfer(recipient, giver), MasterService.TransferResult.NOT_OWNER,
+						Component.literal("a guest cannot transfer the stack"));
+					recipient.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+					giver.setItemInHand(InteractionHand.MAIN_HAND, second);
+					while (recipient.getInventory().getFreeSlot() >= 0) {
+						recipient.getInventory().setItem(recipient.getInventory().getFreeSlot(), new ItemStack(Items.STONE, 64));
+					}
+					helper.assertValueEqual(MasterService.transfer(giver, recipient), MasterService.TransferResult.INVENTORY_FULL,
+						Component.literal("a full inventory is refused before moving the stack"));
+					helper.assertTrue(giver.getMainHandItem() == second && registry.entry(id, secondId).equals(before),
+						"failed transfers leave the stack and registration in place");
+					recipient.getInventory().clearContent();
+					String transfer = "veldar transfer " + recipient.getPlainTextName();
+					TestUtil.Reply delivery = TestUtil.command(server, giver.createCommandSourceStack(), transfer);
+					helper.assertTrue(delivery.succeeded(), "the owner can transfer without administrator privileges: " + delivery);
+
+					MasterEntry after = registry.entry(id, secondId);
+					helper.assertTrue(giver.getMainHandItem().isEmpty() && recipient.getMainHandItem() == second, "moves the actual stack");
+					helper.assertValueEqual(after, new MasterEntry(secondId, Optional.of(Grant.of(recipient)), List.of(guest),
+						before.stage(), before.peak(), before.tuning(), before.revision() + 1, before.issuedTick(), Optional.of(Grant.of(recipient))),
+						Component.literal("transfer preserves progress and updates access"));
+					helper.assertValueEqual(Artifacts.notches(second), notches, Component.literal("physical notches stay intact"));
+					helper.assertValueEqual(Artifacts.memory(second).get("ores_mined"), 150, Component.literal("physical memory stays intact"));
+					helper.assertValueEqual(AccessService.check(giver.getUUID(), second, registry), AccessResult.DENIED,
+						Component.literal("the former owner loses access"));
+					helper.assertTrue(LoadoutService.rebuild(recipient).sounding().stream().anyMatch(power ->
+						power.instance().equals(secondId) && power.power().id().equals(WideDig.POWER)), "the recipient gets the tuned power");
+					recipient.setXRot(90F);
+					BlockPos centre = new BlockPos(2, 2, 2);
+					BlockPos neighbour = centre.east();
+					helper.setBlock(neighbour, Blocks.DIRT);
+					PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(helper.getLevel(), recipient, helper.absolutePos(centre),
+						Blocks.DIRT.defaultBlockState(), null);
+					BlockBreaker.runPasses(List.of(recipient), 1);
+					helper.assertBlockPresent(Blocks.AIR, neighbour);
+
+					helper.assertFalse(Recall.press(giver), "the former owner cannot recall the transferred item");
+					helper.assertValueEqual(registry.entry(id, Artifacts.data(reissued).instance()), newPrimary,
+						Component.literal("transfer does not alter the other instance"));
+
+					MasterViewPayload view = TestUtil.streamRoundTrip(MasterViewPayload.STREAM_CODEC, MasterViewPayload.of(registry));
+					helper.assertValueEqual(view.exact(id, secondId), MasterViewPayload.Entry.of(after), Component.literal("additional view entry"));
+					helper.assertValueEqual(view.exact(id, newPrimary.instance()), MasterViewPayload.Entry.of(newPrimary), Component.literal("primary view entry"));
+				} finally {
+					registry.discardAdditional(id, secondId);
+				}
+			}, "earth_rumble");
+		} finally {
+			recipientConnection.leave();
+			giverConnection.leave();
+		}
 		helper.succeed();
 	}
 

@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import io.netty.buffer.ByteBuf;
+import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -23,16 +24,37 @@ import dev.veldar.data.MasterEntry;
 import dev.veldar.data.MasterRegistry;
 
 /**
- * Clientbound play veldar:master_view: what the client needs of the registry to draw master tooltips anywhere (chests,
+ * Clientbound play veldar:master_view_v2: what the client needs of the registry to draw master tooltips anywhere (chests,
  * frames, other players). Sent on join and to everyone after every registry change.
  */
-public record MasterViewPayload(Map<Identifier, Entry> entries) implements CustomPacketPayload {
+public record MasterViewPayload(Map<Identifier, Entry> entries, Map<Key, Entry> additional, boolean additionalComplete)
+		implements CustomPacketPayload {
 	public static final int MAX_ENTRIES = 64;
-	public static final Type<MasterViewPayload> TYPE = new Type<>(Veldar.id("master_view"));
+	public static final Type<MasterViewPayload> TYPE = new Type<>(Veldar.id("master_view_v2"));
 
-	public static final StreamCodec<ByteBuf, MasterViewPayload> STREAM_CODEC = ByteBufCodecs.<ByteBuf, Identifier, Entry, Map<Identifier, Entry>>map(
-			HashMap::new, Identifier.STREAM_CODEC, Entry.STREAM_CODEC, MAX_ENTRIES)
-		.map(MasterViewPayload::new, MasterViewPayload::entries);
+	public record Key(Identifier master, UUID instance) {
+		static final StreamCodec<ByteBuf, Key> STREAM_CODEC = StreamCodec.composite(
+			Identifier.STREAM_CODEC, Key::master,
+			UUIDUtil.STREAM_CODEC, Key::instance,
+			Key::new);
+	}
+
+	public static final StreamCodec<ByteBuf, MasterViewPayload> STREAM_CODEC = StreamCodec.composite(
+		ByteBufCodecs.<ByteBuf, Identifier, Entry, Map<Identifier, Entry>>map(
+			HashMap::new, Identifier.STREAM_CODEC, Entry.STREAM_CODEC, MAX_ENTRIES), MasterViewPayload::entries,
+		ByteBufCodecs.<ByteBuf, Key, Entry, Map<Key, Entry>>map(
+			HashMap::new, Key.STREAM_CODEC, Entry.STREAM_CODEC, MAX_ENTRIES), MasterViewPayload::additional,
+		ByteBufCodecs.BOOL, MasterViewPayload::additionalComplete,
+		MasterViewPayload::new);
+
+	public MasterViewPayload(Map<Identifier, Entry> entries) {
+		this(entries, Map.of(), true);
+	}
+
+	public @Nullable Entry exact(Identifier master, UUID instance) {
+		Entry primary = entries.get(master);
+		return primary != null && primary.instance().equals(instance) ? primary : additional.get(new Key(master, instance));
+	}
 
 	// One master as the client sees it, including the issued stack ID for old creative previews
 	public record Entry(UUID instance, Optional<Grant> owner, List<Grant> allowed, int stage) {
@@ -63,6 +85,7 @@ public record MasterViewPayload(Map<Identifier, Entry> entries) implements Custo
 
 	public MasterViewPayload {
 		entries = Map.copyOf(entries);
+		additional = Map.copyOf(additional);
 	}
 
 	// The registry projection; past the stream limit the rest is left out (known masters come first) and logged
@@ -75,7 +98,14 @@ public record MasterViewPayload(Map<Identifier, Entry> entries) implements Custo
 			}
 			view.put(e.getKey(), Entry.of(e.getValue()));
 		}
-		return new MasterViewPayload(view);
+		Map<Key, Entry> extras = new LinkedHashMap<>();
+		for (var group : registry.additionalEntries().entrySet()) {
+			for (MasterEntry entry : group.getValue()) {
+				if (extras.size() == MAX_ENTRIES) return new MasterViewPayload(view, extras, false);
+				extras.put(new Key(group.getKey(), entry.instance()), Entry.of(entry));
+			}
+		}
+		return new MasterViewPayload(view, extras, true);
 	}
 
 	@Override

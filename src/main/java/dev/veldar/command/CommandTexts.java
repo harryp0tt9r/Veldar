@@ -42,6 +42,13 @@ public final class CommandTexts {
 	public static final String GIVE_DEAD = "veldar.cmd.give.dead";
 	public static final String GIVE_STAGE_RANGE = "veldar.cmd.give.stage_range";
 
+	public static final String TRANSFER_RECIPIENT = "veldar.cmd.transfer.recipient";
+	public static final String TRANSFER_ITEM = "veldar.cmd.transfer.item";
+	public static final String TRANSFER_OWNER = "veldar.cmd.transfer.owner";
+	public static final String TRANSFER_RECALL = "veldar.cmd.transfer.recall";
+	public static final String TRANSFER_FULL = "veldar.cmd.transfer.full";
+	public static final String TRANSFER_DONE = "veldar.cmd.transfer.done";
+
 	public static final String FRAME_DONE = "veldar.cmd.frame.done";
 	public static final String FRAME_NOT_FRAMEABLE = "veldar.cmd.frame.not_frameable";
 	public static final String FRAME_ALREADY = "veldar.cmd.frame.already";
@@ -137,7 +144,7 @@ public final class CommandTexts {
 	public static final String HELP_KEY_Z = "veldar.help.key_z";
 	public static final String HELP_KEY_H = "veldar.help.key_h";
 	public static final String HELP_TOOLTIP = "veldar.help.tooltip";
-	public static final String HELP_HELP = "veldar.help.help";
+	public static final String HELP_TRANSFER = "veldar.help.transfer";
 	public static final String HELP_ADMIN = "veldar.help.admin";
 	public static final String HELP_GIVE = "veldar.help.give";
 	public static final String HELP_FRAME = "veldar.help.frame";
@@ -172,6 +179,7 @@ public final class CommandTexts {
 	public static final List<String> KEYS = List.of(CONSOLE_NICK, PLAYER_ONLY, ONE_PLAYER, UNKNOWN_MASTER, ONE_TARGET, HEARTH, NOT_ISSUED,
 		NOBODY, NONE, STAGE_NAMED, SUGGEST_HAND, SUGGEST_ALL, HAND_EMPTY, HAND_PLAIN, HAND_UNKNOWN, HAND_UNISSUED,
 		HAND_BLANK_ISSUED, GIVE_DONE, GIVE_ISSUED, GIVE_ISSUED_UNOWNED, GIVE_HAND, GIVE_DEAD, GIVE_STAGE_RANGE,
+		TRANSFER_RECIPIENT, TRANSFER_ITEM, TRANSFER_OWNER, TRANSFER_RECALL, TRANSFER_FULL, TRANSFER_DONE,
 		FRAME_DONE, FRAME_NOT_FRAMEABLE, FRAME_ALREADY, FRAME_EMPTY_OTHER, OWNER_DONE, OWNER_ADOPTED, OWNER_ADOPTED_UNISSUED, OWNER_SAME,
 		ALLOW_DONE, ALLOW_SAME, ALLOW_OWNER, ALLOW_ALL_SAME, ALLOW_FULL, NONE_ISSUED, DENY_DONE, DENY_OWNER_GONE, DENY_SAME, DENY_ALL_SAME,
 		ACCESS_LIST, ACCESS_NONE, ACCESS_OWNER, STAGE_DONE, STAGE_RANGE, STAGE_SAME, TUNE_DONE, TUNE_SAME, TUNE_ALL_DONE, TUNE_ALL_SAME,
@@ -180,7 +188,7 @@ public final class CommandTexts {
 		MANA_GROWTH_SET, MANA_GROWTH_CLEARED, HEARTH_STATUS, HEARTH_MISSING, HEARTH_NONE, HEARTH_GIVEN, HEARTH_CLEARED,
 		INFO_HEADER, INFO_KIND, INFO_IDS, INFO_ID, INFO_STAGE, INFO_SOCKETS, INFO_OWNER, INFO_ALLOWED, INFO_MEMORY, INFO_NOTCHES,
 		INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED, LIST_UNKNOWN, KIND_MASTER,
-		KIND_ARTIFACT, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_KEY_H, HELP_TOOLTIP, HELP_HELP,
+		KIND_ARTIFACT, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_KEY_H, HELP_TOOLTIP, HELP_TRANSFER,
 		HELP_ADMIN, HELP_GIVE, HELP_FRAME, HELP_OWNER, HELP_ALLOW, HELP_DENY, HELP_STAGE, HELP_TUNE, HELP_ACCESS, HELP_INFO, HELP_MEMORY,
 		HELP_COOLDOWN_RESET, HELP_HEARTH, HELP_MANA, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_STAGE_OPT, ARG_TUNING, ARG_NUMBER,
 		ARG_COUNTER_OPT, ARG_OPTIONAL, ARG_HEARTH, ARG_MANA);

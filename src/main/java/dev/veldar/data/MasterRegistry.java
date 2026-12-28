@@ -28,12 +28,12 @@ import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 
 /**
- * World data veldar:masters (<world>/data/veldar/masters.dat): master id -> the genuine instance and its access. The
+ * World data veldar:masters (<world>/data/veldar/masters.dat): master id and issuance UUID -> progress and access. The
  * truth for masters; stacks carry a snapshot that Reconciler brings up to date when touched. An id the table does not
  * know is kept, logged and written back unchanged. Server thread only.
  */
 public final class MasterRegistry extends SavedData {
-	public static final int FORMAT = 1;
+	public static final int FORMAT = 2;
 	// «очнулась»: an issued master answers with its stage 1 power; the higher stages come from the Горнило (0.3), and
 	// /veldar give names a higher one for tests (0.2.1, GORNILO_UPGRADE: the give command sets stage 1)
 	public static final int ISSUED_STAGE = 1;
@@ -43,7 +43,9 @@ public final class MasterRegistry extends SavedData {
 	public static final Codec<MasterRegistry> CODEC = RecordCodecBuilder.create(i -> i.group(
 		// Always written (a default would be left out); read as 1 when absent
 		Codec.INT.optionalFieldOf("v").forGetter(r -> Optional.of(FORMAT)),
-		Codec.unboundedMap(Identifier.CODEC, MasterEntry.CODEC).optionalFieldOf("masters", Map.of()).forGetter(r -> r.entries)
+		Codec.unboundedMap(Identifier.CODEC, MasterEntry.CODEC).optionalFieldOf("masters", Map.of()).forGetter(r -> r.entries),
+		Codec.unboundedMap(Identifier.CODEC, MasterEntry.CODEC.listOf()).optionalFieldOf("additional", Map.of())
+			.forGetter(r -> r.additional)
 	).apply(i, MasterRegistry::new));
 
 	public static final SavedDataType<MasterRegistry> TYPE = new SavedDataType<>(Veldar.id("masters"), MasterRegistry::new, CODEC, null);
@@ -60,15 +62,25 @@ public final class MasterRegistry extends SavedData {
 
 	// Masters order first, then unknown ids sorted; replaced as a whole on every change
 	private Map<Identifier, MasterEntry> entries = Map.of();
+	private Map<Identifier, List<MasterEntry>> additional = Map.of();
+
+	public record Instance(Identifier master, MasterEntry entry) {
+	}
 	// Set by get(server); a registry built by hand (tests) broadcasts nothing
 	private @Nullable MinecraftServer server;
 
 	public MasterRegistry() {
 	}
 
-	private MasterRegistry(Optional<Integer> format, Map<Identifier, MasterEntry> decoded) {
+	private MasterRegistry(Optional<Integer> format, Map<Identifier, MasterEntry> decoded,
+			Map<Identifier, List<MasterEntry>> additional) {
 		this.entries = ordered(decoded);
-		for (Identifier id : entries.keySet()) {
+		Map<Identifier, List<MasterEntry>> groups = new LinkedHashMap<>();
+		additional.forEach((id, group) -> groups.put(id, group.stream()
+			.sorted(Comparator.comparing(MasterEntry::instance)).toList()));
+		this.additional = ordered(groups);
+		if (format.orElse(1) < FORMAT) setDirty();
+		for (Identifier id : java.util.stream.Stream.concat(entries.keySet().stream(), additional.keySet().stream()).distinct().toList()) {
 			if (Masters.byId(id).isEmpty()) Veldar.LOGGER.warn("[Veldar] в реестре мастеров неизвестный id {}: запись сохранена как есть", id);
 		}
 	}
@@ -87,22 +99,61 @@ public final class MasterRegistry extends SavedData {
 		return Collections.unmodifiableMap(entries);
 	}
 
-	// Masters this player owns (the 0.4 «одна на игрока» rule, the give warning)
-	public List<Identifier> ownedBy(UUID player) {
-		List<Identifier> out = new ArrayList<>();
-		entries.forEach((id, e) -> {
-			if (e.isOwner(player)) out.add(id);
-		});
-		return out;
+	public @Nullable MasterEntry entry(Identifier id, UUID instance) {
+		MasterEntry primary = entry(id);
+		if (primary != null && primary.instance().equals(instance)) return primary;
+		for (MasterEntry candidate : additional.getOrDefault(id, List.of())) {
+			if (candidate.instance().equals(instance)) return candidate;
+		}
+		return null;
 	}
 
-	// Masters this player may use: owned or allowed (/veldar access)
+	public Map<Identifier, List<MasterEntry>> additionalEntries() {
+		return additional;
+	}
+
+	public List<MasterEntry> instances(Identifier id) {
+		MasterEntry primary = entry(id);
+		List<MasterEntry> extras = additional.getOrDefault(id, List.of());
+		if (primary == null) return extras;
+		List<MasterEntry> out = new ArrayList<>(extras.size() + 1);
+		out.add(primary);
+		out.addAll(extras);
+		return List.copyOf(out);
+	}
+
+	public List<Instance> instances() {
+		List<Instance> out = new ArrayList<>();
+		entries.forEach((id, entry) -> out.add(new Instance(id, entry)));
+		additional.forEach((id, group) -> group.forEach(entry -> out.add(new Instance(id, entry))));
+		return List.copyOf(out);
+	}
+
+	public List<Identifier> ownedBy(UUID player) {
+		return instances().stream().filter(i -> i.entry().isOwner(player)).map(Instance::master).distinct().toList();
+	}
+
 	public List<Identifier> mastersOf(UUID player) {
-		List<Identifier> out = new ArrayList<>();
-		entries.forEach((id, e) -> {
-			if (e.grants(player)) out.add(id);
-		});
-		return out;
+		return instances().stream().filter(i -> i.entry().grants(player)).map(Instance::master).distinct().toList();
+	}
+
+	public MasterEntry issueAdditional(Identifier id, Grant owner, UUID instance, long tick, int stage) {
+		if (entry(id, instance) != null) throw new IllegalArgumentException("Already issued " + id + " " + instance);
+		MasterEntry entry = new MasterEntry(instance, Optional.of(owner), List.of(), stage, 1, tick, Optional.empty());
+		putAdditional(id, entry);
+		changed();
+		return entry;
+	}
+
+	public @Nullable MasterEntry transfer(Identifier id, UUID instance, UUID from, Grant to) {
+		MasterEntry e = entry(id, instance);
+		if (e == null || !e.isOwner(from) || from.equals(to.id())) return null;
+		List<Grant> allowed = e.allowed().stream().filter(g -> !g.id().equals(from) && !g.id().equals(to.id())).toList();
+		MasterEntry next = new MasterEntry(instance, Optional.of(to), allowed, e.stage(), e.peak(), e.tuning(),
+			e.revision() + 1, e.issuedTick(), Optional.of(to));
+		putInstance(id, next);
+		changed();
+		return next;
 	}
 
 	/**
@@ -122,7 +173,7 @@ public final class MasterRegistry extends SavedData {
 
 	// Recovery of an unissued master: the given instance becomes the genuine one; refused when the id has an entry
 	public boolean adopt(Identifier id, UUID instance, Grant owner, int stage, long tick) {
-		if (entries.containsKey(id)) return false;
+		if (entries.containsKey(id) || entry(id, instance) != null) return false;
 		put(id, new MasterEntry(instance, Optional.of(owner), List.of(), stage, nextRevision(id), tick, Optional.empty()));
 		changed();
 		return true;
@@ -133,89 +184,117 @@ public final class MasterRegistry extends SavedData {
 	 * «очнулась» at most (A47); memory stays, since this is an admin tool and not the forge rite.
 	 */
 	public Change setOwner(Identifier id, Grant owner) {
-		MasterEntry e = entries.get(id);
+		MasterEntry primary = entry(id);
+		return primary == null ? Change.NO_ENTRY : setOwner(id, primary.instance(), owner);
+	}
+
+	public Change setOwner(Identifier id, UUID instance, Grant owner) {
+		MasterEntry e = entry(id, instance);
 		if (e == null) return Change.NO_ENTRY;
 		if (e.isOwner(owner.id())) return Change.UNCHANGED;
 		List<Grant> allowed = new ArrayList<>(e.allowed());
 		allowed.removeIf(g -> g.id().equals(owner.id()));
 		MasterEntry next = new MasterEntry(e.instance(), Optional.of(owner), allowed, Math.min(e.stage(), OWNER_CHANGE_STAGE), e.peak(),
 			e.tuning(), e.revision() + 1, e.issuedTick(), e.lastHolder());
-		put(id, next);
+		putInstance(id, next);
 		changed();
 		return Change.CHANGED;
 	}
 
 	// The stage as given; MasterService checks it against the master's maximum
 	public Change setStage(Identifier id, int stage) {
-		MasterEntry e = entries.get(id);
+		MasterEntry primary = entry(id);
+		return primary == null ? Change.NO_ENTRY : setStage(id, primary.instance(), stage);
+	}
+
+	public Change setStage(Identifier id, UUID instance, int stage) {
+		MasterEntry e = entry(id, instance);
 		if (e == null) return Change.NO_ENTRY;
 		if (e.stage() == stage) return Change.UNCHANGED;
-		put(id, e.withStage(stage, e.revision() + 1));
+		putInstance(id, e.withStage(stage, e.revision() + 1));
 		changed();
 		return Change.CHANGED;
 	}
 
 	public Change addTuning(Identifier id, Identifier tuning) {
-		MasterEntry e = entries.get(id);
+		MasterEntry primary = entry(id);
+		return primary == null ? Change.NO_ENTRY : addTuning(id, primary.instance(), tuning);
+	}
+
+	public Change addTuning(Identifier id, UUID instance, Identifier tuning) {
+		MasterEntry e = entry(id, instance);
 		if (e == null) return Change.NO_ENTRY;
 		if (e.tuning().contains(tuning)) return Change.UNCHANGED;
 		Set<Identifier> next = new java.util.TreeSet<>(java.util.Comparator.comparing(Identifier::toString));
 		next.addAll(e.tuning());
 		next.add(tuning);
-		put(id, e.withTuning(next, e.revision() + 1));
+		putInstance(id, e.withTuning(next, e.revision() + 1));
 		changed();
 		return Change.CHANGED;
 	}
 
 	// Idempotent; refreshes the name of a player already allowed; the owner needs no entry
 	public Change allow(Identifier id, Grant who) {
-		MasterEntry e = entries.get(id);
+		MasterEntry primary = entry(id);
+		return primary == null ? Change.NO_ENTRY : allow(id, primary.instance(), who);
+	}
+
+	public Change allow(Identifier id, UUID instance, Grant who) {
+		MasterEntry e = entry(id, instance);
 		if (e == null) return Change.NO_ENTRY;
 		if (e.isOwner(who.id()) || e.allowed().contains(who)) return Change.UNCHANGED;
 		List<Grant> allowed = new ArrayList<>(e.allowed());
 		boolean renamed = allowed.removeIf(g -> g.id().equals(who.id()));
 		if (!renamed && allowed.size() >= ArtifactData.MAX_ALLOWED) return Change.FULL;
 		allowed.add(who);
-		put(id, e.withAllowed(allowed, e.revision() + 1));
+		putInstance(id, e.withAllowed(allowed, e.revision() + 1));
 		changed();
 		return Change.CHANGED;
 	}
 
 	// Takes the player off the allowed list and away from ownership (the Skript rule of 12.10)
 	public Change deny(Identifier id, UUID who) {
-		MasterEntry e = entries.get(id);
+		MasterEntry primary = entry(id);
+		return primary == null ? Change.NO_ENTRY : deny(id, primary.instance(), who);
+	}
+
+	public Change deny(Identifier id, UUID instance, UUID who) {
+		MasterEntry e = entry(id, instance);
 		if (e == null) return Change.NO_ENTRY;
 		if (!e.grants(who)) return Change.UNCHANGED;
 		List<Grant> allowed = new ArrayList<>(e.allowed());
 		allowed.removeIf(g -> g.id().equals(who));
 		Optional<Grant> owner = e.isOwner(who) ? Optional.empty() : e.owner();
-		put(id, new MasterEntry(e.instance(), owner, allowed, e.stage(), e.peak(), e.tuning(), e.revision() + 1, e.issuedTick(), e.lastHolder()));
+		putInstance(id, new MasterEntry(e.instance(), owner, allowed, e.stage(), e.peak(), e.tuning(), e.revision() + 1, e.issuedTick(), e.lastHolder()));
 		changed();
 		return Change.CHANGED;
 	}
 
 	// Who held an issued stack of this master last: no revision, no broadcast, dirty only when it changes
 	public boolean noteHolder(Identifier id, Grant holder) {
-		MasterEntry e = entries.get(id);
+		MasterEntry primary = entry(id);
+		return primary == null ? false : noteHolder(id, primary.instance(), holder);
+	}
+
+	public boolean noteHolder(Identifier id, UUID instance, Grant holder) {
+		MasterEntry e = entry(id, instance);
 		if (e == null || e.lastHolder().equals(Optional.of(holder))) return false;
-		put(id, e.withLastHolder(holder));
+		putInstance(id, e.withLastHolder(holder));
 		setDirty();
 		return true;
 	}
 
 	// A player joined under this name: every grant of the UUID shows it. Names are display only, so no revision bump
 	public boolean refreshNames(UUID player, String name) {
-		boolean changed = false;
-		Map<Identifier, MasterEntry> next = new LinkedHashMap<>(entries);
-		for (Map.Entry<Identifier, MasterEntry> e : next.entrySet()) {
-			MasterEntry fresh = e.getValue().withRefreshedName(player, name);
-			if (fresh != e.getValue()) {
-				e.setValue(fresh);
-				changed = true;
+		boolean refreshed = false;
+		for (Instance instance : instances()) {
+			MasterEntry fresh = instance.entry().withRefreshedName(player, name);
+			if (fresh != instance.entry()) {
+				putInstance(instance.master(), fresh);
+				refreshed = true;
 			}
 		}
-		if (!changed) return false;
-		entries = Collections.unmodifiableMap(next);
+		if (!refreshed) return false;
 		changed();
 		return true;
 	}
@@ -243,16 +322,44 @@ public final class MasterRegistry extends SavedData {
 		entries = ordered(next);
 	}
 
+	// Test cleanup removes a specific additional issuance without touching the primary.
+	public void discardAdditional(Identifier id, UUID instance) {
+		List<MasterEntry> next = additional.getOrDefault(id, List.of()).stream()
+			.filter(e -> !e.instance().equals(instance)).toList();
+		if (next.size() == additional.getOrDefault(id, List.of()).size()) return;
+		Map<Identifier, List<MasterEntry>> groups = new LinkedHashMap<>(additional);
+		if (next.isEmpty()) groups.remove(id);
+		else groups.put(id, next);
+		additional = ordered(groups);
+		changed();
+	}
+
+	private void putInstance(Identifier id, MasterEntry entry) {
+		MasterEntry primary = entry(id);
+		if (primary != null && primary.instance().equals(entry.instance())) put(id, entry);
+		else putAdditional(id, entry);
+	}
+
+	private void putAdditional(Identifier id, MasterEntry entry) {
+		Map<Identifier, List<MasterEntry>> groups = new LinkedHashMap<>(additional);
+		List<MasterEntry> next = new ArrayList<>(additional.getOrDefault(id, List.of()));
+		next.removeIf(e -> e.instance().equals(entry.instance()));
+		next.add(entry);
+		next.sort(Comparator.comparing(MasterEntry::instance));
+		groups.put(id, List.copyOf(next));
+		additional = ordered(groups);
+	}
+
 	// Saved, and the view of every client and every loadout follows
 	private void changed() {
 		setDirty();
 		if (server != null) MasterService.registryChanged(server, this);
 	}
 
-	private static Map<Identifier, MasterEntry> ordered(Map<Identifier, MasterEntry> in) {
-		Map<Identifier, MasterEntry> out = new LinkedHashMap<>();
+	private static <T> Map<Identifier, T> ordered(Map<Identifier, T> in) {
+		Map<Identifier, T> out = new LinkedHashMap<>();
 		for (MasterDef def : Masters.all()) {
-			MasterEntry e = in.get(def.id());
+			T e = in.get(def.id());
 			if (e != null) out.put(def.id(), e);
 		}
 		in.keySet().stream()

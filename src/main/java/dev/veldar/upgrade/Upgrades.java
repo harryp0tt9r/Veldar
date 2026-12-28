@@ -1,7 +1,6 @@
 package dev.veldar.upgrade;
 
 import java.util.List;
-import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -26,8 +25,8 @@ public final class Upgrades {
 	public static UpgradeAdditions additions(MasterEntry entry) {
 		MinecraftServer running = server;
 		if (running == null) return UpgradeAdditions.EMPTY;
-		for (Map.Entry<Identifier, MasterEntry> candidate : MasterRegistry.get(running).entries().entrySet()) {
-			if (candidate.getValue().instance().equals(entry.instance())) return additions(candidate.getKey(), entry);
+		for (MasterRegistry.Instance candidate : MasterRegistry.get(running).instances()) {
+			if (candidate.entry().instance().equals(entry.instance())) return additions(candidate.master(), entry);
 		}
 		return UpgradeAdditions.EMPTY;
 	}

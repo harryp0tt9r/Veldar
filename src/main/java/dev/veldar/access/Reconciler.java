@@ -70,7 +70,9 @@ public final class Reconciler {
 			if (e != null) {
 				// The snapshot is the registry projection; comparing the whole of it also carries name refreshes
 				if (!matches(n, e)) n = n.withRegistry(e.owner(), e.allowed(), e.stage(), e.revision());
-				if (holder != null) registry.noteHolder(n.master().get(), Grant.of(holder));
+				if (holder != null && AccessService.originalMasterEntry(stack, n, registry) != null) {
+					registry.noteHolder(n.master().get(), n.instance(), Grant.of(holder));
+				}
 			}
 		}
 		if (n.isMaster()) {

@@ -166,10 +166,8 @@ public final class StarRoad implements PowerEffect {
 	}
 
 	static boolean extendsPads(ServerPlayer player) {
-		MasterEntry boots = MasterRegistry.get(player.level().getServer()).entry(MASTER);
-		if (boots == null || !bounceEnabled(boots)) return false;
 		LoadoutEntry worn = LoadoutService.sounding(player, POWER);
-		return worn != null && worn.instance().equals(boots.instance());
+		return worn != null && bounceEnabled(MasterRegistry.get(player.level().getServer()).entry(MASTER, worn.instance()));
 	}
 
 	private static @Nullable LoadoutEntry boots(ServerPlayer player) {
@@ -231,22 +229,25 @@ public final class StarRoad implements PowerEffect {
 		if (!canRide(rider) || flying(rider)) return false;
 		ServerLevel level = rider.level();
 		MinecraftServer server = level.getServer();
-		MasterEntry boots = MasterRegistry.get(server).entry(MASTER);
-		if (boots == null || !bounceEnabled(boots) || !boots.grants(rider.getUUID())) return false;
 		StarRoadData data = StarRoadData.get(server);
 		GlobalPos source = GlobalPos.of(level.dimension(), floor(pad));
-		UUID owner = ordinaryOwner;
-		if (owner == null) {
-			// Several permitted wearers can place a pin at the same spot. Prefer the rider's own network.
-			owner = Stream.concat(Stream.of(rider.getUUID()),
-				Stream.concat(boots.owner().stream(), boots.allowed().stream()).map(grant -> grant.id()))
-				.filter(candidate -> data.stars(candidate).contains(source)).findFirst().orElse(null);
-		}
-		if (owner == null || !boots.grants(owner) || !landing(rider, source)) return false;
+		if (!landing(rider, source)) return false;
+		List<MasterEntry> candidates = MasterRegistry.get(server).instances(MASTER).stream()
+			.filter(entry -> bounceEnabled(entry) && entry.grants(rider.getUUID())).toList();
+		if (ordinaryOwner != null) return launchFromNetwork(rider, data, source, ordinaryOwner, candidates);
+		if (data.stars(rider.getUUID()).contains(source) && launchFromNetwork(rider, data, source, rider.getUUID(), candidates)) return true;
+		List<UUID> owners = candidates.stream()
+			.flatMap(entry -> Stream.concat(entry.owner().stream(), entry.allowed().stream()))
+			.map(grant -> grant.id()).filter(id -> !id.equals(rider.getUUID()) && data.stars(id).contains(source)).distinct().toList();
+		return owners.stream().anyMatch(owner -> launchFromNetwork(rider, data, source, owner, candidates));
+	}
 
-		GlobalPos destination = nearest(points(data, level, owner, true), source);
-		Vec3 from = rider.position();
-		if (destination == null || !landing(rider, destination) || !arcClear(rider, from, center(destination))) return false;
+	private static boolean launchFromNetwork(ServerPlayer rider, StarRoadData data, GlobalPos source, UUID owner,
+			List<MasterEntry> candidates) {
+		MasterEntry boots = candidates.stream().filter(entry -> entry.grants(owner)).findFirst().orElse(null);
+		if (boots == null) return false;
+		GlobalPos destination = nearest(points(data, rider.level(), owner, true), source);
+		if (destination == null || !landing(rider, destination) || !arcClear(rider, rider.position(), center(destination))) return false;
 		start(rider, new Route(owner, source, destination, boots.instance(), true), false);
 		return true;
 	}
@@ -308,8 +309,8 @@ public final class StarRoad implements PowerEffect {
 
 	private static boolean continueFlight(ServerPlayer player, StarRoadData data, Flight flight) {
 		if (flight.secondLink) return false;
-		MasterEntry boots = MasterRegistry.get(player.level().getServer()).entry(MASTER);
-		if (boots == null || !boots.instance().equals(flight.route.boots())
+		MasterEntry boots = MasterRegistry.get(player.level().getServer()).entry(MASTER, flight.route.boots());
+		if (boots == null
 			|| !Upgrades.table().hasTuning(MASTER, boots, SECOND_LINK)) return false;
 		Route route = flight.route;
 		Stream<GlobalPos> remaining = points(data, player.level(), route.owner(), route.bounce())
@@ -328,8 +329,8 @@ public final class StarRoad implements PowerEffect {
 			LoadoutEntry entry = boots(player);
 			return entry != null && entry.instance().equals(route.boots());
 		}
-		MasterEntry boots = MasterRegistry.get(player.level().getServer()).entry(MASTER);
-		return boots != null && bounceEnabled(boots) && boots.instance().equals(route.boots())
+		MasterEntry boots = MasterRegistry.get(player.level().getServer()).entry(MASTER, route.boots());
+		return bounceEnabled(boots)
 			&& boots.grants(player.getUUID()) && boots.grants(route.owner());
 	}
 

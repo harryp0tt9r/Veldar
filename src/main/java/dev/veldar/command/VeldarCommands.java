@@ -73,7 +73,8 @@ public final class VeldarCommands {
 	 */
 	static final SuggestionProvider<CommandSourceStack> PROFILES = (context, builder) -> {
 		Set<String> names = new LinkedHashSet<>(context.getSource().getOnlinePlayerNames());
-		for (MasterEntry entry : MasterRegistry.get(context.getSource().getServer()).entries().values()) {
+		for (MasterRegistry.Instance instance : MasterRegistry.get(context.getSource().getServer()).instances()) {
+			MasterEntry entry = instance.entry();
 			entry.owner().ifPresent(owner -> names.add(owner.name()));
 			for (Grant allowed : entry.allowed()) names.add(allowed.name());
 			entry.lastHolder().ifPresent(holder -> names.add(holder.name()));
@@ -101,6 +102,7 @@ public final class VeldarCommands {
 			.then(Commands.literal(Texts.CMD_HELP).executes(InfoCommands::help))
 			// The player's own settings of the flask: open to everyone, answered by his client (HudCommand)
 			.then(HudCommand.node())
+			.then(TransferCommand.node())
 			.then(admin(GiveCommand.node()))
 			.then(admin(FrameCommand.node()))
 			.then(admin(AccessCommands.owner()))

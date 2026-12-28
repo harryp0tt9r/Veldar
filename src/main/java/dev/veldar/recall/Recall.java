@@ -126,13 +126,25 @@ public final class Recall {
 		if (runtime.admitPress(player.level().getServer().getTickCount(), KeyPressHandler.WINDOW, KeyPressHandler.MAX_PRESSES)) press(player);
 	}
 
+	static @Nullable RecallJournal journal() {
+		return journal;
+	}
+
+	/** A pending escrow references its current owner until the receipt and withdrawal are confirmed. */
+	public static boolean pending(Identifier master, UUID instance) {
+		RecallJournal ledger = journal();
+		return ledger != null && ledger.entries().stream().anyMatch(move ->
+			move.master().equals(master) && move.instance().equals(instance));
+	}
+
 	public static boolean press(ServerPlayer player) {
 		if (player.isSpectator() || !player.isAlive()) return false;
 		MinecraftServer server = player.level().getServer();
 		MasterRegistry registry = MasterRegistry.get(server);
-		List<Identifier> owned = registry.ownedBy(player.getUUID());
+		List<MasterRegistry.Instance> owned = registry.instances().stream()
+			.filter(i -> i.entry().isOwner(player.getUUID())).toList();
 		if (owned.isEmpty()) return refuse(player, "no_master");
-		List<Identifier> staged = owned.stream().filter(id -> registry.entry(id).stage() >= 2).toList();
+		List<MasterRegistry.Instance> staged = owned.stream().filter(i -> i.entry().stage() >= 2).toList();
 		if (staged.isEmpty()) return refuse(player, "stage");
 		if (CombatClock.inCombat(player)) return refuse(player, "combat");
 		RecallJournal ledger = journal;
@@ -140,7 +152,8 @@ public final class Recall {
 			return refuse(player, "unavailable");
 		}
 
-		List<Identifier> missing = staged.stream().filter(id -> !RecallSource.onRecipient(player, id, registry.entry(id).instance(), registry)).toList();
+		List<MasterRegistry.Instance> missing = staged.stream()
+			.filter(i -> !RecallSource.onRecipient(player, i.master(), i.entry().instance(), registry)).toList();
 		if (missing.isEmpty()) return refuse(player, "held");
 		if (!canPay(player)) return refuse(player, "ether");
 		List<Integer> slots = destinations(player);
@@ -149,8 +162,9 @@ public final class Recall {
 		UUID batch = UUID.randomUUID();
 		List<Plan> plans = new ArrayList<>();
 		String refusal = "unavailable";
-		for (Identifier id : missing) {
-			MasterEntry entry = registry.entry(id);
+		for (MasterRegistry.Instance instance : missing) {
+			Identifier id = instance.master();
+			MasterEntry entry = instance.entry();
 			List<RecallSource.Located> found = RecallSource.findOriginals(player.level(), id, entry.instance(), registry);
 			if (found.isEmpty()) {
 				for (ServerLevel level : server.getAllLevels()) {
@@ -213,7 +227,7 @@ public final class Recall {
 	private static Withdrawal removeAndWitness(ServerPlayer player, RecallJournal.Move move, RecallSource.Located source) {
 		MinecraftServer server = player.level().getServer();
 		MasterRegistry registry = MasterRegistry.get(server);
-		MasterEntry entry = registry.entry(move.master());
+		MasterEntry entry = registry.entry(move.master(), move.instance());
 		if (!valid(entry, move) || !RecallSource.samePlace(move.source(), source.address())
 			|| !move.sourcePath().equals(source.path()) || !matchesOriginal(move, source.stack(), registry, server)) return Withdrawal.REJECTED;
 		ItemStack transferred = source.take(player);
@@ -223,8 +237,8 @@ public final class Recall {
 
 	static boolean deliver(ServerPlayer owner, RecallJournal.Move move, ItemStack transferred, int slot) {
 		MasterRegistry registry = MasterRegistry.get(owner.level().getServer());
-		MasterEntry entry = registry.entry(move.master());
-		if (!valid(entry, move) || CombatClock.inCombat(owner) || !matchesOriginal(move, transferred, registry, owner.level().getServer())
+		MasterEntry entry = registry.entry(move.master(), move.instance());
+		if (!owner.getUUID().equals(move.owner()) || !valid(entry, move) || CombatClock.inCombat(owner) || !matchesOriginal(move, transferred, registry, owner.level().getServer())
 			|| !owner.getInventory().getItem(slot).isEmpty()) return false;
 		Receipt receipt = owner.getAttached(RECEIPT);
 		if (receipt == null || !receipt.transaction().equals(move.batchId())) {
@@ -319,7 +333,7 @@ public final class Recall {
 			List<RecallJournal.Move> resolved, List<RecallJournal.Move> delivered, List<RecallJournal.Move> rejected) {
 		MasterRegistry registry = MasterRegistry.get(server);
 		if (!owner.level().dimension().equals(move.source().point().dimension())
-			|| !valid(registry.entry(move.master()), move)) return;
+			|| !valid(registry.entry(move.master(), move.instance()), move)) return;
 		boolean sourceSaved = RecallWitness.saved(server, move);
 		Receipt receipt = owner.getAttached(RECEIPT);
 		Integer receivedSlot = receipt == null ? null : receipt.deliveredSlot(move);

@@ -149,7 +149,8 @@ public class CommandsGameTest {
 				helper.assertTrue(AdminChannel.recent().contains("Полоз: владелец - " + name + ", ступень 1."), "reported to the log");
 
 				expectFailure(helper, server, console(server), "veldar give полоз " + name,
-					"Полоз: уже есть владелец - " + name + ". Выдать новую: /veldar give great_serpent " + name + " reissue");
+					"Полоз: уже есть владелец - " + name + ". Выдать дополнительную: /veldar give great_serpent " + name
+						+ " additional. Заменить основную: /veldar give great_serpent " + name + " reissue");
 				helper.assertValueEqual(TestUtil.registry(helper).entry(TestUtil.id("great_serpent")), entry, Component.literal("entry unchanged"));
 				helper.assertValueEqual(stacksOf(a.player(), VeldarItems.GREAT_SERPENT).size(), 1, Component.literal("no second stack"));
 			}, "great_serpent");
@@ -199,7 +200,8 @@ public class CommandsGameTest {
 				helper.assertValueEqual(registry.entry(TestUtil.id("dry_wind")).stage(), 2, Component.literal("a stage alone"));
 				// An issued master stays refused without reissue, whatever the stage
 				expectFailure(helper, server, admin(self), "veldar give Суховей 3",
-					"Суховей: уже есть владелец - " + self.getPlainTextName() + ". Выдать новую: /veldar give dry_wind " + self.getPlainTextName() + " reissue");
+					"Суховей: уже есть владелец - " + self.getPlainTextName() + ". Выдать дополнительную: /veldar give dry_wind " + self.getPlainTextName()
+						+ " additional. Заменить основную: /veldar give dry_wind " + self.getPlainTextName() + " reissue");
 				helper.assertValueEqual(registry.entry(TestUtil.id("dry_wind")).stage(), 2, Component.literal("unchanged"));
 
 				// Outside 1-3: the range, nothing issued or changed
@@ -997,8 +999,8 @@ public class CommandsGameTest {
 	public void consoleNeedsNick(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		CommandSourceStack console = console(server);
-		expectFailure(helper, server, console, "veldar give Полоз", "Из консоли укажи ник: /veldar give <вещь> [1-3] <ник> [reissue]");
-		expectFailure(helper, server, console, "veldar give Полоз reissue", "Из консоли укажи ник: /veldar give <вещь> [1-3] <ник> [reissue]");
+		expectFailure(helper, server, console, "veldar give Полоз", "Из консоли укажи ник: /veldar give <вещь> [1-3] <ник> [reissue|additional]");
+		expectFailure(helper, server, console, "veldar give Полоз reissue", "Из консоли укажи ник: /veldar give <вещь> [1-3] <ник> [reissue|additional]");
 		expectFailure(helper, server, console, "veldar frame", "Из консоли укажи ник: /veldar frame <ник>");
 		expectFailure(helper, server, console, "veldar access", "Из консоли укажи ник: /veldar access <ник>");
 		expectFailure(helper, server, console, "veldar cooldown-reset", "Из консоли укажи ник: /veldar cooldown-reset <ник>");
@@ -1048,7 +1050,7 @@ public class CommandsGameTest {
 				List<Component> components = new ArrayList<>();
 				TestUtil.Reply help = TestUtil.command(server, plain, command, components);
 				helper.assertTrue(help.succeeded() && help.lines().size() == 7, command + ": " + help);
-				helper.assertValueEqual(help.lines().subList(4, 7), List.of("  /veldar help - эта справка.",
+				helper.assertValueEqual(help.lines().subList(4, 7), List.of("  /veldar transfer <ник> - передать вещь из руки.",
 					"  Владелец и допуск вещи видны в её подсказке.", "  /veldar hud <что> <значение> - настройки флакона."), Component.literal(command + " player lines"));
 				helper.assertTrue(keybind(components.get(1), "key.veldar.ability") && keybind(components.get(2), "key.veldar.armor_ability")
 					&& keybind(components.get(3), "key.veldar.reserve_1"), "X, Z and H are keybinds");
@@ -1071,10 +1073,10 @@ public class CommandsGameTest {
 		helper.assertTrue(keybind(components.get(1), "key.veldar.ability") && keybind(components.get(2), "key.veldar.armor_ability")
 			&& keybind(components.get(3), "key.veldar.reserve_1"), "keybinds");
 		helper.assertValueEqual(help.lines().subList(4, help.lines().size()), List.of(
-			"  /veldar help - эта справка.",
+			"  /veldar transfer <ник> - передать вещь из руки.",
 			"  Владелец и допуск вещи видны в её подсказке.",
 			"  /veldar hud <что> <значение> - настройки флакона.",
-			"  /veldar give <вещь> [1-3] [ник] [reissue] - вручить вещь.",
+			"  /veldar give <вещь> [1-3] [ник] [reissue|additional]",
 			"  /veldar frame [ник] - сделать артефакт из вещи в руке.",
 			"  /veldar owner <вещь> <ник> - назначить владельца.",
 			"  /veldar allow <вещь|all> <ник> - дать допуск.",
@@ -1141,10 +1143,11 @@ public class CommandsGameTest {
 		List<String> admin = new ArrayList<>(ADMIN_SUBCOMMANDS);
 		admin.add(Texts.CMD_HELP);
 		admin.add(Texts.CMD_HUD);
+		admin.add("transfer");
 		if (FabricLoader.getInstance().isDevelopmentEnvironment()) admin.add(Texts.CMD_DEV);
 		List<String> adminTree = admin.stream().sorted().toList();
 		// What everyone has: help, and the flask's settings (0.2.5), which his own client answers
-		List<String> playerTree = List.of(Texts.CMD_HELP, Texts.CMD_HUD);
+		List<String> playerTree = List.of(Texts.CMD_HELP, Texts.CMD_HUD, "transfer");
 		try {
 			helper.assertValueEqual(subcommands(server, a.sent()), playerTree, Component.literal("the join tree of a player"));
 
@@ -1289,7 +1292,8 @@ public class CommandsGameTest {
 				String target = "\"Аня\"";
 				expect(helper, server, console, "veldar give Полоз " + target, "[Наследие] Полоз: владелец - Аня, ступень 1.");
 				expectFailure(helper, server, console, "veldar give Полоз " + target,
-					"Полоз: уже есть владелец - Аня. Выдать новую: /veldar give great_serpent Аня reissue");
+					"Полоз: уже есть владелец - Аня. Выдать дополнительную: /veldar give great_serpent Аня additional."
+						+ " Заменить основную: /veldar give great_serpent Аня reissue");
 				expect(helper, server, console, "veldar give Полоз " + target + " reissue",
 					"[Наследие] Полоз: владелец - Аня, ступень 1.");
 
@@ -1306,7 +1310,8 @@ public class CommandsGameTest {
 				// Deny takes the ownership too; an issued master with no owner left
 				expect(helper, server, console, "veldar deny Полоз Вера", "[Наследие] Полоз: владелец - никто, допуск - никто.");
 				expectFailure(helper, server, console, "veldar give Полоз " + target,
-					"Полоз: копия уже выдана, владельца нет. Выдать новую: /veldar give great_serpent Аня reissue");
+					"Полоз: копия уже выдана, владельца нет. Выдать дополнительную: /veldar give great_serpent Аня additional."
+						+ " Заменить основную: /veldar give great_serpent Аня reissue");
 
 				// access: owned first, marked, then the masters the player is only allowed to
 				expect(helper, server, console, "veldar owner Полоз Аня", "[Наследие] Полоз: владелец - Аня, ступень 1.");

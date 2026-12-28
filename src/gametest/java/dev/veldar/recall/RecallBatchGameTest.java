@@ -2,6 +2,7 @@ package dev.veldar.recall;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -28,9 +30,11 @@ import eu.pb4.graves.other.VanillaInventoryMask;
 
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.data.ManaGrowth;
+import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.fx.VeldarSound;
 import dev.veldar.mana.ManaService;
+import dev.veldar.master.MasterService;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignService;
 import dev.veldar.test.TestUtil;
@@ -134,6 +138,63 @@ public final class RecallBatchGameTest {
 				connection.leave();
 			}
 		}, "lodestar", "earth_rumble");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void transferWaitsForItsEscrowAndRecallFollowsTheNewOwner(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var giverConnection = owner(helper);
+			var recipientConnection = owner(helper);
+			var giver = giverConnection.player();
+			var recipient = recipientConnection.player();
+			var level = helper.getLevel();
+			var server = level.getServer();
+			var registry = MasterRegistry.get(server);
+			var ledger = Objects.requireNonNull(Recall.journal());
+			var master = TestUtil.def("earth_rumble");
+			ItemStack own = TestUtil.master(helper, "earth_rumble", giver.nameAndId(), 2);
+			var extra = MasterService.issueAdditional(server, master, giver.nameAndId(), 2);
+			try {
+				BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 3));
+				level.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
+				var chest = (ChestBlockEntity) level.getBlockEntity(pos);
+				chest.setItem(0, own);
+				chest.setItem(1, extra.stack());
+				var pending = move(giver, extra.stack(), 0, UUID.randomUUID());
+				var other = move(giver, own, 1, UUID.randomUUID());
+				helper.assertTrue(ledger.prepare(List.of(pending, other)), "both receipts start pending");
+				try {
+					giver.setItemInHand(InteractionHand.MAIN_HAND, chest.removeItemNoUpdate(1));
+					var before = registry.entry(master.id(), extra.entry().instance());
+					var failed = TestUtil.command(server, giver.createCommandSourceStack(),
+						"veldar transfer " + recipient.getPlainTextName());
+					helper.assertTrue(!failed.succeeded() && failed.lines().stream()
+						.anyMatch(line -> line.contains("Дождитесь завершения Призыва этой вещи.")), "transfer tells the sender to wait for Recall");
+					helper.assertTrue(giver.getMainHandItem() == extra.stack() && recipient.getMainHandItem().isEmpty(),
+						"the pending item stays in the giver's hand");
+					helper.assertValueEqual(registry.entry(master.id(), extra.entry().instance()), before, Component.literal("no registry mutation"));
+
+					helper.assertTrue(ledger.complete(pending), "confirm the selected instance");
+					helper.assertValueEqual(MasterService.transfer(giver, recipient), MasterService.TransferResult.TRANSFERRED,
+						Component.literal("another UUID of the same type does not block transfer"));
+					helper.assertTrue(ledger.complete(other), "confirm the other instance");
+					chest.setItem(1, recipient.getInventory().removeItemNoUpdate(recipient.getInventory().getSelectedSlot()));
+
+					helper.assertTrue(Recall.press(giver), "the old owner can still recall the instance they own");
+					helper.assertTrue(giver.getMainHandItem() == own && chest.getItem(0).isEmpty(), "the original owned item was returned");
+					helper.assertTrue(chest.getItem(1) == extra.stack(), "the transferred instance stays in storage");
+					helper.assertTrue(Recall.press(recipient), "the new owner can recall the transferred instance");
+					helper.assertTrue(recipient.getMainHandItem() == extra.stack() && chest.getItem(1).isEmpty(), "the recipient gets the transferred item");
+				} finally {
+					ledger.complete(List.of(pending, other));
+				}
+			} finally {
+				registry.discardAdditional(master.id(), extra.entry().instance());
+				recipientConnection.leave();
+				giverConnection.leave();
+			}
+		}, "earth_rumble");
 		helper.succeed();
 	}
 

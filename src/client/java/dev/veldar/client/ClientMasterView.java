@@ -1,6 +1,5 @@
 package dev.veldar.client;
 
-import java.util.Map;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -35,16 +34,21 @@ public final class ClientMasterView {
 	public record Unknown() implements Status {
 	}
 
+	// The registry view was truncated before this UUID could be confirmed.
+	public record Omitted() implements Status {
+	}
+
+	private static final Status OMITTED = new Omitted();
 	private static final Status INVALID = new Invalid();
 	private static final Status UNKNOWN = new Unknown();
 
-	private static volatile @Nullable Map<Identifier, MasterViewPayload.Entry> view;
+	private static volatile @Nullable MasterViewPayload view;
 
 	private ClientMasterView() {
 	}
 
 	public static void set(MasterViewPayload payload) {
-		view = Map.copyOf(payload.entries());
+		view = payload;
 	}
 
 	public static void clear() {
@@ -56,15 +60,19 @@ public final class ClientMasterView {
 	}
 
 	public static Status status(ArtifactData data) {
-		Map<Identifier, MasterViewPayload.Entry> current = view;
+		MasterViewPayload current = view;
 		if (current == null || data.master().isEmpty()) return UNKNOWN;
 		Identifier id = data.master().get();
 		if (Masters.byId(id).isEmpty()) return INVALID;
-		MasterViewPayload.Entry entry = current.get(id);
-		// A view cut at the stream limit says nothing about the ids left out
-		if (entry == null && current.size() >= MasterViewPayload.MAX_ENTRIES) return UNKNOWN;
-		if (entry == null || (data.isLegacyMasterPreview() && !entry.instance().equals(data.instance()))) return INVALID;
-		return new Issued(entry);
+		MasterViewPayload.Entry exact = current.exact(id, data.instance());
+		if (exact != null) return new Issued(exact);
+		// An omitted instance may still be genuine. Use the stack snapshot until the server can decide.
+		if (data.isLegacyMasterPreview()) return INVALID;
+		if (!current.additionalComplete()) return OMITTED;
+		MasterViewPayload.Entry primary = current.entries().get(id);
+		if (primary == null && current.entries().size() >= MasterViewPayload.MAX_ENTRIES) return OMITTED;
+		if (primary == null) return INVALID;
+		return new Issued(primary);
 	}
 
 	/**
@@ -81,6 +89,7 @@ public final class ClientMasterView {
 			case Issued genuine -> !genuine.entry().grants(player);
 			case Invalid invalid -> true;
 			case Unknown unknown -> false;
+			case Omitted omitted -> false;
 		};
 	}
 }

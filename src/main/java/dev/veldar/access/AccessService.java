@@ -56,21 +56,18 @@ public final class AccessService {
 	}
 
 	/**
-	 * The live entry for an issued master. The master ID selects the entry. Stack instance IDs still identify
-	 * individual items for powers, memory and ongoing transactions.
+	 * The live entry for an issued master, with primary access for ordinary legacy stacks left by reissue.
 	 */
 	public static @Nullable MasterEntry masterEntry(ArtifactData data, MasterRegistry registry) {
 		if (data.master().isEmpty() || Masters.byId(data.master().get()).isEmpty()) return null;
-		MasterEntry entry = registry.entry(data.master().get());
-		if (entry != null && data.isLegacyMasterPreview() && !entry.instance().equals(data.instance())) return null;
-		return entry;
+		MasterEntry entry = registry.entry(data.master().get(), data.instance());
+		return entry != null || data.isLegacyMasterPreview() ? entry : registry.entry(data.master().get());
 	}
 
 	/** Only the original item of the current issuance can carry installed master upgrades. */
 	public static @Nullable MasterEntry originalMasterEntry(ItemStack stack, ArtifactData data, MasterRegistry registry) {
 		if (data.master().isEmpty() || !Masters.byId(data.master().get()).map(def -> stack.is(def.item())).orElse(false)) return null;
-		MasterEntry entry = registry.entry(data.master().get());
-		return entry != null && entry.instance().equals(data.instance()) ? entry : null;
+		return registry.entry(data.master().get(), data.instance());
 	}
 
 	// A master in any form: an id on the stack or the master's own item (blank)

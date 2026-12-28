@@ -2,6 +2,7 @@ package dev.veldar.command;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -48,11 +49,24 @@ public final class TuneCommand {
 
 	private static int tune(CommandContext<CommandSourceStack> context, boolean all, boolean force) throws CommandSyntaxException {
 		CommandSourceStack source = context.getSource();
-		if (!(TargetArgument.get(context, VeldarCommands.ARG_TARGET) instanceof ArtifactTarget.Master(MasterDef def))) {
-			throw VeldarCommands.failure(CommandTexts.TUNE_MASTER_ONLY);
+		MasterDef def;
+		UUID instance;
+		switch (TargetArgument.get(context, VeldarCommands.ARG_TARGET)) {
+			case ArtifactTarget.Master(MasterDef master) -> {
+				def = master;
+				instance = AccessCommands.target(source.getServer(), def, null).instance();
+			}
+			case ArtifactTarget.Held _ -> {
+				HeldItem hand = HeldItem.of(VeldarCommands.player(source));
+				if (hand.kind() == HeldItem.Kind.PLAYER_ARTIFACT) throw VeldarCommands.failure(CommandTexts.TUNE_MASTER_ONLY);
+				if (hand.kind() != HeldItem.Kind.ISSUED) throw hand.refusal();
+				def = hand.def();
+				instance = hand.entry().instance();
+			}
+			case ArtifactTarget.All _ -> throw VeldarCommands.failure(CommandTexts.TUNE_MASTER_ONLY);
 		}
 		Promotion promotion = all ? new Promotion.All() : new Promotion.Tuning(IdentifierArgument.getId(context, VeldarCommands.ARG_TUNING));
-		PromoteResult result = MasterService.promote(source.getServer(), def.id(), promotion, PromoteSource.ADMIN, force);
+		PromoteResult result = MasterService.promote(source.getServer(), def.id(), instance, promotion, PromoteSource.ADMIN, force);
 		Identifier tuning = all ? null : ((Promotion.Tuning) promotion).tuning();
 		switch (result.status()) {
 			case CHANGED -> {

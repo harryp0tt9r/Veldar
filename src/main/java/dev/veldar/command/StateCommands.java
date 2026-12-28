@@ -3,6 +3,9 @@ package dev.veldar.command;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -79,11 +82,11 @@ public final class StateCommands {
 		CommandSourceStack source = ctx.getSource();
 		int stage = IntegerArgumentType.getInteger(ctx, VeldarCommands.ARG_STAGE);
 		switch (TargetArgument.get(ctx, VeldarCommands.ARG_TARGET)) {
-			case ArtifactTarget.Master(MasterDef def) -> stageOf(source, def, stage);
+			case ArtifactTarget.Master(MasterDef def) -> stageOf(source, def, null, stage);
 			case ArtifactTarget.Held _ -> {
 				HeldItem hand = HeldItem.of(VeldarCommands.player(source));
 				switch (hand.kind()) {
-					case ISSUED -> stageOf(source, hand.def(), stage);
+					case ISSUED -> stageOf(source, hand.def(), hand.entry().instance(), stage);
 					case PLAYER_ARTIFACT -> {
 						ArtifactData data = hand.data();
 						if (data.stage() == stage) throw VeldarCommands.failure(CommandTexts.STAGE_SAME, hand.label(), CommandTexts.stageValue(stage));
@@ -100,8 +103,9 @@ public final class StateCommands {
 		return 1;
 	}
 
-	private static void stageOf(CommandSourceStack source, MasterDef def, int stage) throws CommandSyntaxException {
-		switch (MasterService.promote(source.getServer(), def.id(), new Promotion.Stage(stage), PromoteSource.ADMIN, false).status()) {
+	private static void stageOf(CommandSourceStack source, MasterDef def, @Nullable UUID instance, int stage) throws CommandSyntaxException {
+		UUID target = AccessCommands.target(source.getServer(), def, instance).instance();
+		switch (MasterService.promote(source.getServer(), def.id(), target, new Promotion.Stage(stage), PromoteSource.ADMIN, false).status()) {
 			case CHANGED -> VeldarCommands.report(source,
 				Component.translatable(CommandTexts.STAGE_DONE, Texts.master(def.id()), CommandTexts.stageValue(stage)));
 			case UNCHANGED -> throw VeldarCommands.failure(CommandTexts.STAGE_SAME, Texts.master(def.id()), CommandTexts.stageValue(stage));

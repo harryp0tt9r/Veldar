@@ -49,9 +49,12 @@ public record HeldItem(ServerPlayer holder, ItemStack stack, Kind kind, @Nullabl
 		if (data.master().isEmpty()) return new HeldItem(holder, stack, Kind.PLAYER_ARTIFACT, null, data, null);
 		MasterDef def = Masters.byId(data.master().get()).orElse(null);
 		if (def == null) return new HeldItem(holder, stack, Kind.UNKNOWN, null, data, null);
-		MasterEntry entry = registry.entry(def.id());
-		if (entry == null) return new HeldItem(holder, stack, Kind.UNISSUED, def, data, null);
-		if (AccessService.masterEntry(data, registry) == null) return new HeldItem(holder, stack, Kind.BLANK, def, null, entry);
+		MasterEntry entry = AccessService.originalMasterEntry(stack, data, registry);
+		if (entry == null) {
+			MasterEntry primary = registry.entry(def.id());
+			return primary == null ? new HeldItem(holder, stack, Kind.UNISSUED, def, data, null)
+				: new HeldItem(holder, stack, Kind.BLANK, def, null, primary);
+		}
 		return new HeldItem(holder, stack, Kind.ISSUED, def, data, entry);
 	}
 

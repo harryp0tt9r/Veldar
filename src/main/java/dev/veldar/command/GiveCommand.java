@@ -35,6 +35,10 @@ import dev.veldar.text.Texts;
  * when it is outside it.
  */
 public final class GiveCommand {
+	private static final String ADDITIONAL = "additional";
+
+	private enum Issuance { PRIMARY, REISSUE, ADDITIONAL }
+
 	private GiveCommand() {
 	}
 
@@ -42,11 +46,13 @@ public final class GiveCommand {
 	// the stage node comes before the nickname node, which an all-digit word would also fit
 	static LiteralArgumentBuilder<CommandSourceStack> node() {
 		return Commands.literal(Texts.CMD_GIVE).then(Commands.argument(VeldarCommands.ARG_TARGET, TargetArgument.target())
-			.executes(ctx -> give(ctx, master(ctx), MasterRegistry.ISSUED_STAGE, self(ctx), false))
-			.then(Commands.literal(Texts.REISSUE).executes(ctx -> give(ctx, master(ctx), MasterRegistry.ISSUED_STAGE, self(ctx), true)))
+			.executes(ctx -> give(ctx, master(ctx), MasterRegistry.ISSUED_STAGE, self(ctx), Issuance.PRIMARY))
+			.then(Commands.literal(Texts.REISSUE).executes(ctx -> give(ctx, master(ctx), MasterRegistry.ISSUED_STAGE, self(ctx), Issuance.REISSUE)))
+			.then(Commands.literal(ADDITIONAL).executes(ctx -> give(ctx, master(ctx), MasterRegistry.ISSUED_STAGE, self(ctx), Issuance.ADDITIONAL)))
 			.then(Commands.argument(VeldarCommands.ARG_STAGE, IntegerArgumentType.integer())
-				.executes(ctx -> give(ctx, master(ctx), stage(ctx), self(ctx), false))
-				.then(Commands.literal(Texts.REISSUE).executes(ctx -> give(ctx, master(ctx), stage(ctx), self(ctx), true)))
+				.executes(ctx -> give(ctx, master(ctx), stage(ctx), self(ctx), Issuance.PRIMARY))
+				.then(Commands.literal(Texts.REISSUE).executes(ctx -> give(ctx, master(ctx), stage(ctx), self(ctx), Issuance.REISSUE)))
+				.then(Commands.literal(ADDITIONAL).executes(ctx -> give(ctx, master(ctx), stage(ctx), self(ctx), Issuance.ADDITIONAL)))
 				.then(nickname(true)))
 			.then(nickname(false)));
 	}
@@ -54,14 +60,16 @@ public final class GiveCommand {
 	// The nickname node and its reissue; the stage is the stage node's when the node follows it
 	private static ArgumentBuilder<CommandSourceStack, ?> nickname(boolean afterStage) {
 		return Commands.argument(VeldarCommands.ARG_PLAYER, EntityArgument.player())
-			.executes(ctx -> give(ctx, master(ctx), afterStage ? stage(ctx) : MasterRegistry.ISSUED_STAGE, EntityArgument.getPlayer(ctx, VeldarCommands.ARG_PLAYER), false))
+			.executes(ctx -> give(ctx, master(ctx), afterStage ? stage(ctx) : MasterRegistry.ISSUED_STAGE, EntityArgument.getPlayer(ctx, VeldarCommands.ARG_PLAYER), Issuance.PRIMARY))
 			.then(Commands.literal(Texts.REISSUE)
-				.executes(ctx -> give(ctx, master(ctx), afterStage ? stage(ctx) : MasterRegistry.ISSUED_STAGE, EntityArgument.getPlayer(ctx, VeldarCommands.ARG_PLAYER), true)));
+				.executes(ctx -> give(ctx, master(ctx), afterStage ? stage(ctx) : MasterRegistry.ISSUED_STAGE, EntityArgument.getPlayer(ctx, VeldarCommands.ARG_PLAYER), Issuance.REISSUE)))
+			.then(Commands.literal(ADDITIONAL)
+				.executes(ctx -> give(ctx, master(ctx), afterStage ? stage(ctx) : MasterRegistry.ISSUED_STAGE, EntityArgument.getPlayer(ctx, VeldarCommands.ARG_PLAYER), Issuance.ADDITIONAL)));
 	}
 
 	public static Component syntax(boolean nick) {
 		return Texts.cmd(Texts.CMD_GIVE, CommandTexts.master(), CommandTexts.stageOptional(),
-			nick ? CommandTexts.player() : CommandTexts.playerOptional(), CommandTexts.optional(Texts.REISSUE));
+			nick ? CommandTexts.player() : CommandTexts.playerOptional(), CommandTexts.optional(Texts.REISSUE + "|" + ADDITIONAL));
 	}
 
 	private static ServerPlayer self(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -84,7 +92,7 @@ public final class GiveCommand {
 		return stage;
 	}
 
-	private static int give(CommandContext<CommandSourceStack> ctx, MasterDef def, int stage, ServerPlayer target, boolean reissue)
+	private static int give(CommandContext<CommandSourceStack> ctx, MasterDef def, int stage, ServerPlayer target, Issuance mode)
 			throws CommandSyntaxException {
 		// EntityArgument finds a player on the death screen too; the registry is not touched for one
 		if (!target.isAlive()) throw VeldarCommands.failure(CommandTexts.GIVE_DEAD, target.getPlainTextName());
@@ -92,10 +100,12 @@ public final class GiveCommand {
 		MinecraftServer server = source.getServer();
 		MasterRegistry registry = MasterRegistry.get(server);
 		MasterEntry before = registry.entry(def.id());
-		if (before != null && !reissue) throw issuedAlready(def, before.owner().orElse(null), target);
-		Optional<MasterService.Issued> issued = before == null
-			? MasterService.issue(server, def, target.nameAndId(), stage)
-			: Optional.of(MasterService.reissue(server, def, target.nameAndId(), stage));
+		if (before != null && mode == Issuance.PRIMARY) throw issuedAlready(def, before.owner().orElse(null), target);
+		Optional<MasterService.Issued> issued = switch (mode) {
+			case PRIMARY -> MasterService.issue(server, def, target.nameAndId(), stage);
+			case REISSUE -> Optional.of(MasterService.reissue(server, def, target.nameAndId(), stage));
+			case ADDITIONAL -> Optional.of(MasterService.issueAdditional(server, def, target.nameAndId(), stage));
+		};
 		if (issued.isEmpty()) throw issuedAlready(def, null, target);
 		Delivery.giveOrDrop(target, issued.get().stack());
 		// «Полоз: владелец - Аня, ступень 2.»
@@ -104,12 +114,13 @@ public final class GiveCommand {
 		return 1;
 	}
 
-	// «Полоз: уже есть владелец - Аня. Выдать новую: /veldar give great_serpent Аня reissue»; an issued master can have no
-	// owner left (deny takes the ownership too)
+	// Give always leaves the choice of adding a copy or replacing the primary to the administrator.
 	private static CommandSyntaxException issuedAlready(MasterDef def, @Nullable Grant owner, ServerPlayer target) {
-		Component again = Texts.cmd(Texts.CMD_GIVE, def.path(), target.getPlainTextName(), Texts.REISSUE);
+		String name = target.getPlainTextName();
+		Component additional = Texts.cmd(Texts.CMD_GIVE, def.path(), name, ADDITIONAL);
+		Component replace = Texts.cmd(Texts.CMD_GIVE, def.path(), name, Texts.REISSUE);
 		return owner == null
-			? VeldarCommands.failure(CommandTexts.GIVE_ISSUED_UNOWNED, Texts.master(def.id()), again)
-			: VeldarCommands.failure(CommandTexts.GIVE_ISSUED, Texts.master(def.id()), Texts.player(owner), again);
+			? VeldarCommands.failure(CommandTexts.GIVE_ISSUED_UNOWNED, Texts.master(def.id()), additional, replace)
+			: VeldarCommands.failure(CommandTexts.GIVE_ISSUED, Texts.master(def.id()), Texts.player(owner), additional, replace);
 	}
 }

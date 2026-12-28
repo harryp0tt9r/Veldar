@@ -162,7 +162,7 @@ public final class StrangerGuard {
 	private static UUID keeper(ServerPlayer wearer, ItemStack stack, AccessResult result) {
 		ArtifactData data = Artifacts.data(stack);
 		if (result == AccessResult.DENIED && data != null && data.master().isPresent()) {
-			MasterEntry entry = MasterRegistry.get(wearer.level().getServer()).entry(data.master().get());
+			MasterEntry entry = AccessService.originalMasterEntry(stack, data, MasterRegistry.get(wearer.level().getServer()));
 			if (entry != null && entry.owner().isPresent()) return entry.owner().get().id();
 		}
 		return UUID.randomUUID();
