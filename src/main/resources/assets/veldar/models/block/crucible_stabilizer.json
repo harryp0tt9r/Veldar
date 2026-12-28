@@ -1,0 +1,236 @@
+{
+  "format_version": "26.3",
+  "parent": "minecraft:block/block",
+  "textures": {
+    "stone": "veldar:block/pedestal",
+    "metal": "veldar:block/veladium_block",
+    "glow": "veldar:block/serpentine_svetets",
+    "particle": "#metal"
+  },
+  "elements": [
+    {
+      "from": [2, 0, 2],
+      "to": [14, 2, 14],
+      "faces": {
+        "north": {"uv": [0, 6, 8, 8.5], "texture": "#stone"},
+        "east": {"uv": [0, 6, 8, 8.5], "texture": "#stone"},
+        "south": {"uv": [0, 6, 8, 8.5], "texture": "#stone"},
+        "west": {"uv": [0, 6, 8, 8.5], "texture": "#stone"},
+        "up": {"uv": [8, 8, 16, 16], "texture": "#stone"},
+        "down": {"uv": [8, 8, 16, 16], "texture": "#stone"}
+      }
+    },
+    {
+      "from": [3, 2, 3],
+      "to": [13, 3, 13],
+      "faces": {
+        "north": {"uv": [0, 6, 16, 9], "texture": "#metal"},
+        "east": {"uv": [0, 6, 16, 9], "texture": "#metal"},
+        "south": {"uv": [0, 6, 16, 9], "texture": "#metal"},
+        "west": {"uv": [0, 6, 16, 9], "texture": "#metal"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "down": {"uv": [0, 0, 16, 16], "texture": "#metal"}
+      }
+    },
+    {
+      "from": [4, 3, 4],
+      "to": [12, 5, 12],
+      "faces": {
+        "north": {"uv": [0, 8.5, 8, 11], "texture": "#stone"},
+        "east": {"uv": [0, 8.5, 8, 11], "texture": "#stone"},
+        "south": {"uv": [0, 8.5, 8, 11], "texture": "#stone"},
+        "west": {"uv": [0, 8.5, 8, 11], "texture": "#stone"},
+        "up": {"uv": [8, 0, 16, 8], "texture": "#stone"},
+        "down": {"uv": [8, 0, 16, 8], "texture": "#stone"}
+      }
+    },
+    {
+      "from": [2, 2, 2],
+      "to": [4, 10, 4],
+      "faces": {
+        "north": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "east": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "south": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "west": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "up": {"uv": [0, 0, 4, 4], "texture": "#metal"},
+        "down": {"uv": [0, 0, 4, 4], "texture": "#metal"}
+      }
+    },
+    {
+      "from": [2, 10, 2],
+      "to": [4, 11, 4],
+      "light_emission": 11,
+      "faces": {
+        "north": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "east": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "south": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "west": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "up": {"uv": [4, 4, 10, 10], "texture": "#glow"},
+        "down": {"uv": [4, 4, 10, 10], "texture": "#glow"}
+      }
+    },
+    {
+      "from": [2, 2, 12],
+      "to": [4, 10, 14],
+      "faces": {
+        "north": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "east": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "south": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "west": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "up": {"uv": [0, 0, 4, 4], "texture": "#metal"},
+        "down": {"uv": [0, 0, 4, 4], "texture": "#metal"}
+      }
+    },
+    {
+      "from": [2, 10, 12],
+      "to": [4, 11, 14],
+      "light_emission": 11,
+      "faces": {
+        "north": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "east": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "south": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "west": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "up": {"uv": [4, 4, 10, 10], "texture": "#glow"},
+        "down": {"uv": [4, 4, 10, 10], "texture": "#glow"}
+      }
+    },
+    {
+      "from": [12, 2, 2],
+      "to": [14, 10, 4],
+      "faces": {
+        "north": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "east": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "south": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "west": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "up": {"uv": [0, 0, 4, 4], "texture": "#metal"},
+        "down": {"uv": [0, 0, 4, 4], "texture": "#metal"}
+      }
+    },
+    {
+      "from": [12, 10, 2],
+      "to": [14, 11, 4],
+      "light_emission": 11,
+      "faces": {
+        "north": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "east": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "south": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "west": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "up": {"uv": [4, 4, 10, 10], "texture": "#glow"},
+        "down": {"uv": [4, 4, 10, 10], "texture": "#glow"}
+      }
+    },
+    {
+      "from": [12, 2, 12],
+      "to": [14, 10, 14],
+      "faces": {
+        "north": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "east": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "south": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "west": {"uv": [0, 0, 4, 16], "texture": "#metal"},
+        "up": {"uv": [0, 0, 4, 4], "texture": "#metal"},
+        "down": {"uv": [0, 0, 4, 4], "texture": "#metal"}
+      }
+    },
+    {
+      "from": [12, 10, 12],
+      "to": [14, 11, 14],
+      "light_emission": 11,
+      "faces": {
+        "north": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "east": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "south": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "west": {"uv": [4, 5, 10, 8], "texture": "#glow"},
+        "up": {"uv": [4, 4, 10, 10], "texture": "#glow"},
+        "down": {"uv": [4, 4, 10, 10], "texture": "#glow"}
+      }
+    },
+    {
+      "from": [6, 5, 6],
+      "to": [10, 7, 10],
+      "rotation": {
+        "origin": [8, 8, 8],
+        "axis": "y",
+        "angle": 45
+      },
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "east": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "south": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "west": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "down": {"uv": [0, 0, 16, 16], "texture": "#metal"}
+      }
+    },
+    {
+      "from": [5.5, 7, 5.5],
+      "to": [10.5, 8, 10.5],
+      "rotation": {
+        "origin": [8, 8, 8],
+        "axis": "y",
+        "angle": 45
+      },
+      "light_emission": 11,
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "east": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "south": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "west": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "down": {"uv": [0, 0, 16, 16], "texture": "#glow"}
+      }
+    },
+    {
+      "from": [4.5, 8, 4.5],
+      "to": [11.5, 12, 11.5],
+      "rotation": {
+        "origin": [8, 8, 8],
+        "axis": "y",
+        "angle": 45
+      },
+      "light_emission": 11,
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "east": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "south": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "west": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "down": {"uv": [0, 0, 16, 16], "texture": "#glow"}
+      }
+    },
+    {
+      "from": [5.5, 12, 5.5],
+      "to": [10.5, 14, 10.5],
+      "rotation": {
+        "origin": [8, 8, 8],
+        "axis": "y",
+        "angle": 45
+      },
+      "light_emission": 11,
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "east": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "south": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "west": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#glow"},
+        "down": {"uv": [0, 0, 16, 16], "texture": "#glow"}
+      }
+    },
+    {
+      "from": [6.5, 14, 6.5],
+      "to": [9.5, 16, 9.5],
+      "rotation": {
+        "origin": [8, 8, 8],
+        "axis": "y",
+        "angle": 45
+      },
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "east": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "south": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "west": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#metal"},
+        "down": {"uv": [0, 0, 16, 16], "texture": "#metal"}
+      }
+    }
+  ]
+}

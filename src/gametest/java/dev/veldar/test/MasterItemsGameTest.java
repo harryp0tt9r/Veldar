@@ -683,7 +683,8 @@ public class MasterItemsGameTest {
 			VeldarItems.CUT_JACINTH, VeldarItems.CUT_SERPENTINE, VeldarItems.CUT_ROCK_CRYSTAL,
 			VeldarItems.CUT_MORION, VeldarItems.CUT_AMBER, VeldarItems.OPAL, VeldarItems.OPAL_TONGS, VeldarItems.CRYSTAL_CHARGER,
 			VeldarItems.SMALL_FOUNDRY, VeldarItems.MAGICAL_WORKBENCH, VeldarItems.ETHER_INFUSION);
-		int crafting = Masters.all().size() + 3;
+		int masterStart = 4;
+		int crafting = masterStart + Masters.all().size();
 		int worldCrystals = crafting + craftingItems.size();
 		int lamps = worldCrystals + 10;
 		int flowers = lamps + Svetets.values().length;
@@ -691,9 +692,10 @@ public class MasterItemsGameTest {
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
 		helper.assertTrue(items.get(1).is(VeldarItems.CRUCIBLE), "the crucible comes second");
 		helper.assertTrue(items.get(2).is(VeldarItems.PEDESTAL), "the pedestal comes third");
+		helper.assertTrue(items.get(3).is(VeldarItems.CRUCIBLE_STABILIZER), "the stabilizer follows the pedestal");
 		for (int i = 0; i < Masters.all().size(); i++) {
 			MasterDef def = Masters.all().get(i);
-			ItemStack stack = items.get(i + 3);
+			ItemStack stack = items.get(masterStart + i);
 			helper.assertTrue(stack.is(def.item()), def.path() + " is its own item");
 			helper.assertFalse(stack.has(VeldarComponents.ARTIFACT), def.path() + " is blank");
 			helper.assertFalse(stack.isEnchanted(), def.path() + " has no issue enchantments");

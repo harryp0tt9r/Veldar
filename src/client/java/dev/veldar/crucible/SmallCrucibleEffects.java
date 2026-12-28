@@ -105,6 +105,10 @@ final class SmallCrucibleEffects {
 		}
 	}
 
+	static double flight(double time) {
+		return (time - 0.25) / 0.52;
+	}
+
 	private static void drawOffering(PoseStack.Pose pose, VertexConsumer out, BlockPos center,
 			SmallCrucibleAnimation animation, double progress, Vec3 target, Vec3 right, Vec3 up, int detail) {
 		int count = animation.offerings().size();
@@ -114,7 +118,7 @@ final class SmallCrucibleEffects {
 		BlockPos offering = animation.offerings().get(index);
 		Vec3 from = CrucibleItemPose.pedestal(progress, index, count)
 			.add(offering.getX() - center.getX(), offering.getY() - center.getY(), offering.getZ() - center.getZ());
-		double flight = (sequence - index - 0.25) / 0.52;
+		double flight = flight(sequence - index);
 		int dots = detail == 2 ? 5 : 3;
 		for (int dot = 0; dot < dots; dot++) {
 			double t = flight - dot * (detail == 2 ? 0.080 : 0.14);

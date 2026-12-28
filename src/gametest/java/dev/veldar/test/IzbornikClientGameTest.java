@@ -27,6 +27,8 @@ import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.izbornik.BookScreen;
+import dev.veldar.crucible.CrucibleLayout;
+import dev.veldar.izbornik.Diagram;
 import dev.veldar.izbornik.GuardSign;
 import dev.veldar.izbornik.Izbornik;
 import dev.veldar.izbornik.Knowledge;
@@ -473,6 +475,24 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		shot(c, "crucible_recipe");
 		openFromMap(c, 50);
 		shot(c, "pedestal_grid");
+		check(c.computeOnClient(mc -> {
+			var diagrams = Journal.get(50).diagrams();
+			var small = (Diagram.Crucible) diagrams.get(1);
+			var large = (Diagram.Crucible) diagrams.get(2);
+			return small.layout().pedestals().size() == 4 && small.offerings().size() == 2 && small.layout().corners().isEmpty()
+				&& large.layout().pedestals().size() == 12 && large.offerings().size() == 2 && large.layout().corners().size() == 4
+				&& small.center().choices().size() == 5 && small.etherCost() == 8 && large.minimumReserve() == 20;
+		}), "the layout schemes show two occupied positions, different empty positions, corners and Ether requirements");
+		bookClick(c, 324, 209);
+		c.waitTicks(20);
+		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
+			&& scheme.layout() == CrucibleLayout.SMALL), "the small crucible diagram is open");
+		shot(c, "crucible_small_layout");
+		bookClick(c, 324, 209);
+		c.waitTicks(20);
+		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
+			&& scheme.layout() == CrucibleLayout.LARGE), "the large crucible diagram is open");
+		shot(c, "crucible_large_layout");
 		openFromMap(c, 51);
 		shot(c, "locked_rite");
 		world.getServer().runOnServer(server -> Knowledge.study(world.getConnection().getServerPlayer(), Knowledge.CRUCIBLE));

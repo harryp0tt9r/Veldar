@@ -1,0 +1,8 @@
+{
+  "primary": "#veldar:svetets",
+  "offerings": ["veldar:veladium_ingot", "minecraft:redstone"],
+  "result": {"id": "veldar:crucible_stabilizer"},
+  "ether_cost": 8,
+  "minimum_reserve": 20,
+  "layout": "both"
+}

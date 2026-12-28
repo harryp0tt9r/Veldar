@@ -35,6 +35,13 @@ public final class VeldarBlocks {
 		new dev.veldar.crucible.PedestalBlock(BlockBehaviour.Properties.of().setId(PEDESTAL_KEY).mapColor(MapColor.STONE)
 			.strength(2.0F, 6.0F).sound(VeldarSound.BASALT).pushReaction(PushReaction.IMMOVEABLE)));
 
+	private static final ResourceKey<Block> CRUCIBLE_STABILIZER_KEY =
+		ResourceKey.create(Registries.BLOCK, Veldar.id("crucible_stabilizer"));
+	public static final Block CRUCIBLE_STABILIZER = Registry.register(BuiltInRegistries.BLOCK, CRUCIBLE_STABILIZER_KEY,
+		new dev.veldar.crucible.CrucibleStabilizerBlock(BlockBehaviour.Properties.of().setId(CRUCIBLE_STABILIZER_KEY)
+			.mapColor(MapColor.STONE).strength(2.0F, 6.0F).sound(VeldarSound.BRONZE).noOcclusion()
+			.pushReaction(PushReaction.IMMOVEABLE)));
+
 	private static final ResourceKey<Block> VELADIUM_BLOCK_KEY = ResourceKey.create(Registries.BLOCK, Veldar.id("veladium_block"));
 	public static final Block VELADIUM_BLOCK = Registry.register(BuiltInRegistries.BLOCK, VELADIUM_BLOCK_KEY,
 		new Block(BlockBehaviour.Properties.of().setId(VELADIUM_BLOCK_KEY).mapColor(MapColor.METAL)

@@ -8,7 +8,9 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
 
 /** Initial state for client-side interpolation. Sent only when a rite starts or stops. */
-public record SmallCrucibleAnimation(long startTick, int duration, List<BlockPos> offerings, int offeringIndex) {
+public record SmallCrucibleAnimation(long startTick, int duration, List<BlockPos> offerings, int offeringIndex,
+		boolean large, List<Integer> colors, int stability) {
+	public static final int DEFAULT_COLOR = 0x68B0A3;
 	public static final double ACTIVATION_END = .15;
 	public static final double ABSORPTION_END = .75;
 	public static final double TRANSFORMATION_END = .95;
@@ -18,11 +20,23 @@ public record SmallCrucibleAnimation(long startTick, int duration, List<BlockPos
 		Codec.LONG.fieldOf("start").forGetter(SmallCrucibleAnimation::startTick),
 		Codec.intRange(1, Integer.MAX_VALUE).fieldOf("duration").forGetter(SmallCrucibleAnimation::duration),
 		BlockPos.CODEC.listOf().fieldOf("offerings").forGetter(SmallCrucibleAnimation::offerings),
-		Codec.INT.fieldOf("index").forGetter(SmallCrucibleAnimation::offeringIndex)
+		Codec.INT.fieldOf("index").forGetter(SmallCrucibleAnimation::offeringIndex),
+		Codec.BOOL.optionalFieldOf("large", false).forGetter(SmallCrucibleAnimation::large),
+		Codec.intRange(0, 0xFFFFFF).listOf().optionalFieldOf("colors", List.of()).forGetter(SmallCrucibleAnimation::colors),
+		Codec.intRange(0, 100).optionalFieldOf("stability", 100).forGetter(SmallCrucibleAnimation::stability)
 	).apply(i, SmallCrucibleAnimation::new));
+
+	public SmallCrucibleAnimation(long startTick, int duration, List<BlockPos> offerings, int offeringIndex) {
+		this(startTick, duration, offerings, offeringIndex, false, List.of(), 100);
+	}
 
 	public SmallCrucibleAnimation {
 		offerings = List.copyOf(offerings);
+		colors = List.copyOf(colors);
+	}
+
+	public int offeringColor(int index) {
+		return index >= 0 && index < colors.size() ? colors.get(index) : DEFAULT_COLOR;
 	}
 
 	public double progress(long gameTime, float partialTick) {

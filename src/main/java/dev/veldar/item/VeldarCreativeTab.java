@@ -34,6 +34,7 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.LAST_HEARTH);
 				output.accept(VeldarItems.CRUCIBLE);
 				output.accept(VeldarItems.PEDESTAL);
+				output.accept(VeldarItems.CRUCIBLE_STABILIZER);
 				for (MasterDef def : Masters.all()) output.accept(def.item());
 				output.accept(VeldarItems.VELADIUM_INGOT);
 				output.accept(VeldarItems.VELADIUM_BLOCK);

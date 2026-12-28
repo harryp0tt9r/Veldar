@@ -5,7 +5,9 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.ritual.RitualRequirement;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
@@ -52,4 +54,12 @@ public sealed interface Diagram {
 			notes = List.copyOf(notes);
 		}
 	}
+	record Crucible(Component title, CrucibleLayout layout, Cell center, Map<BlockPos, Cell> offerings,
+			int etherCost, int minimumReserve, Cell result, List<Component> notes) implements Diagram {
+		public Crucible {
+			offerings = Map.copyOf(offerings);
+			notes = List.copyOf(notes);
+		}
+	}
+
 }

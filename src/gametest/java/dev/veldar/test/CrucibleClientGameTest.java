@@ -5,11 +5,14 @@ import java.util.UUID;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
+import net.minecraft.client.CameraType;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -31,10 +34,17 @@ import dev.veldar.access.AccessResult;
 import dev.veldar.access.AccessService;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleItemPose;
+import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.crucible.CrucibleRenderer;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.crucible.PedestalRenderer;
+import dev.veldar.crafting.StationCrystalColors;
+import dev.veldar.data.ManaGrowth;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarItems;
+import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.net.VersionCheck;
@@ -68,6 +78,7 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			aim(context, centre, new Vec3(centre.getX() + 0.5, centre.getY() + 1.0, centre.getZ() + 0.5));
 			check(renderState(context, centre).item.isEmpty(), "an empty crucible has an empty item render state");
 			check(renderStates(context, centre).stream().allMatch(state -> state.item.isEmpty()), "an empty layout has empty pedestal states");
+			check(renderState(context, centre).floorLines == 4, "four idle inlays mark the small floor plan");
 			context.takeScreenshot("crucible_034_empty_day");
 
 			singleplayer.getServer().computeOnServer(server -> {
@@ -167,8 +178,88 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 		}
 		legacy033World(context);
 		smallRiteLateTrackingAndRestart(context);
+		largeFloorPulse(context);
 		leftClickAboveRim(context);
 		check(VersionCheck.accepted() >= 2, "both client joins completed the existing version handshake");
+	}
+
+	private static void largeFloorPulse(ClientGameTestContext context) {
+		var cameraType = context.computeOnClient(mc -> mc.options.getCameraType());
+		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+			singleplayer.getConnection().waitForChunksRender();
+			BlockPos center = singleplayer.getServer().computeOnServer(server -> {
+				var level = server.overworld();
+				var player = singleplayer.getConnection().getServerPlayer();
+				BlockPos pos = player.blockPosition().above(8);
+				for (BlockPos floor : BlockPos.betweenClosed(pos.offset(-4, -1, -4), pos.offset(4, -1, 4))) {
+					level.setBlockAndUpdate(floor, Blocks.POLISHED_DEEPSLATE.defaultBlockState());
+				}
+				level.setBlockAndUpdate(pos, VeldarBlocks.CRUCIBLE.defaultBlockState());
+				for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
+					level.setBlockAndUpdate(pos.offset(offset), VeldarBlocks.PEDESTAL.defaultBlockState());
+				}
+				for (BlockPos corner : CrucibleLayout.LARGE.corners()) {
+					level.setBlockAndUpdate(pos.offset(corner), VeldarBlocks.CRUCIBLE_STABILIZER.defaultBlockState());
+				}
+				player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, true, true, true));
+				ManaService.fill(player);
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set 11500");
+				return pos;
+			});
+			singleplayer.getConnection().waitForChunksRender();
+			Vec3 target = Vec3.atBottomCenterOf(center).add(0, .35, 0);
+			Vec3 eye = target.add(-5.8, 6.8, 2.8);
+			context.runOnClient(mc -> {
+				mc.options.setCameraType(CameraType.FIRST_PERSON);
+				var galleryCamera = new Marker(EntityTypes.MARKER, mc.level);
+				galleryCamera.snapTo(eye.subtract(0, galleryCamera.getEyeHeight(), 0));
+				galleryCamera.lookAt(EntityAnchorArgument.Anchor.EYES, target);
+				galleryCamera.setOldPosAndRot();
+				mc.setCameraEntity(galleryCamera);
+				mc.gui.hud.getChat().clearMessages(false);
+			});
+			context.waitTicks(4);
+			assertCameraFraming(context, eye, target);
+			check(renderState(context, center).floorLines == 12, "twelve idle inlays mark the large floor plan");
+			context.takeScreenshot("crucible_073_large_idle");
+			BlockPos firstOffering = new BlockPos(-1, 0, -2);
+			singleplayer.getServer().runOnServer(server -> {
+				var level = server.overworld();
+				var player = singleplayer.getConnection().getServerPlayer();
+				var crucible = (CrucibleBlockEntity) level.getBlockEntity(center);
+				var alloy = (PedestalBlockEntity) level.getBlockEntity(center.offset(firstOffering));
+				var dust = (PedestalBlockEntity) level.getBlockEntity(center.offset(1, 0, 2));
+				check(crucible.placeOrdinaryItem(new ItemStack(Svetets.JACINTH.item()))
+					&& alloy.placeSingleItem(new ItemStack(VeldarItems.VELADIUM_INGOT))
+					&& dust.placeSingleItem(new ItemStack(Items.REDSTONE)), "large offerings placed");
+				check(SmallCrucibleRites.start(player, crucible), "large rite started");
+			});
+			context.waitFor(mc -> mc.level.getBlockEntity(center) instanceof CrucibleBlockEntity crucible
+				&& crucible.getSmallAnimation() != null
+				&& crucible.getSmallAnimation().progress(mc.level.getGameTime(), 0) >= .325, 100);
+			var early = renderState(context, center);
+			check(early.floorLines == 12 && firstOffering.equals(early.pulseOffset)
+				&& early.pulseProgress > 0 && early.pulseProgress < .9
+				&& early.pulseColor == StationCrystalColors.of(new ItemStack(Svetets.JACINTH.item())),
+				"the offering's active floor line pulses in the jacinth color");
+			assertCameraFraming(context, eye, target);
+			context.takeScreenshot("crucible_073_large_jacinth_pulse");
+			context.waitTicks(3);
+			var later = renderState(context, center);
+			check(firstOffering.equals(later.pulseOffset) && later.pulseProgress > early.pulseProgress,
+				"the pulse moves from the pedestal to the center");
+			context.runOnClient(mc -> mc.setCameraEntity(mc.player));
+		} finally {
+			context.runOnClient(mc -> mc.options.setCameraType(cameraType));
+		}
+	}
+
+	private static void assertCameraFraming(ClientGameTestContext context, Vec3 eye, Vec3 target) {
+		check(context.computeOnClient(mc -> {
+			var active = mc.getCameraEntity();
+			return active instanceof Marker && active.getEyePosition().distanceToSqr(eye) < .01
+				&& active.getViewVector(1).dot(target.subtract(eye).normalize()) > .999;
+		}), "the camera frames the crucible from above");
 	}
 
 	private static void leftClickAboveRim(ClientGameTestContext context) {

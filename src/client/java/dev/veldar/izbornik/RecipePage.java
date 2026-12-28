@@ -46,6 +46,7 @@ final class RecipePage {
 	@Nullable Component draw(Diagram diagram) {
 		if (diagram instanceof Diagram.Grid grid) grid(grid);
 		else if (diagram instanceof Diagram.Rite rite) rite(rite);
+		else if (diagram instanceof Diagram.Crucible crucible) crucible(crucible);
 		return tooltip;
 	}
 
@@ -128,17 +129,42 @@ final class RecipePage {
 			}
 			int distance = small ? 34 : 37;
 			int x = CX + dx * distance, y = cy + dy * distance;
-			if (!small) {
-				// Only the middle of each row lies on the axis scanned by the crucible.
-				pedestal(x - dy * 19, y + dx * 19, false, Cell.EMPTY, "inactive");
-				pedestal(x + dy * 19, y - dx * 19, false, Cell.EMPTY, "inactive");
-			}
-			pedestal(x, y, true, recipe.offerings().getOrDefault(dir, Cell.EMPTY), small ? null : "active");
+			pedestal(x, y, recipe.offerings().getOrDefault(dir, Cell.EMPTY), small ? null : "active");
 			arc(dx, dy, cy, small ? distance : 30);
 		}
 		slot(CX, cy, 12, GOLD, PALE);
 		item(recipe.center(), CX, cy - 3, 16);
 		icon(new Cell(VeldarItems.CRUCIBLE, 1), CX, cy + 8, 12);
+	}
+
+	private void crucible(Diagram.Crucible recipe) {
+		int cy = 125;
+		int step = 21;
+		for (var offset : recipe.layout().pedestals()) {
+			int dx = step * offset.getX(), dy = step * offset.getZ();
+			for (int dot = 13; dot < 34; dot += 4) {
+				int x = CX + dx * dot / (2 * step), y = cy + dy * dot / (2 * step);
+				g.fill(x, y, x + 2, y + 2, GOLD);
+			}
+			Cell cell = recipe.offerings().getOrDefault(offset, Cell.EMPTY);
+			pedestal(CX + dx, cy + dy, cell, cell.count() == 0 ? "empty_pedestal" : "used_pedestal");
+		}
+		for (var offset : recipe.layout().corners()) {
+			int x = CX + step * offset.getX(), y = cy + step * offset.getZ();
+			slot(x, y, 9, GOLD, PAPER);
+			item(new Cell(VeldarItems.CRUCIBLE_STABILIZER, 1), x, y, 14);
+			if (hover(x, y, 9)) tooltip = label("optional_corner");
+		}
+		slot(CX, cy, 12, GOLD, PALE);
+		item(recipe.center(), CX, cy - 3, 16);
+		icon(new Cell(VeldarItems.CRUCIBLE, 1), CX, cy + 8, 12);
+		int resultX = CX + 64;
+		Component resultLabel = label("result");
+		text(resultLabel, resultX - font.width(resultLabel) / 2, 97, INK);
+		slot(resultX, 116, 9, BLUE, PALE);
+		item(recipe.result(), resultX, 116, 15);
+		var cost = Component.translatable("veldar.izbornik.rite.diagram.ether_units", recipe.etherCost(), recipe.minimumReserve());
+		text(cost, CX - font.width(cost) / 2, 188, INK);
 	}
 
 	private void arc(int dx, int dy, int cy, int radius) {
@@ -161,13 +187,13 @@ final class RecipePage {
 		}
 	}
 
-	private void pedestal(int x, int y, boolean active, Cell cell, @Nullable String status) {
-		int radius = active ? 11 : 6;
-		slot(x, y, radius, active ? BLUE : GOLD, active ? 0xffd4d6ba : PAPER);
-		icon(new Cell(VeldarItems.PEDESTAL, 1), x, active && cell.count() > 0 ? y + 6 : y, 10);
-		if (!active) g.fill(x - 6, y - 6, x + 6, y + 6, 0x94ead1a1);
+	private void pedestal(int x, int y, Cell cell, @Nullable String status) {
+		boolean occupied = cell.count() > 0;
+		int radius = occupied ? 10 : 9;
+		slot(x, y, radius, occupied ? BLUE : GOLD, occupied ? 0xffd4d6ba : PAPER);
+		icon(new Cell(VeldarItems.PEDESTAL, 1), x, occupied ? y + 5 : y, 10);
 		if (status != null && hover(x, y, radius)) tooltip = label(status);
-		if (cell.count() > 0) item(cell, x, y - 3, 14);
+		if (occupied) item(cell, x, y - 3, 14);
 	}
 
 	private void slot(int x, int y, int r, int border, int fill) {

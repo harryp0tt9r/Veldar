@@ -1,0 +1,7 @@
+{
+  "primary": "minecraft:smooth_stone",
+  "offerings": ["minecraft:lapis_lazuli", "minecraft:lapis_lazuli"],
+  "result": {"id": "minecraft:chiseled_stone_bricks"},
+  "duration": 40,
+  "layout": "large"
+}

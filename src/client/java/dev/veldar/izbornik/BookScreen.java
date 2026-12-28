@@ -474,7 +474,7 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 			for (var diagram : entry.diagrams()) {
 				var notes = new ArrayList<Component>();
 				if (selected == 70) notes.add(root.lines().getFirst());
-				if (selected == 50) notes.add(entry.lines().getFirst());
+				if (selected == 50 && diagram instanceof Diagram.Grid) notes.add(entry.lines().getFirst());
 				notes.addAll(diagram.notes());
 				addLeaves(leaves, diagram.title(), diagram, notes);
 			}
@@ -641,6 +641,10 @@ public final class BookScreen extends AbstractContainerScreen<BookMenu> {
 	}
 
 	public int selectedVariant() { return Journal.variants(selected).get(variant).id(); }
+
+	public @Nullable Diagram displayedDiagram() {
+		return article ? layout().leaf().diagram() : null;
+	}
 
 	private void pager(GuiGraphicsExtractor g, int x, int y, int cx, int cy, int index, int count, int ink) {
 		centered(g, Component.literal((index + 1) + " / " + count), cx, cy - 4, ink);

@@ -67,6 +67,8 @@ public final class VeldarItems {
 	public static final Item PEDESTAL = Registry.register(BuiltInRegistries.ITEM, PEDESTAL_KEY,
 		new net.minecraft.world.item.BlockItem(VeldarBlocks.PEDESTAL, new Item.Properties().setId(PEDESTAL_KEY).useBlockDescriptionPrefix()));
 
+	public static final Item CRUCIBLE_STABILIZER = blockItem("crucible_stabilizer", VeldarBlocks.CRUCIBLE_STABILIZER);
+
 	public static final Item RISEN_ASH = register("risen_ash", Item::new, new Item.Properties());
 	public static final Item SENSITIVE_THREAD = register("sensitive_thread", Item::new, new Item.Properties());
 	public static final Item SHELL_FRAGMENT = register("shell_fragment", Item::new, new Item.Properties());

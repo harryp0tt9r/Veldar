@@ -16,19 +16,23 @@ public final class StationCrystalColors {
 	}
 
 	public static int of(ItemStack stack) {
+		return of(stack, UNKNOWN_CRYSTAL);
+	}
+
+	public static int of(ItemStack stack, int fallback) {
 		if (stack.isEmpty()) return 0;
 		if (stack.is(Items.AMETHYST_SHARD)) return 0xb586dc;
 		if (stack.is(Items.PRISMARINE_CRYSTALS)) return 0x79c4b0;
 		var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-		if (!id.getNamespace().equals("veldar")) return UNKNOWN_CRYSTAL;
+		if (!id.getNamespace().equals("veldar")) return fallback;
 		return switch (id.getPath()) {
-			case "jacinth_shard", "cut_jacinth" -> JACINTH;
-			case "serpentine_shard", "cut_serpentine" -> SERPENTINE;
-			case "rock_crystal_shard", "cut_rock_crystal" -> ROCK_CRYSTAL;
-			case "morion_shard", "cut_morion" -> MORION;
-			case "amber_shard", "cut_amber" -> AMBER;
+			case "jacinth_shard", "cut_jacinth", "jacinth_svetets" -> JACINTH;
+			case "serpentine_shard", "cut_serpentine", "serpentine_svetets" -> SERPENTINE;
+			case "rock_crystal_shard", "cut_rock_crystal", "rock_crystal_svetets" -> ROCK_CRYSTAL;
+			case "morion_shard", "cut_morion", "morion_svetets" -> MORION;
+			case "amber_shard", "cut_amber", "amber_svetets" -> AMBER;
 			case "opal" -> 0xd7bcd6;
-			default -> UNKNOWN_CRYSTAL;
+			default -> fallback;
 		};
 	}
 }

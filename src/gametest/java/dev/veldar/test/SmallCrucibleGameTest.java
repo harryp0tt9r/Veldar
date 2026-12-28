@@ -28,8 +28,13 @@ import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleItemStrike;
+import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.crucible.PedestalBlockEntity;
+import dev.veldar.data.ManaGrowth;
+import dev.veldar.data.VeldarAttachments;
+import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.Masters;
 import dev.veldar.rite.crucible.CrucibleRiteService;
@@ -451,8 +456,17 @@ public class SmallCrucibleGameTest {
 
 	@GameTest(maxTicks = 550)
 	public void actualChunkUnloadCancelsWithoutLosingStacks(GameTestHelper helper) {
+		unloadWithoutLosingStacks(helper, CrucibleLayout.SMALL, 88);
+	}
+
+	@GameTest(maxTicks = 550)
+	public void largeChunkUnloadCancelsWithoutLosingStacks(GameTestHelper helper) {
+		unloadWithoutLosingStacks(helper, CrucibleLayout.LARGE, 89);
+	}
+
+	private static void unloadWithoutLosingStacks(GameTestHelper helper, CrucibleLayout layout, int location) {
 		ServerLevel level = helper.getLevel();
-		BlockPos far = ObeliskTestUtil.far(88);
+		BlockPos far = ObeliskTestUtil.far(location);
 		ChunkPos chunk = ChunkPos.containing(far);
 		BlockPos center = new BlockPos(chunk.getMinBlockX() + 8, far.getY(), chunk.getMinBlockZ() + 8);
 		level.setChunkForced(chunk.x(), chunk.z(), true);
@@ -460,8 +474,8 @@ public class SmallCrucibleGameTest {
 		level.setBlock(center, Blocks.AIR.defaultBlockState(), 3);
 		level.setBlock(center, VeldarBlocks.CRUCIBLE.defaultBlockState(), 3);
 		CrucibleBlockEntity crucible = (CrucibleBlockEntity) level.getBlockEntity(center);
-		for (Direction side : SIDES) {
-			BlockPos pos = center.relative(side, 2);
+		for (BlockPos offset : layout.pedestals()) {
+			BlockPos pos = center.offset(offset);
 			level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
 			level.setBlock(pos, VeldarBlocks.PEDESTAL.defaultBlockState(), 3);
 		}
@@ -469,9 +483,12 @@ public class SmallCrucibleGameTest {
 			.forEach(net.minecraft.world.entity.Entity::discard);
 		BlockPos northPos = center.north(2);
 		PedestalBlockEntity north = (PedestalBlockEntity) level.getBlockEntity(northPos);
-		ServerPlayer player = player(helper);
-		putPrimary(helper, crucible, Items.COBBLED_DEEPSLATE);
-		put(helper, north, Items.AMETHYST_SHARD, 4);
+		boolean large = layout == CrucibleLayout.LARGE;
+		ServerPlayer player = large ? playerWithReserve(helper) : player(helper);
+		int ether = ManaService.centi(player);
+		putPrimary(helper, crucible, large ? Svetets.JACINTH.item() : Items.COBBLED_DEEPSLATE);
+		put(helper, north, large ? VeldarItems.VELADIUM_INGOT : Items.AMETHYST_SHARD, 4);
+		if (large) put(helper, (PedestalBlockEntity) level.getBlockEntity(center.south(2)), Items.REDSTONE, 1);
 		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "far rite starts with only loaded chunks");
 		var centerBefore = crucible.saveWithFullMetadata(TestUtil.regs(helper));
 		var northBefore = north.saveWithFullMetadata(TestUtil.regs(helper));
@@ -486,11 +503,163 @@ public class SmallCrucibleGameTest {
 			PedestalBlockEntity loadedNorth = (PedestalBlockEntity) level.getBlockEntity(northPos);
 			helper.assertValueEqual(loadedCenter.saveWithFullMetadata(TestUtil.regs(helper)), centerBefore, Component.literal("center contents survive unchanged"));
 			helper.assertValueEqual(loadedNorth.saveWithFullMetadata(TestUtil.regs(helper)), northBefore, Component.literal("stack survives unchanged"));
+			helper.assertValueEqual(ManaService.centi(player), ether, "unload preserves the player's Ether");
 			helper.assertTrue(loadedCenter.getSmallAnimation() == null && loadedNorth.getSmallAnimation() == null, "fresh instances have no stale effects");
 			helper.assertTrue(loadedCenter.getBlockState().getLightEmission() == 0 && loadedNorth.getBlockState().getLightEmission() == 0,
 				"reloaded blocks clear saved emissions");
 			helper.succeed();
 		});
+	}
+
+	@GameTest(maxTicks = 230)
+	public void paidSmallStabilizerChecksReserveAndPreservesInputsOnCancel(GameTestHelper helper) {
+		CrucibleBlockEntity center = build(helper, CENTER);
+		ServerPlayer player = player(helper);
+		putStabilizerInputs(helper, center, CENTER.north(2), CENTER.south(2));
+		player.setShiftKeyDown(true);
+		ManaService.set(player, 900);
+		helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "reserve below twenty");
+		player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, true, true, true));
+		ManaService.set(player, 799);
+		helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "current Ether below eight");
+		ManaService.set(player, 1900);
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "small stabilizer rite starts");
+		helper.assertTrue(!center.getSmallAnimation().large(), "small layout selected");
+		helper.runAfterDelay(3, () -> {
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "cancel by the same real click");
+			helper.assertTrue(center.getItem().is(Svetets.JACINTH.item()) && ManaService.centi(player) == 1900,
+				"cancel preserves the primary and Ether");
+			helper.assertTrue(CrucibleTestUtil.pedestal(helper, CENTER.north(2)).getItem().is(VeldarItems.VELADIUM_INGOT)
+				&& CrucibleTestUtil.pedestal(helper, CENTER.south(2)).getItem().is(Items.REDSTONE),
+				"cancel preserves the offerings");
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "restart uses original inputs");
+		});
+		helper.runAfterDelay(210, () -> {
+			assertStabilizerCompleted(helper, center, player, CENTER.north(2), CENTER.south(2));
+			helper.succeed();
+		});
+	}
+
+	@GameTest(maxTicks = 430)
+	public void largeStabilizerRiteRunsWithTenEmptySlotsAndNoStabilizers(GameTestHelper helper) {
+		CrucibleBlockEntity center = buildLarge(helper, CENTER);
+		BlockPos northWest = CENTER.offset(-1, 0, -2);
+		BlockPos southEast = CENTER.offset(1, 0, 2);
+		putStabilizerInputs(helper, center, northWest, southEast);
+		ServerPlayer player = playerWithReserve(helper);
+		player.setShiftKeyDown(true);
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "large stabilizer rite starts");
+		var animation = center.getSmallAnimation();
+		helper.assertTrue(animation.large() && animation.stability() == 60 && animation.duration() == 400,
+			"balanced offerings with no stabilizers give 60 stability and double time");
+		helper.assertValueEqual(animation.offerings().size(), 2, "only occupied positions animate");
+		for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
+			helper.assertTrue(CrucibleRiteService.isClaimed(CrucibleTestUtil.pedestal(helper, CENTER.offset(offset))),
+				"all twelve pedestals, including the ten empty positions, are claimed");
+		}
+		helper.runAfterDelay(210, () -> helper.assertTrue(center.getItem().is(Svetets.JACINTH.item()) && ManaService.centi(player) == 1900,
+			"without stabilizers time exceeds the base duration and payment is pending"));
+		helper.runAfterDelay(410, () -> {
+			assertStabilizerCompleted(helper, center, player, northWest, southEast);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(maxTicks = 230)
+	public void fourStabilizersSpeedUpLargeRiteWithAsymmetricOfferings(GameTestHelper helper) {
+		CrucibleBlockEntity center = buildLarge(helper, CENTER);
+		for (BlockPos offset : CrucibleLayout.LARGE.corners()) {
+			helper.setBlock(CENTER.offset(offset), VeldarBlocks.CRUCIBLE_STABILIZER);
+		}
+		BlockPos east = CENTER.east(2);
+		BlockPos north = CENTER.north(2);
+		putStabilizerInputs(helper, center, east, north);
+		ServerPlayer player = playerWithReserve(helper);
+		helper.assertTrue(SmallCrucibleRites.start(player, center), "same ingredients can be rearranged freely");
+		var animation = center.getSmallAnimation();
+		helper.assertTrue(animation.large() && animation.stability() == 40 && animation.duration() == 200,
+			"four corners supply 40 stability and restore base time with an asymmetric layout");
+		helper.runAfterDelay(205, () -> {
+			assertStabilizerCompleted(helper, center, player, east, north);
+			for (BlockPos offset : CrucibleLayout.LARGE.corners()) {
+				helper.assertBlockPresent(VeldarBlocks.CRUCIBLE_STABILIZER, CENTER.offset(offset));
+			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(maxTicks = 110)
+	public void largeOnlyRecipeRejectsElevenPedestalsAndRejectsAnExtraOffering(GameTestHelper helper) {
+		CrucibleBlockEntity center = buildLarge(helper, CENTER);
+		BlockPos flank = CENTER.offset(-1, 0, -2);
+		helper.setBlock(flank, Blocks.AIR);
+		putPrimary(helper, center, Items.SMOOTH_STONE);
+		put(helper, CrucibleTestUtil.pedestal(helper, CENTER.north(2)), Items.LAPIS_LAZULI, 1);
+		put(helper, CrucibleTestUtil.pedestal(helper, CENTER.south(2)), Items.LAPIS_LAZULI, 1);
+		ServerPlayer player = player(helper);
+		helper.assertFalse(SmallCrucibleRites.start(player, center), "eleven pedestals cannot substitute for twelve");
+		helper.setBlock(flank, VeldarBlocks.PEDESTAL);
+		PedestalBlockEntity surplus = CrucibleTestUtil.pedestal(helper, flank);
+		put(helper, surplus, Items.IRON_INGOT, 1);
+		helper.assertFalse(SmallCrucibleRites.start(player, center), "extra offering prevents the exact match");
+		helper.assertFalse(CrucibleRiteService.isClaimed(surplus), "failed start leaves no claims");
+		helper.assertTrue(surplus.takeItem().is(Items.IRON_INGOT), "surplus stays on its pedestal after refusal");
+		helper.setBlock(CENTER.offset(-2, 0, -2), VeldarBlocks.CRUCIBLE_STABILIZER);
+		helper.assertTrue(SmallCrucibleRites.start(player, center), "complete large layout with exactly two offerings matches");
+		var animation = center.getSmallAnimation();
+		helper.assertTrue(animation.large() && animation.stability() == 70 && animation.duration() == 70,
+			"one stabilizer adds ten stability and gives 1.75 times base duration");
+		helper.runAfterDelay(75, () -> {
+			helper.assertTrue(center.getItem().is(Items.CHISELED_STONE_BRICKS), "large-only recipe completes");
+			helper.succeed();
+		});
+	}
+
+	@GameTest
+	public void neighboringLargeCentersCannotClaimEvenASharedEmptyPedestal(GameTestHelper helper) {
+		CrucibleBlockEntity first = buildLarge(helper, CENTER);
+		BlockPos neighbor = CENTER.east(4);
+		CrucibleBlockEntity second = buildLarge(helper, neighbor);
+		putStabilizerInputs(helper, first, CENTER.north(2), CENTER.south(2));
+		putStabilizerInputs(helper, second, neighbor.north(2), neighbor.south(2));
+		ServerPlayer player = playerWithReserve(helper);
+		helper.assertTrue(SmallCrucibleRites.start(player, first), "first center acquires the shared row");
+		helper.assertFalse(SmallCrucibleRites.start(player, second), "a neighboring center cannot borrow claimed empty positions");
+		helper.assertTrue(second.getItem().is(Svetets.JACINTH.item()) && !CrucibleRiteService.isClaimed(second)
+			&& ManaService.centi(player) == 1900, "neighbor refusal preserves all its inputs and Ether");
+		ServerPlayerEvents.LEAVE.invoker().onLeave(player);
+		helper.assertTrue(SmallCrucibleRites.start(playerWithReserve(helper), second), "released empty positions are reusable");
+		helper.succeed();
+	}
+
+	private static CrucibleBlockEntity buildLarge(GameTestHelper helper, BlockPos center) {
+		CrucibleBlockEntity crucible = build(helper, center);
+		for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
+			helper.setBlock(center.offset(offset), VeldarBlocks.PEDESTAL);
+		}
+		return crucible;
+	}
+
+	private static ServerPlayer playerWithReserve(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, true, true, true));
+		ManaService.set(player, 1900);
+		return player;
+	}
+
+	private static void putStabilizerInputs(GameTestHelper helper, CrucibleBlockEntity center, BlockPos alloy, BlockPos dust) {
+		putPrimary(helper, center, Svetets.JACINTH.item());
+		put(helper, CrucibleTestUtil.pedestal(helper, alloy), VeldarItems.VELADIUM_INGOT, 1);
+		put(helper, CrucibleTestUtil.pedestal(helper, dust), Items.REDSTONE, 1);
+	}
+
+	private static void assertStabilizerCompleted(GameTestHelper helper, CrucibleBlockEntity center, ServerPlayer player,
+			BlockPos alloy, BlockPos dust) {
+		helper.assertTrue(center.getItem().is(VeldarItems.CRUCIBLE_STABILIZER) && center.getItem().getCount() == 1, "one stabilizer produced");
+		helper.assertTrue(CrucibleTestUtil.pedestal(helper, alloy).getItem().isEmpty()
+			&& CrucibleTestUtil.pedestal(helper, dust).getItem().isEmpty(), "recipe consumes both offerings at completion");
+		helper.assertValueEqual(ManaService.centi(player), 1100, "exactly eight Ether paid");
+		helper.assertFalse(CrucibleRiteService.isClaimed(center), "completion releases claims");
 	}
 
 	private static CrucibleBlockEntity build(GameTestHelper helper, BlockPos center) {

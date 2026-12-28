@@ -8,12 +8,14 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -21,6 +23,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
+import dev.veldar.crucible.CrucibleLayout;
+import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.izbornik.Diagram.Cell;
 import dev.veldar.rite.crucible.CrucibleRiteCatalog.Definition;
@@ -37,7 +41,7 @@ public final class RiteEntries {
 
 	public static List<Entry> create() {
 		var entries = new ArrayList<Entry>();
-		entries.add(page(50, VeldarItems.CRUCIBLE, 0, -1, 2, 10, 51, 52, 74));
+		entries.add(crucible());
 		entries.add(page(51, VeldarItems.PEDESTAL, Knowledge.CRUCIBLE, 50, 6, 52, 60));
 		entries.add(page(52, Items.CAMPFIRE, 0, 50, 1, 53, 54, 55, 56, 57));
 		entries.add(page(53, Items.CAMPFIRE, 0, 52, 2, 54));
@@ -73,6 +77,23 @@ public final class RiteEntries {
 		additions.sort(Comparator.comparingInt(Entry::id));
 		entries.addAll(additions);
 		return List.copyOf(entries);
+	}
+
+	private static Entry crucible() {
+		var data = resource("small_crucible/crucible_stabilizer");
+		var center = new Cell(Arrays.stream(Svetets.values()).<Item>map(Svetets::item).toList(), 1, line("diagram.any_svetets"));
+		var result = new Cell(item(data.getAsJsonObject("result").get("id").getAsString()), 1);
+		var costs = data.getAsJsonArray("offerings");
+		var offerings = Map.of(new BlockPos(0, 0, -2), new Cell(item(costs.get(0).getAsString()), 1),
+			new BlockPos(0, 0, 2), new Cell(item(costs.get(1).getAsString()), 1));
+		int ether = data.get("ether_cost").getAsInt();
+		int reserve = data.get("minimum_reserve").getAsInt();
+		var small = new Diagram.Crucible(line("diagram.small"), CrucibleLayout.SMALL, center, offerings, ether, reserve,
+			result, List.of());
+		var large = new Diagram.Crucible(line("diagram.large"), CrucibleLayout.LARGE, center, offerings, ether, reserve,
+			result, List.of(line("diagram.run"), line("diagram.symmetry"), line("diagram.corners")));
+		return new Entry(50, 3, VeldarItems.CRUCIBLE, line("50.title"), List.of(line("50.0"), line("50.1")),
+			List.of(10, 51, 52, 74), 0, -1, List.of(CraftEntries.pedestal(), small, large));
 	}
 
 	private static Entry addition(Entry master, ThirdStageAdditions.Recipe recipe) {
@@ -151,8 +172,7 @@ public final class RiteEntries {
 		for (int index = 0; index < paragraphs; index++) {
 			lines.add(line(id + "." + index));
 		}
-		return new Entry(id, 3, icon, line(id + ".title"), lines, List.of(links), requires, parent,
-			id == 50 ? List.of(CraftEntries.pedestal()) : List.of());
+		return new Entry(id, 3, icon, line(id + ".title"), lines, List.of(links), requires, parent);
 	}
 
 	private static Entry master(int id, String name, Integer... tuning) {
