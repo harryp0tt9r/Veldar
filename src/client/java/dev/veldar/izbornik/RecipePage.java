@@ -141,11 +141,13 @@ final class RecipePage {
 		int diagramX = hasResult ? CX - 14 : hasStock ? CX + 14 : CX;
 		boolean large = recipe.layout() == CrucibleLayout.LARGE;
 		int cy = large ? 117 : 119;
-		int step = large ? 16 : 23;
+		int step = 20;
 		for (var offset : recipe.layout().pedestals()) {
-			int x = diagramX + step * offset.getX(), y = cy + step * offset.getZ();
+			// Draw the outer rows closer to the center while keeping space between their cells.
+			int x = diagramX + step * Math.clamp(offset.getX(), -2, 2);
+			int y = cy + step * Math.clamp(offset.getZ(), -2, 2);
 			Cell cell = recipe.offerings().getOrDefault(offset, Cell.EMPTY);
-			offeringSlot(x, y, 7, cell, cell.count() > 0 ? "used_pedestal" : "empty_pedestal");
+			offeringSlot(x, y, 9, cell, cell.count() > 0 ? "used_pedestal" : "empty_pedestal");
 		}
 		slot(diagramX, cy, 14, GOLD, PALE);
 		item(recipe.center(), diagramX, cy, 17);
