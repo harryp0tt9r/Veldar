@@ -30,6 +30,10 @@ public final class ClientMana {
 			return HudNumbers.reserve(maxCenti);
 		}
 
+		public int personalReserveCenti() {
+			return ManaPayload.personalReserveCenti(maxCenti, flags);
+		}
+
 		public boolean spent() {
 			return (flags & ManaPayload.FLAG_SPENT) != 0;
 		}

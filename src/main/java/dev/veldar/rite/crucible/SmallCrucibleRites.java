@@ -26,6 +26,7 @@ import dev.veldar.crucible.CrucibleStructure;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.crucible.SmallCrucibleAnimation;
 import dev.veldar.crafting.StationCrystalColors;
+import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
 import dev.veldar.sign.Feedback;
 
@@ -130,7 +131,7 @@ public final class SmallCrucibleRites {
 	}
 
 	private static boolean canPay(ServerPlayer player, SmallCrucibleRecipe recipe) {
-		if (recipe.minimumReserve() > 0 && ManaService.maxCenti(player) < recipe.minimumReserve() * 100) return false;
+		if (recipe.minimumReserve() > 0 && ManaRules.reserve(player) < recipe.minimumReserve()) return false;
 		return recipe.etherCost() == 0 || ManaService.centi(player) >= recipe.etherCost() * 100;
 	}
 

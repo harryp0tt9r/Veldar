@@ -203,7 +203,9 @@ public final class Earthworks implements PowerEffect {
 			|| !allowedCell(level, player, pos, ground) || (unit > 0 && ManaService.shortfall(player, ctx.grant(), unit) != null)) return false;
 		ItemStack material = player.getOffhandItem();
 		BlockPlaceContext placement = new BlockPlaceContext(player, InteractionHand.OFF_HAND, material, hit);
-		if (!pos.equals(placement.getClickedPos()) || !ManaService.spend(player, unit * 100, POWER)) return false;
+		if (!pos.equals(placement.getClickedPos())) return false;
+		var payment = ManaService.payPower(player, unit * 100, POWER);
+		if (payment == null) return false;
 		int count = material.getCount();
 		boolean installed = false;
 		try {
@@ -214,7 +216,7 @@ public final class Earthworks implements PowerEffect {
 			if (!installed) {
 				// Vanilla consumes on a successful placement return even if a neighbour update replaced the block.
 				if (!player.isCreative() && material.getCount() < count) material.setCount(count);
-				ManaService.refund(player, unit * 100, POWER);
+				ManaService.refund(player, payment, POWER);
 			}
 		}
 	}
@@ -227,8 +229,8 @@ public final class Earthworks implements PowerEffect {
 		ManaService.Shortfall shortfall = ManaService.shortfall(player, ctx.grant(), unit);
 		if (shortfall != null) return 0;
 		ManaService.Remainder remainder = ManaService.remainder(player);
-		int floor = remainder == null ? 0 : Math.min(remainder.centi(), ManaService.maxCenti(player) - unit * 100);
-		return Math.min(supply, (ManaService.centi(player) - floor) / (unit * 100));
+		int floor = remainder == null ? 0 : ManaService.remainderFloor(player, remainder, unit * 100);
+		return Math.min(supply, (ManaService.powerCenti(player) - floor) / (unit * 100));
 	}
 
 	private static List<BlockPos> cells(ServerLevel level, ServerPlayer player, Aim aim, BlockState ground, EarthworksArea area, int limit) {

@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
+import dev.veldar.accessory.Accessories;
 import dev.veldar.crucible.CrucibleItemStrike;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
@@ -58,6 +59,7 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.serverboundPlay().register(LodestarTravelPayload.TYPE, LodestarTravelPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(RecallPressPayload.TYPE, RecallPressPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(AccessoriesExpandedPayload.TYPE, AccessoriesExpandedPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(RecallMenuRequestPayload.TYPE, RecallMenuRequestPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(RecallMenuActionPayload.TYPE, RecallMenuActionPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(RecallMenuViewPayload.TYPE, RecallMenuViewPayload.STREAM_CODEC);
@@ -83,6 +85,7 @@ public final class VeldarNetworking {
 		ServerPlayNetworking.registerGlobalReceiver(KeyPressPayload.TYPE, (payload, context) -> KeyPressHandler.handle(context.player(), payload.key()));
 		ServerPlayNetworking.registerGlobalReceiver(RecallPressPayload.TYPE, (payload, context) -> dev.veldar.recall.Recall.handlePress(context.player()));
 		ServerPlayNetworking.registerGlobalReceiver(RecallMenuRequestPayload.TYPE, (payload, context) -> RecallSelection.request(context.player(), payload));
+		ServerPlayNetworking.registerGlobalReceiver(AccessoriesExpandedPayload.TYPE, (payload, context) -> Accessories.setInventoryExpanded(context.player(), payload.expanded()));
 		ServerPlayNetworking.registerGlobalReceiver(RecallMenuActionPayload.TYPE, (payload, context) -> RecallSelection.act(context.player(), payload));
 		ServerPlayNetworking.registerGlobalReceiver(CrucibleStrikePayload.TYPE,
 			(payload, context) -> CrucibleItemStrike.strike(context.player(), payload.pos(), payload.revision()));

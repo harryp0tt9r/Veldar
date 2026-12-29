@@ -116,18 +116,19 @@ public final class ChannelService {
 		Channel running = of(player);
 		if (running != null) end(player, Reason.GONE);
 		int charged = ManaService.cost(ctx) * 100;
-		if (charged > 0 && !ManaService.spend(player, charged, ctx.power().id())) {
+		var payment = ManaService.payPower(player, charged, ctx.power().id());
+		if (payment == null) {
 			// The gate checked the Ether this tick: nothing to do here but not to start
 			return EffectResult.refused(Notice.cue(Cue.NOT_ENOUGH));
 		}
 		UUID instance = LoadoutService.instanceIn(player, ctx.slot());
 		if (instance == null) {
 			// The slot holds no artifact any more: the gate looked at it a moment ago, so this is a race
-			ManaService.refund(player, charged, ctx.power().id());
+			ManaService.refund(player, payment, ctx.power().id());
 			return EffectResult.refused(Notice.cue(Cue.REFUSE));
 		}
 		GuideParty.leaving(player);
-		Channel channel = new Channel(player, ctx, behaviour, instance, charged, Math.max(1, behaviour.duration(ctx)));
+		Channel channel = new Channel(player, ctx, behaviour, instance, payment, Math.max(1, behaviour.duration(ctx)));
 		CHANNELS.put(player.getUUID(), channel);
 		Veldar.LOGGER.info("[Veldar] {}: канал {} начат ({} тиков, эфир {})", player.getPlainTextName(), ctx.power().id(), channel.duration(),
 			charged / 100);
@@ -188,7 +189,7 @@ public final class ChannelService {
 	// What the start took goes back, whole, to the player entity at hand
 	private static void giveBack(ServerPlayer player, Channel channel) {
 		channel.behaviour().ended(channel);
-		ManaService.refund(player, channel.charged(), channel.context().power().id());
+		ManaService.refund(player, channel.payment(), channel.context().power().id());
 	}
 
 	// ----- The tick

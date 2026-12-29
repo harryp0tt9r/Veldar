@@ -25,6 +25,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.accessory.Accessories;
+import dev.veldar.accessory.AccessorySlots;
 import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.crucible.CrucibleBlockEntity;
@@ -531,6 +533,12 @@ public class SmallCrucibleGameTest {
 		player.setShiftKeyDown(true);
 		ManaService.set(player, 900);
 		helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "reserve below twenty");
+		var belt = player.inventoryMenu.getSlot(AccessorySlots.BELT);
+		belt.set(new ItemStack(Accessories.BELT));
+		ManaService.fill(player);
+		helper.assertTrue(ManaService.centi(player) >= 2000, "the equipped belt raises the flask above twenty");
+		helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "the belt cannot open the reserve gate");
+		belt.set(ItemStack.EMPTY);
 		player.setAttached(VeldarAttachments.MANA_GROWTH, new ManaGrowth(true, true, true, true));
 		ManaService.set(player, 799);
 		helper.assertFalse(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "current Ether below eight");

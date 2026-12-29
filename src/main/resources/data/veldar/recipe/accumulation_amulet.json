@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " C ",
+    "LVL",
+    " B "
+  ],
+  "key": {
+    "L": "minecraft:leather",
+    "V": "veldar:veladium_ingot",
+    "B": "minecraft:glass_bottle",
+    "C": "veldar:cut_amber"
+  },
+  "result": {
+    "id": "veldar:accumulation_amulet"
+  }
+}

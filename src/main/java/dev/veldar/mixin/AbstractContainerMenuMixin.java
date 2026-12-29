@@ -9,9 +9,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.item.ItemStack;
 
+import dev.veldar.accessory.AccessoryInventory;
+import dev.veldar.accessory.AccessorySlots;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.protect.ProtectionNotice;
@@ -25,6 +28,11 @@ import dev.veldar.protect.ProtectionNotice;
 public abstract class AbstractContainerMenuMixin {
 	@WrapMethod(method = "clicked")
 	private void veldar$rememberClicker(int slot, int button, ContainerInput input, Player player, Operation<Void> original) {
+		if ((Object) this instanceof InventoryMenu inventory) {
+			if (player.inventoryMenu != inventory) return;
+			if ((slot == AccessorySlots.AMULET || slot == AccessorySlots.BELT)
+					&& !AccessoryInventory.of(inventory).veldar$accessoriesActive()) return;
+		}
 		ServerPlayer before = ProtectionNotice.CLICKER.get();
 		ProtectionNotice.CLICKER.set(player instanceof ServerPlayer clicker ? clicker : null);
 		try {

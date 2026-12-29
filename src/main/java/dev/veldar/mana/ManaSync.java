@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.server.level.ServerPlayer;
 
+import dev.veldar.accessory.Accessories;
 import dev.veldar.net.ManaPayload;
 import dev.veldar.net.VeldarNetworking;
 
@@ -49,11 +50,12 @@ public final class ManaSync {
 			(byte) (flags(player, runtime, now) | (spent ? ManaPayload.FLAG_SPENT : 0) | (drip ? ManaPayload.FLAG_DRIP : 0)));
 	}
 
-	// The flags that describe the state, not the cause of a payload: warmth, the second wind and the Hearth
+	// The flags that describe the current state
 	private static int flags(ServerPlayer player, ManaRuntime runtime, long now) {
 		int flags = runtime.warm(now) ? ManaPayload.FLAG_BED_WARM : 0;
 		if (ManaRules.secondWindOpen(player)) flags |= ManaPayload.FLAG_SECOND_WIND;
 		if (ManaRules.placeFactor(player) == ManaRules.HEARTH_FACTOR) flags |= ManaPayload.FLAG_HEARTH;
+		if (Accessories.hasBelt(player)) flags |= ManaPayload.FLAG_BELT;
 		return flags;
 	}
 
@@ -73,7 +75,7 @@ public final class ManaSync {
 		runtime.sentMax = payload.maxCenti();
 		runtime.sentRate = payload.rateCentiPerSec();
 		runtime.sentZone = payload.zone();
-		runtime.sentFlags = flags(player, runtime, now);
+		runtime.sentFlags = payload.stateFlags();
 		runtime.sentTick = now;
 		runtime.pendingDrop = false;
 		sender.accept(player, payload);
@@ -119,7 +121,8 @@ public final class ManaSync {
 	static void ifChanged(ServerPlayer player) {
 		ManaRuntime runtime = ManaService.runtime(player);
 		int zone = ManaRules.coldZone(ManaService.centi(player), ManaService.maxCenti(player));
-		if (ManaService.maxCenti(player) != runtime.sentMax || ManaRules.rateCenti(player) != runtime.sentRate || zone != runtime.sentZone) {
+		if (ManaService.maxCenti(player) != runtime.sentMax || ManaRules.rateCenti(player) != runtime.sentRate || zone != runtime.sentZone
+				|| flags(player, runtime, ManaService.now(player)) != runtime.sentFlags) {
 			send(player, false);
 		}
 	}

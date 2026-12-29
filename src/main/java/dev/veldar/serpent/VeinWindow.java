@@ -108,7 +108,7 @@ public final class VeinWindow implements PowerEffect {
 		int cost = ManaService.cost(ctx);
 		if (ManaService.shortfall(player, ctx.grant(), cost) != null) return EffectResult.refused();
 		BlockBreaker.submit(player, found.pickaxe(), 0, 1, new BlockBreaker.Plan() {
-			private boolean paid;
+			private ManaService.@Nullable Payment payment;
 			private boolean opened;
 
 			@Override
@@ -123,8 +123,8 @@ public final class VeinWindow implements PowerEffect {
 					|| ManaService.shortfall(player, ctx.grant(), cost) != null) {
 					return BlockBreaker.Verdict.STOP;
 				}
-				paid = ManaService.spend(player, cost * 100, POWER);
-				return paid ? BlockBreaker.Verdict.BREAK : BlockBreaker.Verdict.STOP;
+				payment = ManaService.payPower(player, cost * 100, POWER);
+				return payment != null ? BlockBreaker.Verdict.BREAK : BlockBreaker.Verdict.STOP;
 			}
 
 			@Override
@@ -137,7 +137,7 @@ public final class VeinWindow implements PowerEffect {
 
 			@Override
 			public void refused(BlockBreaker.Job job, BlockBreaker.Target target) {
-				if (paid) ManaService.refund(player, cost * 100, POWER);
+				if (payment != null) ManaService.refund(player, payment, POWER);
 			}
 
 			@Override

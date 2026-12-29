@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
@@ -183,7 +185,7 @@ public final class Contour implements PowerEffect {
 	private static void schedule(PowerContext ctx, Preview preview, int cost) {
 		ServerPlayer player = ctx.player();
 		BlockBreaker.submit(player, preview.instance, 0, 1, new BlockBreaker.Plan() {
-			private boolean paid;
+			private ManaService.@Nullable Payment payment;
 			private int changed;
 
 			@Override
@@ -191,9 +193,9 @@ public final class Contour implements PowerEffect {
 				job.last();
 				if (!preview.valid(player) || !validAnchor(player, preview.anchor)
 					|| !preview.work.equals(plan(player, preview.anchor, player.getOffhandItem()))
-					|| ManaService.shortfall(player, ctx.grant(), cost) != null
-					|| !ManaService.spend(player, cost * 100, POWER)) return List.of();
-				paid = true;
+					|| ManaService.shortfall(player, ctx.grant(), cost) != null) return List.of();
+				payment = ManaService.payPower(player, cost * 100, POWER);
+				if (payment == null) return List.of();
 				// Validate the whole plan before the first edit. Each placement still passes the normal item-use hooks.
 				for (Edit edit : preview.work) {
 					if (edit.fill() && place(player, preview, edit)) changed++;
@@ -216,7 +218,7 @@ public final class Contour implements PowerEffect {
 			@Override
 			public void ended(BlockBreaker.Job job, BlockBreaker.End how) {
 				if (changed == 0) {
-					if (paid) ManaService.refund(player, cost * 100, POWER);
+					if (payment != null) ManaService.refund(player, payment, POWER);
 					if (how != BlockBreaker.End.GONE) SignService.set(player, POWER.withSuffix("_refused"), 40, 40, Sign.NO_NUMBER);
 				} else {
 					SensitivePulses.committed(player, preview.level, Vec3.atCenterOf(preview.anchor), cost);

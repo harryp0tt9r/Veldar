@@ -9,6 +9,7 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
+import dev.veldar.mana.ManaService.Payment;
 import dev.veldar.power.PowerContext;
 
 /**
@@ -24,19 +25,19 @@ public final class Channel {
 	private final PowerContext context;
 	private final ChannelBehaviour behaviour;
 	private final UUID instance;
-	private final int charged;
+	private final Payment payment;
 	private int duration;
 	private int age;
 	private int columnPasses;
 	private @Nullable GlobalPos columnTarget;
 
-	Channel(ServerPlayer player, PowerContext context, ChannelBehaviour behaviour, UUID instance, int charged, int duration) {
+	Channel(ServerPlayer player, PowerContext context, ChannelBehaviour behaviour, UUID instance, Payment payment, int duration) {
 		this.player = player;
 		this.level = player.level();
 		this.context = context;
 		this.behaviour = behaviour;
 		this.instance = instance;
-		this.charged = charged;
+		this.payment = payment;
 		this.duration = duration;
 	}
 
@@ -65,7 +66,11 @@ public final class Channel {
 
 	// Hundredths of Ether taken at the start, and given back whole when the channel ends without completing
 	public int charged() {
-		return charged;
+		return payment.total();
+	}
+
+	Payment payment() {
+		return payment;
 	}
 
 	public int duration() {

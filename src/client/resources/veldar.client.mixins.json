@@ -21,7 +21,11 @@
 		"GuiGraphicsExtractorMixin",
 		"BookGraphicsAccessor",
 		"BookItemInkMixin",
-		"VoidTerrainUpdateMixin"
+		"VoidTerrainUpdateMixin",
+		"AccessoryKeyboardMixin",
+		"CreativeInventoryAccessoriesMixin",
+		"InventoryScreenMixin",
+		"RecipeBookScreenAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

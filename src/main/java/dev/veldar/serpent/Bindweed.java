@@ -26,6 +26,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 import dev.veldar.Veldar;
+import dev.veldar.accessory.Accessories;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.sensitive.SensitivePulses;
@@ -216,7 +217,7 @@ public final class Bindweed {
 		long tunnelSearch = Tunnel.newSearch(player);
 		double multiplier = multiplier(ctx);
 		int basePrice = rules.searchPrice(ctx, requested == null ? null : rules.ores().ores().get(requested), multiplier);
-		if (ManaService.paidPowerSilent(player) || ManaService.centi(player) < basePrice * 100) return shortfall(player, basePrice * 100);
+		if (ManaService.activePowerSilent(player) || ManaService.powerCenti(player) < basePrice * 100) return shortfall(player, basePrice * 100);
 
 		boolean preferValuable = requested == null && rules.upgrades().getOrDefault("bindweed.prefer_valuable", 0F) > 0F;
 		var ores = requested == null ? rules.ores().matching(entry -> rules.knows(entry.getKey()))
@@ -242,7 +243,9 @@ public final class Bindweed {
 		int searchCost = (requested == null ? rules.searchPrice(ctx, target.vein().kind(), multiplier) : basePrice) * 100;
 		double roadRate = rules.drain(ctx);
 		int required = searchCost + (int) Math.ceil((player.isCreative() ? 0 : roadRate) * multiplier * 100 * WALK_MARGIN * route.length() / WALK_SPEED);
-		if (ManaService.centi(player) < required || !ManaService.spend(player, searchCost, POWER)) return shortfall(player, required);
+		// The amulet can cover the search, and the road then draws only from the flask.
+		int fromAmulet = Math.min(searchCost, Accessories.accumulation(player));
+		if (ManaService.centi(player) < required - fromAmulet || !ManaService.spend(player, searchCost, POWER)) return shortfall(player, required);
 		Session created = new Session(ctx, route, player.level().getServer().getTickCount(), roadRate, requested, tunnelSearch);
 		VeldarAttachments.runtime(player).bindweed(created);
 		ACTIVE.add(player);

@@ -145,11 +145,13 @@ final class GuideParty {
 			if (!companion.isShiftKeyDown() || TRAVELLERS.get(companion.getUUID()) != channel
 				|| !eligible(channel, companion, from, TRAVEL_RADIUS) || experience(guide) < xp) continue;
 			BlockPos target = safeRingCell(level, hearth, companion, reserved);
-			if (target == null || !ManaService.spend(guide, price, POWER)) continue;
+			if (target == null) continue;
+			var payment = ManaService.payPower(guide, price, POWER);
+			if (payment == null) continue;
 			companion.stopRiding();
 			boolean arrived = companion.teleportTo(level, target.getX() + 0.5, target.getY(), target.getZ() + 0.5, Relative.ROTATION, 0, 0, true);
 			if (!arrived) {
-				ManaService.refund(guide, price, POWER);
+				ManaService.refund(guide, payment, POWER);
 				continue;
 			}
 			guide.giveExperiencePoints(-xp);

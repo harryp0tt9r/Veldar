@@ -7,7 +7,7 @@ import dev.veldar.hearth.HearthService;
 import dev.veldar.grave.ObeliskCorruption;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.ward.WardArea;
-import dev.veldar.mana.ManaService;
+import dev.veldar.mana.ManaRules;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
@@ -127,10 +127,10 @@ public final class SensitiveSpawning {
 	}
 
 	private static int localCap(ServerPlayer player) {
-		int reserve = ManaService.maxCenti(player);
-		if (reserve >= 9000) return 8;
-		if (reserve >= 6000) return 6;
-		if (reserve >= 3000) return 4;
+		int reserve = ManaRules.reserve(player);
+		if (reserve >= 90) return 8;
+		if (reserve >= 60) return 6;
+		if (reserve >= 30) return 4;
 		return 3;
 	}
 

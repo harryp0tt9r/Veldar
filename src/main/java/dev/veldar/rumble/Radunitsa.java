@@ -17,6 +17,7 @@ import dev.veldar.combat.CanAffect;
 import dev.veldar.combat.DamageHooks;
 import dev.veldar.combat.HitSources;
 import dev.veldar.fx.Mote;
+import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
 import dev.veldar.power.LoadoutEntry;
 import dev.veldar.power.LoadoutService;
@@ -56,7 +57,7 @@ public final class Radunitsa {
 
 		int cost = cost(entry);
 		int floor = floor(player);
-		if (ManaService.centi(player) - cost < floor || !ManaService.spend(player, cost, POWER)) {
+		if (ManaService.powerCenti(player) - cost < floor || !ManaService.spend(player, cost, POWER)) {
 			SignService.set(player, SignIds.RADUNITSA_SHORTFALL, SHORTFALL_TICKS, SHORTFALL_TICKS, Sign.NO_NUMBER);
 			return amount;
 		}
@@ -93,11 +94,11 @@ public final class Radunitsa {
 	}
 
 	private static int floor(ServerPlayer player) {
-		return (ManaService.maxCenti(player) + 9) / 10;
+		return ManaRules.reserve(player) * 10;
 	}
 
 	private static int ready(ServerPlayer player, LoadoutEntry entry) {
-		return Math.clamp((ManaService.centi(player) - floor(player)) / cost(entry), 0, LIGHTS);
+		return Math.clamp((ManaService.powerCenti(player) - floor(player)) / cost(entry), 0, LIGHTS);
 	}
 
 	private static void showLights(ServerPlayer player, int count) {

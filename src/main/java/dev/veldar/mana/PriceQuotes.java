@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.server.level.ServerPlayer;
 
+import dev.veldar.accessory.Accessories;
 import dev.veldar.net.PriceQuotePayload;
 import dev.veldar.net.VeldarNetworking;
 
@@ -27,14 +28,14 @@ public final class PriceQuotes {
 		return before;
 	}
 
-	// The power is on cooldown: its price in whole units (what ManaService.cost says), nothing for a free power
+	// The flask shows only the portion of a power price that the amulet cannot cover.
 	public static void cooldown(ServerPlayer player, int units) {
-		send(player, units * 100, PriceQuotePayload.COOLDOWN);
+		send(player, units * 100 - Accessories.accumulation(player), PriceQuotePayload.COOLDOWN);
 	}
 
 	// The Ether refused the press
 	public static void refused(ServerPlayer player, int units) {
-		refusedCenti(player, units * 100);
+		refusedCenti(player, units * 100 - Accessories.accumulation(player));
 	}
 
 	/** A periodic debit can fail for a fraction of a unit. */

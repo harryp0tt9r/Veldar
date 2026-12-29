@@ -157,11 +157,11 @@ public final class ManaHud {
 		boolean first = centi < 0;
 		// Any change brings a faded flask back: the value, the reserve, a state flag that went on or off (against the stored ones, before
 		// they are replaced), a spend, a drop
-		boolean changed = payload.centi() != centi || payload.maxCenti() != maxCenti || flagsOf(payload) != flags || payload.zone() != zone
+		boolean changed = payload.centi() != centi || payload.maxCenti() != maxCenti || payload.stateFlags() != flags || payload.zone() != zone
 			|| payload.spent() || payload.drip();
 		centi = payload.centi();
 		maxCenti = payload.maxCenti();
-		flags = (byte) flagsOf(payload);
+		flags = payload.stateFlags();
 		zone = payload.zone();
 		float target = target();
 		if (first) {
@@ -176,11 +176,6 @@ public final class ManaHud {
 			bubbleTicks = BUBBLE_TICKS;
 		}
 		if (changed || first) idle = 0;
-	}
-
-	// The state flags of a payload, without the causes (spent, drip)
-	private static int flagsOf(ManaPayload payload) {
-		return payload.flags() & (ManaPayload.FLAG_BED_WARM | ManaPayload.FLAG_SECOND_WIND | ManaPayload.FLAG_HEARTH);
 	}
 
 	/** The price of a pressed power arrived: the cream slice, and for a refusal the red flash. */
@@ -289,7 +284,7 @@ public final class ManaHud {
 	 * view, as the cooldown sweep is.
 	 */
 	public static int cheapestReadyEvent(LocalPlayer player) {
-		int reserve = maxCenti / 100;
+		int reserve = ManaPayload.personalReserveCenti(maxCenti, flags) / 100;
 		if (reserve <= 0) return 0;
 		ItemCooldowns cooldowns = player.getCooldowns();
 		UUID who = player.getUUID();

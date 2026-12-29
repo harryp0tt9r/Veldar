@@ -184,7 +184,7 @@ public final class Tunnel implements PowerEffect {
 		private BlockBreaker.@Nullable Target pending;
 		private @Nullable Message result;
 		private int usedNodes;
-		private int paid;
+		private ManaService.@Nullable Payment payment;
 		private boolean opened;
 
 		Work(PowerContext context, Discovery found, BlockPos start) {
@@ -262,11 +262,12 @@ public final class Tunnel implements PowerEffect {
 				return BlockBreaker.Verdict.SKIP;
 			}
 			int cost = ManaService.cost(context);
-			if (ManaService.shortfall(job.player(), context.grant(), cost) != null || !ManaService.spend(job.player(), cost * 100, POWER)) {
+			payment = ManaService.shortfall(job.player(), context.grant(), cost) == null
+				? ManaService.payPower(job.player(), cost * 100, POWER) : null;
+			if (payment == null) {
 				result = Message.ETHER;
 				return BlockBreaker.Verdict.STOP;
 			}
-			paid = cost * 100;
 			return BlockBreaker.Verdict.BREAK;
 		}
 
@@ -274,16 +275,16 @@ public final class Tunnel implements PowerEffect {
 		public void broken(BlockBreaker.Job job, BlockBreaker.Target target) {
 			if (!opened) {
 				opened = true;
-				SensitivePulses.committed(job.player(), job.level(), Vec3.atCenterOf(target.pos()), paid / 100);
+				SensitivePulses.committed(job.player(), job.level(), Vec3.atCenterOf(target.pos()), payment.total() / 100);
 			}
-			paid = 0;
+			payment = null;
 			pending = null;
 		}
 
 		@Override
 		public void refused(BlockBreaker.Job job, BlockBreaker.Target target) {
-			ManaService.refund(job.player(), paid, POWER);
-			paid = 0;
+			if (payment != null) ManaService.refund(job.player(), payment, POWER);
+			payment = null;
 			pending = null;
 			route.avoid(target.pos());
 		}

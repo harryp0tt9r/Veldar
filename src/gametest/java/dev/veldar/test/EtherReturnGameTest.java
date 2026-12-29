@@ -4,10 +4,14 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 
+import dev.veldar.accessory.Accessories;
+import dev.veldar.accessory.AccessorySlots;
+import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
 import dev.veldar.sensitive.EtherReturn;
 import dev.veldar.sensitive.SensitiveKind;
@@ -25,7 +29,10 @@ public class EtherReturnGameTest {
 			var type = SensitiveKind.FACELESS.type();
 			var mob = type.create(helper.getLevel(), EntitySpawnReason.COMMAND);
 			int full = ManaService.fill(a);
-			int half = ManaService.maxCenti(b) / 2;
+			var belt = b.inventoryMenu.getSlot(AccessorySlots.BELT);
+			belt.set(new ItemStack(Accessories.BELT));
+			int half = ManaRules.reserve(b) * 50;
+			helper.assertValueEqual(ManaService.maxCenti(b) / 2, half + 1000, "the belt raises flask capacity beyond personal reserve");
 			ManaService.set(b, half + 17);
 			helper.assertTrue(EtherReturn.take(mob, a) == 100, "first sip");
 			helper.assertTrue(EtherReturn.take(mob, b) == 17 && EtherReturn.take(mob, b) == 0, "half reserve protected");

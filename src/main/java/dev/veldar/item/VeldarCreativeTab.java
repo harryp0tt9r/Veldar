@@ -59,6 +59,9 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.OPAL);
 				output.accept(VeldarItems.OPAL_TONGS);
 				output.accept(VeldarItems.WARD);
+				output.accept(VeldarItems.ETHER_BELT);
+				output.accept(VeldarItems.ACCUMULATION_AMULET);
+				output.accept(VeldarItems.RENEWAL_AMULET);
 				output.accept(VeldarItems.CRYSTAL_CHARGER);
 				output.accept(VeldarItems.SMALL_FOUNDRY);
 				output.accept(VeldarItems.MAGICAL_WORKBENCH);

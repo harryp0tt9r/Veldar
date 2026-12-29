@@ -9,8 +9,8 @@ import dev.veldar.mana.ManaRules;
 
 /**
  * The Ether a player holds (attachment veldar:mana, saved and copied on death): hundredths of a unit, so 100 is 1.00 and
- * a drop of 1.96 units needs no float. Never negative and never above the code cap; the reserve (ManaRules) is the real
- * ceiling, applied by ManaService. No attachment at all means a player who never logged in: a full reserve.
+ * a drop of 1.96 units needs no float. Never negative and never above the code cap; the flask capacity is the
+ * effective ceiling, applied by ManaService. No attachment means first login, with a full flask.
  */
 public record ManaState(int centi) {
 	public static final int MAX_CENTI = ManaRules.CODE_CAP * 100;

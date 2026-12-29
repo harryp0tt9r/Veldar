@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
 
 import dev.veldar.Veldar;
+import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
 
 /** Shared by future draining attacks. A successful power or a reaction alone never drains Ether. */
@@ -49,10 +50,10 @@ public final class EtherReturn {
 		if (!mob.isAlive() || !owner.isAlive() || mob.level() != owner.level()) return 0;
 		List<Sip> sips = mob.getAttachedOrElse(TAKEN, List.of());
 		if (sips.size() >= 3) return 0;
-		int max = ManaService.maxCenti(owner);
-		int available = ManaService.centi(owner) - (max + 1) / 2;
+		int reserve = ManaRules.reserve(owner) * 100;
+		int available = ManaService.centi(owner) - reserve / 2;
 		if (available <= 0) return 0;
-		int amount = Math.min(available, Math.max(1, Math.round(max * 0.0003F)) * 100);
+		int amount = Math.min(available, Math.max(1, Math.round(reserve * 0.0003F)) * 100);
 		int taken = ManaService.leak(owner, amount);
 		if (taken > 0) {
 			var updated = new ArrayList<>(sips);

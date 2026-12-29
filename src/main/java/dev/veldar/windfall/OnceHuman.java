@@ -32,6 +32,7 @@ import dev.veldar.combat.Bulwark;
 import dev.veldar.combat.CanAffect;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.combat.HitSources;
+import dev.veldar.mana.ManaRules;
 import dev.veldar.mana.ManaService;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.power.LoadoutEntry;
@@ -175,7 +176,7 @@ public final class OnceHuman {
 		int price = price(entry, "mercy", 8);
 		if (target == null) return;
 		if (entry.power().param("once_human_mercy_reserve", 0) > 0
-			&& (long) (ManaService.centi(owner) - price) * 10 < ManaService.maxCenti(owner)) return;
+			&& (long) (ManaService.powerCenti(owner) - price) * 10 < ManaRules.fullReserve(owner) * 100L) return;
 		if (!spend(owner, pool, 1, price, now)) return;
 		target.heal(4);
 		SignService.set(target, MERCY, 60, 60, Sign.NO_NUMBER);

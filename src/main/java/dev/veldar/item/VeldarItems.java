@@ -93,6 +93,10 @@ public final class VeldarItems {
 	public static final Item CUT_MORION = cutCrystal("cut_morion");
 	public static final Item CUT_AMBER = cutCrystal("cut_amber");
 	public static final Item WARD = blockItem("ward", VeldarBlocks.WARD);
+
+	public static final Item ETHER_BELT = register("ether_belt", Item::new, new Item.Properties().stacksTo(1));
+	public static final Item ACCUMULATION_AMULET = register("accumulation_amulet", Item::new, new Item.Properties().stacksTo(1));
+	public static final Item RENEWAL_AMULET = register("renewal_amulet", Item::new, new Item.Properties().stacksTo(1));
 	public static final Item CRYSTAL_CHARGER = blockItem("crystal_charger", VeldarBlocks.CRYSTAL_CHARGER);
 
 	private static Item cutCrystal(String path) {

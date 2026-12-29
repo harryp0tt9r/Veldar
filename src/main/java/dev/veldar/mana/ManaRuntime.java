@@ -26,6 +26,7 @@ final class ManaRuntime {
 
 	// The part of a hundredth the accrual has not added yet, in tenths (the rate is a whole number of tenths per second)
 	int carryTenths;
+	Object accumulationSession = new Object();
 
 	// The server tick «Ложе греет» runs out at; 0 when it does not warm
 	long warmUntil;

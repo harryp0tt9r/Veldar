@@ -7,10 +7,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 import dev.veldar.Veldar;
+import dev.veldar.accessory.Accessories;
 
 /**
  * Clientbound play veldar:mana, to the player's own client only (docs/dev/MANA_CORE.md, «Storage, calculation,
- * packets»): the Ether now and the reserve in hundredths, the rate in hundredths per second, the cold zone and flags.
+ * packets»): the Ether now and flask capacity in hundredths, the rate in hundredths per second, the cold zone and flags.
  * The server decides everything; the client only draws and shows what it was told.
  */
 public record ManaPayload(int centi, int maxCenti, int rateCentiPerSec, byte zone, byte flags) implements CustomPacketPayload {
@@ -24,6 +25,8 @@ public record ManaPayload(int centi, int maxCenti, int rateCentiPerSec, byte zon
 	public static final byte FLAG_SECOND_WIND = 4;
 	public static final byte FLAG_DRIP = 8;
 	public static final byte FLAG_HEARTH = 16;
+	public static final byte FLAG_BELT = 32;
+	private static final int CAUSE_FLAGS = FLAG_SPENT | FLAG_DRIP;
 
 	public static final StreamCodec<ByteBuf, ManaPayload> STREAM_CODEC = StreamCodec.composite(
 		ByteBufCodecs.VAR_INT, ManaPayload::centi,
@@ -51,6 +54,19 @@ public record ManaPayload(int centi, int maxCenti, int rateCentiPerSec, byte zon
 
 	public boolean hearth() {
 		return (flags & FLAG_HEARTH) != 0;
+	}
+
+	public byte stateFlags() {
+		return (byte) (flags & ~CAUSE_FLAGS);
+	}
+
+	public int personalReserveCenti() {
+		return personalReserveCenti(maxCenti, flags);
+	}
+
+	public static int personalReserveCenti(int maxCenti, byte flags) {
+		int beltBonus = (flags & FLAG_BELT) == 0 ? 0 : Accessories.BELT_CAPACITY_BONUS * 100;
+		return Math.max(0, maxCenti - beltBonus);
 	}
 
 	public boolean full() {

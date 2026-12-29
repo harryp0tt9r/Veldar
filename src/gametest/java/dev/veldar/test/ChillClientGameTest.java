@@ -84,6 +84,10 @@ public final class ChillClientGameTest implements FabricClientGameTest {
 		check(ChillOverlay.alpha(frost, 0F, true) < ChillOverlay.alpha(voidMana, 0F, true), "void is stronger than frost");
 		check(ChillOverlay.alpha(new ClientMana.View(50, 1000, 0, (byte) 3, (byte) 0), 0F, true) > 0F,
 			"visual teaching remains at reserve <= 15");
+		var withBelt = new ClientMana.View(50, 3000, 0, (byte) 3, ManaPayload.FLAG_BELT);
+		var withoutBelt = new ClientMana.View(50, 1000, 0, (byte) 3, (byte) 0);
+		check(ChillOverlay.alpha(withBelt, 0F, true) == ChillOverlay.alpha(withoutBelt, 0F, true),
+			"a belt does not increase fog strength at the same personal reserve and cold zone");
 		List<ClientSigns.Shown> masters = masters(6);
 		List<ClientSigns.Shown> row = SignRow.withCold(masters, 2, false);
 		check(row.size() == SignRow.MAX, "cold plus six masters still has six signs");

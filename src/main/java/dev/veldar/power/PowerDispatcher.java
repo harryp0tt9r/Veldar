@@ -359,7 +359,7 @@ public final class PowerDispatcher {
 			}
 			ServerLevel originLevel = player.level();
 			Vec3 origin = player.position();
-			int etherBefore = managesPrice ? ManaService.centi(player) : 0;
+			int etherBefore = managesPrice ? ManaService.powerCenti(player) : 0;
 			EffectResult result = effect.apply(ctx);
 			// A channel (0.2.13) took its price when it started and starts the cooldown when it completes: fired, nothing more here
 			if (result.isPending()) return new Gate(Outcome.FIRED, ctx.stack(), access, result.notice().orElse(null));
@@ -368,7 +368,7 @@ public final class PowerDispatcher {
 			if (cost > 0) ManaService.spend(player, cost * 100, power);
 			// Free alternate actions close an existing power. Published placeholders have no gameplay effect.
 			if (!freeUse && effect != PowerEffects.STUB) {
-				int strength = managesPrice ? Math.max(0, etherBefore - ManaService.centi(player)) / 100 : cost;
+				int strength = managesPrice ? Math.max(0, etherBefore - ManaService.powerCenti(player)) / 100 : cost;
 				SensitivePulses.committed(player, originLevel, origin, strength);
 			}
 			return new Gate(Outcome.FIRED, ctx.stack(), access, result.notice().orElse(null));

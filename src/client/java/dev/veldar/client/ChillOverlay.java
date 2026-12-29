@@ -37,7 +37,7 @@ public final class ChillOverlay {
 	}
 
 	public static float alpha(ClientMana.View mana, float partial, boolean reduceMotion) {
-		double reserveStrength = Mth.clamp((mana.maxCenti() / 100.0 - 15.0) / 35.0, 0.0, 1.0);
+		double reserveStrength = Mth.clamp((mana.personalReserveCenti() / 100.0 - 15.0) / 35.0, 0.0, 1.0);
 		double strength = Math.max(0.35, reserveStrength);
 		float base = switch (mana.zone()) {
 			case ManaRules.ZONE_CHILL -> 0.18F;

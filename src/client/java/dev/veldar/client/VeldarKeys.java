@@ -9,6 +9,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Options;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -16,7 +18,9 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import dev.veldar.Veldar;
+import dev.veldar.accessory.AccessoryInventoryScreen;
 import dev.veldar.master.MasterDef;
+import dev.veldar.net.AccessoriesExpandedPayload;
 import dev.veldar.net.KeyPressPayload;
 import dev.veldar.net.RecallPressPayload;
 import dev.veldar.power.KeyEdge;
@@ -43,6 +47,8 @@ public final class VeldarKeys {
 	public static final KeyMapping RECALL = new KeyMapping(Texts.KEY_RECALL, InputConstants.Type.KEYBOARD, InputConstants.KEY_V, CATEGORY);
 
 	public static final KeyMapping TRAVEL = new KeyMapping("key.veldar.travel", InputConstants.Type.KEYBOARD, InputConstants.KEY_G, CATEGORY);
+	public static final KeyMapping ACCESSORIES = new KeyMapping("key.veldar.accessories", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, CATEGORY);
+	private static final KeyEdge ACCESSORIES_EDGE = new KeyEdge();
 	private static final KeyEdge TRAVEL_EDGE = new KeyEdge();
 	private static final KeyEdge RECALL_EDGE = new KeyEdge();
 	private static final KeyEdge ABILITY_EDGE = new KeyEdge();
@@ -61,6 +67,7 @@ public final class VeldarKeys {
 		KeyMappingHelper.registerKeyMapping(THIRD);
 		KeyMappingHelper.registerKeyMapping(RECALL);
 		KeyMappingHelper.registerKeyMapping(TRAVEL);
+		KeyMappingHelper.registerKeyMapping(ACCESSORIES);
 		ClientTickEvents.END_CLIENT_TICK.register(VeldarKeys::tick);
 	}
 
@@ -78,6 +85,27 @@ public final class VeldarKeys {
 			}
 		}
 		if (pressed(TRAVEL, TRAVEL_EDGE) && open) LodestarScreen.open(minecraft);
+		if (pressed(ACCESSORIES, ACCESSORIES_EDGE) && minecraft.gui.screen() == null) openAccessories(minecraft);
+	}
+
+	public static boolean closeAccessories(Screen screen) {
+		if (!(screen instanceof AccessoryInventoryScreen inventory) || inventory.veldar$accessoryShortcutCaptured()
+				|| !ClientPlayNetworking.canSend(AccessoriesExpandedPayload.TYPE)) return false;
+		ACCESSORIES_EDGE.update(true, 0);
+		screen.onClose();
+		return true;
+	}
+
+	private static void openAccessories(Minecraft minecraft) {
+		LocalPlayer player = minecraft.player;
+		if (player == null || !player.isAlive() || player.isSpectator() || player.hasInfiniteMaterials()
+				|| player.containerMenu != player.inventoryMenu
+				|| !player.inventoryMenu.getCarried().isEmpty()
+				|| !ClientPlayNetworking.canSend(AccessoriesExpandedPayload.TYPE)) return;
+		minecraft.getTutorial().onOpenInventory();
+		var screen = new InventoryScreen(player);
+		minecraft.gui.setScreen(screen);
+		((AccessoryInventoryScreen) screen).veldar$openAccessories();
 	}
 
 	private static void poll(KeyMapping mapping, KeyEdge edge, PowerKey key, boolean open) {

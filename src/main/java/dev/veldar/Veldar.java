@@ -117,6 +117,7 @@ public class Veldar implements ModInitializer {
 		VeldarAttachments.init();
 		SensitiveKind.register();
 		dev.veldar.ward.Ward.init();
+		dev.veldar.accessory.Accessories.init();
 		SensitiveSpawning.register();
 		EtherReturn.register();
 		// Payload types before any receiver, then the version handshake on them

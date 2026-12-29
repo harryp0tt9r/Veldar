@@ -174,6 +174,7 @@ import dev.veldar.mana.ManaStats;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.MasterService;
+import dev.veldar.net.ManaPayload;
 import dev.veldar.net.MasterViewPayload;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryCounter;
@@ -2619,6 +2620,13 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 					check(ManaHud.cheapestReadyEvent(mc.player) == readyEvent, "discharged clean cores restore the base event price");
 				} finally {
 					originals.forEach((stack, opal) -> stack.set(VeldarComponents.OPAL, opal));
+				}
+				var before = ClientMana.get();
+				try {
+					ManaHud.receive(new ManaPayload(100, 2100, 0, (byte) 0, ManaPayload.FLAG_BELT));
+					check(ManaHud.cheapestReadyEvent(mc.player) == 1, "the belt does not raise the event price cap");
+				} finally {
+					ManaHud.receive(new ManaPayload(before.centi(), before.maxCenti(), before.rateCentiPerSec(), before.zone(), before.flags()));
 				}
 				ClientMasterView.set(new MasterViewPayload(Map.of(), Map.of(), false));
 				check(ManaHud.cheapestReadyEvent(mc.player) == readyEvent, "a capped view uses the held or worn snapshot for the price tick");

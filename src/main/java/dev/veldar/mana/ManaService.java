@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 import dev.veldar.Veldar;
+import dev.veldar.accessory.Accessories;
 import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.ManaState;
@@ -40,9 +41,9 @@ import dev.veldar.scheduler.VeldarScheduler;
  * value lives in the attachment veldar:mana in hundredths (ManaState), the rules in ManaRules, what the client is told in
  * ManaSync.
  * <p>
- * Accrual runs once a second (VeldarScheduler) for online players whose flask is not full, at ManaRules.rate; spending,
+ * Accrual runs once a second (VeldarScheduler) for online players whose flask or equipped Accumulation amulet has room, at ManaRules.rate; spending,
  * sleep (ManaSleep), death and commands apply at once. A reserve that shrank (a worn piece taken off, an item given away)
- * trims the value to the new reserve and never lifts it. After a death the Ether is half the reserve, rounded up, and the
+ * trims the value to the new capacity and never lifts it. After a death the Ether is half the reserve, rounded up, and the
  * bed warms for 60 seconds. Logging out, a change of world, a portal and the End keep the value; nothing grows offline.
  * A key press pays through cost and spend (PowerDispatcher), the passives through drip (DripService). Server thread only.
  */
@@ -81,6 +82,7 @@ public final class ManaService {
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> onServerStopped());
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> onServerStopped());
 		ManaSleep.init();
+		EtherTransfer.init();
 		dev.veldar.mana.reserve.ReserveSources.init();
 	}
 
@@ -102,14 +104,14 @@ public final class ManaService {
 		return before;
 	}
 
-	// The reserve in hundredths: the most the flask holds
+	// Flask capacity in hundredths. The personal reserve and its thresholds exclude the belt.
 	public static int maxCenti(ServerPlayer player) {
-		return ManaRules.reserve(player) * 100;
+		return (ManaRules.reserve(player) + (Accessories.hasBelt(player) ? Accessories.BELT_CAPACITY_BONUS : 0)) * 100;
 	}
 
 	/**
-	 * The Ether in hundredths, never above the reserve. A player who never had a value (first login, or a fake player)
-	 * starts with a full flask. A value above the reserve reads as the reserve and is trimmed at the next write.
+	 * The Ether in hundredths, never above flask capacity. A player who never had a value (first login, or a fake player)
+	 * starts with a full flask. A value above capacity reads as the capacity and is trimmed at the next write.
 	 */
 	public static int centi(ServerPlayer player) {
 		ManaState state = player.getAttached(VeldarAttachments.MANA);
@@ -136,7 +138,7 @@ public final class ManaService {
 		if (!next.equals(state)) player.setAttached(VeldarAttachments.MANA, next);
 	}
 
-	// Sets the value (clamped to 0..reserve) and tells the client; commands and sleep. Returns the value now
+	// Sets the value (clamped to flask capacity) and tells the client; commands and sleep. Returns the value now
 	public static int set(ServerPlayer player, int centi) {
 		int value = Math.max(0, Math.min(centi, maxCenti(player)));
 		store(player, value);
@@ -165,31 +167,74 @@ public final class ManaService {
 		return set(player, maxCenti(player));
 	}
 
-	/**
-	 * Takes Ether for a key press and tells the client at once (spent). All or nothing: false and nothing taken when the
-	 * player holds less. power is whose price it is, for the accounting.
-	 */
-	public static boolean spend(ServerPlayer player, int centi, @Nullable Identifier power) {
-		if (centi <= 0) return true;
-		if (power != null && paidPowerSilent(player)) return false;
-		int now = centi(player);
-		if (now < centi) return false;
-		store(player, now - centi);
-		if (power != null) ManaStats.spent(player.getUUID(), power, centi);
-		ChillService.reconcile(player, runtime(player), now(player));
-		ManaSync.send(player, true);
-		return true;
+	/** Ether on hand for a power, including the equipped Accumulation amulet. */
+	public static int powerCenti(ServerPlayer player) {
+		return centi(player) + Accessories.accumulation(player);
 	}
 
-	/**
-	 * Gives back what a channel took when it started (ChannelService): the same hundredths, never above the reserve (set
-	 * clamps), told to the client as a plain payload, not a spend. The accounting forgets the spend: a refund is not a spend.
-	 * Returns the value now.
-	 */
-	public static int refund(ServerPlayer player, int centi, @Nullable Identifier power) {
-		if (centi <= 0) return centi(player);
-		if (power != null) ManaStats.refunded(player.getUUID(), power, centi);
-		return add(player, centi);
+	public static void invalidateAccumulationRefunds(ServerPlayer player) {
+		runtime(player).accumulationSession = new Object();
+	}
+
+	/** What a payment took from each source, tied to the equip session for any subsequent refund. */
+	public static final class Payment {
+		private final int flask;
+		private final int amulet;
+		private final @Nullable Object accumulationSession;
+
+		private Payment(int flask, int amulet, @Nullable Object accumulationSession) {
+			this.flask = flask;
+			this.amulet = amulet;
+			this.accumulationSession = accumulationSession;
+		}
+
+		public int total() {
+			return flask + amulet;
+		}
+	}
+
+	private static final Payment FREE = new Payment(0, 0, null);
+
+	/** Named powers use the amulet first. Unnamed payments, such as rites and crafting, use the flask. */
+	public static boolean spend(ServerPlayer player, int centi, @Nullable Identifier power) {
+		return pay(player, centi, power, power != null) != null;
+	}
+
+	/** Recall is accounted for by name and paid from the flask. */
+	public static boolean spendFlask(ServerPlayer player, int centi, Identifier id) {
+		return pay(player, centi, id, false) != null;
+	}
+
+	/** Takes a power payment atomically. Keep the receipt if the action can be cancelled or refused after payment. */
+	public static @Nullable Payment payPower(ServerPlayer player, int centi, Identifier power) {
+		return pay(player, centi, power, true);
+	}
+
+	private static @Nullable Payment pay(ServerPlayer player, int price, @Nullable Identifier id, boolean useAmulet) {
+		if (price <= 0) return FREE;
+		int flask = centi(player);
+		int charge = useAmulet ? Accessories.accumulation(player) : 0;
+		ManaRuntime runtime = runtime(player);
+		if (flask + charge < price || (id != null && coldBlocksPayment(player, flask + charge))) return null;
+
+		int fromAmulet = Math.min(charge, price);
+		int fromFlask = price - fromAmulet;
+		if (fromAmulet > 0) Accessories.setAccumulation(player, charge - fromAmulet);
+		if (fromFlask > 0) store(player, flask - fromFlask);
+		if (id != null) ManaStats.spent(player.getUUID(), id, price);
+		ChillService.reconcile(player, runtime, now(player));
+		ManaSync.send(player, true);
+		return new Payment(fromFlask, fromAmulet, fromAmulet > 0 ? runtime.accumulationSession : null);
+	}
+
+	/** Refunds each source up to capacity. Taking the amulet off or dying ends its charged session. */
+	public static void refund(ServerPlayer player, Payment payment, Identifier power) {
+		if (payment.total() == 0) return;
+		ManaStats.refunded(player.getUUID(), power, payment.total());
+		if (payment.amulet > 0 && payment.accumulationSession == runtime(player).accumulationSession) {
+			Accessories.setAccumulation(player, Accessories.accumulation(player) + payment.amulet);
+		}
+		add(player, payment.flask);
 	}
 
 	/**
@@ -289,15 +334,20 @@ public final class ManaService {
 	}
 
 	public static @Nullable Shortfall shortfall(ServerPlayer player, PowerGrant grant, int cost) {
-		int have = centi(player);
+		int have = powerCenti(player);
 		int price = cost * 100;
-		if (cost > 0 && paidPowerSilent(player)) return new Shortfall(true, 0, null);
+		if (cost > 0 && coldBlocksPayment(player, have)) return new Shortfall(true, 0, null);
 		if (have < price) return new Shortfall(true, 0, null);
 		if (grant.manaClass().orElse(null) != ManaClass.WORK) return null;
 		Remainder remainder = remainder(player);
 		if (remainder == null) return null;
-		int floor = Math.min(remainder.centi(), Math.max(0, maxCenti(player) - price));
+		int floor = remainderFloor(player, remainder, price);
 		return have - price >= floor ? null : new Shortfall(false, floor, remainder);
+	}
+
+	public static int remainderFloor(ServerPlayer player, Remainder remainder, int price) {
+		int max = maxCenti(player) + (Accessories.hasAccumulation(player) ? Accessories.MAX_ACCUMULATION_CENTI : 0);
+		return Math.min(remainder.centi(), Math.max(0, max - price));
 	}
 
 	// ----- Drops of the class П: see DripService
@@ -324,9 +374,16 @@ public final class ManaService {
 	}
 
 	public static boolean paidPowerSilent(ServerPlayer player) {
-		ManaRuntime runtime = runtime(player);
-		return !ChillService.penaltiesSuppressed(player, runtime, now(player))
-			&& ManaRules.coldZone(centi(player), maxCenti(player)) == ManaRules.ZONE_VOID;
+		return coldBlocksPayment(player, centi(player));
+	}
+
+	public static boolean activePowerSilent(ServerPlayer player) {
+		return coldBlocksPayment(player, powerCenti(player));
+	}
+
+	private static boolean coldBlocksPayment(ServerPlayer player, int available) {
+		return !ChillService.penaltiesSuppressed(player, runtime(player), now(player))
+			&& available < 100;
 	}
 
 	/**
@@ -428,16 +485,22 @@ public final class ManaService {
 		int centi = centi(player);
 		int max = maxCenti(player);
 		ManaStats.second(player.getUUID(), CombatClock.inCombat(player), centi >= max);
-		if (centi < max && player.isAlive() && !ManaHooks.regenPaused(player)) {
+		int charge = Accessories.accumulation(player);
+		boolean canAccumulate = Accessories.hasAccumulation(player) && charge < Accessories.MAX_ACCUMULATION_CENTI;
+		if ((centi < max || canAccumulate) && player.isAlive() && !ManaHooks.regenPaused(player)) {
 			runtime.carryTenths += ManaRules.rateTenths(player);
 			int whole = runtime.carryTenths / 10;
 			runtime.carryTenths %= 10;
 			int next = Math.min(max, centi + whole);
-			ManaStats.income(player.getUUID(), ManaStats.Income.REGEN, next - centi);
+			int flaskCredit = next - centi;
+			int overflow = canAccumulate ? Math.min(whole - flaskCredit, Accessories.MAX_ACCUMULATION_CENTI - charge) : 0;
+			if (overflow > 0) Accessories.setAccumulation(player, charge + overflow);
+			ManaStats.income(player.getUUID(), ManaStats.Income.REGEN, flaskCredit + overflow);
 			centi = next;
 			store(player, centi);
+			charge += overflow;
 		}
-		if (centi >= max) runtime.carryTenths = 0;
+		if (centi >= max && (!canAccumulate || charge >= Accessories.MAX_ACCUMULATION_CENTI)) runtime.carryTenths = 0;
 		DripService.pass(player, runtime);
 		ChillService.checkSecondWind(player, runtime, true);
 		ChillService.pass(player, runtime, now);

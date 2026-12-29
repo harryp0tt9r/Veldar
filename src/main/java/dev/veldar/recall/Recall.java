@@ -270,7 +270,7 @@ public final class Recall {
 			|| !owner.getInventory().getItem(slot).isEmpty()) return false;
 		Receipt receipt = owner.getAttached(RECEIPT);
 		if (receipt == null || !receipt.transaction().equals(move.batchId())) {
-			if (!canPay(owner) || !ManaService.spend(owner, ETHER, POWER)) return false;
+			if (!canPay(owner) || !ManaService.spendFlask(owner, ETHER, POWER)) return false;
 			receipt = new Receipt(move.batchId(), -1, List.of());
 		} else if (receipt.deliveredSlot(move) != null) {
 			return false;

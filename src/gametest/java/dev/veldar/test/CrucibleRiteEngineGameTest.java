@@ -34,6 +34,8 @@ import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
+import dev.veldar.accessory.Accessories;
+import dev.veldar.accessory.AccessorySlots;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.OpalData;
 import dev.veldar.crucible.CrucibleBlockEntity;
@@ -1158,6 +1160,12 @@ public final class CrucibleRiteEngineGameTest {
 				ReserveSources.awardCamp(owner, new CampId(Level.OVERWORLD, new ChunkPos(37, 0)));
 				helper.assertValueEqual(ManaRules.reserve(owner), 58, "one camp leaves the reserve below the gate");
 				helper.assertFalse(CrucibleRiteService.start(owner, scene.crucible), "58 cannot start the rite");
+				var belt = owner.inventoryMenu.getSlot(AccessorySlots.BELT);
+				belt.set(new ItemStack(Accessories.BELT));
+				ManaService.fill(owner);
+				helper.assertValueEqual(ManaService.centi(owner), 7800, "the flask holds 78 with the belt");
+				helper.assertFalse(CrucibleRiteService.start(owner, scene.crucible), "raising flask capacity cannot open the rite");
+				belt.set(ItemStack.EMPTY);
 				ReserveSources.awardCamp(owner, new CampId(Level.OVERWORLD, new ChunkPos(74, 0)));
 				helper.assertValueEqual(ManaRules.reserve(owner), 61, "a second camp opens the gate without the master's memory");
 				ManaService.set(owner, 2999);

@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.access.AccessService;
+import dev.veldar.accessory.Accessories;
 import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactGroup;
 import dev.veldar.artifact.Artifacts;
@@ -57,6 +58,8 @@ public final class ManaRules {
 	public static final int RATE_BASE_TENTHS = 50;
 	public static final int RATE_PER_RESERVE_TENTHS = 3;
 	public static final int TENTHS_PER_UNIT = 1000;
+	// Initial playtest balance. Renewal applies to the rate after the existing place and Second Wind rule.
+	private static final double RENEWAL_FACTOR = 1.25;
 	public static final int HEARTH_FACTOR = 3;
 	public static final double HEARTH_RADIUS = 24.0;
 	public static final int ZONE_WARM = 0;
@@ -211,10 +214,11 @@ public final class ManaRules {
 		return Math.max(0.0, Math.min(1.0, (fullReserve(player) - 15.0) / 35.0));
 	}
 
-	// Ether per second in tenths of a hundredth: the largest of the place and second-wind factors, never their product
+	// Ether per second in tenths of a hundredth, including any Renewal bonus.
 	public static int rateTenths(ServerPlayer player) {
 		int base = RATE_BASE_TENTHS + RATE_PER_RESERVE_TENTHS * fullReserve(player);
 		double factor = Math.max(placeFactor(player), secondWindActive(player) ? PowerTables.server().rules().secondWindMultiplier() : 1.0);
+		if (Accessories.hasRenewal(player) && !ManaService.isFull(player)) factor *= RENEWAL_FACTOR;
 		return (int) Math.min(Integer.MAX_VALUE, Math.round(base * factor));
 	}
 
