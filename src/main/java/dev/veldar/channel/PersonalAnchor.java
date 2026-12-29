@@ -123,8 +123,8 @@ public final class PersonalAnchor {
 		var data = Artifacts.data(stack);
 		if (!stack.is(VeldarItems.LODESTAR) || data == null || data.master().filter(LODESTAR::equals).isEmpty()) return false;
 		MasterEntry entry = AccessService.originalMasterEntry(stack, data, MasterRegistry.get(player.level().getServer()));
-		return entry != null && entry.isOwner(player.getUUID()) && entry.stage() >= 2 && entry.tuning().contains(TUNING)
-			&& Upgrades.table().tuning(LODESTAR, TUNING).map(step -> entry.stage() >= step.requiredStage()).orElse(false);
+		return entry != null && entry.isOwner(player.getUUID()) && entry.stage() >= 2
+			&& Upgrades.table().hasTuning(LODESTAR, entry, TUNING);
 	}
 
 	static @Nullable Binding selected(ServerPlayer player, ItemStack stack) {

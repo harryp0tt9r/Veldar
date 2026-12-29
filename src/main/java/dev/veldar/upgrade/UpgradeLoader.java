@@ -124,6 +124,11 @@ public final class UpgradeLoader extends SimplePreparableReloadListener<UpgradeL
 			errors.add(file + ": укажите ровно одно из stage и tuning");
 			return;
 		}
+		if (!step.incompatibleWith().isEmpty() && (step.tuning().isEmpty()
+				|| step.incompatibleWith().contains(step.tuning().orElseThrow()))) {
+			errors.add(file + ": incompatible_with допустим только для доводки и не может ссылаться на неё саму");
+			return;
+		}
 		Optional<MasterDef> def = Masters.byId(step.master());
 		if (def.isEmpty()) {
 			errors.add(file + ": неизвестный мастер " + step.master());

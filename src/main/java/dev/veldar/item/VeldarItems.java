@@ -83,6 +83,7 @@ public final class VeldarItems {
 	public static final Item MAGICAL_WORKBENCH = blockItem("magical_workbench", VeldarBlocks.MAGICAL_WORKBENCH);
 
 	public static final Item OPAL = register("opal", OpalItem::new, new Item.Properties().stacksTo(1));
+	public static final Item SPOILED_OPAL = register("spoiled_opal", Item::new, new Item.Properties().stacksTo(1));
 	public static final Item OPAL_TONGS = register("opal_tongs", Item::new, new Item.Properties().durability(32));
 
 	public static final Item CUT_JACINTH = cutCrystal("cut_jacinth");

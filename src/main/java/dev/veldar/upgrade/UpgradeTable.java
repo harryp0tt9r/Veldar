@@ -32,7 +32,7 @@ public record UpgradeTable(Map<Identifier, List<UpgradeStep>> stages, Map<Identi
 			if (step.stage().orElseThrow() <= entry.stage()) append(step, grants, params);
 		}
 		for (UpgradeStep step : tuning.getOrDefault(master, List.of())) {
-			if (includeTuning && entry.tuning().contains(step.tuning().orElseThrow()) && entry.stage() >= step.requiredStage()) {
+			if (includeTuning && activeTuning(entry, step)) {
 				append(step, grants, params);
 			}
 		}
@@ -40,7 +40,24 @@ public record UpgradeTable(Map<Identifier, List<UpgradeStep>> stages, Map<Identi
 	}
 
 	public boolean hasTuning(Identifier master, MasterEntry entry, Identifier id) {
-		return entry.tuning().contains(id) && tuning(master, id).filter(step -> entry.stage() >= step.requiredStage()).isPresent();
+		return tuning(master, id).filter(step -> activeTuning(entry, step)).isPresent();
+	}
+
+	private boolean activeTuning(MasterEntry entry, UpgradeStep step) {
+		return entry.stage() >= step.requiredStage() && entry.tuning().contains(step.tuning().orElseThrow())
+			&& !conflicts(step, entry.tuning());
+	}
+
+	/** Either node can declare the exclusion. Dormant nodes still occupy the core. */
+	public boolean conflicts(UpgradeStep candidate, Iterable<Identifier> installed) {
+		Identifier id = candidate.tuning().orElseThrow();
+		for (Identifier other : installed) {
+			if (candidate.incompatibleWith().contains(other)
+					|| tuning(candidate.master(), other).filter(step -> step.incompatibleWith().contains(id)).isPresent()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public Optional<UpgradeStep> tuning(Identifier master, Identifier id) {

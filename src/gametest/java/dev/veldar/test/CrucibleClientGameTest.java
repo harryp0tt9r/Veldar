@@ -649,7 +649,12 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			var crucible = (CrucibleBlockEntity) server.overworld().getBlockEntity(centre);
 			check(CrucibleRiteService.start(owner, crucible), "the player restarts the promotion explicitly");
 			int duration = crucible.getSmallAnimation().duration();
-			for (int i = 0; i < duration; i++) CrucibleRiteService.tick(crucible);
+			CrucibleRiteService.setFlawRollForTest(server.overworld(), centre, () -> 9999);
+			try {
+				for (int i = 0; i < duration; i++) CrucibleRiteService.tick(crucible);
+			} finally {
+				CrucibleRiteService.setFlawRollForTest(server.overworld(), centre, null);
+			}
 			var completed = snapshot(owner, crucible);
 			check(completed.instance().equals(interrupted.instance()) && completed.stage() == 2,
 				"the original instance reaches stage II");

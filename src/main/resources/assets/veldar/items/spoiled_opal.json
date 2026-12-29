@@ -1,0 +1,12 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "veldar:item/opal",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": 10843530
+      }
+    ]
+  }
+}

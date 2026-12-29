@@ -141,6 +141,7 @@ public final class RiteEntries {
 		var instructions = new ArrayList<>(notes);
 		instructions.add(line("diagram.honing_placement"));
 		instructions.add(line("diagram.honing_memory"));
+		instructions.add(line("diagram.honing_risk"));
 		return new Diagram.Crucible(title, CrucibleLayout.LARGE, new Cell(master, 1),
 			separateOfferings(List.of(new Cell(VeldarItems.VELADIUM_INGOT, costs.get(Direction.EAST).count()), memory, shards, selector)),
 			0, 0, Cell.EMPTY, instructions, definition.manaPercent());

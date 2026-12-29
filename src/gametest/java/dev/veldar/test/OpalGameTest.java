@@ -31,6 +31,7 @@ import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
 import dev.veldar.master.MasterService;
 import dev.veldar.power.LoadoutService;
+import dev.veldar.rumble.Radunitsa;
 import dev.veldar.rumble.WideDig;
 
 public final class OpalGameTest {
@@ -100,17 +101,20 @@ public final class OpalGameTest {
 	@GameTest
 	public void socketTransactionsAndEffects(GameTestHelper helper) {
 		helper.setBlock(STATION, VeldarBlocks.MAGICAL_WORKBENCH);
+		var master = Veldar.id("earth_rumble");
+		var registry = TestUtil.registry(helper);
+		var saved = registry.instances(master);
 		TestUtil.withMasters(helper, () -> {
 			var connection = TestUtil.connect(helper);
 			try {
 				var player = connection.player();
 				var server = helper.getLevel().getServer();
-				var master = Veldar.id("earth_rumble");
-				var gear = TestUtil.master(helper, master.getPath(), player.nameAndId(), 2);
+				var gear = TestUtil.master(helper, master.getPath(), player.nameAndId(), 3);
 				var identity = Artifacts.data(gear).instance();
 				var notches = Artifacts.notches(gear);
-				var registry = TestUtil.registry(helper);
 				MasterService.promote(server, master, WideDig.POWER, MasterService.PromoteSource.ADMIN, false);
+				MasterService.promote(server, master, Radunitsa.POWER, MasterService.PromoteSource.ADMIN, false);
+				MasterService.promote(server, master, Veldar.id("radunitsa_absorb"), MasterService.PromoteSource.ADMIN, false);
 				var tuned = registry.entry(master, identity);
 				var named = new OpalData(tuned.opal().orElseThrow().type(), tuned.opal().orElseThrow().tuning(), 0,
 					Optional.of(Component.literal("Family Opal")));
@@ -155,7 +159,7 @@ public final class OpalGameTest {
 				helper.assertTrue(menu.getSlot(tongsSlot).getItem().isEmpty(), "the last use breaks the tongs");
 				var bare = menu.getSlot(gearSlot).getItem();
 				helper.assertValueEqual(Artifacts.data(bare).instance(), identity, "the gear remains in the same slot");
-				helper.assertValueEqual(Artifacts.data(bare).stage(), 2, "removal preserves stage");
+				helper.assertValueEqual(Artifacts.data(bare).stage(), 3, "removal preserves stage");
 				helper.assertValueEqual(Artifacts.notches(bare), notches, "removal preserves notches");
 				helper.assertFalse(bare.has(VeldarComponents.OPAL), "removal clears the stack snapshot");
 				helper.assertTrue(menu.quickMoveStack(player, RESULT).isEmpty(), "repeat cannot deliver another Opal");
@@ -166,6 +170,12 @@ public final class OpalGameTest {
 					"the live dispatcher gate also rejects the empty socket");
 				player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
 
+				var recipient = MasterService.issueAdditional(server, TestUtil.def(master.getPath()), player.nameAndId(), 2);
+				var recipientId = recipient.entry().instance();
+				helper.assertTrue(registry.changeOpal(master, recipient.entry(), Optional.empty()),
+					"the receiving item starts with an empty socket");
+				var recipientNotches = Artifacts.notches(recipient.stack());
+				menu.getSlot(gearSlot).set(recipient.stack());
 				int looseSlot = GRID + 5;
 				menu.getSlot(tongsSlot).set(spare);
 				var wrong = new OpalData(Optional.of(Veldar.id("sword")), named.tuning(), 0, named.name());
@@ -186,15 +196,38 @@ public final class OpalGameTest {
 				menu.setCarried(ItemStack.EMPTY);
 				menu.clicked(RESULT, 0, ContainerInput.PICKUP, player);
 				var assembled = menu.getCarried();
-				helper.assertValueEqual(assembled.get(VeldarComponents.OPAL), named, "insertion restores the exact core");
+				helper.assertValueEqual(assembled.get(VeldarComponents.OPAL), named, "the second item receives the exact core");
+				helper.assertValueEqual(Artifacts.data(assembled).instance(), recipientId, "transfer preserves recipient identity");
+				helper.assertValueEqual(Artifacts.notches(assembled), recipientNotches, "transfer preserves recipient notches");
+				helper.assertTrue(registry.entry(master, identity).opal().isEmpty(), "the original remains empty");
+				player.setItemSlot(EquipmentSlot.MAINHAND, assembled.copy());
+				var stageTwo = LoadoutService.rebuild(player);
+				helper.assertValueEqual(Artifacts.data(assembled).stage(), 2, "socketing a tuned Opal does not promote the recipient");
+				helper.assertTrue(LoadoutService.sounding(player, WideDig.POWER) != null, "eligible tuning works on II");
+				helper.assertFalse(stageTwo.entries().stream().anyMatch(entry -> entry.grant().power().equals(Radunitsa.POWER)),
+					"stage III power sleeps on II while retained in the core");
+				helper.assertTrue(MasterService.promote(server, master, recipientId, new MasterService.Promotion.Stage(3),
+					MasterService.PromoteSource.ADMIN, false).changed(), "the receiving item reaches III");
+				var awakened = LoadoutService.sounding(player, Radunitsa.POWER);
+				helper.assertTrue(awakened != null, "raising the recipient immediately wakes the same III node");
+				helper.assertValueEqual(awakened.power().param("max_absorb", 0), 8.0f,
+					"both the stage III power and its compatible absorption node apply after promotion");
+				helper.assertValueEqual(registry.entry(master, recipientId).opal().orElseThrow(), named,
+					"promotion does not alter the Opal contents, name or charge");
 				helper.assertTrue(menu.getSlot(gearSlot).getItem().isEmpty() && menu.getSlot(looseSlot).getItem().isEmpty(),
 					"installation consumes both inputs and delivers the assembled gear");
 				helper.assertValueEqual(menu.getSlot(tongsSlot).getItem().getDamageValue(), 1, "one use for successful installation");
 				helper.assertValueEqual(ManaService.centi(player), 400, "insertion and removal cost no ether");
 			} finally {
+				for (var added : registry.additionalEntries().getOrDefault(master, List.of())) {
+					if (saved.stream().noneMatch(entry -> entry.instance().equals(added.instance()))) {
+						registry.discardAdditional(master, added.instance());
+					}
+				}
 				connection.leave();
 			}
 		}, "earth_rumble");
+		helper.assertValueEqual(registry.instances(master), saved, "testing a transfer restores all original master instances");
 		helper.succeed();
 	}
 }

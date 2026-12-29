@@ -4,12 +4,10 @@ import java.util.List;
 
 import net.minecraft.world.item.ItemStack;
 
-import dev.veldar.crucible.CrucibleLayout;
-
 /** Opposite positions are paired by a half turn in the clockwise layout. */
 record LargeCrucibleBalance(int stability, int duration) {
 	static LargeCrucibleBalance measure(List<ItemStack> slots, int stabilizers, int baseDuration) {
-		int half = CrucibleLayout.LARGE.pedestals().size() / 2;
+		int half = slots.size() / 2;
 		int occupied = 0;
 		int paired = 0;
 		for (int i = 0; i < half; i++) {

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -34,6 +35,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import dev.veldar.artifact.Artifacts;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleItemPose;
 import dev.veldar.crucible.CrucibleLayout;
@@ -44,6 +46,7 @@ import dev.veldar.data.ManaGrowth;
 import dev.veldar.data.MasterEntry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.izbornik.BookMenu;
 import dev.veldar.izbornik.Izbornik;
@@ -60,7 +63,12 @@ import dev.veldar.rite.crucible.CrucibleRiteCatalog;
 import dev.veldar.rite.crucible.CrucibleRiteReserve;
 import dev.veldar.rite.crucible.CrucibleRiteRules;
 import dev.veldar.rite.crucible.CrucibleRiteService;
+import dev.veldar.sensitive.RitualRisen;
 import dev.veldar.sensitive.SensitiveKind;
+import dev.veldar.sensitive.SensitiveMob;
+import dev.veldar.upgrade.UpgradeStep;
+import dev.veldar.upgrade.UpgradeTable;
+import dev.veldar.upgrade.Upgrades;
 
 public final class CrucibleRiteEngineGameTest {
 	private static final BlockPos CENTRE = new BlockPos(5, 1, 5);
@@ -1452,7 +1460,7 @@ public final class CrucibleRiteEngineGameTest {
 	}
 
 	@GameTest
-	public void everyStageThreeNodeCanBePurchasedThroughTheCrucible(GameTestHelper helper) {
+	public void allTwentyTwoNodesCanBeLoadedIntoOpalsThroughTheCrucible(GameTestHelper helper) {
 		for (String name : MASTERS) {
 			TestUtil.withMasters(helper, () -> {
 				try (Scene scene = new Scene(helper, name, 61, 1)) {
@@ -1501,7 +1509,17 @@ public final class CrucibleRiteEngineGameTest {
 						Component.literal("optional additions preserve artifact memory"));
 					scene.prepareTuning(second, ItemStack.EMPTY);
 					scene.buyTuning(second, ItemStack.EMPTY);
-					helper.assertValueEqual(scene.entry().tuning().size(), 1 + additions.size(), Component.literal("all III nodes"));
+					var first = CrucibleRiteService.tuningFor(scene.crucible.getItem());
+					if (first != null) {
+						scene.prepareFirstTuning(first);
+						scene.clickTuning();
+					}
+					var core = scene.entry().opal().orElseThrow();
+					helper.assertValueEqual(core.type(), OpalData.typeOfMaster(master), "the first node binds the Opal by item type");
+					var expected = Upgrades.availableTuning(master).stream().filter(id -> id.getNamespace().equals("veldar")).toList();
+					helper.assertValueEqual(core.tuning(), expected, "every shipped node for this item is present in the same Opal");
+					helper.assertValueEqual(scene.crucible.getItem().get(VeldarComponents.OPAL), core,
+						"the physical item holds the updated Opal snapshot");
 					helper.assertValueEqual(scene.entry().instance(), original.instance(), Component.literal("original instance"));
 					helper.assertValueEqual(scene.entry().allowed(), grants, Component.literal("existing grants"));
 					helper.assertValueEqual(scene.awards, 0, Component.literal("no reserve awards"));
@@ -1512,6 +1530,372 @@ public final class CrucibleRiteEngineGameTest {
 				}
 			}, name);
 		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void incompatibleOpalNodesRefuseBothDirectionsWithoutPayment(GameTestHelper helper) {
+		var master = TestUtil.id("snake_tongue");
+		var snapshot = Upgrades.table();
+		var additions = dev.veldar.rite.crucible.ThirdStageAdditions.recipes(master);
+		var offhand = additions.get(0);
+		var passThrough = additions.get(1);
+		var pairs = new java.util.HashMap<>(snapshot.tuning());
+		pairs.put(master, pairs.get(master).stream().map(step -> step.tuning().filter(offhand.tuning()::equals).isPresent()
+			? new UpgradeStep(step.master(), step.stage(), step.tuning(), step.requiredStage(), step.adds(), step.params(),
+				List.of(passThrough.tuning())) : step).toList());
+		Upgrades.publish(new UpgradeTable(snapshot.stages(), pairs, 0));
+		try {
+			for (var first : additions) {
+				var refused = first == offhand ? passThrough : offhand;
+				TestUtil.withMasters(helper, () -> {
+					try (Scene scene = new Scene(helper, "snake_tongue", 61, 1)) {
+						var registry = TestUtil.registry(helper);
+						registry.setStage(master, 3);
+						var second = dev.veldar.rite.crucible.SecondTuning.find(master).orElseThrow();
+						var firstSelector = new ItemStack(first.selector().shard());
+						var firstRite = first.definition(second);
+						scene.prepareTuning(firstRite, firstSelector);
+						scene.buyTuning(firstRite, firstSelector);
+						scene.prepareTuning(second, ItemStack.EMPTY);
+						scene.buyTuning(second, ItemStack.EMPTY);
+
+						var before = scene.entry();
+						scene.prepareTuning(refused.definition(second), new ItemStack(refused.selector().shard()));
+						ManaService.set(scene.owner, 3000);
+						scene.clickTuning();
+						helper.assertTrue(scene.inactive(), "the conflicting rite never starts");
+						helper.assertValueEqual(ManaService.centi(scene.owner), 3000, "conflict costs no ether");
+						helper.assertTrue(scene.pedestals.stream().allMatch(at -> at.getItem().getCount() == 1),
+							"conflict spends no offerings");
+						helper.assertValueEqual(scene.entry(), before, "conflict leaves every installed node intact");
+					}
+				}, "snake_tongue");
+			}
+		} finally {
+			Upgrades.restore(snapshot);
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void dataReloadDormancyPreservesPreviouslyCompatibleOpal(GameTestHelper helper) {
+		var master = TestUtil.id("earth_rumble");
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "earth_rumble", 61, 1)) {
+				var registry = TestUtil.registry(helper);
+				registry.setStage(master, 3);
+				var repulse = TestUtil.id("radunitsa_guard");
+				var absorb = TestUtil.id("radunitsa_absorb");
+				var wideDig = TestUtil.id("wide_dig");
+				for (var node : List.of(repulse, absorb, wideDig)) registry.addTuning(master, node);
+				var before = scene.entry();
+				var core = new OpalData(OpalData.typeOfMaster(master), before.opal().orElseThrow().tuning(),
+					37, Optional.of(Component.literal("Family Opal")));
+				helper.assertTrue(registry.changeOpal(master, before, Optional.of(core)), "the saved core already holds all three nodes");
+				var originalEntry = scene.entry();
+				var originalTable = Upgrades.table();
+				helper.assertValueEqual(originalTable.additions(master, originalEntry).params().get("max_absorb"), 8.0f,
+					"the original dataset enables absorption");
+				helper.assertTrue(originalTable.hasTuning(master, originalEntry, wideDig), "the original dataset enables wide dig");
+				var tuning = new java.util.HashMap<>(originalTable.tuning());
+				tuning.put(master, tuning.get(master).stream().map(step -> step.tuning().filter(absorb::equals).isPresent()
+					? new UpgradeStep(step.master(), step.stage(), step.tuning(), step.requiredStage(), step.adds(), step.params(),
+						List.of(wideDig)) : step).toList());
+				Upgrades.publish(new UpgradeTable(originalTable.stages(), tuning, 0));
+				try {
+					var reloaded = Upgrades.table();
+					var active = reloaded.additions(master, scene.entry());
+					helper.assertFalse(reloaded.hasTuning(master, scene.entry(), wideDig), "wide dig sleeps after reload");
+					helper.assertFalse(reloaded.hasTuning(master, scene.entry(), absorb), "absorption sleeps after reload");
+					helper.assertTrue(reloaded.hasTuning(master, scene.entry(), repulse), "the unrelated node stays active");
+					helper.assertFalse(active.params().containsKey("max_absorb"), "dormant parameters do not enter the loadout");
+					helper.assertFalse(active.grants().stream().anyMatch(grant -> grant.power().equals(wideDig)),
+						"dormant powers do not enter the loadout");
+					helper.assertTrue(active.grants().stream().anyMatch(grant -> grant.power().equals(repulse)),
+						"the compatible power still enters the loadout");
+					helper.assertValueEqual(scene.entry(), originalEntry, "reload preserves both node IDs and all Opal data");
+					helper.assertValueEqual(OpalData.fromItem(core.toItem()), core, "the sleeping nodes remain in a transferable item");
+				} finally {
+					Upgrades.restore(originalTable);
+				}
+			}
+		}, "earth_rumble");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void crucibleFlawDropsOneRecoverableGiftAndSettlesOnce(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+				scene.exposeStageTwoToFlaws();
+				var level = helper.getLevel();
+				var pos = scene.crucible.getBlockPos();
+				var calls = new AtomicInteger();
+				CrucibleRiteService.setFlawRollForTest(level, pos, () -> {
+					calls.incrementAndGet();
+					return 0;
+				});
+				ManaService.set(scene.owner, 1800);
+				var before = scene.entry();
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "the unstable rite still starts");
+				UUID nonce = scene.state().nonce();
+				scene.tick(319);
+				helper.assertValueEqual(calls.get(), 0, "the ritual does not roll during its animation");
+				scene.tick(1);
+				helper.assertTrue(scene.inactive(), "flaw releases the rite");
+				helper.assertValueEqual(calls.get(), 1, "the final attempt rolls exactly once");
+				helper.assertValueEqual(scene.entry(), before, "the flaw does not promote or alter the master");
+				helper.assertValueEqual(ManaService.centi(scene.owner), 1200, "half the twelve ether is paid");
+				var empty = scene.pedestals.stream().filter(at -> at.getItem().isEmpty()).toList();
+				helper.assertValueEqual(empty.size(), 1, "one gift leaves one pedestal");
+				var drops = scene.drops();
+				helper.assertValueEqual(drops.size(), 1, "exactly one gift becomes recoverable");
+				var recovered = drops.getFirst().getItem().copy();
+				helper.assertTrue(recovered.is(Items.IRON_INGOT) && recovered.getCount() == 1, "the gift retains its exact stack");
+				helper.assertFalse(CrucibleRiteService.commitNonceForTest(level, pos, nonce), "the flawed nonce cannot replay");
+				helper.assertValueEqual(ManaService.centi(scene.owner), 1200, "replay charges nothing");
+				helper.assertFalse(CrucibleRiteService.isClaimed(scene.crucible), "the centre is released");
+				helper.assertTrue(scene.pedestals.stream().noneMatch(CrucibleRiteService::isClaimed), "all pedestals are released");
+				CrucibleRiteService.setFlawRollForTest(level, pos, () -> 1500);
+				drops.getFirst().discard();
+				helper.assertTrue(empty.getFirst().placeItem(recovered), "the recovered gift can be put back");
+				scene.startAndComplete();
+				helper.assertValueEqual(scene.entry().stage(), 2, "a roll at the 15 percent boundary succeeds on retry");
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void crucibleFlawRespectsPreflightAndDoesNotEatBlockedDrops(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+				scene.exposeStageTwoToFlaws();
+				var level = helper.getLevel();
+				var calls = new AtomicInteger();
+				CrucibleRiteService.setFlawRollForTest(level, scene.crucible.getBlockPos(), () -> {
+					calls.incrementAndGet();
+					return 0;
+				});
+				helper.assertTrue(CrucibleRiteService.start(scene.owner, scene.crucible), "the funding is initially sufficient");
+				scene.tick(319);
+				ManaService.set(scene.owner, 1199);
+				scene.tick(1);
+				helper.assertValueEqual(calls.get(), 0, "ordinary preflight refuses before a flaw roll");
+				scene.assertUnchanged(1199);
+				for (var pedestal : scene.pedestals) {
+					level.setBlockAndUpdate(pedestal.getBlockPos().above(), Blocks.STONE.defaultBlockState());
+				}
+				ManaService.set(scene.owner, 1800);
+				scene.startAndComplete();
+				helper.assertValueEqual(calls.get(), 1, "the properly funded rite reaches the flaw roll");
+				scene.assertUnchanged(1800);
+				helper.assertTrue(scene.drops().isEmpty(), "an obstructed drop never deletes or duplicates a gift");
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void crucibleFlawSkipsGiftsUnderLavaOrFire(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 30, 2)) {
+				scene.exposeStageTwoToFlaws();
+				var level = helper.getLevel();
+				CrucibleRiteService.setFlawRollForTest(level, scene.crucible.getBlockPos(), () -> 0);
+				var lava = scene.pedestals.get(0);
+				var fire = scene.pedestals.get(1);
+				level.setBlock(lava.getBlockPos().above(), Blocks.LAVA.defaultBlockState(), 0);
+				level.setBlock(fire.getBlockPos().above(), Blocks.FIRE.defaultBlockState(), 0);
+				scene.startAndComplete();
+				helper.assertValueEqual(lava.getItem().getCount(), 1, "the gift under lava stays on its pedestal");
+				helper.assertValueEqual(fire.getItem().getCount(), 1, "the gift under fire stays on its pedestal");
+				helper.assertValueEqual(scene.pedestals.stream().filter(at -> at.getItem().isEmpty()).count(), 1L,
+					"the flaw selects one safe gift");
+				var drops = scene.drops();
+				helper.assertValueEqual(drops.size(), 1, "only the recoverable gift is spawned");
+				var drop = drops.getFirst();
+				helper.assertFalse(drop.blockPosition().equals(lava.getBlockPos().above())
+					|| drop.blockPosition().equals(fire.getBlockPos().above()), "the dropped gift starts in a safe block");
+				helper.assertValueEqual(ManaService.centi(scene.owner), 1200, "a safe alternative costs half the usual ether");
+				drop.discard();
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void removingStabilizerBeforeHoningCommitCancelsWithoutPayment(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 61, 1)) {
+				var master = TestUtil.id("dry_wind");
+				TestUtil.registry(helper).setStage(master, 3);
+				var tuning = dev.veldar.rite.crucible.SecondTuning.find(master).orElseThrow();
+				scene.prepareTuning(tuning, ItemStack.EMPTY);
+				ManaService.set(scene.owner, 3000);
+				scene.clickTuning();
+				helper.assertFalse(scene.inactive(), "the full stabilized ring starts honing");
+				scene.tick(CrucibleRiteService.DURATION_TICKS - 1);
+				scene.setStabilizers(3);
+				scene.tick(1);
+				helper.assertTrue(scene.inactive(), "changing the original stabilizer mask stops the commit");
+				helper.assertTrue(scene.entry().tuning().isEmpty(), "the Opal gains no tuning");
+				helper.assertTrue(scene.pedestals.stream().allMatch(at -> at.getItem().getCount() == 1), "the offerings remain");
+				helper.assertValueEqual(ManaService.centi(scene.owner), 3000, "changing the stabilizers consumes no ether");
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void crucibleFlawSpawnsBoundedSensitivesOrFallsBackInPeaceful(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		var previous = level.getDifficulty();
+		var connection = TestUtil.connect(helper);
+		try {
+			TestUtil.withMasters(helper, () -> {
+				try (Scene scene = new Scene(helper, "dry_wind", 30, 2, connection.player(), null)) {
+					scene.exposeStageTwoToFlaws();
+					var pos = scene.crucible.getBlockPos();
+					CrucibleRiteService.setFlawRollForTest(level, pos, () -> 50);
+					for (int x = -7; x <= 7; x++) {
+						for (int z = -7; z <= 7; z++) {
+							int distance = x * x + z * z;
+							if (distance >= 25 && distance <= 49) helper.setBlock(CENTRE.offset(x, -1, z), Blocks.STONE);
+						}
+					}
+					server.setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+					scene.startAndComplete();
+					var attackers = level.getEntitiesOfClass(SensitiveMob.class, new AABB(pos).inflate(9),
+						mob -> mob.entityTags().contains(RitualRisen.FLAW_TAG));
+					helper.assertTrue(!attackers.isEmpty() && attackers.size() <= 2, "a distinct small group stays after the rite");
+					for (var attacker : attackers) {
+						helper.assertTrue(attacker.getTarget() == scene.owner, "only the leader is selected");
+						helper.assertFalse(attacker.shouldDropExperience(), "the flaw group gives no experience");
+						attacker.discard();
+					}
+					scene.assertUnchanged(1200);
+					helper.assertTrue(scene.drops().isEmpty(), "successful spawn leaves gifts untouched");
+					server.setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+					scene.startAndComplete();
+					var drops = scene.drops();
+					helper.assertValueEqual(drops.size(), 1, "when spawning is impossible, one recoverable gift is dropped");
+					drops.forEach(ItemEntity::discard);
+				}
+			}, "dry_wind");
+		} finally {
+			server.setDifficulty(previous, true);
+			connection.leave();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void crucibleFlawSpoilsOnlyTheOpalAndSplitsRoundedHalfPayment(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "snake_tongue", 61, 1)) {
+				var level = helper.getLevel();
+				var master = TestUtil.id("snake_tongue");
+				var registry = TestUtil.registry(helper);
+				registry.setStage(master, 3);
+				var first = TestUtil.id("adder_second_snake");
+				registry.addTuning(master, first);
+				var before = scene.entry();
+				var named = new OpalData(OpalData.typeOfMaster(master), List.of(first), 40, Optional.of(Component.literal("Saved Opal")));
+				helper.assertTrue(registry.changeOpal(master, before, Optional.of(named)), "the installed core has a name and stored charge");
+				var stack = scene.crucible.getItem();
+				stack.setDamageValue(17);
+				var notches = Artifacts.notches(stack);
+				var tuning = dev.veldar.rite.crucible.SecondTuning.find(master).orElseThrow();
+				scene.prepareTuning(tuning, ItemStack.EMPTY);
+				scene.setStabilizers(0);
+				var payers = scene.addHelpers(1);
+				ManaService.set(scene.owner, 3000);
+				ManaService.set(payers.getLast(), 3000);
+				CrucibleRiteService.setFlawRollForTest(level, scene.crucible.getBlockPos(), () -> 95);
+				scene.clickTuning();
+				helper.assertFalse(scene.inactive(), "the paid honing starts");
+				scene.tick(CrucibleRiteService.DURATION_TICKS);
+				helper.assertTrue(scene.inactive(), "the paid honing duration stays unchanged");
+				helper.assertTrue(scene.entry().opal().isEmpty() && !stack.has(VeldarComponents.OPAL), "registry and stack both lose the core");
+				helper.assertValueEqual(scene.entry().instance(), before.instance(), "the original issuance stays valid");
+				helper.assertValueEqual(scene.entry().stage(), 3, "the stage is preserved");
+				helper.assertValueEqual(stack.getDamageValue(), 17, "wear is preserved");
+				helper.assertValueEqual(Artifacts.notches(stack), notches, "notches are preserved");
+				helper.assertValueEqual(ManaService.centi(scene.owner), 2600, "the leader pays four of seven ether");
+				helper.assertValueEqual(ManaService.centi(payers.getLast()), 2700, "the helper pays three of seven ether");
+				helper.assertTrue(scene.pedestals.stream().allMatch(at -> at.getItem().getCount() == 1),
+					"the spoiled core is the only lost resource besides ether");
+				var drops = scene.drops();
+				helper.assertValueEqual(drops.size(), 1, "one inert item is produced");
+				var residue = drops.getFirst().getItem();
+				helper.assertTrue(residue.is(VeldarItems.SPOILED_OPAL) && !residue.has(VeldarComponents.OPAL),
+					"the residue cannot carry charge or upgrades");
+				drops.getFirst().discard();
+			}
+		}, "snake_tongue");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void crucibleFlawStainsGroundOnStageThree(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "dry_wind", 60, 2)) {
+				scene.prepareThirdRite(dev.veldar.ritual.Rituals.stage3(TestUtil.id("dry_wind")).orElseThrow());
+				scene.setStabilizers(0);
+				BlockPos floor = CENTRE.offset(2, -1, 1);
+				helper.setBlock(floor, Blocks.GRASS_BLOCK);
+				ManaService.set(scene.owner, 3000);
+				CrucibleRiteService.setFlawRollForTest(helper.getLevel(), scene.crucible.getBlockPos(), () -> 67);
+				scene.startAndComplete();
+				helper.assertBlockPresent(VeldarBlocks.BLACKENED_EARTH, floor);
+				helper.assertValueEqual(scene.entry().stage(), 2, "the rite does not promote while leaving a stain");
+				helper.assertValueEqual(ManaService.centi(scene.owner), 1500, "stage III pays half of its thirty ether");
+				helper.assertTrue(scene.pedestals.stream().allMatch(at -> at.getItem().getCount() == 1), "the stain consumes no gift");
+			}
+		}, "dry_wind");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void crucibleFlawRiskRespectsFullStabilizersButLegacyHoningCanStillFail(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			var master = TestUtil.id("dry_wind");
+			var tuning = dev.veldar.rite.crucible.SecondTuning.find(master).orElseThrow();
+			var registry = TestUtil.registry(helper);
+			for (boolean legacy : List.of(false, true)) {
+				try (Scene scene = new Scene(helper, "dry_wind", 61, 1)) {
+					registry.setStage(master, 3);
+					var calls = new AtomicInteger();
+					CrucibleRiteService.setFlawRollForTest(helper.getLevel(), scene.crucible.getBlockPos(), () -> {
+						calls.incrementAndGet();
+						return 0;
+					});
+					if (legacy) {
+						scene.useLegacyTuningPedestals();
+						var gifts = List.of(new ItemStack(CrystalKind.JACINTH.shard(), 6),
+							new ItemStack(VeldarItems.VELADIUM_INGOT), new ItemStack(VeldarItems.SENSITIVE_THREAD, 4));
+						for (int i = 0; i < gifts.size(); i++) {
+							CrucibleTestUtil.loadLegacyStack(scene.pedestals.get(i), TestUtil.regs(helper), gifts.get(i));
+						}
+					} else {
+						scene.prepareTuning(tuning, ItemStack.EMPTY);
+					}
+					ManaService.set(scene.owner, 3000);
+					scene.clickTuning();
+					helper.assertFalse(scene.inactive(), "both layouts can start the honing");
+					scene.tick(CrucibleRiteService.DURATION_TICKS);
+					helper.assertValueEqual(calls.get(), legacy ? 1 : 0, "only the layout below the risk threshold rolls");
+					helper.assertValueEqual(scene.entry().tuning().contains(tuning.tuning()), !legacy,
+						"the stabilized rite completes, the forced legacy flaw interrupts");
+					helper.assertValueEqual(ManaService.centi(scene.owner), legacy ? 2300 : 1700,
+						"the legacy flaw pays seven ether and the stable rite pays thirteen");
+					scene.drops().forEach(ItemEntity::discard);
+				}
+			}
+		}, "dry_wind");
 		helper.succeed();
 	}
 
@@ -1558,6 +1942,8 @@ public final class CrucibleRiteEngineGameTest {
 			owner.snapTo(absolute.getX() + 0.5, absolute.getY() + 1, absolute.getZ() + 0.5);
 			helper.setBlock(centre, VeldarBlocks.CRUCIBLE);
 			crucible = CrucibleTestUtil.crucible(helper, centre);
+			// Existing scenarios isolate successful settlement or cancellation; flaw tests specify their own draw.
+			CrucibleRiteService.setFlawRollForTest(helper.getLevel(), absolute, () -> 9999);
 			crucible.takeItem(owner.getUUID(), true);
 			ItemStack genuine = existingStack != null ? existingStack.copy() : TestUtil.master(helper, master, ownerId);
 			helper.assertTrue(crucible.placeItem(helper.getLevel(), owner.getUUID(), genuine), "genuine centre stack");
@@ -1595,6 +1981,22 @@ public final class CrucibleRiteEngineGameTest {
 					ManaService.reserveChanged(player);
 				}
 			});
+		}
+
+		private void exposeStageTwoToFlaws() {
+			setStabilizers(0);
+			var gifts = pedestals.stream().map(PedestalBlockEntity::takeItem).toList();
+			pedestals.clear();
+			var offsets = CrucibleLayout.LARGE.pedestals();
+			for (int i = 0; i < gifts.size(); i++) {
+				var pedestal = CrucibleTestUtil.pedestal(helper, centre.offset(offsets.get(i)));
+				helper.assertTrue(pedestal.placeItem(gifts.get(i)), "the four gifts have no opposite pairs");
+				pedestals.add(pedestal);
+			}
+		}
+
+		private List<ItemEntity> drops() {
+			return helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(crucible.getBlockPos()).inflate(6));
 		}
 
 		private void setStabilizers(int count) {
@@ -1728,6 +2130,23 @@ public final class CrucibleRiteEngineGameTest {
 			}
 		}
 
+		private void prepareFirstTuning(CrucibleRiteService.TuningOffering recipe) {
+			setCrouching(owner, false);
+			for (var pedestal : pedestals) pedestal.takeItem();
+			pedestals.clear();
+			var offsets = CrucibleLayout.LARGE.pedestals();
+			BlockPos gift = centre.offset(offsets.getFirst());
+			owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(recipe.offering()));
+			helper.assertTrue(CrucibleTestUtil.click(helper, owner, gift).consumesAction(), "place the first tuning gift");
+			if (recipe.crystal() == null) return;
+			int count = recipe.pattern().get(Direction.NORTH).count();
+			for (int i = 1; i <= count; i++) {
+				owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(recipe.crystal().shard()));
+				helper.assertTrue(CrucibleTestUtil.click(helper, owner, centre.offset(offsets.get(i))).consumesAction(),
+					"place one shard for the first tuning");
+			}
+		}
+
 		private void prepareTuning(CrucibleRiteCatalog.Definition definition, ItemStack selector) {
 			setCrouching(owner, false);
 			for (var pedestal : pedestals) pedestal.takeItem();
@@ -1794,7 +2213,7 @@ public final class CrucibleRiteEngineGameTest {
 
 		private void startAndComplete() {
 			helper.assertTrue(CrucibleRiteService.start(owner, crucible), "rite starts");
-			tick(160);
+			tick(crucible.getSmallAnimation().duration());
 			helper.assertTrue(inactive(), "rite completed and released claims");
 		}
 
@@ -1827,6 +2246,7 @@ public final class CrucibleRiteEngineGameTest {
 		@Override
 		public void close() {
 			CrucibleRiteService.abort(helper.getLevel(), helper.absolutePos(centre));
+			CrucibleRiteService.setFlawRollForTest(helper.getLevel(), helper.absolutePos(centre), null);
 			CrucibleRiteCatalog.resetForTest();
 			CrucibleRiteReserve.resetForTest();
 			CrucibleRiteRules.resetReserveForTest();

@@ -66,6 +66,9 @@ public final class ObeliskCorruption {
 	private static final int FLOWER_REACH = 16;
 	private static final int SHARED_BUDGET = 64;
 	private static final int LAZY_RESTORE = 16;
+	private static final int CRUCIBLE_STAIN_TICKS = 1200;
+	private static final int CRUCIBLE_STAIN_LIMIT = 3;
+	private static final int CRUCIBLE_CLEANSING_REACH = 4;
 	private static final List<BlockPos> NEIGHBORS = neighbors();
 	private static final Map<ServerLevel, Work> LOADED = new WeakHashMap<>();
 	private static @Nullable MinecraftServer server;
@@ -208,7 +211,7 @@ public final class ObeliskCorruption {
 		List<ObeliskGround.Cell> found = new ArrayList<>();
 		for (LevelChunk chunk : chunksNear(work, grave.getLocation().blockPos(), 12)) {
 			for (ObeliskGround.Cell cell : record(chunk).ground()) {
-				if (cell.grave() == grave.getId()) found.add(cell);
+				if (!cell.fromCrucible() && cell.grave() == grave.getId()) found.add(cell);
 			}
 		}
 		return found;
@@ -478,15 +481,40 @@ public final class ObeliskCorruption {
 		}
 	}
 
+	/** One short-lived stain on exposed ground. Original states live in the same chunk as the stain. */
+	public static boolean stainFromCrucible(ServerLevel level, BlockPos centre, ServerPlayer owner) {
+		if (!enabled(ObeliskCorruptionData.get(level.getServer()))) return false;
+		int changed = 0;
+		long expires = level.getGameTime() + CRUCIBLE_STAIN_TICKS;
+		for (BlockPos candidate : BlockPos.withinManhattan(centre.below(), 6)) {
+			int dx = candidate.getX() - centre.getX();
+			int dz = candidate.getZ() - centre.getZ();
+			int distance = dx * dx + dz * dz;
+			if (distance < 4 || distance > 16 || Math.abs(candidate.getY() - (centre.getY() - 1)) > 1 || !ticking(level, candidate) || !level.isInsideBuildHeight(candidate.getY() + 1)
+					|| !level.getWorldBorder().isWithinBounds(candidate) || !level.mayInteract(owner, candidate)
+					|| Columns.inHearthZone(level, candidate) || !level.getBlockState(candidate.above()).isAir()) continue;
+			BlockState original = level.getBlockState(candidate);
+			if (!original.is(VeldarTags.BLACKENS_TO_EARTH) || original.hasBlockEntity() || !original.getFluidState().isEmpty()) continue;
+			if (convert(level, new ObeliskGround.Cell(0, candidate.immutable(), original, false, expires))
+					&& ++changed == CRUCIBLE_STAIN_LIMIT) break;
+		}
+		return changed > 0;
+	}
+
 	private static boolean convert(ServerLevel level, Grave grave, BlockPos pos) {
+		BlockState source = level.getBlockState(pos);
+		return convert(level, new ObeliskGround.Cell(grave.getId(), pos, source, source.is(VeldarTags.BLACKENS_TO_STONE), 0));
+	}
+
+	private static boolean convert(ServerLevel level, ObeliskGround.Cell cell) {
+		BlockPos pos = cell.pos();
 		LevelChunk chunk = loaded(level, pos);
 		if (chunk == null || !reserveBudget(level, 1)) return false;
-		BlockState source = level.getBlockState(pos);
-		boolean stone = source.is(VeldarTags.BLACKENS_TO_STONE);
+		BlockState source = cell.original();
 		ObeliskGround snapshot = record(chunk);
-		if (snapshot.ground().stream().anyMatch(cell -> cell.pos().equals(pos) && cell.matches(source))) return false;
-		record(level, chunk, snapshot.withCell(new ObeliskGround.Cell(grave.getId(), pos, source, stone)));
-		BlockState black = BlackenedGround.withOriginalSound(stone ? VeldarBlocks.BLACKENED_STONE : VeldarBlocks.BLACKENED_EARTH, source);
+		if (snapshot.ground().stream().anyMatch(existing -> existing.pos().equals(pos) && existing.matches(source))) return false;
+		record(level, chunk, snapshot.withCell(cell));
+		BlockState black = BlackenedGround.withOriginalSound(cell.stone() ? VeldarBlocks.BLACKENED_STONE : VeldarBlocks.BLACKENED_EARTH, source);
 		if (level.setBlock(pos, black, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE)) return true;
 		record(level, chunk, snapshot);
 		return false;
@@ -513,6 +541,12 @@ public final class ObeliskCorruption {
 		for (int i = 0; i < examined && restored < LAZY_RESTORE; i++) {
 			LevelChunk chunk = chunks.get((start + i) % chunks.size());
 			for (ObeliskGround.Cell cell : record(chunk).ground()) {
+				if (cell.fromCrucible()) {
+					boolean ready = !enabled || level.getGameTime() >= cell.crucibleUntil()
+						|| !cell.matches(chunk.getBlockState(cell.pos())) || nearCrucibleCleansingFlower(level, work, cell.pos());
+					if (ready && restore(level, cell) && ++restored >= LAZY_RESTORE) break;
+					continue;
+				}
 				Grave grave = GravesApi.getGraveById(cell.grave()).orElse(null);
 				if (!enabled || grave == null || grave.isRemoved() || !grave.getLocation().world().equals(level.dimension().identifier())
 					|| (grave.getState() == GraveState.MEMORIAL && loaded(level, grave.getLocation().blockPos()) == null)
@@ -534,6 +568,16 @@ public final class ObeliskCorruption {
 				}
 			}
 		}
+	}
+
+	private static boolean nearCrucibleCleansingFlower(ServerLevel level, Work work, BlockPos ground) {
+		for (LevelChunk chunk : chunksNear(work, ground, CRUCIBLE_CLEANSING_REACH)) {
+			for (BlockPos flower : record(chunk).flowers()) {
+				if (flower.distSqr(ground) <= CRUCIBLE_CLEANSING_REACH * CRUCIBLE_CLEANSING_REACH
+						&& ticking(level, flower) && chunk.getBlockState(flower).is(VeldarBlocks.CLEANSING_FLOWER)) return true;
+			}
+		}
+		return false;
 	}
 
 	private static List<BlockPos> flowers(ServerLevel level, Work work, Grave grave) {

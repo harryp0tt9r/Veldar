@@ -19,13 +19,18 @@ import dev.veldar.item.VeldarBlocks;
 
 /** The blocks and their originals share the same chunk save. A record specifies exactly what it owns. */
 record ObeliskGround(List<Cell> ground, List<BlockPos> flowers, Map<BlockPos, Long> flowerSources) {
-	record Cell(long grave, BlockPos pos, BlockState original, boolean stone) {
+	record Cell(long grave, BlockPos pos, BlockState original, boolean stone, long crucibleUntil) {
 		static final Codec<Cell> CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.LONG.fieldOf("grave").forGetter(Cell::grave),
 			BlockPos.CODEC.fieldOf("pos").forGetter(Cell::pos),
 			BlockState.CODEC.fieldOf("original").forGetter(Cell::original),
-			Codec.BOOL.fieldOf("stone").forGetter(Cell::stone)
+			Codec.BOOL.fieldOf("stone").forGetter(Cell::stone),
+			Codec.LONG.optionalFieldOf("crucible_until", 0L).forGetter(Cell::crucibleUntil)
 		).apply(i, Cell::new));
+
+		boolean fromCrucible() {
+			return crucibleUntil > 0;
+		}
 
 		boolean matches(BlockState current) {
 			return current.is(stone ? VeldarBlocks.BLACKENED_STONE : VeldarBlocks.BLACKENED_EARTH);

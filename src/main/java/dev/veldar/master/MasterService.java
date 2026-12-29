@@ -23,6 +23,7 @@ import dev.veldar.artifact.ArtifactData;
 import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.artifact.Notch;
 import dev.veldar.artifact.VeldarSeason;
 import dev.veldar.data.MasterEntry;
@@ -33,6 +34,7 @@ import dev.veldar.power.LoadoutService;
 import dev.veldar.recall.Recall;
 import dev.veldar.text.Cues;
 import dev.veldar.upgrade.UpgradeStep;
+import dev.veldar.upgrade.UpgradeTable;
 import dev.veldar.upgrade.Upgrades;
 
 import org.jspecify.annotations.Nullable;
@@ -238,6 +240,20 @@ public final class MasterService {
 		return result;
 	}
 
+	/** Shared preflight for timed rites and the registry mutation used by all promotion paths. */
+	public static PromoteStatus tuningStatus(Identifier master, MasterEntry entry, Identifier tuning) {
+		UpgradeTable table = Upgrades.table();
+		Optional<UpgradeStep> definition = table.tuning(master, tuning);
+		if (definition.isEmpty()) return PromoteStatus.UNKNOWN_TUNING;
+		var type = OpalData.typeOfMaster(master);
+		var opal = entry.opal();
+		UpgradeStep step = definition.orElseThrow();
+		if (type.isEmpty() || opal.isEmpty() || !opal.orElseThrow().fits(type.orElseThrow())
+				|| entry.stage() < step.requiredStage()) return PromoteStatus.UNAVAILABLE;
+		if (entry.tuning().contains(tuning)) return PromoteStatus.UNCHANGED;
+		return table.conflicts(step, entry.tuning()) ? PromoteStatus.UNAVAILABLE : PromoteStatus.CHANGED;
+	}
+
 	public static PromoteResult promote(MinecraftServer server, Identifier master, Promotion promotion, PromoteSource source,
 			boolean force) {
 		MasterEntry entry = MasterRegistry.get(server).entry(master);
@@ -274,9 +290,8 @@ public final class MasterService {
 			return result;
 		}
 		Identifier tuning = ((Promotion.Tuning) promotion).tuning();
-		Optional<UpgradeStep> definition = Upgrades.table().tuning(master, tuning);
-		if (definition.isEmpty()) return new PromoteResult(PromoteStatus.UNKNOWN_TUNING, entry);
-		if (entry.opal().isEmpty() || entry.stage() < definition.get().requiredStage()) return new PromoteResult(PromoteStatus.UNAVAILABLE, entry);
+		PromoteStatus status = tuningStatus(master, entry, tuning);
+		if (status != PromoteStatus.CHANGED) return new PromoteResult(status, entry);
 		MasterRegistry.Change change = registry.addTuning(master, instance, tuning);
 		if (change == MasterRegistry.Change.OUT_OF_RANGE) return new PromoteResult(PromoteStatus.UNAVAILABLE, entry);
 		PromoteResult result = new PromoteResult(change == MasterRegistry.Change.CHANGED ? PromoteStatus.CHANGED

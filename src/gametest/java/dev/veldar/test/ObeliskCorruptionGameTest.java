@@ -1,6 +1,7 @@
 package dev.veldar.test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import net.minecraft.core.BlockPos;
@@ -36,6 +37,60 @@ import dev.veldar.power.PowerKey;
 import dev.veldar.power.PowerPreferences.Choice;
 
 public final class ObeliskCorruptionGameTest {
+	@GameTest(maxTicks = 80, padding = 32, dimension = "minecraft:the_end")
+	public void crucibleStainOnlyMarksExposedEarthAndCleansesToOriginalStates(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var owner = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		// Keep the patches below the test structure's barrier ceiling and share no overworld edit budget.
+		BlockPos centre = helper.absolutePos(new BlockPos(4, 4, 4));
+		var corners = List.of(centre.offset(-4, 0, -4), centre.offset(-4, 0, 4),
+			centre.offset(4, 0, -4), centre.offset(4, 0, 4));
+		var chunks = corners.stream().map(ChunkPos::containing).distinct().toList();
+		chunks.forEach(chunk -> level.getChunkSource().addTicketWithRadius(TicketType.FORCED, chunk, 1));
+		BlockPos soil = centre.below();
+		var patches = Map.of(
+			soil.north(2), Blocks.PODZOL.defaultBlockState(),
+			soil.east(2), Blocks.ROOTED_DIRT.defaultBlockState(),
+			soil.south(2), Blocks.MYCELIUM.defaultBlockState(),
+			soil.west(2), Blocks.COARSE_DIRT.defaultBlockState());
+		BlockPos covered = soil.north(3);
+
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(corners.stream().allMatch(pos -> ObeliskCorruption.ticking(level, pos)),
+				"every chunk in the stain's radius is ticking"))
+			.thenExecute(() -> {
+				for (BlockPos pos : BlockPos.betweenClosed(soil.offset(-4, -1, -4), centre.offset(4, 1, 4))) {
+					level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+				}
+				patches.forEach(level::setBlockAndUpdate);
+				level.setBlockAndUpdate(covered, Blocks.DIRT.defaultBlockState());
+				level.setBlockAndUpdate(covered.above(), Blocks.CHEST.defaultBlockState());
+				helper.assertTrue(patches.keySet().stream().allMatch(pos -> level.getBlockState(pos.above()).isAir()
+					&& level.mayInteract(owner, pos) && !dev.veldar.block.Columns.inHearthZone(level, pos)),
+					"each test patch is exposed and outside protected ground");
+				helper.assertTrue(ObeliskCorruption.stainFromCrucible(level, centre, owner), "the rite stains exposed ground");
+				var stained = patches.keySet().stream().filter(pos -> ObeliskCorruption.blackened(level.getBlockState(pos))).toList();
+				helper.assertValueEqual(stained.size(), 3, "the stain is limited to three blocks");
+				helper.assertTrue(level.getBlockState(covered).is(Blocks.DIRT)
+					&& level.getBlockState(covered.above()).is(Blocks.CHEST), "covered soil and its block entity stay untouched");
+
+				level.setBlockAndUpdate(stained.getFirst(), Blocks.COBBLESTONE.defaultBlockState());
+				level.setBlockAndUpdate(soil, Blocks.DIRT.defaultBlockState());
+				level.setBlockAndUpdate(centre, VeldarBlocks.CLEANSING_FLOWER.defaultBlockState());
+			})
+			.thenWaitUntil(() -> {
+				int replacements = 0;
+				for (var patch : patches.entrySet()) {
+					var current = level.getBlockState(patch.getKey());
+					if (current.is(Blocks.COBBLESTONE)) replacements++;
+					else helper.assertValueEqual(current, patch.getValue(), "cleansing restores the exact soil state");
+				}
+				helper.assertValueEqual(replacements, 1, "cleansing respects the player replacement");
+			})
+			.thenExecute(() -> chunks.forEach(chunk -> level.getChunkSource().removeTicketWithRadius(TicketType.FORCED, chunk, 1)))
+			.thenSucceed();
+	}
+
 	@GameTest(padding = 32)
 	public void legacyEmptyPvpAndHearthObelisksStayOpen(GameTestHelper helper) {
 		var level = helper.getLevel();
