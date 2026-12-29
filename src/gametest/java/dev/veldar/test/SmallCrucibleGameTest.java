@@ -17,6 +17,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -36,6 +37,7 @@ import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.mana.ManaService;
+import dev.veldar.mana.reserve.CampId;
 import dev.veldar.master.Masters;
 import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SmallCrucibleRites;
@@ -594,6 +596,48 @@ public class SmallCrucibleGameTest {
 			for (BlockPos offset : CrucibleLayout.LARGE.corners()) {
 				helper.assertBlockPresent(VeldarBlocks.CRUCIBLE_STABILIZER, CENTER.offset(offset));
 			}
+			helper.succeed();
+		});
+	}
+
+	@GameTest(maxTicks = 430)
+	public void wardRequiresLargeCrucibleAndItsFullPrice(GameTestHelper helper) {
+		CrucibleBlockEntity center = build(helper, CENTER);
+		ServerPlayer player = player(helper);
+		putPrimary(helper, center, VeldarItems.VELADIUM_BLOCK);
+		for (Direction side : SIDES) {
+			put(helper, CrucibleTestUtil.pedestal(helper, CENTER.relative(side, 2)), VeldarItems.CUT_ROCK_CRYSTAL, 1);
+		}
+		helper.assertFalse(SmallCrucibleRites.start(player, center), "the four-pedestal layout cannot make a ward");
+		var offsets = CrucibleLayout.LARGE.pedestals();
+		for (BlockPos offset : offsets) helper.setBlock(CENTER.offset(offset), VeldarBlocks.PEDESTAL);
+		var positions = offsets.stream().map(offset -> CrucibleTestUtil.pedestal(helper, CENTER.offset(offset))).toList();
+		for (int i = 0; i < positions.size(); i += 3) {
+			put(helper, positions.get(i), VeldarItems.VELADIUM_INGOT, 1);
+			put(helper, positions.get(i + 1), VeldarItems.CUT_ROCK_CRYSTAL, 1);
+		}
+		var camps = java.util.stream.IntStream.range(0, 4)
+			.mapToObj(x -> new CampId(Level.OVERWORLD, new ChunkPos(x, 0))).toList();
+		var enough = new ManaGrowth(true, false, false, false, camps, false, List.of());
+		var low = new ManaGrowth(true, false, false, false);
+		player.setAttached(VeldarAttachments.MANA_GROWTH, enough);
+		helper.assertValueEqual(ManaService.maxCenti(player), 3000, "the admitted fixture has exactly 30 reserve");
+		ManaService.set(player, 1200);
+		helper.assertFalse(SmallCrucibleRites.start(player, center), "the Tear is required");
+		put(helper, positions.get(2), VeldarItems.TEAR, 1);
+		player.setAttached(VeldarAttachments.MANA_GROWTH, low);
+		helper.assertFalse(SmallCrucibleRites.start(player, center), "12 Ether without 30 reserve is refused");
+		player.setAttached(VeldarAttachments.MANA_GROWTH, enough);
+		ManaService.set(player, 1199);
+		helper.assertFalse(SmallCrucibleRites.start(player, center), "30 reserve without 12 current Ether is refused");
+		ManaService.set(player, 1200);
+		player.setShiftKeyDown(true);
+		helper.assertTrue(CrucibleTestUtil.click(helper, player, CENTER).consumesAction(), "large layout starts the ward rite");
+		helper.runAfterDelay(center.getSmallAnimation().duration() + 5, () -> {
+			helper.assertTrue(center.getItem().is(VeldarItems.WARD) && center.getItem().getCount() == 1, "one ward produced");
+			helper.assertTrue(positions.stream().allMatch(pedestal -> pedestal.getItem().isEmpty()), "all nine offerings consumed");
+			helper.assertValueEqual(ManaService.centi(player), 0, "the rite spends exactly 12 Ether");
+			helper.assertFalse(CrucibleRiteService.isClaimed(center), "completion releases claims");
 			helper.succeed();
 		});
 	}

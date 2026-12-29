@@ -6,6 +6,7 @@ import java.util.List;
 import dev.veldar.hearth.HearthService;
 import dev.veldar.grave.ObeliskCorruption;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.ward.WardArea;
 import dev.veldar.mana.ManaService;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -174,6 +175,7 @@ public final class SensitiveSpawning {
 		double total = 0;
 		boolean hostileAllowed = level.getDifficulty() != Difficulty.PEACEFUL && level.isSpawningMonsters()
 			&& level.getBrightness(LightLayer.BLOCK, pos) <= 7;
+		hostileAllowed &= !WardArea.blocksNaturalSpawn(level, feet);
 		for (SensitiveKind kind : SensitiveKind.values()) {
 			if (kind.hostile() && !hostileAllowed) continue;
 			double chance = habitat.baseChance(kind) * factor;

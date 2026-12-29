@@ -717,14 +717,15 @@ public class MasterItemsGameTest {
 			VeldarItems.RISEN_ASH, VeldarItems.SENSITIVE_THREAD, VeldarItems.SHELL_FRAGMENT, VeldarItems.GUARD_BUCKLE,
 			VeldarItems.ETHER_LENS, VeldarItems.SMOLDERING_WICK, VeldarItems.CHIME, VeldarItems.TEAR,
 			VeldarItems.CUT_JACINTH, VeldarItems.CUT_SERPENTINE, VeldarItems.CUT_ROCK_CRYSTAL,
-			VeldarItems.CUT_MORION, VeldarItems.CUT_AMBER, VeldarItems.OPAL, VeldarItems.OPAL_TONGS, VeldarItems.CRYSTAL_CHARGER,
-			VeldarItems.SMALL_FOUNDRY, VeldarItems.MAGICAL_WORKBENCH, VeldarItems.ETHER_INFUSION);
+			VeldarItems.CUT_MORION, VeldarItems.CUT_AMBER, VeldarItems.OPAL, VeldarItems.OPAL_TONGS, VeldarItems.WARD,
+			VeldarItems.CRYSTAL_CHARGER, VeldarItems.SMALL_FOUNDRY, VeldarItems.MAGICAL_WORKBENCH, VeldarItems.ETHER_INFUSION);
 		int masterStart = 4;
 		int crafting = masterStart + Masters.all().size();
 		int worldCrystals = crafting + craftingItems.size();
 		int lamps = worldCrystals + 10;
 		int flowers = lamps + Svetets.values().length;
 		helper.assertValueEqual(items.size(), flowers + 3, Component.literal("ritual blocks, masters, crafting items, crystals, lamps, flower and research tools"));
+		helper.assertValueEqual(items.stream().filter(stack -> stack.is(VeldarItems.WARD)).count(), 1L, "the Ward appears once");
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
 		helper.assertTrue(items.get(1).is(VeldarItems.CRUCIBLE), "the crucible comes second");
 		helper.assertTrue(items.get(2).is(VeldarItems.PEDESTAL), "the pedestal comes third");

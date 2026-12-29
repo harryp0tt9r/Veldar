@@ -889,7 +889,6 @@
 	"veldar.izbornik.rite.diagram.used_pedestal": "Пьедестал с подношением",
 	"veldar.izbornik.rite.diagram.result": "Итог",
 	"veldar.izbornik.rite.diagram.ether_units": "Эфир: %s · Допуск: %s",
-	"veldar.izbornik.rite.diagram.current_ether": "У тебя: %s из %s",
 	"veldar.izbornik.rite.diagram.promotion_placement": "На схеме показан пример. Нужны все 12 пьедесталов. Клади по одному дару на пьедестал, остальные места оставь пустыми.",
 	"veldar.izbornik.rite.diagram.rebuild": "Для большого Горнила отодвинь каждый ряд из трёх пьедесталов на третий блок от центра. О стабилизаторах смотри в карточке «Большое Горнило».",
 	"veldar.izbornik.rite.diagram.honing_placement": "Разложи дары по одному на пьедестал большого Горнила, как на схеме. Присядь и нажми пустой рукой.",
@@ -898,6 +897,8 @@
 	"veldar.izbornik.rite.diagram.honing_risk": "Опал может пропасть при огрехе. Симметрия и стабилизаторы снижают риск.",
 	"veldar.izbornik.rite.diagram.ether_percent": "Эфир: %s%% резерва",
 	"veldar.izbornik.rite.diagram.run": "Поставь пьедесталы в отмеченных местах. Положи Светец в центр. Размести Веладий и редстоун на любых двух пьедесталах. Размести их напротив друг друга для устойчивости. Нажми пустой рукой в приседе для запуска или отмены.",
+	"veldar.izbornik.rite.diagram.ward": "Оберег",
+	"veldar.izbornik.rite.diagram.ward_use": "В центр положи блок Веладия, на пьедесталы разложи четыре огранённых Хрусталя, четыре слитка Веладия и Слезу Складня. Нажми пустой рукой в приседе.",
 	"veldar.izbornik.rite.diagram.symmetry": "На большом Горниле устойчивость повышают подношения в противоположных позициях. Пустые позиции допустимы.",
 	"veldar.izbornik.rite.diagram.stabilizers": "Стабилизаторы необязательны. Можно поставить до четырёх на уровне Горнила, на внутренних диагоналях: по два блока от центра по каждой оси. Каждый ускоряет подъём и обработку материалов и делает поток эфира устойчивее.",
 	"veldar.izbornik.rite.50.1": "На верстаке изготовь четыре пьедестала для малого Горнила или двенадцать для большого.",
@@ -1031,5 +1032,13 @@
   "veldar.opal.type.leggings": "Поножи",
   "veldar.opal.type.boots": "Ботинки",
   "veldar.opal.type.compass": "Компас",
-  "veldar.opal.in_socket": "В гнезде: %s"
+  "veldar.opal.in_socket": "В гнезде: %s",
+  "block.veldar.ward": "Оберег",
+  "menu.veldar.ward.spawn": "Запрет спавна",
+  "menu.veldar.ward.hostile": "Атака враждебных",
+  "menu.veldar.ward.neutral": "Защита от нейтральных",
+  "menu.veldar.ward.scope_all": "Защищать всех игроков",
+  "menu.veldar.ward.preview": "Показать границу",
+  "menu.veldar.ward.on": "Вкл.",
+  "menu.veldar.ward.off": "Выкл."
 }

@@ -1,0 +1,90 @@
+{
+  "format_version": "26.3",
+  "parent": "minecraft:block/block",
+  "textures": {
+    "atlas": "veldar:block/ward",
+    "particle": "#atlas"
+  },
+  "elements": [
+    {
+      "name": "Каменная плита",
+      "from": [1.0, 0, 1.0],
+      "to": [15.0, 3, 15.0],
+      "faces": {
+        "north": {"uv": [0, 7, 7, 8.5], "texture": "#atlas"},
+        "east": {"uv": [0, 7, 7, 8.5], "texture": "#atlas"},
+        "south": {"uv": [0, 7, 7, 8.5], "texture": "#atlas"},
+        "west": {"uv": [0, 7, 7, 8.5], "texture": "#atlas"},
+        "up": {"uv": [0, 0, 7, 7], "texture": "#atlas"},
+        "down": {"uv": [0, 0, 7, 7], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Каменная ступень",
+      "from": [2.0, 3, 2.0],
+      "to": [14.0, 4, 14.0],
+      "faces": {
+        "north": {"uv": [0, 10, 6, 11], "texture": "#atlas"},
+        "east": {"uv": [0, 10, 6, 11], "texture": "#atlas"},
+        "south": {"uv": [0, 10, 6, 11], "texture": "#atlas"},
+        "west": {"uv": [0, 10, 6, 11], "texture": "#atlas"},
+        "up": {"uv": [0, 0, 7, 7], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Столп · Низ",
+      "from": [4.0, 4, 4.0],
+      "to": [12.0, 16, 12.0],
+      "faces": {
+        "north": {"uv": [12, 6, 16, 12], "texture": "#atlas"},
+        "east": {"uv": [12, 6, 16, 12], "texture": "#atlas"},
+        "south": {"uv": [12, 6, 16, 12], "texture": "#atlas"},
+        "west": {"uv": [12, 6, 16, 12], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Стойка 3·3 · Низ",
+      "from": [3, 4, 3],
+      "to": [5, 16, 5],
+      "faces": {
+        "north": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "east": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "south": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "west": {"uv": [11, 0, 12, 5], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Стойка 3·11 · Низ",
+      "from": [3, 4, 11],
+      "to": [5, 16, 13],
+      "faces": {
+        "north": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "east": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "south": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "west": {"uv": [11, 0, 12, 5], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Стойка 11·3 · Низ",
+      "from": [11, 4, 3],
+      "to": [13, 16, 5],
+      "faces": {
+        "north": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "east": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "south": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "west": {"uv": [11, 0, 12, 5], "texture": "#atlas"}
+      }
+    },
+    {
+      "name": "Стойка 11·11 · Низ",
+      "from": [11, 4, 11],
+      "to": [13, 16, 13],
+      "faces": {
+        "north": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "east": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "south": {"uv": [11, 0, 12, 5], "texture": "#atlas"},
+        "west": {"uv": [11, 0, 12, 5], "texture": "#atlas"}
+      }
+    }
+  ]
+}

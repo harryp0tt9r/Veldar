@@ -50,6 +50,11 @@ public final class VeldarBlocks {
 	public static final Block SMALL_FOUNDRY = craftingStation("small_foundry", true);
 	public static final Block MAGICAL_WORKBENCH = craftingStation("magical_workbench", false);
 
+	private static final ResourceKey<Block> WARD_KEY = ResourceKey.create(Registries.BLOCK, Veldar.id("ward"));
+	public static final Block WARD = Registry.register(BuiltInRegistries.BLOCK, WARD_KEY,
+		new dev.veldar.ward.WardBlock(BlockBehaviour.Properties.of().setId(WARD_KEY).mapColor(MapColor.METAL)
+			.strength(3.5F, 6.0F).noOcclusion().sound(VeldarSound.BRONZE).pushReaction(PushReaction.IMMOVEABLE)));
+
 	private static final ResourceKey<Block> CRYSTAL_CHARGER_KEY = ResourceKey.create(Registries.BLOCK, Veldar.id("crystal_charger"));
 	public static final Block CRYSTAL_CHARGER = Registry.register(BuiltInRegistries.BLOCK, CRYSTAL_CHARGER_KEY,
 		new CrystalChargerBlock(BlockBehaviour.Properties.of().setId(CRYSTAL_CHARGER_KEY).mapColor(MapColor.DEEPSLATE)

@@ -18,7 +18,6 @@ import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
 import dev.veldar.crafting.StationCrystalColors;
-import dev.veldar.client.ClientMana;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.izbornik.Diagram.Cell;
@@ -132,7 +131,6 @@ final class RecipePage {
 
 	private void crucible(Diagram.Crucible recipe) {
 		boolean hasResult = recipe.result().count() > 0;
-		boolean promotion = !hasResult && recipe.etherCost() > 0;
 		int diagramX = hasResult ? CX - 14 : CX;
 		boolean large = recipe.layout() == CrucibleLayout.LARGE;
 		int cy = large ? 117 : 119;
@@ -158,12 +156,7 @@ final class RecipePage {
 			text(cost, CX - font.width(cost) / 2, 185, INK);
 		} else if (recipe.etherCost() > 0 || recipe.minimumReserve() > 0) {
 			var cost = Component.translatable("veldar.izbornik.rite.diagram.ether_units", recipe.etherCost(), recipe.minimumReserve());
-			text(cost, CX - font.width(cost) / 2, promotion ? 179 : 185, INK);
-		}
-		ClientMana.View mana = ClientMana.get();
-		if (promotion && mana != null) {
-			var current = Component.translatable("veldar.izbornik.rite.diagram.current_ether", mana.units(), mana.maxUnits());
-			text(current, CX - font.width(current) / 2, 191, BLUE);
+			text(cost, CX - font.width(cost) / 2, 185, INK);
 		}
 	}
 

@@ -38,7 +38,7 @@ record OpalSocketOffer(int gearSlot, ItemStack gear, int tongsSlot, ItemStack to
 		for (int slot = 0; slot < grid.getContainerSize(); slot++) {
 			ItemStack stack = grid.getItem(slot);
 			if (stack.isEmpty()) continue;
-			if (stack.getCount() != 1) return null;
+			if (stack.getCount() != 1 && !stack.is(VeldarItems.OPAL)) return null;
 			if (stack.is(VeldarItems.OPAL_TONGS) && tongs == -1 && stack.getDamageValue() < stack.getMaxDamage()
 					&& StationRecipe.isOrdinary(stack)) tongs = slot;
 			else if (stack.is(VeldarItems.OPAL) && opal == -1 && StationRecipe.isOrdinary(stack)) opal = slot;
@@ -83,7 +83,7 @@ record OpalSocketOffer(int gearSlot, ItemStack gear, int tongsSlot, ItemStack to
 		if (!registry.changeOpal(master, entry, next)) return false;
 		if (next.isPresent()) {
 			grid.setItem(gearSlot, ItemStack.EMPTY);
-			grid.setItem(opalSlot, ItemStack.EMPTY);
+			grid.removeItem(opalSlot, 1);
 		} else {
 			ItemStack live = grid.getItem(gearSlot);
 			Reconciler.reconcile(live, player, registry);

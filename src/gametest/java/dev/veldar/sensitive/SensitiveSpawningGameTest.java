@@ -10,11 +10,14 @@ import java.util.UUID;
 import com.mojang.serialization.JsonOps;
 
 import dev.veldar.artifact.Grant;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.data.HearthData;
 import dev.veldar.grave.ObeliskCorruption;
 import dev.veldar.test.ObeliskTestUtil;
 import dev.veldar.item.VeldarBlocks;
 import dev.veldar.test.TestUtil;
+import dev.veldar.ward.WardBlock;
+import dev.veldar.ward.WardMenu;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import eu.pb4.graves.grave.Grave;
 import eu.pb4.graves.grave.GraveManager;
@@ -26,6 +29,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -46,6 +50,8 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.pools.EmptyPoolElement;
 import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 public final class SensitiveSpawningGameTest {
@@ -70,6 +76,8 @@ public final class SensitiveSpawningGameTest {
 		var oldKeeper = hearthData.keeper();
 		BlockPos hearth = pos.east(3);
 		var oldHearth = level.getBlockState(hearth);
+		var oldMiddle = level.getBlockState(hearth.above());
+		var oldEye = level.getBlockState(hearth.above(2));
 		var oldFloor = level.getBlockState(pos.below());
 		try {
 			server.setDifficulty(Difficulty.NORMAL, true);
@@ -95,6 +103,27 @@ public final class SensitiveSpawningGameTest {
 				"a successful natural attempt creates a separate Faceless");
 			faceless.discard();
 
+			level.setBlockAndUpdate(hearth, VeldarBlocks.WARD.defaultBlockState());
+			level.setBlockAndUpdate(hearth.above(), VeldarBlocks.WARD.defaultBlockState().setValue(WardBlock.PART, WardBlock.Part.MIDDLE));
+			level.setBlockAndUpdate(hearth.above(2), VeldarBlocks.WARD.defaultBlockState().setValue(WardBlock.PART, WardBlock.Part.EYE));
+			var ward = level.getBlockEntity(hearth);
+			var fuel = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+			fuel.putInt("settings", WardMenu.SPAWN);
+			fuel.store("primary", ItemStack.OPTIONAL_CODEC, OpalData.CLEAN.charged().toItem());
+			ward.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), fuel.buildResult()));
+			var protectedSpawn = SensitiveSpawning.tryAt(level, pos, a.player(), players, List.of(), 0, 0);
+			if (protectedSpawn != null) population.add(protectedSpawn);
+			helper.assertTrue(protectedSpawn == null || protectedSpawn.kind() == SensitiveKind.LOST,
+				"an active Ward filters out the Faceless even when the roll selects the first eligible kind");
+			if (protectedSpawn != null) protectedSpawn.discard();
+			level.setBlockAndUpdate(pos.below(), Blocks.DIRT_PATH.defaultBlockState());
+			var protectedLost = SensitiveSpawning.tryAt(level, pos, a.player(), players, List.of(), 0, 0);
+			if (protectedLost != null) population.add(protectedLost);
+			helper.assertTrue(protectedLost != null && protectedLost.kind() == SensitiveKind.LOST,
+				"a Ward permits a natural neutral Lost on a road");
+			protectedLost.discard();
+			level.setBlockAndUpdate(hearth, Blocks.AIR.defaultBlockState());
+
 			server.setDifficulty(Difficulty.PEACEFUL, true);
 			level.setBlockAndUpdate(pos.below(), Blocks.DIRT_PATH.defaultBlockState());
 			var lost = SensitiveSpawning.tryAt(level, pos, a.player(), players, List.of(), 0, 0);
@@ -118,6 +147,8 @@ public final class SensitiveSpawningGameTest {
 			population.forEach(Entity::discard);
 			level.setBlockAndUpdate(pos.below(), oldFloor);
 			level.setBlockAndUpdate(hearth, oldHearth);
+			level.setBlockAndUpdate(hearth.above(), oldMiddle);
+			level.setBlockAndUpdate(hearth.above(2), oldEye);
 			hearthData.restore(oldPoint, oldKeeper);
 			rules.set(GameRules.SPAWN_MONSTERS, monsters, server);
 			rules.set(GameRules.SPAWN_MOBS, mobSpawning, server);

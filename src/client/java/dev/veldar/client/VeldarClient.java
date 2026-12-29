@@ -31,6 +31,8 @@ import dev.veldar.net.PowerTablePayload;
 import dev.veldar.net.VersionCheck;
 import dev.veldar.net.VersionHelloPayload;
 import dev.veldar.net.VersionReplyPayload;
+import dev.veldar.ward.Ward;
+import dev.veldar.ward.WardScreen;
 
 public class VeldarClient implements ClientModInitializer {
 	@Override
@@ -38,8 +40,10 @@ public class VeldarClient implements ClientModInitializer {
 		MoteParticle.register();
 		SensitiveRenderer.register();
 		ArtifactTooltip.register();
+		DepletedOpalModel.register();
 		MenuScreens.register(CraftingStations.FOUNDRY_MENU, FoundryScreen::new);
 		MenuScreens.register(CraftingStations.WORKBENCH_MENU, WorkbenchScreen::new);
+		MenuScreens.register(Ward.MENU, WardScreen::new);
 		MenuScreens.register(Izbornik.TABLE_MENU, ResearchTableScreen::new);
 		MenuScreens.register(Izbornik.BOOK_MENU, BookScreen::new);
 		BookScreen.registerFriendPortrait();

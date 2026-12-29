@@ -16,6 +16,7 @@ import net.minecraft.world.item.equipment.ArmorType;
 import net.minecraft.world.level.block.Block;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.OpalData;
 
 /**
  * The registered items: the 10 masters (Skript order) and the block item of Последний Очаг. A master is an own item of
@@ -81,7 +82,8 @@ public final class VeldarItems {
 	public static final Item SMALL_FOUNDRY = blockItem("small_foundry", VeldarBlocks.SMALL_FOUNDRY);
 	public static final Item MAGICAL_WORKBENCH = blockItem("magical_workbench", VeldarBlocks.MAGICAL_WORKBENCH);
 
-	public static final Item OPAL = register("opal", OpalItem::new, new Item.Properties().stacksTo(1));
+	public static final Item OPAL = register("opal", OpalItem::new,
+		new Item.Properties().stacksTo(16).component(VeldarComponents.OPAL, OpalData.CLEAN));
 	public static final Item SPOILED_OPAL = register("spoiled_opal", Item::new, new Item.Properties().stacksTo(1));
 	public static final Item OPAL_TONGS = register("opal_tongs", Item::new, new Item.Properties().durability(32));
 
@@ -90,6 +92,7 @@ public final class VeldarItems {
 	public static final Item CUT_ROCK_CRYSTAL = cutCrystal("cut_rock_crystal");
 	public static final Item CUT_MORION = cutCrystal("cut_morion");
 	public static final Item CUT_AMBER = cutCrystal("cut_amber");
+	public static final Item WARD = blockItem("ward", VeldarBlocks.WARD);
 	public static final Item CRYSTAL_CHARGER = blockItem("crystal_charger", VeldarBlocks.CRYSTAL_CHARGER);
 
 	private static Item cutCrystal(String path) {

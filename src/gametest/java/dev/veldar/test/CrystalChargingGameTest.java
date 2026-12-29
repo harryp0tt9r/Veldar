@@ -198,8 +198,10 @@ public final class CrystalChargingGameTest {
 			var player = connection.player();
 			player.setGameMode(GameType.SURVIVAL);
 			ManaService.set(player, 0);
-			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.OPAL));
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.OPAL, 16));
 			helper.assertTrue(use(player, helper.absolutePos(STATION)).consumesAction(), "clean Opal enters with zero ether");
+			helper.assertTrue(player.getMainHandItem().getCount() == 15
+				&& OpalData.fromItem(player.getMainHandItem()).equals(OpalData.CLEAN), "charging takes one core from the stack");
 			player.setItemInHand(InteractionHand.MAIN_HAND, partial.toItem());
 			helper.assertTrue(use(player, helper.absolutePos(other)).consumesAction(), "partly charged Opal enters with zero ether");
 			helper.assertTrue(player.getMainHandItem().isEmpty(), "one Opal is held by each charger");

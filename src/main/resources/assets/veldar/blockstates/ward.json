@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "part=base": {
+      "model": "veldar:block/ward_base"
+    },
+    "part=middle": {
+      "model": "veldar:block/ward_middle"
+    },
+    "part=eye": {
+      "model": "veldar:block/ward_eye"
+    }
+  }
+}

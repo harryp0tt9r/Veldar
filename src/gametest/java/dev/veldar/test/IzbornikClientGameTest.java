@@ -502,14 +502,7 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		bookClick(c, 324, 209);
 		expectEntry(c, 50, true);
 		shotUnobstructed(c, "crucible_large_notes");
-		var repairTitle = Component.translatable("veldar.izbornik.rite.diagram.repair");
-		for (int page = 0; page < 6 && !c.computeOnClient(mc -> {
-			var diagram = ((BookScreen) mc.gui.screen()).displayedDiagram();
-			return diagram != null && repairTitle.equals(diagram.title());
-		}); page++) {
-			bookClick(c, 324, 209);
-			expectEntry(c, 50, true);
-		}
+		openCrucibleDiagram(c, "repair");
 		check(c.computeOnClient(mc -> {
 			if (!(((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme)) return false;
 			var offerings = scheme.offerings().values();
@@ -520,6 +513,17 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 				&& offerings.stream().anyMatch(cell -> cell.choices().contains(Items.DIAMOND));
 		}), "the repair diagram shows both unit offerings, the large ring and eight ether");
 		shotUnobstructed(c, "crucible_repair_layout");
+		openCrucibleDiagram(c, "ward");
+		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
+			&& scheme.layout() == CrucibleLayout.LARGE && scheme.center().choices().contains(VeldarItems.VELADIUM_BLOCK)
+			&& scheme.result().choices().contains(VeldarItems.WARD) && scheme.offerings().size() == 9
+			&& scheme.etherCost() == 12 && scheme.minimumReserve() == 30
+			&& scheme.offerings().values().stream().allMatch(cell -> cell.count() == 1)
+			&& scheme.offerings().values().stream().filter(cell -> cell.choices().contains(VeldarItems.CUT_ROCK_CRYSTAL)).count() == 4
+			&& scheme.offerings().values().stream().filter(cell -> cell.choices().contains(VeldarItems.VELADIUM_INGOT)).count() == 4
+			&& scheme.offerings().values().stream().anyMatch(cell -> cell.choices().contains(VeldarItems.TEAR))),
+			"the large Ward rite shows all nine offerings, 12 Ether and a reserve of 30");
+		shotUnobstructed(c, "crucible_ward_layout");
 		c.runOnClient(mc -> mc.options.guiScale().set(2));
 		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
 		openFromMap(c, 51);
@@ -766,6 +770,19 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 			check(screen.mouseClicked(click, false), "clicked " + x + ", " + y);
 			screen.mouseReleased(click);
 		});
+	}
+
+	private static void openCrucibleDiagram(ClientGameTestContext c, String key) {
+		var title = Component.translatable("veldar.izbornik.rite.diagram." + key);
+		for (int page = 0; page < 6; page++) {
+			if (c.computeOnClient(mc -> {
+				var diagram = ((BookScreen) mc.gui.screen()).displayedDiagram();
+				return diagram != null && title.equals(diagram.title());
+			})) return;
+			bookClick(c, 324, 209);
+			expectEntry(c, 50, true);
+		}
+		throw new AssertionError("Crucible diagram missing: " + key);
 	}
 
 	private static void openCrucibleDiagram(ClientGameTestContext c, int variant, int etherCost, int manaPercent) {

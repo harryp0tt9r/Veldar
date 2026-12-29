@@ -1,0 +1,18 @@
+{
+  "primary": "veldar:veladium_block",
+  "offerings": [
+    "veldar:cut_rock_crystal",
+    "veldar:cut_rock_crystal",
+    "veldar:cut_rock_crystal",
+    "veldar:cut_rock_crystal",
+    "veldar:veladium_ingot",
+    "veldar:veladium_ingot",
+    "veldar:veladium_ingot",
+    "veldar:veladium_ingot",
+    "veldar:tear"
+  ],
+  "result": {"id": "veldar:ward"},
+  "layout": "large",
+  "ether_cost": 12,
+  "minimum_reserve": 30
+}

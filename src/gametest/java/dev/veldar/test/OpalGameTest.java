@@ -50,6 +50,12 @@ public final class OpalGameTest {
 		var opal = recipes.getRecipeFor(RecipeType.CRAFTING, cleanInput, level).orElseThrow().value().assemble(cleanInput);
 		helper.assertTrue(opal.is(VeldarItems.OPAL) && opal.getCount() == 1, "five cut kinds give one Opal");
 		helper.assertValueEqual(OpalData.fromItem(opal), OpalData.CLEAN, "the crafted Opal is clean and discharged");
+		var drained = OpalData.CLEAN.toItem();
+		var charged = OpalData.CLEAN.charged().toItem();
+		helper.assertValueEqual(opal.getMaxStackSize(), 16, "discharged Opals stack to sixteen");
+		helper.assertValueEqual(charged.getMaxStackSize(), 16, "charged Opals stack to sixteen");
+		helper.assertTrue(ItemStack.isSameItemSameComponents(opal, drained), "blank spent and crafted cores can stack");
+		helper.assertFalse(ItemStack.isSameItemSameComponents(opal, charged), "different charges cannot stack");
 		crystals.set(4, crystals.getFirst().copy());
 		var opalRecipe = recipes.byKey(ResourceKey.create(Registries.RECIPE, Veldar.id("opal"))).orElseThrow();
 		var shapeless = (net.minecraft.world.item.crafting.CraftingRecipe) opalRecipe.value();
@@ -187,7 +193,8 @@ public final class OpalGameTest {
 					if (player.getInventory().getItem(slot).is(VeldarItems.OPAL)) takenSlot = slot;
 				}
 				helper.assertTrue(takenSlot >= 0, "shift delivered the core to inventory");
-				menu.getSlot(looseSlot).set(player.getInventory().removeItem(takenSlot, 1));
+				var twoCores = player.getInventory().removeItem(takenSlot, 1).copyWithCount(2);
+				menu.getSlot(looseSlot).set(twoCores);
 				menu.broadcastChanges();
 				menu.setCarried(new ItemStack(Items.STICK));
 				menu.clicked(RESULT, 0, ContainerInput.PICKUP, player);
@@ -196,6 +203,9 @@ public final class OpalGameTest {
 				menu.setCarried(ItemStack.EMPTY);
 				menu.clicked(RESULT, 0, ContainerInput.PICKUP, player);
 				var assembled = menu.getCarried();
+				var remainingCore = menu.getSlot(looseSlot).getItem();
+				helper.assertTrue(remainingCore.getCount() == 1 && OpalData.fromItem(remainingCore).equals(named),
+					"socketing takes just one Opal from the stack");
 				helper.assertValueEqual(assembled.get(VeldarComponents.OPAL), named, "the second item receives the exact core");
 				helper.assertValueEqual(Artifacts.data(assembled).instance(), recipientId, "transfer preserves recipient identity");
 				helper.assertValueEqual(Artifacts.notches(assembled), recipientNotches, "transfer preserves recipient notches");
@@ -214,8 +224,8 @@ public final class OpalGameTest {
 					"both the stage III power and its compatible absorption node apply after promotion");
 				helper.assertValueEqual(registry.entry(master, recipientId).opal().orElseThrow(), named,
 					"promotion does not alter the Opal contents, name or charge");
-				helper.assertTrue(menu.getSlot(gearSlot).getItem().isEmpty() && menu.getSlot(looseSlot).getItem().isEmpty(),
-					"installation consumes both inputs and delivers the assembled gear");
+				helper.assertTrue(menu.getSlot(gearSlot).getItem().isEmpty(),
+					"installation delivers the assembled gear and clears its input slot");
 				helper.assertValueEqual(menu.getSlot(tongsSlot).getItem().getDamageValue(), 1, "one use for successful installation");
 				helper.assertValueEqual(ManaService.centi(player), 400, "insertion and removal cost no ether");
 			} finally {

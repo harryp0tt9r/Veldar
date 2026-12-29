@@ -7,6 +7,7 @@
 	"entrypoints": {
 		"main": ["dev.veldar.test.CrystalShardFixtures"],
 		"fabric-gametest": [
+			"dev.veldar.ward.WardGameTest",
 			"dev.veldar.sensitive.SensitiveSpawningGameTest",
 			"dev.veldar.sensitive.SensitiveLootGameTest",
 			"dev.veldar.sensitive.LostGameTest",
@@ -133,6 +134,7 @@
 			"dev.veldar.test.VeldarClientGameTest",
 			"dev.veldar.test.AbilityScreenClientGameTest",
 			"dev.veldar.test.RecallClientGameTest",
+			"dev.veldar.test.WardClientGameTest",
 			"dev.veldar.test.BindweedTargetClientGameTest",
 			"dev.veldar.serpent.TunnelClientGameTest",
 			"dev.veldar.test.CrucibleClientGameTest",

@@ -1,6 +1,8 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "veldar:item/opal"
+    "type": "minecraft:condition",
+    "property": "veldar:depleted_opal",
+    "on_true": {"type": "minecraft:model", "model": "veldar:item/opal_depleted"},
+    "on_false": {"type": "minecraft:model", "model": "veldar:item/opal"}
   }
 }

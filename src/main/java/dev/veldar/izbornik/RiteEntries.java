@@ -107,7 +107,25 @@ public final class RiteEntries {
 		var repair = new Diagram.Crucible(line("diagram.repair"), CrucibleLayout.LARGE, damaged, repairOfferings,
 			CrucibleRiteService.REPAIR_ETHER_COST, 0, Cell.EMPTY, List.of(line("diagram.repair_use"), line("diagram.repair_result")));
 		return new Entry(50, 3, VeldarItems.CRUCIBLE, line("50.title"), List.of(line("50.0"), line("50.1")),
-			List.of(10, 51, 52, 74), 0, -1, List.of(CraftEntries.pedestal(), small, large, repair));
+			List.of(10, 51, 52, 74), 0, -1, List.of(CraftEntries.pedestal(), small, large, repair, ward()));
+	}
+
+	private static Diagram.Crucible ward() {
+		var data = resource("small_crucible/ward");
+		var center = new Cell(item(data.get("primary").getAsString()), 1);
+		var result = new Cell(item(data.getAsJsonObject("result").get("id").getAsString()), 1);
+		var costs = data.getAsJsonArray("offerings");
+		var positions = CrucibleLayout.LARGE.pedestals();
+		// Show the crystals and ingots in opposite pairs, with the Tear on a free flank.
+		int[] order = {1, 4, 7, 10, 0, 3, 6, 9, 2, 5, 8, 11};
+		var offerings = new HashMap<BlockPos, Cell>();
+		for (int i = 0; i < costs.size(); i++) {
+			offerings.put(positions.get(order[i]), new Cell(item(costs.get(i).getAsString()), 1));
+		}
+		int ether = data.get("ether_cost").getAsInt();
+		int reserve = data.get("minimum_reserve").getAsInt();
+		return new Diagram.Crucible(line("diagram.ward"), CrucibleLayout.LARGE, center, offerings, ether, reserve,
+			result, List.of(line("diagram.ward_use"), line("diagram.symmetry")));
 	}
 
 	private static Map<BlockPos, Cell> oppositeOfferings(CrucibleLayout layout, Cell first, Cell second) {
