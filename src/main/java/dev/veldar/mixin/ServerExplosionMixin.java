@@ -1,5 +1,6 @@
 package dev.veldar.mixin;
 
+import java.util.List;
 import java.util.Map;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -9,7 +10,10 @@ import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -18,9 +22,16 @@ import net.minecraft.world.level.ServerExplosion;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.combat.Bulwark;
+import dev.veldar.shrine.ShrineTrials;
 
 @Mixin(ServerExplosion.class)
 public abstract class ServerExplosionMixin {
+	@Inject(method = "interactWithBlocks", at = @At("HEAD"))
+	private void veldar$preserveSealedShrineReward(List<BlockPos> blocks, CallbackInfo callback) {
+		ServerLevel level = ((ServerExplosion)(Object)this).level();
+		blocks.removeIf(pos -> ShrineTrials.protectReward(level.getBlockEntity(pos)));
+	}
+
 	@WrapOperation(method = "hurtEntities", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/entity/Entity;hurtServer(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)Z"))
 	private boolean veldar$captureInterception(Entity target, ServerLevel level, DamageSource source, float amount,

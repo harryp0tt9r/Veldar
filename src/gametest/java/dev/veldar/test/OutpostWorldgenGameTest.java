@@ -11,6 +11,7 @@ import dev.veldar.Veldar;
 import dev.veldar.outpost.OutpostStructure;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.RegistryAccess;
@@ -36,6 +37,7 @@ import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
@@ -168,6 +170,71 @@ public class OutpostWorldgenGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(structure = "veldar-test:outpost_placement")
+	public void watchCliffBlendsAcrossChunkBorders(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var registries = level.registryAccess();
+		var generator = (NoiseBasedChunkGenerator) WorldPresets.createNormalWorldDimensions(registries).overworld();
+		var noise = randomState(registries);
+		var worldHeight = LevelHeightAccessor.create(-64, 384);
+		var candidate = new ChunkPos(10, 32);
+		var chunk = new ProtoChunk(candidate, UpgradeData.EMPTY, worldHeight, PalettedContainerFactory.create(registries), null);
+		var generation = generator.createState(registries.lookupOrThrow(Registries.STRUCTURE_SET), noise, SEED);
+		generator.createStructures(registries, generation, level.structureManager(), chunk, level.getStructureTemplateManager(), Level.OVERWORLD);
+		var watch = registries.getOrThrow(VARIANTS.get(2).key()).value();
+		var start = chunk.getAllStarts().get(watch);
+		helper.assertTrue(start != null && start.isValid(), "The seed 42043 watch remains available at chunk 10,32");
+		var context = StructurePieceSerializationContext.fromLevel(level);
+		var reloaded = StructureStart.loadStaticStart(context, start.createTag(context, candidate), SEED);
+		var piece = onlyPiece(helper, reloaded);
+		var footprint = piece.template().getBoundingBox(piece.placeSettings(), piece.templatePosition());
+		helper.assertValueEqual(footprint, new BoundingBox(157, 67, 511, 181, 91, 531), "Original watch footprint");
+		var origin = helper.absolutePos(new BlockPos(6, 8, 6));
+		int dx = origin.getX() - footprint.minX();
+		int dy = origin.getY() - footprint.minY();
+		int dz = origin.getZ() - footprint.minZ();
+		piece.move(dx, dy, dz);
+		for (int x = footprint.minX() - 3; x <= footprint.maxX() + 3; x++) {
+			for (int z = footprint.minZ() - 3; z <= footprint.maxZ() + 3; z++) {
+				int y = generator.getFirstOccupiedHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, worldHeight, noise);
+				var pos = new BlockPos(x + dx, y + dy, z + dz);
+				level.setBlock(pos, Blocks.GRASS_BLOCK.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+				for (int depth = 1; depth <= 3; depth++) {
+					level.setBlock(pos.below(depth), Blocks.DIRT.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+				}
+			}
+		}
+		var tests = new HashMap<BlockPos, Integer>();
+		for (int x = 157; x <= 168; x++) {
+			var edge = new BlockPos(x + dx, origin.getY(), 532 + dz);
+			int original = groundHeight(helper, edge);
+			helper.assertValueEqual(original, origin.getY() - 1, "Original two-block ledge at seed 42043 X=" + x);
+			tests.put(edge, groundHeight(helper, edge.south(2)));
+		}
+		placeInChunks(helper, generator, reloaded, piece.getBoundingBox());
+		for (var edge : tests.keySet()) {
+			int previous = groundHeight(helper, edge.north());
+			helper.assertValueEqual(previous, origin.getY() + 1, "Watch apron surface at the edge");
+			for (int step = 0; step < 3; step++) {
+				var pos = edge.south(step);
+				int surface = groundHeight(helper, pos);
+				helper.assertTrue(Math.abs(surface - previous) <= 1, "One-block approach step at " + pos);
+				previous = surface;
+			}
+			helper.assertValueEqual(previous, tests.get(edge), "The natural slope meets the unchanged outer ring");
+		}
+		helper.succeed();
+	}
+
+	private static int groundHeight(GameTestHelper helper, BlockPos center) {
+		var level = helper.getLevel();
+		for (int dy = 4; dy >= -5; dy--) {
+			var pos = center.offset(0, dy, 0);
+			if (level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP)) return pos.getY();
+		}
+		return Integer.MIN_VALUE;
+	}
+
 	@GameTest
 	public void terrainAndDimensionRejectInvalidStarts(GameTestHelper helper) {
 		var level = helper.getLevel();
@@ -247,22 +314,40 @@ public class OutpostWorldgenGameTest {
 	private static void placeInFixture(GameTestHelper helper, FlatLevelSource generator, StructureStart start) {
 		var piece = onlyPiece(helper, start);
 		var origin = helper.absolutePos(new BlockPos(1, 4, 1));
-		var box = piece.getBoundingBox();
+		var box = piece.template().getBoundingBox(piece.placeSettings(), piece.templatePosition());
 		piece.move(origin.getX() - box.minX(), origin.getY() - box.minY(), origin.getZ() - box.minZ());
-		box = piece.getBoundingBox();
+		box = piece.template().getBoundingBox(piece.placeSettings(), piece.templatePosition());
 		var level = helper.getLevel();
 		var shallowGap = origin.offset(2, -1, 2);
 		for (var pos : BlockPos.betweenClosed(box.minX(), box.minY() - 1, box.minZ(), box.maxX(), box.minY() - 1, box.maxZ())) {
 			if (!pos.equals(shallowGap)) level.setBlock(pos, Blocks.STONE.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
 		}
 		level.setBlock(shallowGap.below(2), Blocks.STONE.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
-		for (int x = Math.floorDiv(box.minX(), 16); x <= Math.floorDiv(box.maxX(), 16); x++) {
-			for (int z = Math.floorDiv(box.minZ(), 16); z <= Math.floorDiv(box.maxZ(), 16); z++) {
-				var chunk = new ChunkPos(x, z);
-				var bounds = new BoundingBox(chunk.getMinBlockX(), box.minY() - 3, chunk.getMinBlockZ(),
-					chunk.getMaxBlockX(), box.maxY(), chunk.getMaxBlockZ());
-				start.placeInChunk(level, level.structureManager(), generator, RandomSource.create(SEED), bounds, chunk);
-			}
+		var shoreCap = origin.offset(-1, 1, 4);
+		var caveCap = shoreCap.south(2);
+		var foundationEdge = origin.south(10);
+		var openShore = shoreCap.south(4);
+		for (var cap : List.of(shoreCap, caveCap, foundationEdge)) {
+			level.setBlock(cap, Blocks.GRASS_BLOCK.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+			level.setBlock(cap.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+			level.setBlock(cap.below(3), Blocks.STONE.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+		}
+		level.setBlock(shoreCap.below(2), Blocks.WATER.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+		level.setBlock(foundationEdge.below(2), Blocks.WATER.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+		level.setBlock(openShore.below(6), Blocks.DIRT.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+		for (int depth = 2; depth < 6; depth++) {
+			level.setBlock(openShore.below(depth), Blocks.WATER.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+		}
+
+		placeInChunks(helper, generator, start, piece.getBoundingBox());
+		for (var cap : List.of(shoreCap, foundationEdge)) {
+			helper.assertTrue(level.getBlockState(cap.below()).is(Blocks.DIRT)
+				&& level.getBlockState(cap.below(2)).is(Blocks.DIRT), "Shoreline cap connects to solid ground at " + cap);
+		}
+		helper.assertTrue(level.getBlockState(caveCap.below()).isAir(), "Grading preserves a neighboring dry cave");
+		for (int depth = 0; depth < 6; depth++) {
+			helper.assertTrue(level.getBlockState(openShore.below(depth)).is(Blocks.DIRT),
+				"The open-water transition has no gaps above the shore floor");
 		}
 
 		helper.assertTrue(level.getBlockState(shallowGap).is(Blocks.DIRT)
@@ -286,6 +371,19 @@ public class OutpostWorldgenGameTest {
 		}
 		helper.assertValueEqual(beds, 6, "Chunk clipping and rotation preserve the six real beds");
 		helper.assertValueEqual(lockers, 6, "Chunk clipping and rotation preserve all six inventories");
+	}
+
+	private static void placeInChunks(GameTestHelper helper, ChunkGenerator generator,
+			StructureStart start, BoundingBox box) {
+		var level = helper.getLevel();
+		for (int x = Math.floorDiv(box.minX(), 16); x <= Math.floorDiv(box.maxX(), 16); x++) {
+			for (int z = Math.floorDiv(box.minZ(), 16); z <= Math.floorDiv(box.maxZ(), 16); z++) {
+				var chunk = new ChunkPos(x, z);
+				var bounds = new BoundingBox(chunk.getMinBlockX(), box.minY() - 6, chunk.getMinBlockZ(),
+					chunk.getMaxBlockX(), box.maxY() + 4, chunk.getMaxBlockZ());
+				start.placeInChunk(level, level.structureManager(), generator, RandomSource.create(SEED), bounds, chunk);
+			}
+		}
 	}
 
 	private static Map<BlockPos, Cell> snapshot(RegistryAccess registries, CompoundTag saved) {

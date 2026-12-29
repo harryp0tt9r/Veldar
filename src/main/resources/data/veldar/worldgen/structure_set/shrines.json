@@ -1,0 +1,15 @@
+{
+  "structures": [
+    { "structure": "veldar:shrine/arena", "weight": 1 },
+    { "structure": "veldar:shrine/cave", "weight": 1 },
+    { "structure": "veldar:shrine/tower", "weight": 1 },
+    { "structure": "veldar:shrine/water", "weight": 1 }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 38,
+    "separation": 22,
+    "salt": 830271,
+    "exclusion_zone": { "other_set": "veldar:outposts", "chunk_count": 8 }
+  }
+}

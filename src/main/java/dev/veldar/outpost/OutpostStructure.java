@@ -36,10 +36,10 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 
 import dev.veldar.Veldar;
+import dev.veldar.worldgen.TerrainTransition;
 
 public final class OutpostStructure extends Structure {
 	public static final int MAX_RELIEF = 4;
-	private static final int NO_DRY_SURFACE = Integer.MIN_VALUE;
 	private static final MapCodec<OutpostStructure> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
 		settingsCodec(instance),
 		Identifier.CODEC.fieldOf("template").forGetter(OutpostStructure::templateId),
@@ -101,7 +101,7 @@ public final class OutpostStructure extends Structure {
 		var settings = OutpostPiece.settings(rotation, pivot);
 		BoundingBox footprint = template.getBoundingBox(settings, origin);
 		BlockPos approach = StructureTemplate.transform(entrance, Mirror.NONE, rotation, pivot).offset(origin);
-		OptionalInt elevation = dryElevation(context, footprint, center, approach, rotation.rotate(Direction.EAST));
+		OptionalInt elevation = dryElevation(context, footprint, center);
 		if (elevation.isEmpty()) {
 			return Optional.empty();
 		}
@@ -111,19 +111,22 @@ public final class OutpostStructure extends Structure {
 				|| context.heightAccessor().isOutsideBuildHeight(foundation + size.getY() - 1)) {
 			return Optional.empty();
 		}
+		var transition = TerrainTransition.plan(footprint, ground, (x, z) -> drySurface(context, x, z));
+		if (transition.isEmpty() || !isWalkableApproach(context, footprint, approach, rotation, ground, transition.get())) {
+			return Optional.empty();
+		}
 		BlockPos position = origin.atY(foundation);
 		return Optional.of(new GenerationStub(center.atY(ground), pieces -> pieces.addPiece(
-			new OutpostPiece(context.structureTemplateManager(), templateId, settings, position))));
+			new OutpostPiece(context.structureTemplateManager(), templateId, settings, position, transition.get()))));
 	}
 
-	private static OptionalInt dryElevation(GenerationContext context, BoundingBox footprint, BlockPos center,
-			BlockPos approach, Direction acrossPath) {
+	private static OptionalInt dryElevation(GenerationContext context, BoundingBox footprint, BlockPos center) {
 		int minX = footprint.minX() - 1;
 		int maxX = footprint.maxX() + 1;
 		int minZ = footprint.minZ() - 1;
 		int maxZ = footprint.maxZ() + 1;
 		int low = drySurface(context, center.getX(), center.getZ());
-		if (low == NO_DRY_SURFACE) {
+		if (low == TerrainTransition.NO_DRY_SURFACE) {
 			return OptionalInt.empty();
 		}
 		int high = low;
@@ -131,7 +134,7 @@ public final class OutpostStructure extends Structure {
 		for (int x : new int[] {minX, maxX}) {
 			for (int z : new int[] {minZ, maxZ}) {
 				int surface = drySurface(context, x, z);
-				if (surface == NO_DRY_SURFACE) {
+				if (surface == TerrainTransition.NO_DRY_SURFACE) {
 					return OptionalInt.empty();
 				}
 				low = Math.min(low, surface);
@@ -155,8 +158,7 @@ public final class OutpostStructure extends Structure {
 			}
 		}
 		int ground = low + (high - low) / 2;
-		if (!isAllowedBiome(context, footprint, ground)
-				|| !isWalkableApproach(surfaces, minX, minZ, approach, acrossPath, ground)) {
+		if (!isAllowedBiome(context, footprint, ground)) {
 			return OptionalInt.empty();
 		}
 		// The one-block apron must also be dry so water cannot flow into a lowered edge.
@@ -173,21 +175,31 @@ public final class OutpostStructure extends Structure {
 	private static int drySurface(GenerationContext context, int x, int z) {
 		int surface = surface(context, x, z, Heightmap.Types.WORLD_SURFACE_WG);
 		int floor = surface(context, x, z, Heightmap.Types.OCEAN_FLOOR_WG);
-		return surface == floor ? surface : NO_DRY_SURFACE;
+		return surface == floor ? surface : TerrainTransition.NO_DRY_SURFACE;
 	}
 
 	private static int surface(GenerationContext context, int x, int z, Heightmap.Types type) {
 		return context.chunkGenerator().getFirstOccupiedHeight(x, z, type, context.heightAccessor(), context.randomState());
 	}
 
-	private static boolean isWalkableApproach(int[][] surfaces, int minX, int minZ, BlockPos approach,
-			Direction acrossPath, int ground) {
-		for (int step = -1; step <= 1; step++) {
-			int x = approach.getX() + acrossPath.getStepX() * step - minX;
-			int z = approach.getZ() + acrossPath.getStepZ() * step - minZ;
-			if (x >= 0 && x < surfaces.length && z >= 0 && z < surfaces[x].length
-					&& Math.abs(surfaces[x][z] - ground) <= 1) {
-				return true;
+	private static boolean isWalkableApproach(GenerationContext context, BoundingBox footprint, BlockPos approach,
+			Rotation rotation, int grade, TerrainTransition transition) {
+		Direction across = rotation.rotate(Direction.EAST);
+		Direction outward = rotation.rotate(Direction.SOUTH);
+		for (int width = -1; width <= 1; width++) {
+			BlockPos start = approach.relative(across, width);
+			int previous = grade;
+			for (int step = 0; step < 3; step++) {
+				BlockPos pos = start.relative(outward, step);
+				int surface = transition.heightAt(footprint, grade, pos.getX(), pos.getZ(),
+					(x, z) -> drySurface(context, x, z));
+				if (surface == TerrainTransition.NO_DRY_SURFACE || Math.abs(previous - surface) > 1) {
+					break;
+				}
+				if (step == 2) {
+					return true;
+				}
+				previous = surface;
 			}
 		}
 		return false;

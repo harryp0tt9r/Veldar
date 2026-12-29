@@ -48,6 +48,8 @@ import dev.veldar.izbornik.Izbornik;
 import dev.veldar.izbornik.Knowledge;
 import dev.veldar.mana.ManaService;
 import dev.veldar.outpost.OutpostStructure;
+import dev.veldar.shrine.ShrineTrials;
+import dev.veldar.shrine.ShrineStructure;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryHooks;
@@ -207,6 +209,8 @@ public class Veldar implements ModInitializer {
 		// The signs row's server side (what hangs on the player, told to his own client) and the Ether rites: the first one, in
 		// the «кострище» (a click on a campfire, the hold, the light pillar)
 		SignService.init();
+		ShrineTrials.init();
+		ShrineStructure.init();
 		RiteService.init();
 		// The Hearth's break gate (its own phase ahead of the default one) and the drop of its item
 		HearthService.init();

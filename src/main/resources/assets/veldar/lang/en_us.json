@@ -1,4 +1,11 @@
 {
+	"item.veldar.master_imprint": "Оттиск мастера",
+	"tooltip.veldar.master_imprint.master": "Мастер: %s",
+	"block.veldar.shrine_starter": "Камень испытания",
+	"block.veldar.shrine_shutter": "Привод затвора",
+	"sign.veldar.shrine_started": "Испытание началось",
+	"sign.veldar.shrine_reward": "Оттиск заслужен",
+	"sign.veldar.shrine_wait": "Испытание недоступно",
 	"menu.veldar.accessories": "Аксессуары",
 	"menu.veldar.accessories.expand": "Показать аксессуары",
 	"menu.veldar.accessories.collapse": "Скрыть аксессуары",
