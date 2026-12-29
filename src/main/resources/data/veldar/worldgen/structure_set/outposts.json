@@ -1,0 +1,15 @@
+{
+	"structures": [
+		{"structure": "veldar:outpost/stable", "weight": 1},
+		{"structure": "veldar:outpost/watch_stable", "weight": 1},
+		{"structure": "veldar:outpost/watch", "weight": 1},
+		{"structure": "veldar:outpost/courtyard", "weight": 1},
+		{"structure": "veldar:outpost/courtyard_stable", "weight": 1}
+	],
+	"placement": {
+		"type": "minecraft:random_spread",
+		"spacing": 24,
+		"separation": 10,
+		"salt": 820562
+	}
+}

@@ -1,0 +1,7 @@
+{
+    DataVersion: 5023,
+    size: [40, 32, 40],
+    data: [{pos: [0, 0, 0], state: "minecraft:air"}],
+    entities: [],
+    palette: ["minecraft:air"]
+}

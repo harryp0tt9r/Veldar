@@ -1,0 +1,12 @@
+{
+	"type": "veldar:outpost",
+	"biomes": "#veldar:has_structure/outpost",
+	"step": "top_layer_modification",
+	"spawn_overrides": {},
+	"template": "veldar:outpost/stable",
+	"entrance": [
+		13,
+		0,
+		29
+	]
+}

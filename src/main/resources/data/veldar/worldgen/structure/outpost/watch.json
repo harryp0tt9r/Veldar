@@ -1,0 +1,12 @@
+{
+	"type": "veldar:outpost",
+	"biomes": "#veldar:has_structure/outpost",
+	"step": "top_layer_modification",
+	"spawn_overrides": {},
+	"template": "veldar:outpost/watch",
+	"entrance": [
+		7,
+		0,
+		25
+	]
+}

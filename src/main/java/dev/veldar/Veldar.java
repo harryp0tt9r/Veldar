@@ -47,6 +47,7 @@ import dev.veldar.izbornik.GuardSign;
 import dev.veldar.izbornik.Izbornik;
 import dev.veldar.izbornik.Knowledge;
 import dev.veldar.mana.ManaService;
+import dev.veldar.outpost.OutpostStructure;
 import dev.veldar.master.MasterService;
 import dev.veldar.master.Masters;
 import dev.veldar.memory.MemoryHooks;
@@ -104,6 +105,7 @@ public class Veldar implements ModInitializer {
 		VeldarItems.init();
 		CrystalKind.init();
 		CrystalWorldgen.init();
+		OutpostStructure.init();
 		CrystalLoot.init();
 		CrucibleBlockEntities.init();
 		CraftingStations.init();
