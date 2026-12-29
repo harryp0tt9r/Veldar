@@ -8,7 +8,6 @@ import java.util.Optional;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
@@ -735,8 +734,7 @@ public class WideDigGameTest {
 	}
 
 	/**
-	 * Wear is the vanilla one, one for each block: the master shovel is unbreakable, so it takes none; with that taken off the stack, the
-	 * swing wears it by nine (the broken block and the eight, each through destroyBlock), not by anything the power adds.
+	 * Each block applies one point of vanilla wear. One wide swing cuts nine blocks.
 	 */
 	@GameTest
 	public void everyBlockWearsTheShovelByOneAsVanillaDoes(GameTestHelper helper) {
@@ -746,15 +744,6 @@ public class WideDigGameTest {
 			try {
 				scene.cube(2, 2, 2, 3, 3, 3, Blocks.DIRT);
 				ItemStack shovel = p.getMainHandItem();
-				face(p, scene.abs(3, 3, 3), Direction.WEST);
-				p.gameMode.destroyBlock(scene.abs(3, 3, 3));
-				run(p);
-				helper.assertValueEqual(shovel.getDamageValue(), 0, Component.literal("the master shovel is unbreakable: no wear"));
-				shovel.remove(DataComponents.UNBREAKABLE);
-				helper.assertTrue(shovel.isDamageableItem(), "damageable once the mark is off");
-				scene.cube(2, 2, 2, 3, 3, 3, Blocks.DIRT);
-				ManaService.fill(p);
-				WideDig.forget(p);
 				face(p, scene.abs(3, 3, 3), Direction.WEST);
 				p.gameMode.destroyBlock(scene.abs(3, 3, 3));
 				run(p);

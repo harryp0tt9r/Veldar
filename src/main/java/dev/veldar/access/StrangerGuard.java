@@ -112,7 +112,7 @@ public final class StrangerGuard {
 
 	/**
 	 * Every worn master that does not answer to the player goes into a free slot of the inventory, or drops at the feet
-	 * when there is none, and a dropped master never despawns. Never Inventory.add, and nothing else is moved to make
+	 * when there is none. Never Inventory.add, and nothing else is moved to make
 	 * room: in creative Inventory.add deletes what does not fit, and so does the pickup of a creative player whose
 	 * inventory is full. So a master dropped by a creative player is meant for someone else (keeper). True when
 	 * something moved.
@@ -132,10 +132,8 @@ public final class StrangerGuard {
 				inventory.setItem(free, worn);
 			} else {
 				UUID keeper = player.hasInfiniteMaterials() ? keeper(player, worn, result) : null;
-				dropAtFeet(player, worn).ifPresent(item -> {
-					item.setUnlimitedLifetime();
-					if (keeper != null) item.setTarget(keeper);
-				});
+				if (keeper == null) dropAtFeet(player, worn);
+				else dropAtFeet(player, worn).ifPresent(item -> item.setTarget(keeper));
 			}
 			Cues.play(player, Cues.Cue.REFUSE);
 			moved = true;

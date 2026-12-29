@@ -97,8 +97,17 @@ public final class RiteEntries {
 			result, List.of());
 		var large = new Diagram.Crucible(line("diagram.large"), CrucibleLayout.LARGE, center, largeOfferings, ether, reserve,
 			result, List.of(line("diagram.stabilizers"), line("diagram.run"), line("diagram.symmetry"), line("diagram.return_shards")));
+		var masters = java.util.stream.Stream.of(VeldarItems.IRON_HEART, VeldarItems.NIGHT_HAG, VeldarItems.STORM_PETREL,
+			VeldarItems.STARFALL, VeldarItems.DRY_WIND, VeldarItems.SNAKE_TONGUE, VeldarItems.GREAT_SERPENT,
+			VeldarItems.WINDFALL, VeldarItems.EARTH_RUMBLE, VeldarItems.LODESTAR)
+			.filter(master -> master.getDefaultInstance().isDamageableItem()).toList();
+		var damaged = new Cell(masters, 1, line("diagram.repair_item"));
+		var repairOfferings = oppositeOfferings(CrucibleLayout.LARGE, new Cell(VeldarItems.VELADIUM_INGOT, 1),
+			new Cell(Items.DIAMOND, 1));
+		var repair = new Diagram.Crucible(line("diagram.repair"), CrucibleLayout.LARGE, damaged, repairOfferings,
+			CrucibleRiteService.REPAIR_ETHER_COST, 0, Cell.EMPTY, List.of(line("diagram.repair_use"), line("diagram.repair_result")));
 		return new Entry(50, 3, VeldarItems.CRUCIBLE, line("50.title"), List.of(line("50.0"), line("50.1")),
-			List.of(10, 51, 52, 74), 0, -1, List.of(CraftEntries.pedestal(), small, large));
+			List.of(10, 51, 52, 74), 0, -1, List.of(CraftEntries.pedestal(), small, large, repair));
 	}
 
 	private static Map<BlockPos, Cell> oppositeOfferings(CrucibleLayout layout, Cell first, Cell second) {

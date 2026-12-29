@@ -58,9 +58,12 @@ public final class InfoCommands {
 
 	// A master by id: what the registry knows; sockets, memory and notches are on the stack, wherever it is
 	private static int byId(CommandContext<CommandSourceStack> ctx, MasterDef def) {
-		MasterEntry entry = MasterRegistry.get(ctx.getSource().getServer()).entry(def.id());
+		MasterRegistry registry = MasterRegistry.get(ctx.getSource().getServer());
+		MasterEntry entry = registry.entry(def.id());
+		boolean lost = entry != null && registry.isLost(def.id(), entry.instance());
+		String kind = entry == null ? CommandTexts.KIND_UNISSUED : lost ? CommandTexts.KIND_LOST : CommandTexts.KIND_MASTER;
 		List<Component> lines = new ArrayList<>();
-		lines.add(line(CommandTexts.INFO_KIND, Component.translatable(entry == null ? CommandTexts.KIND_UNISSUED : CommandTexts.KIND_MASTER)));
+		lines.add(line(CommandTexts.INFO_KIND, Component.translatable(kind)));
 		lines.add(line(CommandTexts.INFO_IDS, def.id().toString(), def.legacyId()));
 		if (entry != null) {
 			lines.add(stage(entry.stage()));
@@ -160,7 +163,9 @@ public final class InfoCommands {
 			for (MasterEntry entry : entries) {
 				Component name = Texts.master(def.id());
 				if (entries.size() > 1) name = name.copy().append(" (" + entry.instance() + ")");
-				lines.add(issuedLine(name, entry));
+				lines.add(registry.isLost(def.id(), entry.instance())
+					? Component.translatable(CommandTexts.INSTANCE_LOST, Texts.master(def.id()), entry.instance().toString())
+					: issuedLine(name, entry));
 			}
 		}
 		registry.instances().stream().map(MasterRegistry.Instance::master).distinct()

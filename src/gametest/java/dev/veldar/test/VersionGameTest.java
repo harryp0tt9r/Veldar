@@ -91,7 +91,7 @@ public class VersionGameTest {
 
 		int[] completed = {0};
 		int accepted = VersionCheck.accepted();
-		String previousProtocol = Veldar.version() + "+protocol.25";
+		String previousProtocol = Veldar.version() + "+protocol.26";
 		VersionCheck.reply(previousProtocol, reason -> reasons.add(reason.getString()), () -> completed[0]++);
 		helper.assertValueEqual(reasons, List.of("Версия мода «Наследие Велдаров» не совпадает: на сервере " + VersionCheck.protocolVersion()
 			+ ", у вас " + previousProtocol + ". Поставьте версию сервера."), Component.literal("an older protocol of the same release version is refused"));

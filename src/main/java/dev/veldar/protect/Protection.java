@@ -1,22 +1,32 @@
 package dev.veldar.protect;
 
+import java.util.function.Predicate;
+
 import org.jspecify.annotations.Nullable;
 
+import com.mojang.serialization.Codec;
+
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.item.v1.EnchantmentEvents;
 import net.fabricmc.fabric.api.util.TriState;
 
+import dev.veldar.Veldar;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.item.LodestarItem;
 import dev.veldar.item.MasterBowItem;
 import dev.veldar.item.MasterItem;
 import dev.veldar.item.VeldarItems;
+import dev.veldar.master.MasterService;
+import dev.veldar.mixin.ItemEntityAccessor;
 
 /**
  * What the protections cover. Pure functions of the stack, identical on client and server (components are synced),
@@ -24,6 +34,11 @@ import dev.veldar.item.VeldarItems;
  */
 public final class Protection {
 	private static final int FAKE_ITEM_AGE = 5999;
+	private static final int UNLIMITED_AGE = -32768;
+	private static final AttachmentType<Boolean> ADMIN_DROP = AttachmentRegistry.create(
+		Veldar.id("admin_obelisk_drop"), builder -> builder.persistent(Codec.BOOL));
+	private static final AttachmentType<Boolean> GIVE_PREVIEW = AttachmentRegistry.create(
+		Veldar.id("give_preview"), builder -> builder.persistent(Codec.BOOL));
 
 	private Protection() {
 	}
@@ -44,25 +59,21 @@ public final class Protection {
 		return stack.is(VeldarItems.LAST_HEARTH);
 	}
 
-	/**
-	 * A stack (a shulker box item) whose container contents hold a protected stack, at any depth. Such a box keeps what
-	 * it carries only if it never despawns and is rescued from the void like the master itself.
-	 */
+	/** A container item with a protected stack at any depth, for crafting and other consumption checks. */
 	public static boolean holdsProtected(ItemStack stack) {
-		return carried(stack) != null;
+		return carried(stack, Protection::isProtected) != null;
 	}
 
-	// The first protected stack inside a container item (any depth), or null
-	public static @Nullable ItemStack carried(ItemStack stack) {
+	private static @Nullable ItemStack carried(ItemStack stack, Predicate<ItemStack> matches) {
 		ItemContainerContents contents = stack.get(DataComponents.CONTAINER);
 		if (contents == null) return null;
 		return contents.nonEmptyItemCopyStream()
-			.map(inner -> isProtected(inner) ? inner : carried(inner))
+			.map(inner -> matches.test(inner) ? inner : carried(inner, matches))
 			.filter(found -> found != null)
 			.findFirst().orElse(null);
 	}
 
-	/** A stack the loss protections (no despawn, no damage, void rescue) cover: protected itself or carrying one. */
+	/** Directly or indirectly contains a stack protected from modification and consumption. */
 	public static boolean needsKeeping(ItemStack stack) {
 		return isProtected(stack) || holdsProtected(stack);
 	}
@@ -88,17 +99,48 @@ public final class Protection {
 		return null;
 	}
 
-	/**
-	 * A dropped protected stack never despawns and takes no damage (P7, P10); fire, lava, cactus, explosions and
-	 * lightning are kept off by the item's DAMAGE_RESISTANT already. Idempotent: ENTITY_LOAD fires for every new item
-	 * entity and again for every one loaded with its chunk. False for any other stack, and for the copy a vanilla /give
-	 * shows at the receiver's feet (makeFakeItem: never picked up, one tick to live), which must go as usual.
-	 */
+	/** The unique Hearth retains world-loss protection, including when nested in a legacy container item. */
+	public static @Nullable ItemStack carriedHearth(ItemStack stack) {
+		return stack.is(VeldarItems.LAST_HEARTH) ? stack : carried(stack, inner -> inner.is(VeldarItems.LAST_HEARTH));
+	}
+
+	public static void protectAdminDrop(ItemEntity item) {
+		item.setAttached(ADMIN_DROP, true);
+		protect(item);
+	}
+
 	public static boolean protect(ItemEntity item) {
-		if (!needsKeeping(item.getItem()) || isFake(item)) return false;
-		item.setUnlimitedLifetime();
-		item.setPermanentlyInvulnerable(true);
-		return true;
+		if (isFake(item)) return false;
+		if (item.hasAttached(ADMIN_DROP) || carriedHearth(item.getItem()) != null) {
+			item.setUnlimitedLifetime();
+			item.setPermanentlyInvulnerable(true);
+			return true;
+		}
+		// 0.7.5 wrote both flags into the entity when it contained a master.
+		if (item.getAge() == UNLIMITED_AGE && item.isPermanentlyInvulnerable() && needsKeeping(item.getItem())) {
+			((ItemEntityAccessor) item).veldar$setAge(0);
+			item.setPermanentlyInvulnerable(false);
+		}
+		return false;
+	}
+
+	public static void markGivePreview(ItemEntity item) {
+		if (!item.level().isClientSide() && needsKeeping(item.getItem())) item.setAttached(GIVE_PREVIEW, true);
+	}
+
+	/** Despawn and the void remove the container and everything it holds. Damage lets vanilla drop its contents. */
+	public static void recordLostDrop(ItemEntity item, boolean includeContents) {
+		if (!(item.level() instanceof ServerLevel level)) return;
+		// The vanilla /give animation can discard a display copy while the real item is in the inventory.
+		if (item.hasAttached(GIVE_PREVIEW)) return;
+		recordLostStack(level, item.getItem(), includeContents);
+	}
+
+	private static void recordLostStack(ServerLevel level, ItemStack stack, boolean includeContents) {
+		MasterService.markLost(level.getServer(), stack);
+		if (!includeContents) return;
+		ItemContainerContents contents = stack.get(DataComponents.CONTAINER);
+		if (contents != null) contents.nonEmptyItemCopyStream().forEach(inner -> recordLostStack(level, inner, true));
 	}
 
 	// ItemEntity.makeFakeItem sets the age to 5999 and the pickup delay to never; a real drop starts at age 0

@@ -263,6 +263,16 @@ public class RegistryGameTest {
 				Component.literal("the new owner can use the old stack"));
 			helper.assertValueEqual(AccessService.check(next.id(), second.stack(), registry), AccessResult.GRANTED, Component.literal("new owner"));
 			helper.assertValueEqual(AccessService.check(owner.id(), second.stack(), registry), AccessResult.DENIED, Component.literal("old owner"));
+			helper.assertTrue(registry.markLost(def.id(), d2.instance()), "the second issuance is lost");
+			helper.assertValueEqual(AccessService.check(next.id(), first.stack(), registry), AccessResult.INVALID,
+				"the retired stack cannot borrow access from a lost primary");
+
+			MasterService.Issued third = MasterService.reissue(server, def, next);
+			helper.assertValueEqual(AccessService.check(next.id(), third.stack(), registry), AccessResult.GRANTED, "the fresh issuance grants access");
+			helper.assertValueEqual(AccessService.check(next.id(), second.stack(), registry), AccessResult.INVALID,
+				"the lost stack cannot borrow access from a later issuance");
+			MasterViewPayload view = TestUtil.streamRoundTrip(MasterViewPayload.STREAM_CODEC, MasterViewPayload.of(registry));
+			helper.assertFalse(view.exact(def.id(), d2.instance()).grants(next.id()), "the client also sees the older lost issuance");
 		}, "dry_wind");
 		helper.succeed();
 	}

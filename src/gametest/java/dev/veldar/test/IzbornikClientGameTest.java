@@ -20,6 +20,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
@@ -501,6 +502,24 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		bookClick(c, 324, 209);
 		expectEntry(c, 50, true);
 		shotUnobstructed(c, "crucible_large_notes");
+		var repairTitle = Component.translatable("veldar.izbornik.rite.diagram.repair");
+		for (int page = 0; page < 6 && !c.computeOnClient(mc -> {
+			var diagram = ((BookScreen) mc.gui.screen()).displayedDiagram();
+			return diagram != null && repairTitle.equals(diagram.title());
+		}); page++) {
+			bookClick(c, 324, 209);
+			expectEntry(c, 50, true);
+		}
+		check(c.computeOnClient(mc -> {
+			if (!(((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme)) return false;
+			var offerings = scheme.offerings().values();
+			return scheme.layout() == CrucibleLayout.LARGE && scheme.etherCost() == 8 && scheme.minimumReserve() == 0
+				&& scheme.center().choices().contains(VeldarItems.SNAKE_TONGUE) && offerings.size() == 2
+				&& offerings.stream().allMatch(cell -> cell.count() == 1)
+				&& offerings.stream().anyMatch(cell -> cell.choices().contains(VeldarItems.VELADIUM_INGOT))
+				&& offerings.stream().anyMatch(cell -> cell.choices().contains(Items.DIAMOND));
+		}), "the repair diagram shows both unit offerings, the large ring and eight ether");
+		shotUnobstructed(c, "crucible_repair_layout");
 		c.runOnClient(mc -> mc.options.guiScale().set(2));
 		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
 		openFromMap(c, 51);

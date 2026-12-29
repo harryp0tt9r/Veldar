@@ -9,7 +9,6 @@ import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
@@ -727,8 +726,7 @@ public class TrenchGameTest {
 	}
 
 	/**
-	 * The wear is the vanilla one, once per use: 8 on a damageable shovel (the master shovel is unbreakable, so it takes none), the same
-	 * for a trench that stopped short.
+	 * The press applies eight points of wear whether the trench finishes or stops early. Each mined block adds one point.
 	 */
 	@GameTest(skyAccess = true)
 	public void theShovelWearsByEightOncePerUse(GameTestHelper helper) {
@@ -740,9 +738,10 @@ public class TrenchGameTest {
 				ItemStack shovel = d.player.getMainHandItem();
 				d.stand(scene, 1, 3, 3, 3, 2, 3);
 				d.press(helper);
+				helper.assertValueEqual(shovel.getDamageValue(), 8, "eight for the first press");
 				d.run(12);
-				helper.assertValueEqual(shovel.getDamageValue(), 0, Component.literal("an unbreakable master shovel takes no wear, not for the press and not for the 32 blocks"));
-				shovel.remove(DataComponents.UNBREAKABLE);
+				helper.assertValueEqual(shovel.getDamageValue(), 8 + 32, "the complete trench wears the shovel for all 32 blocks");
+				int worn = shovel.getDamageValue();
 				CooldownService.resetAll(d.player);
 				// A second field further on, stone in column 3: the press wears it by 8 at once, whatever the trench will be
 				for (int x = 3; x <= 10; x++) {
@@ -753,9 +752,9 @@ public class TrenchGameTest {
 				}
 				scene.set(5, 2, 3, Blocks.STONE);
 				d.press(helper);
-				helper.assertValueEqual(shovel.getDamageValue(), 8, Component.literal("eight for the use, at the press"));
+				helper.assertValueEqual(shovel.getDamageValue(), worn + 8, Component.literal("eight for the use, at the press"));
 				d.run(12);
-				helper.assertValueEqual(shovel.getDamageValue(), 8 + 8, Component.literal("and the vanilla wear of the 8 blocks cut (two columns): destroyBlock's, not the power's"));
+				helper.assertValueEqual(shovel.getDamageValue(), worn + 8 + 8, Component.literal("and the vanilla wear of the 8 blocks cut (two columns): destroyBlock's, not the power's"));
 			} finally {
 				d.close();
 				scene.close();

@@ -100,6 +100,18 @@ public final class MasterService {
 	private MasterService() {
 	}
 
+	/** Records an original stack lost to durability, despawn or destruction in the world. */
+	public static void markLost(MinecraftServer server, ItemStack stack) {
+		ArtifactData data = Artifacts.data(stack);
+		if (stack.getCount() != 1 || data == null || data.master().isEmpty()
+				|| data.isLegacyMasterPreview() || data.schema() > ArtifactSchema.CURRENT) return;
+		MasterRegistry registry = MasterRegistry.get(server);
+		Identifier master = data.master().orElseThrow();
+		if (AccessService.originalMasterEntry(stack, data, registry) != null && registry.markLost(master, data.instance())) {
+			Veldar.LOGGER.info("[Veldar] утрачена вещь {} ({})", master, data.instance());
+		}
+	}
+
 	public static void init() {
 		ServerPlayerEvents.JOIN.register(MasterService::onJoin);
 	}

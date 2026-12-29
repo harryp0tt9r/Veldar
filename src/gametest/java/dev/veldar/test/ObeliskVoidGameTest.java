@@ -29,7 +29,6 @@ import eu.pb4.graves.GravesApi;
 import eu.pb4.graves.grave.Grave;
 
 import dev.veldar.grave.LastGround;
-import dev.veldar.protect.VoidRescue;
 
 /**
  * A death in the void stands the obelisk on ground (0.2.7 run 2, docs/MASTER_POWERS.md «Что появляется»): the last solid ground is
@@ -323,21 +322,16 @@ public class ObeliskVoidGameTest {
 
 	// ----- The second net
 
-	/** VoidRescue stays: a master stack that falls out of the world as an item is brought back to the world's spawn. */
 	@GameTest
-	public void aFallingMasterStackIsStillBroughtBack(GameTestHelper helper) {
-		MinecraftServer server = helper.getLevel().getServer();
+	public void aFallingMasterDropIsLost(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
-			ServerLevel level = server.overworld();
+			ServerLevel level = helper.getLevel();
 			ItemStack master = TestUtil.master(helper, "windfall", TestUtil.player());
 			ItemEntity item = new ItemEntity(level, 0.5, level.getMinY() - 100, 0.5, master);
 			level.addFreshEntity(item);
 			try {
 				item.tick();
-				helper.assertFalse(item.isRemoved(), "the stack is not discarded");
-				Vec3 target = VoidRescue.target(server);
-				helper.assertTrue(item.getY() > level.getMinY() && Math.abs(item.getX() - target.x) < 1.5 && Math.abs(item.getZ() - target.z) < 1.5,
-					"it is at the world's respawn point: " + item.position() + " for " + target);
+				helper.assertTrue(item.isRemoved(), "a loose master in the void is lost");
 			} finally {
 				item.discard();
 			}

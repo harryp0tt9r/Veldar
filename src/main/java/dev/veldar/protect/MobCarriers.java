@@ -16,8 +16,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import dev.veldar.Veldar;
 
 /**
- * Mobs may pick up masters (A51, as in Skript), and a mob that holds or wears a protected stack keeps it safe: it never
- * despawns and the slot drops for sure. Vanilla does this for Mob.equipItemIfPossible (zombies, skeletons, piglins) and
+ * Mobs may pick up masters (A51, as in Skript), and a mob that holds or wears a protected stack keeps it safe: it stays
+ * while holding the stack and the slot drops for sure. Vanilla does this for Mob.equipItemIfPossible (zombies, skeletons, piglins) and
  * nothing more: a fox or a dolphin sets the sure drop but may despawn, a stack put on by a command or a dispenser in a
  * pre-set slot keeps the low default chance, and the death drop of equipment needs the doMobLoot rule and (for every
  * mob but monsters) an adult. So: any protected stack in a mob's slot makes it persistent with a sure drop for that
@@ -55,8 +55,8 @@ public final class MobCarriers {
 	}
 
 	/**
-	 * Drops every protected stack the mob still carries, in its slots and its inventory, where it stands; the drops are
-	 * protected item entities (and come back from the void). Vanilla's own death drop has cleared what it dropped, so
+	 * Drops every protected stack the mob still carries, in its slots and its inventory, where it stands.
+	 * Vanilla's own death drop has cleared what it dropped, so
 	 * nothing drops twice. Returns how many stacks dropped.
 	 */
 	public static int dropProtected(Mob mob, ServerLevel level) {

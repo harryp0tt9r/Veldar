@@ -7,7 +7,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.util.Unit;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -119,13 +118,8 @@ public final class VeldarItems {
 			|| stack.is(VELADIUM_LEGGINGS) || stack.is(VELADIUM_BOOTS);
 	}
 
-	/**
-	 * What every master has by default: one per stack, unbreakable, immune to fire, lava, explosions, lightning and
-	 * cactus (instead of netherite's fireResistant), no rarity of its own.
-	 */
 	private static Item.Properties master() {
-		return new Item.Properties().stacksTo(1).component(DataComponents.UNBREAKABLE, Unit.INSTANCE)
-			.delayedComponent(DataComponents.DAMAGE_RESISTANT, regs -> new DamageResistant(regs.getOrThrow(VeldarTags.ARTIFACT_IMMUNE)));
+		return new Item.Properties().stacksTo(1);
 	}
 
 	private static Item armor(String path, ArmorType type) {

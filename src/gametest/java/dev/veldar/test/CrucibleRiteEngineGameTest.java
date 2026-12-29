@@ -1899,6 +1899,102 @@ public final class CrucibleRiteEngineGameTest {
 		helper.succeed();
 	}
 
+	@GameTest
+	public void repairFullyRestoresOriginalWithoutAlteringItsComponents(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "snake_tongue", 0, 1)) {
+				var master = TestUtil.id("snake_tongue");
+				var registry = TestUtil.registry(helper);
+				registry.setStage(master, 3);
+				var tuning = TestUtil.id("adder_second_snake");
+				registry.addTuning(master, tuning);
+				var core = new OpalData(OpalData.typeOfMaster(master), List.of(tuning), 40,
+					Optional.of(Component.literal("Family Opal")));
+				helper.assertTrue(registry.changeOpal(master, scene.entry(), Optional.of(core)), "install named Opal");
+				var ally = scene.addHelpers(1).getLast();
+				ItemStack stack = scene.crucible.getItem();
+				dev.veldar.access.Reconciler.reconcile(stack, scene.owner, registry);
+				var entry = scene.entry();
+				stack.set(DataComponents.CUSTOM_NAME, Component.literal("Named bow"));
+				stack.set(DataComponents.LORE, new net.minecraft.world.item.component.ItemLore(List.of(Component.literal("Old story"))));
+				Artifacts.addNotch(stack, new dev.veldar.artifact.Notch("repair_fixture", List.of(), 0, Optional.empty(), true));
+				stack.setDamageValue(237);
+				var repaired = stack.copy();
+				repaired.setDamageValue(0);
+				ManaService.set(scene.owner, 800);
+				ManaService.set(ally, 1800);
+				scene.prepareRepair();
+				scene.setStabilizers(0);
+				var flawRolls = new AtomicInteger();
+				CrucibleRiteService.setFlawRollForTest(helper.getLevel(), scene.crucible.getBlockPos(), flawRolls::getAndIncrement);
+
+				CrucibleTestUtil.click(helper, ally, CENTRE);
+				helper.assertTrue(scene.inactive(), "granted access does not permit repair");
+				helper.assertValueEqual(ManaService.centi(ally), 1800, "granted user pays nothing");
+				scene.clickTuning();
+				helper.assertValueEqual(scene.state().claims().size(), 13, "repair claims the centre and the twelve pedestals");
+				helper.assertValueEqual(ManaService.centi(scene.owner), 800, "payment is deferred");
+				scene.tick(CrucibleRiteService.DURATION_TICKS * 2);
+				helper.assertTrue(scene.inactive(), "repair completes and releases claims");
+				helper.assertTrue(scene.crucible.getItem() == stack && ItemStack.matches(stack, repaired),
+					"only damage changes on the original stack");
+				helper.assertTrue(ItemStack.matches(CrucibleTestUtil.freshCrucible(helper, scene.crucible).getItem(), repaired),
+					"the repaired stack and its components survive storage and reload");
+				helper.assertValueEqual(scene.entry(), entry, "registry preserves the original, stage, charge and tuning");
+				helper.assertValueEqual(flawRolls.get(), 0, "repair cannot spoil an Opal");
+				helper.assertValueEqual(ManaService.centi(ally), 1800, "helper balance is untouched");
+				helper.assertValueEqual(ManaService.centi(scene.owner), 0, "owner alone pays eight ether");
+				helper.assertTrue(scene.pedestals.stream().allMatch(at -> at.getItem().isEmpty()), "both offerings are consumed exactly once");
+				helper.assertValueEqual(scene.awards, 0, "repair grants no reserve");
+			}
+		}, "snake_tongue");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void invalidOrInterruptedRepairLeavesWearAndResourcesIntact(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Scene scene = new Scene(helper, "iron_heart", 0, 1)) {
+				scene.prepareRepair();
+				scene.clickTuning();
+				scene.assertUnchanged(1800);
+				ItemStack stack = scene.crucible.getItem();
+				stack.setDamageValue(19);
+				scene.setSidePedestals(false);
+				scene.clickTuning();
+				scene.assertUnchanged(1800);
+				scene.setSidePedestals(true);
+				var gift = scene.pedestals.getFirst();
+				ItemStack oneIngot = gift.getItem().copy();
+				CrucibleTestUtil.loadLegacyStack(gift, TestUtil.regs(helper), oneIngot.copyWithCount(2));
+				scene.clickTuning();
+				helper.assertTrue(scene.inactive(), "two ingots on one legacy pedestal cannot pay for repair");
+				helper.assertValueEqual(gift.getItem().getCount(), 2, "invalid offering is untouched");
+				CrucibleTestUtil.loadLegacyStack(gift, TestUtil.regs(helper), oneIngot);
+				ManaService.set(scene.owner, 799);
+				scene.clickTuning();
+				scene.assertUnchanged(799);
+
+				ManaService.set(scene.owner, 800);
+				scene.clickTuning();
+				helper.assertFalse(scene.inactive(), "the full ring and current balance are valid");
+				ManaService.set(scene.owner, 799);
+				scene.tick(CrucibleRiteService.DURATION_TICKS);
+				scene.assertUnchanged(799);
+				helper.assertValueEqual(stack.getDamageValue(), 19, "insufficient ether at completion retains all wear");
+
+				ManaService.set(scene.owner, 800);
+				scene.clickTuning();
+				helper.assertFalse(scene.inactive(), "repair can be retried");
+				helper.assertTrue(scene.crucible.recall(scene.owner, stack.copy()) == stack, "Recall transfers the original stack");
+				scene.assertUnchanged(800);
+				helper.assertTrue(scene.crucible.getItem().isEmpty(), "Recall leaves no copy on the crucible");
+				helper.assertValueEqual(stack.getDamageValue(), 19, "Recall interruption retains all wear");
+			}
+		}, "iron_heart");
+		helper.succeed();
+	}
+
 	private static void setCrouching(ServerPlayer player, boolean crouching) {
 		player.connection.handlePlayerInput(new net.minecraft.network.protocol.game.ServerboundPlayerInputPacket(
 			new net.minecraft.world.entity.player.Input(false, false, false, false, false, crouching, false)));
@@ -2171,6 +2267,20 @@ public final class CrucibleRiteEngineGameTest {
 				}
 			}
 			helper.assertValueEqual(pedestals.size(), selector.isEmpty() ? 11 : 12, "exact number of tuning gifts");
+		}
+
+		private void prepareRepair() {
+			setCrouching(owner, false);
+			for (var pedestal : pedestals) pedestal.takeItem();
+			pedestals.clear();
+			var offsets = CrucibleLayout.LARGE.pedestals();
+			var offerings = List.of(VeldarItems.VELADIUM_INGOT, Items.DIAMOND);
+			for (int i = 0; i < offerings.size(); i++) {
+				var pos = centre.offset(offsets.get(i));
+				owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(offerings.get(i)));
+				helper.assertTrue(CrucibleTestUtil.click(helper, owner, pos).consumesAction(), "place one repair offering");
+				pedestals.add(CrucibleTestUtil.pedestal(helper, pos));
+			}
 		}
 
 		private void clickTuning() {

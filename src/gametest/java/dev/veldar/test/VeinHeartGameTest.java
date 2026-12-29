@@ -79,7 +79,6 @@ public class VeinHeartGameTest {
 			FakePlayer p = miner(helper, GameType.SURVIVAL);
 			try {
 				List<BlockPos> row = scene.line(0, 2, 3, Direction.EAST, 12, Blocks.IRON_ORE);
-				p.getMainHandItem().remove(DataComponents.UNBREAKABLE);
 				helper.assertTrue(p.gameMode.destroyBlock(row.getFirst()), "the pickaxe breaks the first");
 				helper.assertValueEqual(BlockBreaker.jobsOf(p).size(), 1, "one active vein");
 				List<Integer> left = new ArrayList<>();

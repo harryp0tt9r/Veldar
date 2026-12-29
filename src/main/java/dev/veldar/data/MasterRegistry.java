@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -14,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -40,12 +43,20 @@ public final class MasterRegistry extends SavedData {
 	// «очнулась»: after an owner change the master has to recognise the new hand again (A47)
 	public static final int OWNER_CHANGE_STAGE = 1;
 
+	public record Lost(Identifier master, UUID instance) {
+		static final Codec<Lost> CODEC = RecordCodecBuilder.create(i -> i.group(
+			Identifier.CODEC.fieldOf("master").forGetter(Lost::master),
+			UUIDUtil.CODEC.fieldOf("instance").forGetter(Lost::instance)
+		).apply(i, Lost::new));
+	}
+
 	public static final Codec<MasterRegistry> CODEC = RecordCodecBuilder.create(i -> i.group(
 		// Always written (a default would be left out); read as 1 when absent
 		Codec.INT.optionalFieldOf("v").forGetter(r -> Optional.of(FORMAT)),
 		Codec.unboundedMap(Identifier.CODEC, MasterEntry.CODEC).optionalFieldOf("masters", Map.of()).forGetter(r -> r.entries),
 		Codec.unboundedMap(Identifier.CODEC, MasterEntry.CODEC.listOf()).optionalFieldOf("additional", Map.of())
-			.forGetter(r -> r.additional)
+			.forGetter(r -> r.additional),
+		Lost.CODEC.listOf().optionalFieldOf("lost", List.of()).forGetter(r -> List.copyOf(r.lost))
 	).apply(i, MasterRegistry::new));
 
 	public static final SavedDataType<MasterRegistry> TYPE = new SavedDataType<>(Veldar.id("masters"), MasterRegistry::new, CODEC, null);
@@ -63,6 +74,7 @@ public final class MasterRegistry extends SavedData {
 	// Masters order first, then unknown ids sorted; replaced as a whole on every change
 	private Map<Identifier, MasterEntry> entries = Map.of();
 	private Map<Identifier, List<MasterEntry>> additional = Map.of();
+	private final Set<Lost> lost = new LinkedHashSet<>();
 
 	public record Instance(Identifier master, MasterEntry entry) {
 	}
@@ -73,7 +85,8 @@ public final class MasterRegistry extends SavedData {
 	}
 
 	private MasterRegistry(Optional<Integer> format, Map<Identifier, MasterEntry> decoded,
-			Map<Identifier, List<MasterEntry>> additional) {
+			Map<Identifier, List<MasterEntry>> additional, List<Lost> lost) {
+		this.lost.addAll(lost);
 		boolean legacy = format.orElse(1) < FORMAT;
 		Map<Identifier, MasterEntry> primary = new LinkedHashMap<>();
 		decoded.forEach((id, entry) -> primary.put(id, legacy ? entry.migrateOpal(id) : entry));
@@ -151,7 +164,7 @@ public final class MasterRegistry extends SavedData {
 
 	public @Nullable MasterEntry transfer(Identifier id, UUID instance, UUID from, Grant to) {
 		MasterEntry e = entry(id, instance);
-		if (e == null || !e.isOwner(from) || from.equals(to.id())) return null;
+		if (e == null || !e.isOwner(from) || from.equals(to.id()) || isLost(id, instance)) return null;
 		List<Grant> allowed = e.allowed().stream().filter(g -> !g.id().equals(from) && !g.id().equals(to.id())).toList();
 		MasterEntry next = new MasterEntry(instance, Optional.of(to), allowed, e.stage(), e.peak(), e.tuning(),
 			e.revision() + 1, e.issuedTick(), Optional.of(to), e.opal());
@@ -235,10 +248,27 @@ public final class MasterRegistry extends SavedData {
 		return changeOpal(id, e, Optional.of(next)) ? Change.CHANGED : Change.UNCHANGED;
 	}
 
+	public Set<Lost> lostInstances() {
+		return Collections.unmodifiableSet(lost);
+	}
+
+	public boolean isLost(Identifier master, UUID instance) {
+		return lost.contains(new Lost(master, instance));
+	}
+
+	/** Records the confirmed destruction of the original and clears its installed Opal. */
+	public boolean markLost(Identifier master, UUID instance) {
+		MasterEntry live = entry(master, instance);
+		if (live == null || !lost.add(new Lost(master, instance))) return false;
+		putInstance(master, live.withOpal(Optional.empty(), live.revision() + 1));
+		changed();
+		return true;
+	}
+
 	/** Compare the live issuance before changing its socket. Called only after checking the recipient of the result. */
 	public boolean changeOpal(Identifier id, MasterEntry expected, Optional<OpalData> next) {
 		MasterEntry live = entry(id, expected.instance());
-		if (live == null || live.revision() != expected.revision() || live.opal().equals(next)) return false;
+		if (live == null || live.revision() != expected.revision() || live.opal().equals(next) || isLost(id, live.instance())) return false;
 		putInstance(id, live.withOpal(next, live.revision() + 1));
 		changed();
 		return true;

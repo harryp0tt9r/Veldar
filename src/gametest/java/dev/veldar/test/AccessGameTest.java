@@ -326,7 +326,7 @@ public class AccessGameTest {
 			Reconciler.refreshInventory(swept);
 			helper.assertTrue(swept.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && slotOf(swept, hag) >= 0, "inventory refresh moved it");
 
-			// A full inventory in survival: dropped at the feet, and it never despawns (ItemEntity.INFINITE_LIFETIME)
+			// A full inventory in survival drops the master at the feet with the ordinary lifetime.
 			FakePlayer full = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
 			for (int i = 0; i < 36; i++) full.getInventory().setItem(i, new ItemStack(Items.DIRT));
 			ItemStack heart = TestUtil.master(helper, "iron_heart", owner.nameAndId());
@@ -335,7 +335,8 @@ public class AccessGameTest {
 			helper.assertTrue(full.getItemBySlot(EquipmentSlot.CHEST).isEmpty(), "survival: chest empty");
 			List<ItemEntity> dropped = TestUtil.itemsNear(helper, new BlockPos(2, 1, 2), 3).stream().filter(e -> sameUuid(e.getItem(), heart)).toList();
 			helper.assertValueEqual(dropped.size(), 1, Component.literal("survival: one dropped chestplate"));
-			helper.assertValueEqual(dropped.getFirst().getAge(), -32768, Component.literal("survival: the drop never despawns"));
+			helper.assertValueEqual(dropped.getFirst().getAge(), 0, "survival: ordinary drop lifetime");
+			helper.assertFalse(dropped.getFirst().isPermanentlyInvulnerable(), "survival: the drop can be lost");
 			assertRefused(helper, full, "survival: drop notice");
 			dropped.forEach(ItemEntity::discard);
 
@@ -355,13 +356,15 @@ public class AccessGameTest {
 			// Once the pickup delay is over (fake players are not ticked, so their touch is called here): the wearer's
 			// touch leaves the drop alone, the owner's takes it
 			ItemEntity drop = creativeDrop.getFirst();
+			helper.assertValueEqual(drop.getAge(), 0, "creative: ordinary drop lifetime");
+			helper.assertFalse(drop.isPermanentlyInvulnerable(), "creative: the drop can be lost");
 			drop.setNoPickUpDelay();
 			drop.playerTouch(creative);
 			helper.assertTrue(drop.isAlive() && drop.getItem().getCount() == 1, "creative: the wearer's pickup does not delete the drop");
 			helper.assertTrue(creative.getInventory().getItem(35).is(Items.STONE), "creative: the inventory is unchanged");
 			drop.playerTouch(owner);
 			helper.assertTrue(drop.isRemoved() && slotOf(owner, heart) >= 0, "creative: the owner picks the chestplate up");
-			// A blank has no owner: nobody picks it up, it waits for an admin and never despawns
+			// A blank has no owner. The creative protection still blocks both players from picking it up.
 			creative.setItemSlot(EquipmentSlot.FEET, new ItemStack(TestUtil.def("starfall").item()));
 			helper.assertTrue(StrangerGuard.enforceWorn(creative), "creative blank: moved");
 			List<ItemEntity> blankDrop = TestUtil.itemsNear(helper, new BlockPos(2, 1, 2), 3).stream()
@@ -371,7 +374,8 @@ public class AccessGameTest {
 			blankDrop.getFirst().playerTouch(creative);
 			blankDrop.getFirst().playerTouch(owner);
 			helper.assertTrue(blankDrop.getFirst().isAlive(), "creative blank: no one picks it up");
-			helper.assertValueEqual(blankDrop.getFirst().getAge(), -32768, Component.literal("creative blank: the drop never despawns"));
+			helper.assertValueEqual(blankDrop.getFirst().getAge(), 0, "creative blank: ordinary drop lifetime");
+			helper.assertFalse(blankDrop.getFirst().isPermanentlyInvulnerable(), "creative blank: the drop can be lost");
 			assertRefused(helper, creative, "creative blank: drop notice");
 			blankDrop.forEach(ItemEntity::discard);
 		}, "night_hag", "storm_petrel", "iron_heart");

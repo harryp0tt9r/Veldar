@@ -17,7 +17,7 @@ public final class VeldarTags {
 	// Damage a dropped master or Hearth item ignores: fire, lava, explosions, lightning, cactus
 	public static final TagKey<DamageType> ARTIFACT_IMMUNE = TagKey.create(Registries.DAMAGE_TYPE, Veldar.id("artifact_immune"));
 
-	// Repair material of the masters' metal: empty, since masters are unbreakable and netherite must not repair them
+	// Repair material of the masters' metal: empty, since masters are repaired at the large Crucible
 	public static final TagKey<Item> REPAIRS_MASTER = TagKey.create(Registries.ITEM, Veldar.id("repairs_master"));
 	public static final TagKey<Item> REPAIRS_VELADIUM = TagKey.create(Registries.ITEM, Veldar.id("repairs_veladium"));
 

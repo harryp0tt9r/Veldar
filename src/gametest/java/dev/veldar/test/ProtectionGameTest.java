@@ -102,6 +102,7 @@ import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.access.AccessResult;
 import dev.veldar.access.AccessService;
+import dev.veldar.access.Reconciler;
 import dev.veldar.artifact.VeldarSeason;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
@@ -127,10 +128,9 @@ import dev.veldar.text.Cues.Cue;
 public class ProtectionGameTest {
 	private static final int INFINITE_AGE = -32768;
 
-	// Lava, fire and cactus cells, an explosion and lightning: the masters and a bow with a master id survive (the bow
-	// burns by its item, so only the invulnerability keeps it), a plain diamond sword in the same cell is destroyed
+	// The Hearth survives lava, fire, cactus, explosions and lightning. Master drops and ordinary drops can be destroyed.
 	@GameTest(maxTicks = 80)
-	public void droppedSurvives(GameTestHelper helper) {
+	public void onlyTheHearthSurvivesHazards(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		// Row z=1: three lava pits in stone; row z=4: fire on netherrack; row z=6: cacti on sand
 		for (int x = 0; x <= 6; x++) {
@@ -152,24 +152,24 @@ public class ProtectionGameTest {
 		try {
 			for (int z : new int[] {1, 4, 6}) {
 				double y = z == 6 ? 2.3 : 1.2;
-				survivors.add(drop(helper, master(helper, "dry_wind"), 1.5, y, z + 0.5));
+				survivors.add(drop(helper, new ItemStack(VeldarItems.LAST_HEARTH), 1.5, y, z + 0.5));
 				controls.add(drop(helper, new ItemStack(Items.DIAMOND_SWORD), 3.5, y, z + 0.5));
-				survivors.add(drop(helper, onVanilla(Items.BOW, "snake_tongue"), 5.5, y, z + 0.5));
+				controls.add(drop(helper, master(helper, "snake_tongue"), 5.5, y, z + 0.5));
 			}
 			// An explosion high above the rows (radius 3, no block damage)
-			survivors.add(drop(helper, master(helper, "great_serpent"), 6.0, 6.0, 6.5));
-			survivors.add(drop(helper, onVanilla(Items.BOW, "snake_tongue"), 6.5, 6.0, 7.0));
+			survivors.add(drop(helper, new ItemStack(VeldarItems.LAST_HEARTH), 6.0, 6.0, 6.5));
+			controls.add(drop(helper, onVanilla(Items.BOW, "snake_tongue"), 6.5, 6.0, 7.0));
 			controls.add(drop(helper, new ItemStack(Items.DIAMOND_PICKAXE), 7.0, 6.0, 6.5));
 			Vec3 blast = helper.absoluteVec(new Vec3(6.5, 6.0, 6.5));
 			level.explode(null, blast.x, blast.y, blast.z, 1.5F, Level.ExplosionInteraction.NONE);
 			// Lightning, as the bolt's damage source
-			ItemEntity struck = drop(helper, master(helper, "windfall"), 6.5, 3.0, 3.5);
-			ItemEntity struckPlain = drop(helper, new ItemStack(Items.DIAMOND_AXE), 6.5, 3.0, 2.5);
+			ItemEntity struck = drop(helper, new ItemStack(VeldarItems.LAST_HEARTH), 6.5, 3.0, 3.5);
+			ItemEntity struckMaster = drop(helper, master(helper, "windfall"), 6.5, 3.0, 2.5);
 			survivors.add(struck);
-			controls.add(struckPlain);
-			helper.assertFalse(struck.hurtServer(level, level.damageSources().lightningBolt(), 50F), "lightning hurt a master");
-			struckPlain.hurtServer(level, level.damageSources().lightningBolt(), 50F);
-			helper.assertTrue(struck.isAlive() && struckPlain.isRemoved(), "lightning: the master stays, the plain axe is gone");
+			controls.add(struckMaster);
+			helper.assertFalse(struck.hurtServer(level, level.damageSources().lightningBolt(), 50F), "lightning hurt the Hearth");
+			struckMaster.hurtServer(level, level.damageSources().lightningBolt(), 50F);
+			helper.assertTrue(struck.isAlive() && struckMaster.isRemoved(), "lightning: the Hearth stays, the master axe is gone");
 		} catch (Throwable t) {
 			survivors.forEach(Entity::discard);
 			controls.forEach(Entity::discard);
@@ -193,111 +193,126 @@ public class ProtectionGameTest {
 		});
 	}
 
-	// Never despawns, takes no damage, and keeps both through a save and a second load event; plain stacks age as before
 	@GameTest
-	public void neverDespawns(GameTestHelper helper) throws ReflectiveOperationException {
+	public void hearthAndAdministrativeDropsKeepTheirProtection(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		List<ItemEntity> spawned = new ArrayList<>();
-		try {
-			for (ItemStack probe : protectedProbes(helper)) {
-				String what = TestUtil.describe(probe);
-				ItemEntity item = drop(helper, probe, 2.5, 1, 2.5);
-				spawned.add(item);
-				helper.assertTrue(item.getAge() == INFINITE_AGE && item.isPermanentlyInvulnerable(), "protected on spawn: " + what);
-				// A chunk load fires ENTITY_LOAD again: nothing changes
-				ServerEntityEvents.ENTITY_LOAD.invoker().onLoad(item, level);
-				helper.assertTrue(item.getAge() == INFINITE_AGE && item.isPermanentlyInvulnerable(), "idempotent: " + what);
-				helper.assertFalse(item.hurtServer(level, level.damageSources().generic(), 1000F), "generic damage hurt " + what);
+		for (ItemStack probe : List.of(new ItemStack(VeldarItems.LAST_HEARTH), box(box(new ItemStack(VeldarItems.LAST_HEARTH))),
+				master(helper, "dry_wind"))) {
+			ItemEntity item = drop(helper, probe, 2.5, 1, 2.5);
+			try {
+				if (probe.is(VeldarItems.DRY_WIND)) Protection.protectAdminDrop(item);
+				helper.assertTrue(item.getAge() == INFINITE_AGE && item.isPermanentlyInvulnerable(), "protected on spawn: " + probe);
+				helper.assertFalse(item.hurtServer(level, level.damageSources().generic(), 1000F), "generic damage hurt " + probe);
 				item.tick();
-				helper.assertTrue(item.isAlive() && item.getAge() == INFINITE_AGE, "a tick ages " + what);
-				TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, TestUtil.regs(helper));
-				item.saveWithoutId(out);
-				ItemEntity loaded = new ItemEntity(EntityTypes.ITEM, level);
-				loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, TestUtil.regs(helper), out.buildResult()));
-				helper.assertTrue(loaded.getAge() == INFINITE_AGE && loaded.isPermanentlyInvulnerable(), "saved and loaded: " + what);
+				helper.assertTrue(item.isAlive() && item.getAge() == INFINITE_AGE, "a benign tick: " + probe);
+				ItemEntity loaded = reloadDrop(helper, item);
+				ServerEntityEvents.ENTITY_LOAD.invoker().onLoad(loaded, level);
+				helper.assertTrue(loaded.getAge() == INFINITE_AGE && loaded.isPermanentlyInvulnerable(), "protected after reload: " + probe);
+			} finally {
+				item.discard();
 			}
-			// Controls: a plain stack and a player artifact age, are hurt and despawn at 6000 ticks
-			ItemEntity plain = drop(helper, new ItemStack(Items.NETHERITE_SWORD), 2.5, 1, 2.5);
-			ItemEntity framed = drop(helper, TestUtil.framed(helper, Items.DIAMOND_SWORD, TestUtil.player()), 2.5, 1, 2.5);
-			spawned.add(plain);
-			spawned.add(framed);
-			for (ItemEntity item : List.of(plain, framed)) {
-				helper.assertTrue(item.getAge() == 0 && !item.isPermanentlyInvulnerable(), "an ordinary item: " + item.getItem());
-			}
-			Field age = ItemEntity.class.getDeclaredField("age");
-			age.setAccessible(true);
-			age.setInt(plain, 5999);
-			plain.tick();
-			helper.assertTrue(plain.isRemoved(), "control: a plain item despawns at 6000 ticks");
-			helper.assertTrue(framed.hurtServer(level, level.damageSources().generic(), 1000F) && framed.isRemoved(), "control: a player artifact is destroyed");
-		} finally {
-			spawned.forEach(Entity::discard);
 		}
 		helper.succeed();
 	}
 
-	/**
-	 * 0.2.14: a shulker box ITEM that holds a master (genuine of its owner, an older stack of a reissued master, an unissued
-	 * master, a master id on a vanilla item, a blank master item, a master two boxes deep) never despawns and takes no damage
-	 * either, and keeps both through a save and a second load event. Boxes with nothing, a plain sword or a player
-	 * artifact age, are hurt and despawn as before.
-	 */
 	@GameTest
-	public void shulkerItemWithMasterNeverDespawns(GameTestHelper helper) throws ReflectiveOperationException {
+	public void masterDropsAndContainersAgeIncludingLegacyDrops(GameTestHelper helper) throws ReflectiveOperationException {
 		ServerLevel level = helper.getLevel();
-		MinecraftServer server = level.getServer();
-		MasterDef def = TestUtil.def("dry_wind");
-		List<ItemEntity> spawned = new ArrayList<>();
 		Field age = ItemEntity.class.getDeclaredField("age");
 		age.setAccessible(true);
-		try {
-			TestUtil.withMasters(helper, () -> {
-				MasterRegistry registry = TestUtil.registry(helper);
-				registry.restore(def.id(), null);
-				registry.restore(TestUtil.id("great_serpent"), null);
-				NameAndId owner = TestUtil.player();
-				ItemStack genuine = MasterService.issue(server, def, owner).orElseThrow().stack();
-				ItemStack stale = MasterService.issue(server, TestUtil.def("great_serpent"), owner).orElseThrow().stack();
-				MasterService.reissue(server, TestUtil.def("great_serpent"), TestUtil.player());
-				helper.assertValueEqual(AccessService.check(owner.id(), stale, registry), AccessResult.DENIED, Component.literal("the former owner lost access"));
-				ItemStack deep = box(box(master(helper, "night_hag")));
-				List<ItemStack> keepers = List.of(box(genuine), box(stale), box(master(helper, "windfall")), box(onVanilla(Items.STICK, "not_in_table")),
-					box(new ItemStack(VeldarItems.WINDFALL)), box(new ItemStack(Items.NETHERITE_SWORD), master(helper, "iron_heart")), deep);
-				for (ItemStack keeper : keepers) {
-					helper.assertTrue(Protection.holdsProtected(keeper) && !Protection.isProtected(keeper), "holds a protected stack: " + keeper);
-					ItemEntity item = drop(helper, keeper, 2.5, 1, 2.5);
-					spawned.add(item);
-					helper.assertTrue(item.getAge() == INFINITE_AGE && item.isPermanentlyInvulnerable(), "protected on spawn: " + keeper);
-					ServerEntityEvents.ENTITY_LOAD.invoker().onLoad(item, level);
-					helper.assertTrue(item.getAge() == INFINITE_AGE && item.isPermanentlyInvulnerable(), "idempotent: " + keeper);
-					helper.assertFalse(item.hurtServer(level, level.damageSources().generic(), 1000F), "generic damage hurt " + keeper);
-					item.tick();
-					helper.assertTrue(item.isAlive() && item.getAge() == INFINITE_AGE, "a tick ages " + keeper);
-					TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, TestUtil.regs(helper));
-					item.saveWithoutId(out);
-					ItemEntity loaded = new ItemEntity(EntityTypes.ITEM, level);
-					loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, TestUtil.regs(helper), out.buildResult()));
-					helper.assertTrue(loaded.getAge() == INFINITE_AGE && loaded.isPermanentlyInvulnerable(), "saved and loaded: " + keeper);
-					helper.assertTrue(Protection.holdsProtected(loaded.getItem()), "the box kept its master through the save: " + keeper);
-				}
-				List<ItemStack> controls = List.of(new ItemStack(Items.SHULKER_BOX), box(new ItemStack(Items.NETHERITE_SWORD)),
-					box(TestUtil.framed(helper, Items.DIAMOND_SWORD, TestUtil.player())));
-				for (ItemStack control : controls) {
-					helper.assertFalse(Protection.holdsProtected(control), "control holds nothing protected: " + control);
-					ItemEntity plain = drop(helper, control, 2.5, 1, 2.5);
-					spawned.add(plain);
-					helper.assertTrue(plain.getAge() == 0 && !plain.isPermanentlyInvulnerable(), "an ordinary box: " + control);
-					setAge(age, plain, 5999);
-					plain.tick();
-					helper.assertTrue(plain.isRemoved(), "control: an ordinary box despawns at 6000 ticks: " + control);
-				}
-				helper.assertFalse(Protection.holdsProtected(box(new ItemStack(Items.NETHERITE_SWORD))), "a box of plain things");
-			}, "dry_wind", "great_serpent");
-		} finally {
-			spawned.forEach(Entity::discard);
-			clearArea(helper);
+		List<ItemStack> probes = new ArrayList<>(protectedProbes(helper));
+		probes.removeIf(stack -> stack.is(VeldarItems.LAST_HEARTH));
+		probes.add(box(box(master(helper, "night_hag"))));
+		probes.add(box(onVanilla(Items.STICK, "not_in_table")));
+		for (ItemStack probe : probes) {
+			ItemEntity item = drop(helper, probe, 2.5, 1, 2.5);
+			try {
+				helper.assertTrue(item.getAge() == 0 && !item.isPermanentlyInvulnerable(), "ordinary drop: " + probe);
+				item.setUnlimitedLifetime();
+				item.setPermanentlyInvulnerable(true);
+				ItemEntity loaded = reloadDrop(helper, item);
+				helper.assertTrue(loaded.getAge() == INFINITE_AGE && loaded.isPermanentlyInvulnerable(), "legacy flags loaded");
+				ServerEntityEvents.ENTITY_LOAD.invoker().onLoad(loaded, level);
+				helper.assertTrue(loaded.getAge() == 0 && !loaded.isPermanentlyInvulnerable(), "legacy protection removed: " + probe);
+				helper.assertTrue(ItemStack.matches(probe, loaded.getItem()), "the stack survived migration exactly: " + probe);
+				setAge(age, loaded, 5998);
+				ServerEntityEvents.ENTITY_LOAD.invoker().onLoad(loaded, level);
+				loaded.tick();
+				helper.assertTrue(loaded.isAlive() && loaded.getAge() == 5999, "aged without resetting on another load: " + probe);
+				loaded.tick();
+				helper.assertTrue(loaded.isRemoved(), "despawned at 6000 ticks: " + probe);
+			} finally {
+				item.discard();
+			}
 		}
 		helper.succeed();
+	}
+
+	@GameTest
+	public void confirmedWorldLossClearsOnlyThatInstancesOpal(GameTestHelper helper) throws ReflectiveOperationException {
+		ServerLevel level = helper.getLevel();
+		var server = level.getServer();
+		var registry = TestUtil.registry(helper);
+		var definition = TestUtil.def("dry_wind");
+		var owner = TestUtil.player();
+		ItemStack survivor = MasterService.issueAdditional(server, definition, owner, 2).stack();
+		ItemStack burned = MasterService.issueAdditional(server, definition, owner, 2).stack();
+		ItemStack expired = MasterService.issueAdditional(server, definition, owner, 2).stack();
+		ItemStack fell = MasterService.issueAdditional(server, definition, owner, 2).stack();
+		Field age = ItemEntity.class.getDeclaredField("age");
+		age.setAccessible(true);
+		List<ItemEntity> drops = new ArrayList<>();
+		try {
+			ItemEntity fake = drop(helper, survivor.copy(), 1.5, 1, 2.5);
+			drops.add(fake);
+			fake.makeFakeItem();
+			fake.tick();
+			helper.assertTrue(fake.isRemoved(), "the /give display copy expires");
+
+			ItemEntity loose = drop(helper, burned, 2.5, 1, 2.5);
+			drops.add(loose);
+			helper.assertTrue(loose.hurtServer(level, level.damageSources().lava(), 50F) && loose.isRemoved(), "lava destroys the master");
+
+			ItemEntity box = drop(helper, box(expired), 3.5, 1, 2.5);
+			drops.add(box);
+			box.setNeverPickUp();
+			setAge(age, box, 5999);
+			box.tick();
+			helper.assertTrue(box.isRemoved(), "the nested master expires with its box");
+
+			ItemEntity inVoid = drop(helper, box(box(fell)), 4.5, 1, 2.5);
+			drops.add(inVoid);
+			inVoid.setPos(inVoid.getX(), level.getMinY() - 70, inVoid.getZ());
+			inVoid.checkBelowWorld();
+			helper.assertTrue(inVoid.isRemoved(), "the master is lost in the void inside two boxes");
+
+			var reopened = TestUtil.nbtRoundTrip(helper, MasterRegistry.CODEC, registry);
+			for (ItemStack lost : List.of(burned, expired, fell)) {
+				UUID instance = Artifacts.data(lost).instance();
+				helper.assertTrue(reopened.isLost(definition.id(), instance), "confirmed loss survives saving");
+				helper.assertTrue(reopened.entry(definition.id(), instance).opal().isEmpty(), "lost Opal is absent from the saved registry");
+				ItemStack stale = lost.copy();
+				Reconciler.reconcile(stale, null, reopened);
+				helper.assertFalse(stale.has(VeldarComponents.OPAL), "even a stale stack cannot recover the lost Opal");
+			}
+			UUID intact = Artifacts.data(survivor).instance();
+			helper.assertFalse(reopened.isLost(definition.id(), intact), "the /give display copy cannot mark the original lost");
+			helper.assertTrue(reopened.entry(definition.id(), intact).opal().isPresent(), "the original keeps the installed Opal");
+		} finally {
+			drops.forEach(Entity::discard);
+			for (ItemStack stack : List.of(survivor, burned, expired, fell)) {
+				registry.discardAdditional(definition.id(), Artifacts.data(stack).instance());
+			}
+		}
+		helper.succeed();
+	}
+
+	private static ItemEntity reloadDrop(GameTestHelper helper, ItemEntity item) {
+		TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, TestUtil.regs(helper));
+		item.saveWithoutId(output);
+		ItemEntity loaded = new ItemEntity(EntityTypes.ITEM, helper.getLevel());
+		loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, TestUtil.regs(helper), output.buildResult()));
+		return loaded;
 	}
 
 	private static void setAge(Field age, ItemEntity item, int value) {
@@ -336,27 +351,19 @@ public class ProtectionGameTest {
 		try {
 			helper.assertFalse(home.hasChunk(SectionPos.blockToSectionCoord(far.getX()), SectionPos.blockToSectionCoord(far.getZ())),
 				"the far column is loaded already");
+			Vec3 expected = landing(home, far);
+			helper.assertTrue(expected.y > home.getMinY() + 2, "the far column has ground: " + expected);
 			ItemEntity serpent = new ItemEntity(level, column.x, level.getMinY() - 70, column.z, master(helper, "great_serpent"));
 			level.addFreshEntity(serpent);
 			rescued.add(serpent);
 			serpent.checkBelowWorld();
-			Vec3 expected = landing(home, far);
-			helper.assertTrue(expected.y > home.getMinY() + 2, "the far column has ground: " + expected);
-			helper.assertTrue(!serpent.isRemoved() && serpent.level() == home && serpent.position().equals(expected),
-				"rescued to " + expected + ": " + serpent.position() + (serpent.isRemoved() ? " (removed)" : ""));
-			helper.assertTrue(serpent.getDeltaMovement().equals(Vec3.ZERO), "the fall stopped");
-			helper.assertTrue(AdminChannel.recent().contains("Вещь мастера Полоз упала в пустоту и возвращена на точку возрождения мира."),
-				"admins told: " + AdminChannel.recent());
+			helper.assertTrue(serpent.isRemoved(), "loose master is discarded in the void");
 
-			// 0.2.14: a shulker box item with a master inside is rescued too, and the admins hear of the master, not of the box
 			ItemEntity boxed = new ItemEntity(level, column.x, level.getMinY() - 70, column.z, box(master(helper, "storm_petrel")));
 			level.addFreshEntity(boxed);
 			rescued.add(boxed);
 			boxed.checkBelowWorld();
-			helper.assertTrue(!boxed.isRemoved() && boxed.position().equals(expected) && Protection.holdsProtected(boxed.getItem()),
-				"the box with a master rescued: " + boxed.position() + (boxed.isRemoved() ? " (removed)" : ""));
-			helper.assertTrue(AdminChannel.recent().contains("Вещь мастера Буревестник упала в пустоту и возвращена на точку возрождения мира."),
-				"admins told of the master in the box: " + AdminChannel.recent());
+			helper.assertTrue(boxed.isRemoved(), "the box and its master are both lost in the void");
 			ItemEntity emptyBox = new ItemEntity(level, column.x, level.getMinY() - 70, column.z, box(new ItemStack(Items.NETHERITE_SWORD)));
 			level.addFreshEntity(emptyBox);
 			emptyBox.checkBelowWorld();
@@ -376,7 +383,7 @@ public class ProtectionGameTest {
 			helper.assertTrue(plain.isRemoved(), "control: a plain stack is discarded in the void");
 
 			// The entity's own tick finds the line (Entity.baseTick) and goes on falling from the landing point
-			ItemEntity falling = new ItemEntity(level, column.x, level.getMinY() - 70, column.z, master(helper, "windfall"));
+			ItemEntity falling = new ItemEntity(level, column.x, level.getMinY() - 70, column.z, box(new ItemStack(VeldarItems.LAST_HEARTH)));
 			level.addFreshEntity(falling);
 			rescued.add(falling);
 			falling.tick();
@@ -397,14 +404,14 @@ public class ProtectionGameTest {
 		whenReady(helper, ready, 80, () -> {
 			try {
 				ServerLevel nether = server.getLevel(Level.NETHER);
-				ItemEntity lost = new ItemEntity(nether, 0.5, nether.getMinY() - 70, 0.5, master(helper, "night_hag"));
+				ItemEntity lost = new ItemEntity(nether, 0.5, nether.getMinY() - 70, 0.5, new ItemStack(VeldarItems.LAST_HEARTH));
 				Protection.protect(lost);
 				lost.checkBelowWorld();
 				Vec3 expected = landing(home, spawn);
 				Entity arrived = home.getEntity(lost.getUUID());
 				if (arrived != null) rescued.add(arrived);
 				helper.assertTrue(lost.isRemoved() && arrived instanceof ItemEntity moved && moved.position().equals(expected)
-					&& moved.getItem().is(VeldarItems.NIGHT_HAG) && moved.isPermanentlyInvulnerable(),
+					&& moved.getItem().is(VeldarItems.LAST_HEARTH) && moved.isPermanentlyInvulnerable(),
 					"rescued from the nether to " + expected + ": " + (arrived == null ? null : arrived.position()) + ", chunk ready " + ready.getAsBoolean());
 			} finally {
 				rescued.forEach(Entity::discard);
@@ -435,9 +442,9 @@ public class ProtectionGameTest {
 		helper.runAfterDelay(1, () -> whenReady(helper, ready, ticksLeft - 1, then));
 	}
 
-	// The give overflow drop (Delivery) is a protected item entity like any other
+	// The give overflow drop (Delivery) ages like a dropped master.
 	@GameTest
-	public void giveDropIsProtected(GameTestHelper helper) {
+	public void giveDropUsesOrdinaryLifetime(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		TestUtil.Connected a = TestUtil.connect(helper);
 		List<ItemEntity> drops = new ArrayList<>();
@@ -452,7 +459,7 @@ public class ProtectionGameTest {
 				drops.addAll(TestUtil.itemsNear(helper, new BlockPos(2, 1, 2), 4).stream().filter(e -> e.getItem().is(VeldarItems.GREAT_SERPENT)).toList());
 				helper.assertValueEqual(drops.size(), 1, Component.literal("the master at the feet"));
 				ItemEntity drop = drops.getFirst();
-				helper.assertTrue(drop.isPermanentlyInvulnerable() && drop.getAge() == INFINITE_AGE, "the drop is protected");
+				helper.assertTrue(!drop.isPermanentlyInvulnerable() && drop.getAge() == 0, "the drop has an ordinary lifetime");
 			}, "great_serpent");
 		} finally {
 			drops.forEach(Entity::discard);
@@ -1069,7 +1076,7 @@ public class ProtectionGameTest {
 					server.getGameRules().set(GameRules.MOB_DROPS, mobLoot, server);
 				}
 				drops.addAll(dropsOf(helper, instance));
-				helper.assertTrue(zombie.isDeadOrDying() && drops.size() == 1 && drops.getFirst().isPermanentlyInvulnerable(),
+				helper.assertTrue(zombie.isDeadOrDying() && drops.size() == 1 && !drops.getFirst().isPermanentlyInvulnerable(),
 					"the master fell on death without mob loot: " + drops);
 				helper.assertTrue(zombie.getMainHandItem().isEmpty(), "nothing left on the corpse");
 			} finally {
@@ -1202,7 +1209,7 @@ public class ProtectionGameTest {
 			List<ItemEntity> fromBee = dropsOf(helper, Artifacts.data(sword).instance());
 			spawned.addAll(fromBee);
 			helper.assertTrue(bee.isRemoved() && hive.getOccupantCount() == 1, "the bee went into the hive");
-			helper.assertTrue(fromBee.size() == 1 && fromBee.getFirst().isPermanentlyInvulnerable(), "the sword of a bee in its hive: " + fromBee);
+			helper.assertTrue(fromBee.size() == 1 && !fromBee.getFirst().isPermanentlyInvulnerable(), "the sword of a bee in its hive: " + fromBee);
 
 			player.setOnGround(true);
 			helper.assertTrue(parrot.setEntityOnShoulder(player) && parrot.isRemoved(), "the parrot sat on the shoulder");

@@ -69,8 +69,14 @@ public final class VeldarKeys {
 		poll(ABILITY, ABILITY_EDGE, PowerKey.X, open);
 		poll(ARMOR, ARMOR_EDGE, PowerKey.Z, open);
 		poll(THIRD, THIRD_EDGE, PowerKey.H, open);
-		poll(RECALL, RECALL_EDGE, open && ClientPlayNetworking.canSend(RecallPressPayload.TYPE),
-			() -> ClientPlayNetworking.send(RecallPressPayload.INSTANCE));
+		if (pressed(RECALL, RECALL_EDGE) && open) {
+			if (minecraft.hasShiftDown()) {
+				RecallScreen.open(minecraft);
+			} else if (ClientPlayNetworking.canSend(RecallPressPayload.TYPE)) {
+				ClientPlayNetworking.send(RecallPressPayload.INSTANCE);
+				sent++;
+			}
+		}
 		if (pressed(TRAVEL, TRAVEL_EDGE) && open) LodestarScreen.open(minecraft);
 	}
 

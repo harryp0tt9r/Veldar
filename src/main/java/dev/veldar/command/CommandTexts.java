@@ -129,6 +129,7 @@ public final class CommandTexts {
 	public static final String LIST_ISSUED = "veldar.cmd.list.issued";
 	public static final String LIST_ISSUED_HOLDER = "veldar.cmd.list.issued_holder";
 	public static final String LIST_UNISSUED = "veldar.cmd.list.unissued";
+	public static final String INSTANCE_LOST = "veldar.cmd.instance_lost";
 	public static final String LIST_UNKNOWN = "veldar.cmd.list.unknown";
 
 	// The kinds /veldar info tells apart (HeldItem.Kind and an id of the table)
@@ -136,6 +137,7 @@ public final class CommandTexts {
 	public static final String KIND_ARTIFACT = "veldar.cmd.info.kind.artifact";
 	public static final String KIND_BLANK = "veldar.cmd.info.kind.blank";
 	public static final String KIND_UNISSUED = "veldar.cmd.info.kind.unissued";
+	public static final String KIND_LOST = "veldar.cmd.info.kind.lost";
 	public static final String KIND_UNKNOWN = "veldar.cmd.info.kind.unknown";
 
 	// Help: the part every player sees, then the admin lines
@@ -187,7 +189,7 @@ public final class CommandTexts {
 		MEMORY_BAD_COUNTER, MEMORY_FULL, COOLDOWN_RESET_DONE, MANA_STATUS, MANA_DONE, MANA_RESERVE, MANA_OFFLINE, MANA_STATS_INCOME, MANA_STATS_CONSUMABLES, MANA_STATS_SPENT, MANA_STATS_COMBAT, MANA_STATS_WEAK, MANA_STATS_COLD, MANA_STATS_NONE,
 		MANA_GROWTH_SET, MANA_GROWTH_CLEARED, HEARTH_STATUS, HEARTH_MISSING, HEARTH_NONE, HEARTH_GIVEN, HEARTH_CLEARED,
 		INFO_HEADER, INFO_KIND, INFO_IDS, INFO_ID, INFO_STAGE, INFO_SOCKETS, INFO_OWNER, INFO_ALLOWED, INFO_MEMORY, INFO_NOTCHES,
-		INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED, LIST_UNKNOWN, KIND_MASTER,
+		INFO_SEASON, INFO_INSTANCE, INFO_HOLDER, LIST_HEADER, LIST_ISSUED, LIST_ISSUED_HOLDER, LIST_UNISSUED, LIST_UNKNOWN, INSTANCE_LOST, KIND_LOST, KIND_MASTER,
 		KIND_ARTIFACT, KIND_BLANK, KIND_UNISSUED, KIND_UNKNOWN, HELP_HEADER, HELP_KEY_X, HELP_KEY_Z, HELP_KEY_H, HELP_TOOLTIP, HELP_TRANSFER,
 		HELP_ADMIN, HELP_GIVE, HELP_FRAME, HELP_OWNER, HELP_ALLOW, HELP_DENY, HELP_STAGE, HELP_TUNE, HELP_ACCESS, HELP_INFO, HELP_MEMORY,
 		HELP_COOLDOWN_RESET, HELP_HEARTH, HELP_MANA, ARG_MASTER, ARG_TARGET_OR_ALL, ARG_TARGET_OPT, ARG_PLAYER, ARG_PLAYER_OPT, ARG_STAGE, ARG_STAGE_OPT, ARG_TUNING, ARG_NUMBER,

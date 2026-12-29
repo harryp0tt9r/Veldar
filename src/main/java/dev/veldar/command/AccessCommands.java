@@ -281,13 +281,18 @@ public final class AccessCommands {
 
 	// The issued masters of the table, in table order
 	private static List<MasterRegistry.Instance> issued(MinecraftServer server) {
-		return MasterRegistry.get(server).instances().stream().filter(i -> Masters.byId(i.master()).isPresent()).toList();
+		MasterRegistry registry = MasterRegistry.get(server);
+		return registry.instances().stream()
+			.filter(i -> Masters.byId(i.master()).isPresent() && !registry.isLost(i.master(), i.entry().instance())).toList();
 	}
 
 	static MasterEntry target(MinecraftServer server, MasterDef def, @Nullable UUID instance) throws CommandSyntaxException {
 		MasterRegistry registry = MasterRegistry.get(server);
 		MasterEntry entry = instance == null ? registry.entry(def.id()) : registry.entry(def.id(), instance);
 		if (entry == null) throw notIssued(def);
+		if (registry.isLost(def.id(), entry.instance())) {
+			throw VeldarCommands.failure(CommandTexts.INSTANCE_LOST, Texts.master(def.id()), entry.instance().toString());
+		}
 		return entry;
 	}
 

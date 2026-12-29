@@ -18,7 +18,7 @@ import dev.veldar.artifact.ArtifactMemory;
 import dev.veldar.item.VeldarComponents;
 
 /**
- * Builds a master stack on its registered item. Name, rarity, unbreakable, immunity and the netherite numbers are the
+ * Builds a master stack on its registered item. Name, rarity and the netherite numbers are the
  * item's defaults; the patch holds only the enchantments, the artifact components and a look that differs from the
  * item's own.
  */

@@ -36,7 +36,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageSources;
-import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -88,6 +87,7 @@ import dev.veldar.artifact.ArtifactMemory;
 import dev.veldar.artifact.ArtifactSchema;
 import dev.veldar.artifact.Artifacts;
 import dev.veldar.artifact.Grant;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.artifact.VeldarSeason;
 import dev.veldar.item.LodestarItem;
 import dev.veldar.item.MasterBowItem;
@@ -106,6 +106,7 @@ import dev.veldar.memory.MemoryCounter;
 import dev.veldar.memory.MemoryDef;
 import dev.veldar.memory.MemoryRules;
 import dev.veldar.protect.Protection;
+import dev.veldar.recall.Recall;
 
 // The 10 masters as own items with netherite numbers: looks, stats, Skript enchantments and their effects, flags, closed
 // enchanting, blank masters, the lodestar; the Hearth block; the tab
@@ -392,16 +393,15 @@ public class MasterItemsGameTest {
 	@GameTest
 	public void flags(GameTestHelper helper) {
 		DamageSources sources = helper.getLevel().damageSources();
-		List<DamageSource> immune = List.of(sources.lava(), sources.inFire(), sources.onFire(), sources.cactus(),
+		List<DamageSource> hazards = List.of(sources.lava(), sources.inFire(), sources.onFire(), sources.cactus(),
 			sources.explosion(null, null), sources.lightningBolt());
 		for (Expected e : EXPECTED) {
 			ItemStack s = master(helper, e.path());
 			String what = e.path() + ": ";
-			helper.assertTrue(s.has(DataComponents.UNBREAKABLE) && !s.hasNonDefault(DataComponents.UNBREAKABLE), what + "unbreakable by default");
-			for (DamageSource source : immune) helper.assertFalse(s.canBeHurtBy(source), what + "hurt by " + source.getMsgId());
-			HolderSet<DamageType> types = s.get(DataComponents.DAMAGE_RESISTANT).types();
-			helper.assertTrue(types instanceof HolderSet.Named<DamageType> named && named.key().equals(VeldarTags.ARTIFACT_IMMUNE),
-				what + "resistance is the veldar:artifact_immune tag");
+			helper.assertValueEqual(s.isDamageableItem(), !s.is(VeldarItems.LODESTAR), what + "ordinary equipment durability");
+			helper.assertFalse(s.has(DataComponents.UNBREAKABLE), what + "no default unbreakable component");
+			for (DamageSource source : hazards) helper.assertTrue(s.canBeHurtBy(source), what + "can be hurt by " + source.getMsgId());
+			helper.assertFalse(s.has(DataComponents.DAMAGE_RESISTANT), what + "no special resistance to damage as a drop");
 			helper.assertValueEqual(s.getRarity(), Rarity.RARE, Component.literal(what + "rarity"));
 			// No rarity component on the enchanted ones: vanilla raises an enchanted COMMON item to RARE (aqua)
 			helper.assertValueEqual(s.get(DataComponents.RARITY), e.enchantments().isEmpty() ? Rarity.RARE : Rarity.COMMON,
@@ -578,8 +578,8 @@ public class MasterItemsGameTest {
 			helper.assertFalse(Artifacts.isMaster(s), what + "no master id");
 			helper.assertTrue(s.getComponentsPatch().isEmpty(), what + "nothing but the defaults: " + s.getComponentsPatch());
 			helper.assertValueEqual(s.getHoverName().getString(), e.name(), Component.literal(what + "name"));
-			helper.assertTrue(s.has(DataComponents.UNBREAKABLE), what + "unbreakable");
-			helper.assertFalse(s.canBeHurtBy(level.damageSources().lava()), what + "survives lava");
+			helper.assertFalse(s.has(DataComponents.UNBREAKABLE), what + "no default unbreakable component");
+			helper.assertTrue(s.canBeHurtBy(level.damageSources().lava()), what + "can be destroyed by lava");
 			helper.assertFalse(s.isEnchanted(), what + "no enchantments");
 			for (Holder<Enchantment> enchantment : every) {
 				helper.assertFalse(s.canBeEnchantedWith(enchantment, EnchantingContext.ACCEPTABLE), what + "accepts " + enchantment);
@@ -592,6 +592,42 @@ public class MasterItemsGameTest {
 			"control: the table enchants a netherite sword");
 		helper.assertFalse(Protection.isProtected(new ItemStack(Items.NETHERITE_SWORD)), "control: a plain netherite sword is not protected");
 		helper.assertFalse(Protection.isMasterItem(Items.BOW), "control: the vanilla bow is no master item");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void ordinaryWearConsumesOnlyTheBrokenInstancesOpal(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			ServerLevel level = helper.getLevel();
+			FakePlayer player = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+			Identifier master = TestUtil.id("dry_wind");
+			var registry = TestUtil.registry(helper);
+			ItemStack sword = TestUtil.master(helper, "dry_wind", player.nameAndId(), 2);
+			UUID instance = Artifacts.data(sword).instance();
+			UUID other = UUID.randomUUID();
+			var sibling = registry.issueAdditional(master, Grant.of(player), other, level.getGameTime(), 2);
+			try {
+				OpalData core = new OpalData(OpalData.typeOfMaster(master), List.of(), 60, Optional.of(Component.literal("Test core")));
+				helper.assertTrue(registry.changeOpal(master, registry.entry(master, instance), Optional.of(core)), "socket the sword");
+				helper.assertTrue(registry.changeOpal(master, sibling, Optional.of(core)), "socket the sibling");
+				sword.set(VeldarComponents.OPAL, core);
+				sword.setDamageValue(sword.getMaxDamage() - 2);
+				player.setItemSlot(EquipmentSlot.MAINHAND, sword);
+				sword.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+				helper.assertValueEqual(sword.getDamageValue(), sword.getMaxDamage() - 1, "the current use applies ordinary damage");
+				helper.assertValueEqual(registry.entry(master, instance).opal(), Optional.of(core), "wear leaves the Opal intact");
+				sword.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+				helper.assertTrue(player.getMainHandItem().isEmpty(), "the next use breaks the sword");
+				helper.assertTrue(registry.entry(master, instance).opal().isEmpty(), "the broken sword's Opal is consumed");
+				helper.assertValueEqual(registry.entry(master, other).opal(), Optional.of(core), "the sibling's Opal is untouched");
+				helper.assertTrue(player.getInventory().getNonEquipmentItems().stream().allMatch(ItemStack::isEmpty),
+					"no loose Opal was returned");
+				helper.assertFalse(Recall.press(player), "recall cannot recreate a broken stack");
+			} finally {
+				registry.discardAdditional(master, other);
+				player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+			}
+		}, "dry_wind");
 		helper.succeed();
 	}
 

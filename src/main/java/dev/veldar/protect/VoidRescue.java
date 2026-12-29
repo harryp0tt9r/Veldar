@@ -14,13 +14,11 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.Veldar;
-import dev.veldar.artifact.Artifacts;
-import dev.veldar.item.VeldarItems;
 import dev.veldar.text.AdminChannel;
 import dev.veldar.text.Texts;
 
 /**
- * A protected stack that falls into the void comes back (P15, VLD-064, D11): Entity.onBelowWorld would only discard the
+ * The unique Hearth that falls into the void comes back (P15, VLD-064, D11): Entity.onBelowWorld would only discard the
  * item entity (EntityMixin). It goes to the world's respawn point, one block above the highest motion-blocking block
  * (leaves left out), from any dimension, and the admins are told. 26.3 keeps the respawn point with its dimension (the
  * overworld unless set elsewhere); a cross-dimension move inside the entity's tick is what vanilla portals do too.
@@ -45,7 +43,9 @@ public final class VoidRescue {
 
 	// True when the item was protected and moved
 	public static boolean rescue(ItemEntity item) {
-		if (!(item.level() instanceof ServerLevel from) || !Protection.needsKeeping(item.getItem())) return false;
+		if (!(item.level() instanceof ServerLevel from)) return false;
+		ItemStack hearth = Protection.carriedHearth(item.getItem());
+		if (hearth == null) return false;
 		MinecraftServer server = from.getServer();
 		ServerLevel to = server.findRespawnDimension();
 		Vec3 at = target(server);
@@ -56,14 +56,8 @@ public final class VoidRescue {
 		} else if (!item.teleportTo(to, at.x, at.y, at.z, Set.of(), item.getYRot(), item.getXRot(), false)) {
 			return false;
 		}
-		ItemStack carrier = item.getItem();
-		// A shulker box item: the admins are told of the master inside, not of the box
-		ItemStack inside = Protection.isProtected(carrier) ? null : Protection.carried(carrier);
-		ItemStack stack = inside != null ? inside : carrier;
-		Component message = stack.is(VeldarItems.LAST_HEARTH)
-			? Component.translatable(Texts.ADMIN_VOID_RESCUE_HEARTH)
-			: Component.translatable(Texts.ADMIN_VOID_RESCUE, Artifacts.masterId(stack).map(Texts::master).orElseGet(stack::getHoverName));
-		Veldar.LOGGER.info("[Veldar] {} поднята из пустоты: {} {} -> {} {}", stack.getHoverName().getString(), from.dimension().identifier(), lost,
+		Component message = Component.translatable(Texts.ADMIN_VOID_RESCUE_HEARTH);
+		Veldar.LOGGER.info("[Veldar] {} поднята из пустоты: {} {} -> {} {}", hearth.getHoverName().getString(), from.dimension().identifier(), lost,
 			to.dimension().identifier(), BlockPos.containing(at));
 		// One report per item entity and window: on a world with no ground there the stack would fall again and again
 		AdminChannel.sendThrottled(server, "void:" + item.getUUID(), AdminChannel.REPORT_WINDOW, message);

@@ -26,6 +26,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
@@ -61,6 +62,7 @@ import dev.veldar.grave.ObeliskCorruption;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.master.MasterService;
 import dev.veldar.protect.Protection;
+import dev.veldar.recall.Recall;
 import dev.veldar.sensitive.RitualRisen;
 import dev.veldar.sensitive.SensitiveMob;
 import dev.veldar.rumble.WideDig;
@@ -68,11 +70,15 @@ import dev.veldar.serpent.Tunnel;
 
 public final class CrucibleRiteService {
 	public static final int DURATION_TICKS = 160;
+	public static final int REPAIR_ETHER_COST = 8;
 	public static final int BEAM_END_TICK = 80;
 	public static final double OWNER_RADIUS = 5.0;
 	public static final double HELPER_RADIUS = 4.0;
 
 	private static final int TUNING_SHARDS = 6;
+	private static final Map<Direction, Offering> REPAIR_OFFERINGS = Map.of(
+		Direction.NORTH, new Offering(1, (stack, owner) -> stack.is(VeldarItems.VELADIUM_INGOT)),
+		Direction.EAST, new Offering(1, (stack, owner) -> stack.is(Items.DIAMOND)));
 	private static final List<TuningOffering> TUNINGS = List.of(
 		new TuningOffering(VeldarItems.EARTH_RUMBLE, Veldar.id("earth_rumble"), WideDig.POWER, VeldarItems.WIDE_DIG_UPGRADE, null),
 		new TuningOffering(VeldarItems.GREAT_SERPENT, Veldar.id("great_serpent"), Tunnel.POWER, VeldarItems.VELADIUM_INGOT, CrystalKind.SERPENTINE),
@@ -137,6 +143,26 @@ public final class CrucibleRiteService {
 		offering.shrink(1);
 		syncTuning(crucible, registry);
 		return InteractionResult.SUCCESS;
+	}
+
+	/** An exact offering pair on the large ring selects repair on crouch-use. */
+	public static InteractionResult repairFromPedestals(ServerPlayer player, CrucibleBlockEntity crucible) {
+		ItemStack stack = crucible.getItem();
+		if (stack.isEmpty()) return InteractionResult.PASS;
+		ServerLevel level = player.level();
+		BlockPos pos = crucible.getBlockPos();
+		var ring = CrucibleStructure.findPedestals(level, pos, CrucibleLayout.LARGE);
+		if (matchSingle(level, ring, REPAIR_OFFERINGS, player) == null) return InteractionResult.PASS;
+		ArtifactData data = Artifacts.data(stack);
+		var registry = MasterRegistry.get(level.getServer());
+		MasterEntry entry = data == null ? null : AccessService.originalMasterEntry(stack, data, registry);
+		if (entry == null || !level.mayInteract(player, pos)) {
+			refuse(player, "owner");
+			return InteractionResult.FAIL;
+		}
+		var definition = new CrucibleRiteCatalog.Definition(data.master().orElseThrow(), entry.stage(), 0,
+			REPAIR_ETHER_COST, 0, REPAIR_OFFERINGS, null);
+		return start(player, crucible, definition, true) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 	}
 
 	public static InteractionResult tuneFromPedestals(ServerPlayer player, CrucibleBlockEntity crucible) {
@@ -253,6 +279,11 @@ public final class CrucibleRiteService {
 	}
 
 	private static boolean start(ServerPlayer owner, CrucibleBlockEntity crucible, CrucibleRiteCatalog.Definition definition) {
+		return start(owner, crucible, definition, false);
+	}
+
+	private static boolean start(ServerPlayer owner, CrucibleBlockEntity crucible,
+			CrucibleRiteCatalog.Definition definition, boolean repair) {
 		ServerLevel level = owner.level();
 		BlockPos pos = crucible.getBlockPos();
 		if (crucible.getLevel() != level || crucible.isRemoved() || level.getBlockEntity(pos) != crucible
@@ -265,15 +296,15 @@ public final class CrucibleRiteService {
 		MasterRegistry registry = MasterRegistry.get(level.getServer());
 		MasterEntry entry = data == null ? null : AccessService.originalMasterEntry(centreStack, data, registry);
 		if (data == null || data.master().filter(master::equals).isEmpty() || entry == null
-			|| !crucible.isMasterOwner(centreStack, owner.getUUID()) || !canComplete(owner, entry, definition)
-			|| definition.requiredStage() >= 2 && (data.schema() > ArtifactSchema.CURRENT
-				|| AccessService.originalMasterEntry(centreStack, data, registry) == null)) {
+			|| !crucible.isMasterOwner(centreStack, owner.getUUID())
+			|| (repair ? !canRepair(centreStack, master, data) : !canComplete(owner, entry, definition))
+			|| definition.requiredStage() >= 2 && data.schema() > ArtifactSchema.CURRENT) {
 			return refuse(owner, "owner");
 		}
-		int reserve = CrucibleRiteRules.reserve(owner);
+		int reserve = repair ? 0 : CrucibleRiteRules.reserve(owner);
 		if (reserve < definition.reserveGate()) return refuse(owner, "reserve");
 		int price = definition.price(reserve);
-		CrucibleRitePayment payment = CrucibleRitePayment.of(initialPayers(level, pos, owner, entry), price);
+		CrucibleRitePayment payment = CrucibleRitePayment.of(repair ? List.of(owner) : initialPayers(level, pos, owner, entry), price);
 		if (!payment.canPay()) return refuse(owner, "ether");
 		var match = match(level, crucible, definition, owner);
 		if (match == null) {
@@ -293,7 +324,7 @@ public final class CrucibleRiteService {
 		var positionsForBalance = fullRing ? snapshots : legacyBalanceSlots(pos, match);
 		var balance = LargeCrucibleBalance.measure(positionsForBalance, Integer.bitCount(corners), DURATION_TICKS);
 		int duration = definition.tuning() == null ? balance.duration() : DURATION_TICKS;
-		Rite rite = new Rite(centre, nonce, owner, master, data.instance(), entry.instance(), entry.revision(), definition,
+		Rite rite = new Rite(centre, nonce, owner, master, data.instance(), entry.instance(), entry.revision(), definition, repair,
 			price, payment, positions, match.offerings(), snapshots, level.getGameTime(), corners, duration, balance.stability());
 		RITES.put(centre, rite);
 		crucible.invalidateStrike();
@@ -302,8 +333,12 @@ public final class CrucibleRiteService {
 		if (rite.large()) {
 			animatePromotion(crucible, match, rite, balance.stability());
 			Feedback.RITE.show(owner);
-			Veldar.LOGGER.debug("Promotion of {} to stage {} at {} started with {} stabilizers, stability {} and duration {} ticks",
-				master, definition.requiredStage() + 1, centre, Integer.bitCount(corners), balance.stability(), balance.duration());
+			if (repair) {
+				Veldar.LOGGER.debug("Repair of {} at {} started with duration {} ticks", master, centre, duration);
+			} else {
+				Veldar.LOGGER.debug("Promotion of {} to stage {} at {} started with {} stabilizers, stability {} and duration {} ticks",
+					master, definition.requiredStage() + 1, centre, Integer.bitCount(corners), balance.stability(), balance.duration());
+			}
 		} else if (definition.requiredStage() >= 2) {
 			Feedback.WAIT.show(owner);
 		}
@@ -315,6 +350,10 @@ public final class CrucibleRiteService {
 			var offset = at.getBlockPos().subtract(centre);
 			return Integer.signum(offset.getX()) == side.getStepX() && Integer.signum(offset.getZ()) == side.getStepZ();
 		}).findFirst().map(PedestalBlockEntity::getItem).orElse(ItemStack.EMPTY)).toList();
+	}
+
+	private static boolean canRepair(ItemStack stack, Identifier master, ArtifactData data) {
+		return stack.isDamaged() && data.schema() <= ArtifactSchema.CURRENT && !Recall.pending(master, data.instance());
 	}
 
 	private static boolean canComplete(ServerPlayer owner, MasterEntry entry, CrucibleRiteCatalog.Definition definition) {
@@ -473,7 +512,7 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
-		if (rite.large() && rite.definition.requiredStage() == 2 && rite.elapsed == rite.offeringEnd(1)) {
+		if (rite.large() && !rite.repair && rite.definition.requiredStage() == 2 && rite.elapsed == rite.offeringEnd(1)) {
 			rite.risen.addAll(RitualRisen.spawn(level, rite.centre.pos(), online));
 		}
 		runVisual(rite, crucible, level);
@@ -514,7 +553,7 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
-		if (CrucibleRiteRules.reserve(online) < rite.definition.reserveGate()) {
+		if (!rite.repair && CrucibleRiteRules.reserve(online) < rite.definition.reserveGate()) {
 			refuse(online, "reserve");
 			finishAbort(rite, null);
 			return;
@@ -523,6 +562,21 @@ public final class CrucibleRiteService {
 		if (!payment.canPay()) {
 			refuse(online, "ether");
 			finishAbort(rite, null);
+			return;
+		}
+		if (rite.repair) {
+			if (!validPedestals(rite, crucible, online)) {
+				finishAbort(rite, null);
+				return;
+			}
+			COMPLETED.add(rite.nonce);
+			trimCompleted();
+			payment.spend();
+			consumeOfferings(rite, level);
+			crucible.getItem().setDamageValue(0);
+			crucible.syncAfterRite(rite.nonce);
+			Feedback.DONE.show(online);
+			finish(rite);
 			return;
 		}
 		int targetStage = rite.definition.requiredStage() + 1;
@@ -546,10 +600,7 @@ public final class CrucibleRiteService {
 			finishFlawedRite(rite, crucible, online, current, flaw);
 			return;
 		}
-		for (var offering : rite.offerings) {
-			BlockEntity entity = level.getBlockEntity(offering.pos());
-			((PedestalBlockEntity) entity).consumeForRite(rite.nonce, offering.cost().count());
-		}
+		consumeOfferings(rite, level);
 		payment.spend();
 		MasterService.PromoteResult promoted = tuning != null
 			? MasterService.promote(level.getServer(), rite.master, rite.registryInstance,
@@ -567,6 +618,13 @@ public final class CrucibleRiteService {
 		crucible.syncAfterRite(rite.nonce);
 		Feedback.DONE.show(online);
 		finish(rite);
+	}
+
+	private static void consumeOfferings(Rite rite, ServerLevel level) {
+		for (var offering : rite.offerings) {
+			var pedestal = (PedestalBlockEntity) level.getBlockEntity(offering.pos());
+			pedestal.consumeForRite(rite.nonce, offering.cost().count());
+		}
 	}
 
 	private static void finishFlawedRite(Rite rite, CrucibleBlockEntity crucible, ServerPlayer owner,
@@ -657,8 +715,9 @@ public final class CrucibleRiteService {
 			|| !crucible.isMasterOwner(stack, online.getUUID())) return false;
 		MasterRegistry registry = MasterRegistry.get(level.getServer());
 		MasterEntry entry = registry.entry(rite.master, rite.registryInstance);
-		if (rite.definition.requiredStage() >= 2 && (data.schema() > ArtifactSchema.CURRENT
+		if ((rite.repair || rite.definition.requiredStage() >= 2) && (data.schema() > ArtifactSchema.CURRENT
 			|| AccessService.originalMasterEntry(stack, data, registry) == null)) return false;
+		if (rite.repair && (!canRepair(stack, rite.master, data) || !level.mayInteract(online, centre.pos()))) return false;
 		return entry != null && entry.stage() == rite.definition.requiredStage() && entry.revision() == rite.revision
 			&& entry.instance().equals(rite.registryInstance) && entry.isOwner(online.getUUID());
 	}
@@ -783,7 +842,9 @@ public final class CrucibleRiteService {
 
 	private static void finishAbort(Rite rite, @Nullable String penalty) {
 		if (RITES.get(rite.centre) != rite) return;
-		if (penalty != null) {
+		if (penalty != null && rite.repair) {
+			if (!rite.owner.isRemoved()) Feedback.STOPPED.show(rite.owner);
+		} else if (penalty != null) {
 			boolean paid = spendPenalty(rite);
 			if (!rite.owner.isRemoved()) (paid ? Feedback.REFUSED : Feedback.STOPPED).show(rite.owner);
 		}
@@ -971,6 +1032,7 @@ public final class CrucibleRiteService {
 		private final UUID registryInstance;
 		private final int revision;
 		private final CrucibleRiteCatalog.Definition definition;
+		private final boolean repair;
 		private final int price;
 		private final CrucibleRitePayment initialPayment;
 		private final List<ServerPlayer> activeHelpers;
@@ -987,7 +1049,7 @@ public final class CrucibleRiteService {
 		private @Nullable AbortFlag abortFlag;
 
 		private Rite(GlobalPos centre, UUID nonce, ServerPlayer owner, Identifier master, UUID instance, UUID registryInstance, int revision,
-				CrucibleRiteCatalog.Definition definition, int price, CrucibleRitePayment initialPayment,
+				CrucibleRiteCatalog.Definition definition, boolean repair, int price, CrucibleRitePayment initialPayment,
 				List<BlockPos> pedestals, List<OfferingAt> offerings, List<ItemStack> snapshots, long startTick, int stabilizers, int duration, int stability) {
 			this.centre = centre;
 			this.nonce = nonce;
@@ -997,6 +1059,7 @@ public final class CrucibleRiteService {
 			this.registryInstance = registryInstance;
 			this.revision = revision;
 			this.definition = definition;
+			this.repair = repair;
 			this.price = price;
 			this.initialPayment = initialPayment;
 			this.activeHelpers = new ArrayList<>(initialPayment.players().subList(1, initialPayment.players().size()));

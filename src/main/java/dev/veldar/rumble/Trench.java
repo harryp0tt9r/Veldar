@@ -63,8 +63,7 @@ import dev.veldar.text.Cues.Cue;
  * trench says nothing (the dust and the sound are the answer). The reasons are Columns.Stop: stone (anything
  * solid not named below), ore, logs, a fluid, a building block, a block entity, farmland, a path, the Hearth's circle, a claim,
  * a person within people_margin blocks of the column (another player, a villager, a trader, a tamed pet), and a cliff (no ground
- * within follow blocks of the last). The wear (8) is the vanilla wear once, at the press; the master shovels are unbreakable, so
- * it is nothing for them (on a shovel that can wear, each block cut through destroyBlock wears it by the vanilla 1 besides).
+ * within follow blocks of the last). The press wears the shovel by 8. Each block cut through destroyBlock applies vanilla wear as well.
  * Nobody is hurt, and a mob that falls in is left alone. Seen and heard: slate dust (0x5C6B7A) down the line and the
  * crumble of rooted dirt at each column, a ring of dust at the feet and a heavier crumble (24 blocks) on the press. Server thread
  * only.
@@ -130,7 +129,7 @@ public final class Trench implements PowerEffect {
 		ArtifactData data = Artifacts.data(ctx.stack());
 		if (data == null) return EffectResult.refused(Notice.cue(Cue.REFUSE));
 		UUID instance = data.instance();
-		// The vanilla wear, once per use: nothing for an unbreakable master shovel
+		// Wear once at the press in addition to the blocks actually mined.
 		ctx.stack().hurtAndBreak(rules.wear(), player, EquipmentSlot.MAINHAND);
 		BlockBreaker.submit(player, instance, 0, 1, new Dig(player, rules, start));
 		pressEffect(player);

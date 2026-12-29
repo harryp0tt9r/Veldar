@@ -96,16 +96,30 @@ public record MasterViewPayload(Map<Identifier, Entry> entries, Map<Key, Entry> 
 				Veldar.LOGGER.warn("[Veldar] в реестре больше {} мастеров: клиенты видят только первых", MAX_ENTRIES);
 				break;
 			}
-			view.put(e.getKey(), Entry.of(e.getValue()));
+			view.put(e.getKey(), project(registry, e.getKey(), e.getValue()));
 		}
 		Map<Key, Entry> extras = new LinkedHashMap<>();
 		for (var group : registry.additionalEntries().entrySet()) {
 			for (MasterEntry entry : group.getValue()) {
 				if (extras.size() == MAX_ENTRIES) return new MasterViewPayload(view, extras, false);
-				extras.put(new Key(group.getKey(), entry.instance()), Entry.of(entry));
+				extras.put(new Key(group.getKey(), entry.instance()), project(registry, group.getKey(), entry));
 			}
 		}
+		for (var lost : registry.lostInstances()) {
+			if (registry.entry(lost.master(), lost.instance()) != null) continue;
+			if (extras.size() == MAX_ENTRIES) return new MasterViewPayload(view, extras, false);
+			extras.put(new Key(lost.master(), lost.instance()), lostEntry(lost.instance()));
+		}
 		return new MasterViewPayload(view, extras, true);
+	}
+
+	private static Entry project(MasterRegistry registry, Identifier master, MasterEntry entry) {
+		// Keep the exact key in the view so a stale stack cannot fall back to another issuance.
+		return registry.isLost(master, entry.instance()) ? lostEntry(entry.instance()) : Entry.of(entry);
+	}
+
+	private static Entry lostEntry(UUID instance) {
+		return new Entry(instance, Optional.empty(), List.of(), 0);
 	}
 
 	@Override

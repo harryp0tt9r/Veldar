@@ -17,6 +17,7 @@ import dev.veldar.hearth.HearthNames;
 import dev.veldar.power.AbilityPreferencesService;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.table.PowerTables;
+import dev.veldar.recall.RecallSelection;
 import dev.veldar.rumble.Earthworks;
 import dev.veldar.rumble.Contour;
 import dev.veldar.serpent.BindweedTargetService;
@@ -57,6 +58,9 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.serverboundPlay().register(LodestarTravelPayload.TYPE, LodestarTravelPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(RecallPressPayload.TYPE, RecallPressPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(RecallMenuRequestPayload.TYPE, RecallMenuRequestPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(RecallMenuActionPayload.TYPE, RecallMenuActionPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(RecallMenuViewPayload.TYPE, RecallMenuViewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(CrucibleStrikePayload.TYPE, CrucibleStrikePayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundConfiguration().register(VersionHelloPayload.TYPE, VersionHelloPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundConfiguration().register(VersionReplyPayload.TYPE, VersionReplyPayload.STREAM_CODEC);
@@ -78,6 +82,8 @@ public final class VeldarNetworking {
 			(payload, context) -> KeyPressHandler.travel(context.player(), payload.instance(), payload.personal()));
 		ServerPlayNetworking.registerGlobalReceiver(KeyPressPayload.TYPE, (payload, context) -> KeyPressHandler.handle(context.player(), payload.key()));
 		ServerPlayNetworking.registerGlobalReceiver(RecallPressPayload.TYPE, (payload, context) -> dev.veldar.recall.Recall.handlePress(context.player()));
+		ServerPlayNetworking.registerGlobalReceiver(RecallMenuRequestPayload.TYPE, (payload, context) -> RecallSelection.request(context.player(), payload));
+		ServerPlayNetworking.registerGlobalReceiver(RecallMenuActionPayload.TYPE, (payload, context) -> RecallSelection.act(context.player(), payload));
 		ServerPlayNetworking.registerGlobalReceiver(CrucibleStrikePayload.TYPE,
 			(payload, context) -> CrucibleItemStrike.strike(context.player(), payload.pos(), payload.revision()));
 		ServerPlayNetworking.registerGlobalReceiver(EarthworksPreviewSeenPayload.TYPE,

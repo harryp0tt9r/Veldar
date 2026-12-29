@@ -47,7 +47,7 @@ import dev.veldar.power.LoadoutService;
  * centre's drops. A neighbour is dug if it is ground of the tag, not air, breakable (destroy speed 0 or more), without a block
  * entity, allowed by the world (ServerLevel.mayInteract, blockActionRestricted) and by the seams of the node (BlockGuards: the
  * obelisk of 0.2.7 will close its blocks). The extra blocks drop as normal, wear the shovel by the vanilla 1 each through
- * destroyBlock (the master shovels are unbreakable, so the wear is nothing for them) and are not charged for each.
+ * destroyBlock and are not charged for each.
  * <p>
  * The price: once per swing, and only when min_extra (2) or more neighbours pass, ManaService.drip(player, wide_dig, "swing_3x3")
  * (share 0.006 of the reserve). Paid, all the neighbours go; weak (the Ether under the line), only the centre was broken and

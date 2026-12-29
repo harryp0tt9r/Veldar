@@ -127,11 +127,21 @@ final class RecallSource {
 	static boolean isOriginal(ItemStack stack, Identifier master, UUID instance, MasterRegistry registry) {
 		ArtifactData data = Artifacts.data(stack);
 		return stack.getCount() == 1 && data != null && instance.equals(data.instance())
-			&& data.master().filter(master::equals).isPresent() && AccessService.originalMasterEntry(stack, data, registry) != null;
+			&& data.master().filter(master::equals).isPresent() && !registry.isLost(master, instance)
+			&& AccessService.originalMasterEntry(stack, data, registry) != null;
 	}
 
 	static List<Located> findOriginals(ServerLevel level, Identifier master, UUID instance, MasterRegistry registry) {
 		return find(level, stack -> isOriginal(stack, master, instance, registry));
+	}
+
+	static List<Located> findOriginals(ServerLevel level, Set<RecallSelection.Key> keys, MasterRegistry registry) {
+		return find(level, stack -> {
+			ArtifactData data = Artifacts.data(stack);
+			Identifier master = data == null ? null : data.master().orElse(null);
+			return master != null && keys.contains(new RecallSelection.Key(master, data.instance()))
+				&& isOriginal(stack, master, data.instance(), registry);
+		});
 	}
 
 	static boolean onRecipient(ServerPlayer player, Identifier master, UUID instance, MasterRegistry registry) {

@@ -28,6 +28,7 @@ import dev.veldar.VeldarPermissions;
 import dev.veldar.block.BlockGuards;
 import dev.veldar.block.Columns;
 import dev.veldar.hearth.HearthService;
+import dev.veldar.protect.Protection;
 import dev.veldar.text.AdminChannel;
 import dev.veldar.text.Cues;
 
@@ -86,8 +87,7 @@ public final class ObeliskGuards {
 	static void adminDrop(ServerLevel level, BlockPos pos, ItemStack stack) {
 		ItemEntity item = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack.copy());
 		item.setDefaultPickUpDelay();
-		item.setUnlimitedLifetime();
-		item.setPermanentlyInvulnerable(true);
+		Protection.protectAdminDrop(item);
 		level.addFreshEntity(item);
 	}
 }

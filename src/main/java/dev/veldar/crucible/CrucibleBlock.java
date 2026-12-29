@@ -87,6 +87,8 @@ public final class CrucibleBlock extends BaseEntityBlock {
 					return InteractionResult.FAIL;
 				}
 			}
+			InteractionResult repair = CrucibleRiteService.repairFromPedestals(owner, crucible);
+			if (repair != InteractionResult.PASS) return repair;
 			InteractionResult tuning = CrucibleRiteService.tuneFromPedestals(owner, crucible);
 			if (tuning != InteractionResult.PASS) return tuning;
 			crucible.sendOfferingBeams(serverLevel);

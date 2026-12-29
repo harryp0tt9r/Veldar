@@ -15,6 +15,8 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -25,6 +27,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
@@ -110,6 +113,7 @@ public final class Recall {
 
 	public static void init() {
 		RecallSource.init();
+		RecallSelection.init();
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> journal = new RecallJournal(server));
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			journal = null;
@@ -121,9 +125,15 @@ public final class Recall {
 
 	/** Network entry shares the existing player-wide key budget. */
 	public static void handlePress(ServerPlayer player) {
-		if (player.isSpectator() || !player.isAlive()) return;
-		var runtime = VeldarAttachments.runtime(player);
-		if (runtime.admitPress(player.level().getServer().getTickCount(), KeyPressHandler.WINDOW, KeyPressHandler.MAX_PRESSES)) press(player);
+		if (!admitPress(player)) return;
+		var primary = RecallSelection.primary(player, RecallSelection.candidates(player));
+		if (primary == null) refuse(player, "no_candidate");
+		else pressExact(player, primary);
+	}
+
+	static boolean admitPress(ServerPlayer player) {
+		return player.isAlive() && !player.isSpectator() && VeldarAttachments.runtime(player).admitPress(
+			player.level().getServer().getTickCount(), KeyPressHandler.WINDOW, KeyPressHandler.MAX_PRESSES);
 	}
 
 	static @Nullable RecallJournal journal() {
@@ -142,13 +152,33 @@ public final class Recall {
 		MinecraftServer server = player.level().getServer();
 		MasterRegistry registry = MasterRegistry.get(server);
 		List<MasterRegistry.Instance> owned = registry.instances().stream()
-			.filter(i -> i.entry().isOwner(player.getUUID())).toList();
+			.filter(i -> i.entry().isOwner(player.getUUID()) && !registry.isLost(i.master(), i.entry().instance())).toList();
 		if (owned.isEmpty()) return refuse(player, "no_master");
 		List<MasterRegistry.Instance> staged = owned.stream().filter(i -> i.entry().stage() >= 2).toList();
 		if (staged.isEmpty()) return refuse(player, "stage");
+		return press(player, staged, registry);
+	}
+
+	static boolean pressExact(ServerPlayer player, RecallSelection.Key key) {
+		if (player.isSpectator() || !player.isAlive()) return false;
+		MasterRegistry registry = MasterRegistry.get(player.level().getServer());
+		MasterEntry entry = registry.entry(key.master(), key.instance());
+		if (!RecallSelection.eligible(player, registry, key.master(), entry) || pending(key.master(), key.instance())) {
+			return refuse(player, "unavailable");
+		}
+		return press(player, List.of(new MasterRegistry.Instance(key.master(), entry)), registry);
+	}
+
+	static boolean idle(ServerPlayer player) {
+		RecallJournal ledger = journal;
+		return ledger != null && ledger.available() && ledger.entries().stream().noneMatch(move -> move.owner().equals(player.getUUID()));
+	}
+
+	private static boolean press(ServerPlayer player, List<MasterRegistry.Instance> staged, MasterRegistry registry) {
+		MinecraftServer server = player.level().getServer();
 		if (CombatClock.inCombat(player)) return refuse(player, "combat");
 		RecallJournal ledger = journal;
-		if (ledger == null || !ledger.available() || ledger.entries().stream().anyMatch(move -> move.owner().equals(player.getUUID()))) {
+		if (ledger == null || !idle(player)) {
 			return refuse(player, "unavailable");
 		}
 
@@ -227,8 +257,7 @@ public final class Recall {
 	private static Withdrawal removeAndWitness(ServerPlayer player, RecallJournal.Move move, RecallSource.Located source) {
 		MinecraftServer server = player.level().getServer();
 		MasterRegistry registry = MasterRegistry.get(server);
-		MasterEntry entry = registry.entry(move.master(), move.instance());
-		if (!valid(entry, move) || !RecallSource.samePlace(move.source(), source.address())
+		if (!valid(registry, move) || !RecallSource.samePlace(move.source(), source.address())
 			|| !move.sourcePath().equals(source.path()) || !matchesOriginal(move, source.stack(), registry, server)) return Withdrawal.REJECTED;
 		ItemStack transferred = source.take(player);
 		if (transferred.isEmpty()) return Withdrawal.REJECTED;
@@ -237,8 +266,7 @@ public final class Recall {
 
 	static boolean deliver(ServerPlayer owner, RecallJournal.Move move, ItemStack transferred, int slot) {
 		MasterRegistry registry = MasterRegistry.get(owner.level().getServer());
-		MasterEntry entry = registry.entry(move.master(), move.instance());
-		if (!owner.getUUID().equals(move.owner()) || !valid(entry, move) || CombatClock.inCombat(owner) || !matchesOriginal(move, transferred, registry, owner.level().getServer())
+		if (!owner.getUUID().equals(move.owner()) || !valid(registry, move) || CombatClock.inCombat(owner) || !matchesOriginal(move, transferred, registry, owner.level().getServer())
 			|| !owner.getInventory().getItem(slot).isEmpty()) return false;
 		Receipt receipt = owner.getAttached(RECEIPT);
 		if (receipt == null || !receipt.transaction().equals(move.batchId())) {
@@ -274,8 +302,9 @@ public final class Recall {
 		return ItemStack.matches(archived, current);
 	}
 
-	private static boolean valid(@Nullable MasterEntry entry, RecallJournal.Move move) {
-		return entry != null && entry.isOwner(move.owner()) && entry.instance().equals(move.instance()) && entry.stage() >= 2;
+	private static boolean valid(MasterRegistry registry, RecallJournal.Move move) {
+		MasterEntry entry = registry.entry(move.master(), move.instance());
+		return entry != null && entry.isOwner(move.owner()) && entry.stage() >= 2 && !registry.isLost(move.master(), move.instance());
 	}
 
 	private static boolean canPay(ServerPlayer player) {
@@ -311,10 +340,14 @@ public final class Recall {
 	}
 
 	static void recover(MinecraftServer server, RecallJournal ledger) {
+		var registry = MasterRegistry.get(server);
+		var lost = new ArrayList<RecallJournal.Move>();
 		var batches = new LinkedHashMap<BatchKey, List<RecallJournal.Move>>();
 		for (RecallJournal.Move move : ledger.entries()) {
-			batches.computeIfAbsent(new BatchKey(move.owner(), move.batchId()), key -> new ArrayList<>()).add(move);
+			if (registry.isLost(move.master(), move.instance())) lost.add(move);
+			else batches.computeIfAbsent(new BatchKey(move.owner(), move.batchId()), key -> new ArrayList<>()).add(move);
 		}
+		if (!lost.isEmpty()) retireLost(server, ledger, lost);
 		for (var batch : batches.entrySet()) {
 			ServerPlayer owner = server.getPlayerList().getPlayer(batch.getKey().owner());
 			if (owner == null || !owner.isAlive() || owner.isSpectator()) continue;
@@ -329,11 +362,30 @@ public final class Recall {
 		}
 	}
 
+	private static void retireLost(MinecraftServer server, RecallJournal ledger, List<RecallJournal.Move> lost) {
+		// Check the saved record before dropping recovery data. World saves can report IO errors only in the log.
+		server.getDataStorage().saveAndJoin();
+		List<RecallJournal.Move> confirmed = List.of();
+		try {
+			var path = server.getWorldPath(LevelResource.ROOT).resolve("data/veldar/masters.dat");
+			var root = NbtIo.readCompressed(path, NbtAccounter.create(32L << 20));
+			MasterRegistry saved = root.read("data", MasterRegistry.CODEC,
+				server.registryAccess().createSerializationContext(NbtOps.INSTANCE)).orElse(null);
+			if (saved != null) confirmed = lost.stream().filter(move -> saved.isLost(move.master(), move.instance())).toList();
+		} catch (IOException | RuntimeException error) {
+			Veldar.LOGGER.warn("[Veldar] не подтверждено сохранение утраты вещей в журнале Призыва", error);
+		}
+		if (confirmed.size() != lost.size()) MasterRegistry.get(server).setDirty();
+		if (!confirmed.isEmpty() && ledger.complete(confirmed)) {
+			for (RecallJournal.Move move : confirmed) RecallWitness.forget(server, move);
+		}
+	}
+
 	private static void recoverMove(MinecraftServer server, ServerPlayer owner, RecallJournal.Move move,
 			List<RecallJournal.Move> resolved, List<RecallJournal.Move> delivered, List<RecallJournal.Move> rejected) {
 		MasterRegistry registry = MasterRegistry.get(server);
 		if (!owner.level().dimension().equals(move.source().point().dimension())
-			|| !valid(registry.entry(move.master(), move.instance()), move)) return;
+			|| !valid(registry, move)) return;
 		boolean sourceSaved = RecallWitness.saved(server, move);
 		Receipt receipt = owner.getAttached(RECEIPT);
 		Integer receivedSlot = receipt == null ? null : receipt.deliveredSlot(move);
@@ -389,7 +441,7 @@ public final class Recall {
 		}
 	}
 
-	private static boolean refuse(ServerPlayer player, String reason) {
+	static boolean refuse(ServerPlayer player, String reason) {
 		SignService.set(player, POWER.withSuffix("_refused"), 30, 30, Sign.NO_NUMBER);
 		Cues.play(player, reason.equals("ether") ? Cues.Cue.NOT_ENOUGH : Cues.Cue.REFUSE);
 		return false;

@@ -51,7 +51,9 @@ public final class AccessService {
 	// By id, wherever the genuine stack is (/veldar access): an unissued or unknown master answers to nobody
 	public static AccessResult canUse(UUID player, Identifier master, MasterRegistry registry) {
 		MasterEntry entry = registry.entry(master);
-		if (Masters.byId(master).isEmpty() || entry == null) return AccessResult.INVALID;
+		if (Masters.byId(master).isEmpty() || entry == null || registry.isLost(master, entry.instance())) {
+			return AccessResult.INVALID;
+		}
 		return entry.grants(player) ? AccessResult.GRANTED : AccessResult.DENIED;
 	}
 
@@ -59,14 +61,18 @@ public final class AccessService {
 	 * The live entry for an issued master, with primary access for ordinary legacy stacks left by reissue.
 	 */
 	public static @Nullable MasterEntry masterEntry(ArtifactData data, MasterRegistry registry) {
-		if (data.master().isEmpty() || Masters.byId(data.master().get()).isEmpty()) return null;
+		if (data.master().isEmpty() || Masters.byId(data.master().get()).isEmpty()
+			|| registry.isLost(data.master().get(), data.instance())) return null;
 		MasterEntry entry = registry.entry(data.master().get(), data.instance());
-		return entry != null || data.isLegacyMasterPreview() ? entry : registry.entry(data.master().get());
+		if (entry != null || data.isLegacyMasterPreview()) return entry;
+		MasterEntry primary = registry.entry(data.master().get());
+		return primary != null && !registry.isLost(data.master().get(), primary.instance()) ? primary : null;
 	}
 
 	/** Only the original item of the current issuance can carry installed master upgrades. */
 	public static @Nullable MasterEntry originalMasterEntry(ItemStack stack, ArtifactData data, MasterRegistry registry) {
-		if (data.master().isEmpty() || !Masters.byId(data.master().get()).map(def -> stack.is(def.item())).orElse(false)) return null;
+		if (data.master().isEmpty() || !Masters.byId(data.master().get()).map(def -> stack.is(def.item())).orElse(false)
+			|| registry.isLost(data.master().get(), data.instance())) return null;
 		return registry.entry(data.master().get(), data.instance());
 	}
 
