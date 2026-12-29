@@ -185,6 +185,62 @@ public class CrucibleGameTest {
 	}
 
 	@GameTest
+	public void legacyStockReturnsToOwnerWithoutOverflowOrDuplicates(GameTestHelper helper) {
+		helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
+		CrucibleBlockEntity crucible = CrucibleTestUtil.crucible(helper, CENTRE);
+		FakePlayer owner = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		FakePlayer stranger = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		ItemStack named = new ItemStack(CrystalKind.JACINTH.shard(), 3);
+		named.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("saved shards"));
+		ItemStack second = new ItemStack(CrystalKind.ROCK_CRYSTAL.shard(), 2);
+
+		try {
+			owner.setItemInHand(InteractionHand.MAIN_HAND, named.copy());
+			helper.assertFalse(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "new shards cannot be deposited");
+			helper.assertTrue(ItemStack.matches(owner.getMainHandItem(), named), "new shards stay in the player's hand");
+			helper.assertTrue(crucible.getStock(owner.getUUID()).isEmpty(), "new interaction creates no stock");
+			owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+
+			crucible.setStock(owner.getUUID(), List.of(named, second));
+			CompoundTag oldSave = crucible.saveWithFullMetadata(TestUtil.regs(helper));
+			crucible.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(
+				net.minecraft.util.ProblemReporter.DISCARDING, TestUtil.regs(helper), oldSave));
+
+			stranger.setShiftKeyDown(true);
+			CrucibleTestUtil.click(helper, stranger, CENTRE);
+			helper.assertTrue(stranger.getInventory().isEmpty(), "a stranger cannot recover the owner's stock");
+			helper.assertValueEqual(crucible.getStock(owner.getUUID()).size(), 2, "foreign click leaves both stacks saved");
+
+			var inventory = owner.getInventory();
+			for (int slot = 0; slot < inventory.getNonEquipmentItems().size(); slot++) {
+				if (slot != inventory.getSelectedSlot()) inventory.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+			}
+			owner.setShiftKeyDown(true);
+			CrucibleTestUtil.click(helper, owner, CENTRE);
+			helper.assertTrue(ItemStack.matches(owner.getMainHandItem(), named), "the fitting stack and its components are returned");
+			helper.assertTrue(ItemStack.matches(crucible.getStock(owner.getUUID()).getFirst(), second), "overflow remains saved in full");
+			helper.assertTrue(TestUtil.itemsNear(helper, CENTRE, 3).isEmpty(), "no overflow drops are created");
+
+			inventory.setItem(1, owner.getMainHandItem().copy());
+			owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+			helper.assertTrue(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(), "retry retrieves the remaining stack");
+			helper.assertTrue(ItemStack.matches(owner.getMainHandItem(), second), "retry returns the exact remaining stack");
+			helper.assertTrue(CrucibleTestUtil.freshCrucible(helper, crucible).getStock(owner.getUUID()).isEmpty(), "removal persists");
+
+			inventory.setItem(2, owner.getMainHandItem().copy());
+			owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+			CrucibleTestUtil.click(helper, owner, CENTRE);
+			helper.assertTrue(owner.getMainHandItem().isEmpty(), "repeat click cannot duplicate a recovered stack");
+		} finally {
+			owner.setShiftKeyDown(false);
+			stranger.setShiftKeyDown(false);
+			owner.getInventory().clearContent();
+			stranger.getInventory().clearContent();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
 	public void breakProtectionAndSingleCustomDrops(GameTestHelper helper) {
 		NameAndId owner = TestUtil.player();
 		FakePlayer actualOwner = FakePlayer.get(helper.getLevel(), new com.mojang.authlib.GameProfile(owner.id(), owner.name()));

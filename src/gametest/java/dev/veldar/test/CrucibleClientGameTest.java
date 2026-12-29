@@ -14,6 +14,7 @@ import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -558,6 +559,43 @@ public final class CrucibleClientGameTest implements FabricClientGameTest {
 			});
 			aim(context, centre, new Vec3(centre.getX() + 0.5, centre.getY() + 1.0, centre.getZ() + 0.5));
 			context.takeScreenshot("crucible_034_legacy_033_world");
+			singleplayer.getServer().runOnServer(server -> {
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				var crucible = (CrucibleBlockEntity) player.level().getBlockEntity(centre);
+				ItemStack saved = crucible.getStock(player.getUUID()).getFirst();
+				int before = player.getInventory().countItem(saved.getItem());
+				check(player.getInventory().add(crucible.takeItem(player.getUUID(), true).orElseThrow()),
+					"the old centre item is returned before reclaiming the shards");
+				int emptySlot = java.util.stream.IntStream.range(0, 9)
+					.filter(slot -> player.getInventory().getItem(slot).isEmpty()).findFirst().orElseThrow();
+				player.getInventory().setSelectedSlot(emptySlot);
+				player.setShiftKeyDown(true);
+				try {
+					var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(centre), Direction.UP, centre, false);
+					check(player.gameMode.useItemOn(player, player.level(), ItemStack.EMPTY, InteractionHand.MAIN_HAND, hit).consumesAction(),
+						"the legacy owner can recover the original saved stack with the normal block interaction");
+					check(crucible.getStock(player.getUUID()).isEmpty(), "the recovered legacy stack is removed");
+					check(player.getInventory().getNonEquipmentItems().stream().anyMatch(stack -> ItemStack.matches(saved, stack)),
+						"the original legacy stack and its components reach the owner");
+					player.getInventory().setSelectedSlot(java.util.stream.IntStream.range(0, 9)
+						.filter(slot -> player.getInventory().getItem(slot).isEmpty()).findFirst().orElseThrow());
+					player.gameMode.useItemOn(player, player.level(), ItemStack.EMPTY, InteractionHand.MAIN_HAND, hit);
+					check(player.getInventory().countItem(saved.getItem()) == before + saved.getCount(),
+						"retry cannot duplicate the old stack");
+				} finally {
+					player.setShiftKeyDown(false);
+				}
+			});
+		}
+		try (TestSingleplayerContext singleplayer = save.open()) {
+			singleplayer.getConnection().waitForChunksRender();
+			singleplayer.getServer().runOnServer(server -> {
+				ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+				var crucible = (CrucibleBlockEntity) player.level().getBlockEntity(new BlockPos(0, -60, -4));
+				check(crucible.getStock(player.getUUID()).isEmpty(), "legacy retrieval survives a complete world restart");
+				check(ItemStack.matches(new ItemStack(Items.EMERALD, 2), crucible.getStock(
+					java.util.UUID.fromString("12345678-1234-5678-1234-567812345678")).getFirst()), "other owner's stock survives recovery and restart");
+			});
 		}
 	}
 

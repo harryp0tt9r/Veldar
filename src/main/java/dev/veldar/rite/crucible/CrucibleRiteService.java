@@ -15,7 +15,6 @@ import org.jspecify.annotations.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -57,7 +56,6 @@ import dev.veldar.data.MasterRegistry;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.master.MasterService;
 import dev.veldar.protect.Protection;
-import dev.veldar.ritual.RitualShardCost;
 import dev.veldar.sensitive.RitualRisen;
 import dev.veldar.sensitive.SensitiveMob;
 import dev.veldar.upgrade.Upgrades;
@@ -104,16 +102,11 @@ public final class CrucibleRiteService {
 	}
 
 	public record TuningOffering(Item artifact, Identifier master, Identifier tuning, Item offering, @Nullable CrystalKind crystal) {
-		private Map<Direction, Offering> pattern() {
+		public Map<Direction, Offering> pattern() {
 			var gift = new Offering(1, (stack, owner) -> stack.is(offering));
 			if (crystal == null) return Map.of(Direction.EAST, gift);
 			return Map.of(Direction.EAST, gift, Direction.NORTH,
 				new Offering(TUNING_SHARDS, (stack, owner) -> stack.is(crystal.shard())));
-		}
-
-		public List<RitualShardCost> stockCost() {
-			return crystal == null ? List.of()
-				: List.of(new RitualShardCost(BuiltInRegistries.ITEM.getKey(crystal.shard()), TUNING_SHARDS));
 		}
 	}
 
@@ -127,12 +120,14 @@ public final class CrucibleRiteService {
 	public static InteractionResult tuneFromHand(ServerPlayer player, CrucibleBlockEntity crucible, ItemStack offering) {
 		TuningOffering recipe = tuningFor(crucible.getItem());
 		if (recipe == null || !offering.is(recipe.offering())) return InteractionResult.PASS;
+		if (recipe.crystal() != null) {
+			Feedback.EMPTY.show(player);
+			return InteractionResult.FAIL;
+		}
 		MasterRegistry registry = tuningRegistry(player, crucible, recipe);
-		if (registry == null || Protection.needsKeeping(offering)) return InteractionResult.FAIL;
-		UUID owner = player.getUUID();
-		var payment = CrucibleRiteShards.plan(crucible, owner, recipe.stockCost(), false);
-		if (payment.isEmpty() || !promoteTuning(player, crucible, recipe)) return InteractionResult.FAIL;
-		payment.orElseThrow().spend(crucible, owner);
+		if (registry == null || Protection.needsKeeping(offering) || !promoteTuning(player, crucible, recipe)) {
+			return InteractionResult.FAIL;
+		}
 		offering.shrink(1);
 		syncTuning(crucible, registry);
 		return InteractionResult.SUCCESS;
@@ -140,8 +135,10 @@ public final class CrucibleRiteService {
 
 	public static InteractionResult tuneFromPedestals(ServerPlayer player, CrucibleBlockEntity crucible) {
 		ServerLevel level = player.level();
-		var layout = crucible.pedestals(level);
-		var expanded = CrucibleStructure.findPedestals(level, crucible.getBlockPos(), CrucibleLayout.LARGE);
+		var ring = CrucibleStructure.findPedestals(level, crucible.getBlockPos(), CrucibleLayout.LARGE);
+		boolean useRing = hasOfferings(ring);
+		List<PedestalAt> legacy = useRing ? List.of() : crucible.pedestals(level);
+		var active = useRing ? ring : legacy.stream().map(PedestalAt::pedestal).toList();
 		ArtifactData data = Artifacts.data(crucible.getItem());
 		if (data != null && data.master().isPresent()) {
 			Identifier master = data.master().orElseThrow();
@@ -151,14 +148,15 @@ public final class CrucibleRiteService {
 				var definition = second.orElseThrow();
 				for (var addition : ThirdStageAdditions.recipes(master)) {
 					var candidate = addition.definition(definition);
-					if (matchHoning(level, layout, expanded, candidate.offerings(), player) != null) {
+					var match = useRing ? matchHoning(level, ring, candidate.offerings(), player)
+						: match(level, legacy, candidate.offerings(), player);
+					if (match != null) {
 						return start(player, crucible, candidate) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 					}
 				}
 				// A memory offering selects the longer rite even if another ingredient is missing.
 				var memory = definition.offerings().get(Direction.SOUTH);
-				if (layout.stream().anyMatch(at -> memory.matcher().test(at.pedestal().getItem(), player))
-						|| expanded.stream().anyMatch(at -> memory.matcher().test(at.getItem(), player))) {
+				if (active.stream().anyMatch(at -> memory.matcher().test(at.getItem(), player))) {
 					return start(player, crucible, definition) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 				}
 			}
@@ -166,11 +164,10 @@ public final class CrucibleRiteService {
 		TuningOffering recipe = tuningFor(crucible.getItem());
 		if (recipe == null) return InteractionResult.PASS;
 		var pattern = recipe.pattern();
-		var match = match(level, layout, pattern, player);
-		if (match == null) match = matchSingle(level, expanded, pattern, player);
+		var match = useRing ? matchSingle(level, ring, pattern, player)
+			: match(level, legacy, pattern, player);
 		if (match == null) {
-			boolean hasIngredient = layout.stream().anyMatch(at -> matchesAny(at.pedestal().getItem(), pattern, player))
-				|| expanded.stream().anyMatch(at -> matchesAny(at.getItem(), pattern, player));
+			boolean hasIngredient = active.stream().anyMatch(at -> matchesAny(at.getItem(), pattern, player));
 			if (!hasIngredient) return InteractionResult.PASS;
 			Feedback.EMPTY.show(player);
 			return InteractionResult.FAIL;
@@ -269,9 +266,6 @@ public final class CrucibleRiteService {
 		}
 		int reserve = CrucibleRiteRules.reserve(owner);
 		if (reserve < definition.reserveGate()) return refuse(owner, "reserve");
-		if (CrucibleRiteShards.plan(crucible, owner.getUUID(), definition.shards(), false).isEmpty()) {
-			return refuse(owner, "shards");
-		}
 		int price = definition.price(reserve);
 		CrucibleRitePayment payment = CrucibleRitePayment.of(initialPayers(level, pos, owner, entry), price);
 		if (!payment.canPay()) return refuse(owner, "ether");
@@ -340,15 +334,15 @@ public final class CrucibleRiteService {
 			CrucibleRiteCatalog.Definition definition, ServerPlayer owner) {
 		var pedestals = CrucibleStructure.findPedestals(level, crucible.getBlockPos(), CrucibleLayout.LARGE);
 		if (definition.tuning() != null) {
-			return matchHoning(level, crucible.pedestals(level), pedestals, definition.offerings(), owner);
+			// An occupied large ring takes precedence over any legacy placements.
+			if (!hasOfferings(pedestals)) return match(level, crucible.pedestals(level), definition.offerings(), owner);
+			return matchHoning(level, pedestals, definition.offerings(), owner);
 		}
 		return matchSingle(level, pedestals, definition.offerings(), owner);
 	}
 
-	private static @Nullable Match matchHoning(ServerLevel level, List<PedestalAt> legacy,
+	private static @Nullable Match matchHoning(ServerLevel level,
 			List<PedestalBlockEntity> pedestals, Map<Direction, Offering> pattern, ServerPlayer owner) {
-		var old = match(level, legacy, pattern, owner);
-		if (old != null || pedestals.isEmpty()) return old;
 		// In the old layout the memory was one homogeneous stack. Keep that requirement.
 		for (Item item : List.of(VeldarItems.SENSITIVE_THREAD, VeldarItems.CHIME)) {
 			var singlePattern = new java.util.EnumMap<Direction, Offering>(pattern);
@@ -358,6 +352,10 @@ public final class CrucibleRiteService {
 			if (result != null) return result;
 		}
 		return null;
+	}
+
+	private static boolean hasOfferings(List<PedestalBlockEntity> pedestals) {
+		return pedestals.stream().anyMatch(at -> !at.getItem().isEmpty());
 	}
 
 	private static @Nullable Match matchSingle(ServerLevel level, List<PedestalBlockEntity> pedestals,
@@ -508,12 +506,6 @@ public final class CrucibleRiteService {
 			finishAbort(rite, null);
 			return;
 		}
-		var shards = CrucibleRiteShards.plan(crucible, online.getUUID(), rite.definition.shards(), false);
-		if (shards.isEmpty()) {
-			Feedback.EMPTY.show(online);
-			finishAbort(rite, null);
-			return;
-		}
 		CrucibleRitePayment payment = paymentWithActiveHelpers(rite, rite.initialPayment, online, level);
 		if (!payment.canPay()) {
 			refuse(online, "ether");
@@ -538,7 +530,6 @@ public final class CrucibleRiteService {
 			((PedestalBlockEntity) entity).consumeForRite(rite.nonce, offering.cost().count());
 		}
 		payment.spend();
-		shards.orElseThrow().spend(crucible, online.getUUID());
 		MasterService.PromoteResult promoted = tuning != null
 			? MasterService.promote(level.getServer(), rite.master, rite.registryInstance,
 				new MasterService.Promotion.Tuning(tuning), MasterService.PromoteSource.RITE, false)
@@ -718,12 +709,10 @@ public final class CrucibleRiteService {
 		if (level == null || !level.hasChunkAt(pos)
 			|| !(level.getBlockEntity(pos) instanceof CrucibleBlockEntity crucible)
 			|| !validStructure(rite, crucible, rite.owner)) return false;
-		var shards = CrucibleRiteShards.plan(crucible, rite.owner.getUUID(), rite.definition.shards(), true);
 		CrucibleRitePayment halfPrice = CrucibleRitePayment.of(rite.initialPayment.players(), (rite.price + 1) / 2);
 		CrucibleRitePayment payment = paymentWithActiveHelpers(rite, halfPrice, rite.owner, level);
-		if (shards.isEmpty() || !payment.canPay()) return false;
+		if (!payment.canPay()) return false;
 		payment.spend();
-		shards.orElseThrow().spend(crucible, rite.owner.getUUID());
 		return true;
 	}
 
@@ -791,7 +780,7 @@ public final class CrucibleRiteService {
 		Veldar.LOGGER.debug("Crucible rite refused for {}: {}", player.getUUID(), reason);
 		Feedback sign = switch (reason) {
 			case "busy" -> Feedback.WAIT;
-			case "shards", "ether", "pedestals", "reserve" -> Feedback.EMPTY;
+			case "ether", "pedestals", "reserve" -> Feedback.EMPTY;
 			default -> Feedback.REFUSED;
 		};
 		sign.show(player);

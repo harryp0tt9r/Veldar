@@ -1,11 +1,9 @@
 package dev.veldar.rite.crucible;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 
 import dev.veldar.Veldar;
@@ -13,7 +11,6 @@ import dev.veldar.crystal.CrystalKind;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.rite.crucible.CrucibleRiteCatalog.Definition;
 import dev.veldar.rite.crucible.CrucibleRiteCatalog.Offering;
-import dev.veldar.ritual.RitualShardCost;
 
 /** The second honing rite available to each master at stage III. */
 public final class SecondTuning {
@@ -42,10 +39,16 @@ public final class SecondTuning {
 		return new Recipe(Veldar.id(id), shard);
 	}
 
+	public static CrystalKind shard(Identifier master) {
+		var recipe = RECIPES.get(master);
+		if (recipe == null) throw new IllegalArgumentException("No second honing for " + master);
+		return recipe.shard();
+	}
+
 	public static Optional<Definition> find(Identifier master) {
 		return Optional.ofNullable(RECIPES.get(master)).map(recipe -> new Definition(master, 3, 0, 20,
-			List.of(new RitualShardCost(BuiltInRegistries.ITEM.getKey(recipe.shard().shard()), 6)),
-			Map.of(Direction.EAST, ALLOY, Direction.SOUTH, MEMORY),
+			Map.of(Direction.NORTH, new Offering(6, (stack, owner) -> stack.is(recipe.shard().shard())),
+				Direction.EAST, ALLOY, Direction.SOUTH, MEMORY),
 			recipe.tuning()));
 	}
 }

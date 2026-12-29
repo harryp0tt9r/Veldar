@@ -33,6 +33,8 @@ import dev.veldar.block.BlockGuards;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleItemStrike;
+import dev.veldar.crucible.CrucibleLayout;
+import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.data.HearthData;
 import dev.veldar.data.VeldarAttachments;
@@ -364,7 +366,7 @@ public final class TunnelGameTest {
 	}
 
 	@GameTest(setupTicks = 28)
-	public void smallCrucibleInstallsTheTuningAtThePublishedPrice(GameTestHelper helper) {
+	public void crucibleInstallsTheTuningFromSevenPhysicalGifts(GameTestHelper helper) {
 		withMiner(helper, 2, false, (player, scene) -> {
 			var level = player.level();
 			BlockPos center = scene.start().east(2);
@@ -372,19 +374,38 @@ public final class TunnelGameTest {
 			var crucible = (CrucibleBlockEntity) level.getBlockEntity(center);
 			BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(center), Direction.UP, center, false);
 			helper.assertTrue(player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit)
-				.consumesAction(), "the owned Poloz is placed at the Small Crucible");
-			var offering = new ItemStack(VeldarItems.VELADIUM_INGOT, 2);
-			player.setItemSlot(EquipmentSlot.MAINHAND, offering);
-			crucible.setStock(player.getUUID(), List.of(new ItemStack(CrystalKind.SERPENTINE.shard(), 5)));
-			player.gameMode.useItemOn(player, level, offering, InteractionHand.MAIN_HAND, hit);
-			helper.assertValueEqual(offering.getCount(), 2, "five shards do not start the tuning or consume the ingot");
-			crucible.setStock(player.getUUID(), List.of(new ItemStack(CrystalKind.SERPENTINE.shard(), 7)));
-			helper.assertTrue(player.gameMode.useItemOn(player, level, offering, InteractionHand.MAIN_HAND, hit).consumesAction(),
-				"the ingot tunes the Poloz");
-			helper.assertValueEqual(offering.getCount(), 1, "one ingot was consumed");
+				.consumesAction(), "the owned Poloz is placed at the Crucible");
+			var alloy = new ItemStack(VeldarItems.VELADIUM_INGOT);
+			var shard = CrystalKind.SERPENTINE.shard();
+			var stock = new ItemStack(shard, 7);
+			crucible.setStock(player.getUUID(), List.of(stock));
+			player.setItemSlot(EquipmentSlot.MAINHAND, alloy.copy());
+			player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+			helper.assertTrue(ItemStack.matches(alloy, player.getMainHandItem()), "the retired hand path spends no ingot");
+			helper.assertTrue(Artifacts.data(crucible.getItem()).upgrades().isEmpty(), "old stock and an ingot cannot tune");
+
+			List<PedestalBlockEntity> pedestals = new ArrayList<>();
+			for (BlockPos offset : CrucibleLayout.LARGE.pedestals()) {
+				BlockPos at = center.offset(offset);
+				scene.set(at, VeldarBlocks.PEDESTAL);
+				pedestals.add((PedestalBlockEntity) level.getBlockEntity(at));
+			}
+			helper.assertTrue(pedestals.getFirst().placeItem(alloy), "place one ingot");
+			for (int i = 1; i < 6; i++) {
+				helper.assertTrue(pedestals.get(i).placeItem(new ItemStack(shard)), "place one of five shards");
+			}
+			player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+			player.setShiftKeyDown(true);
+			player.gameMode.useItemOn(player, level, ItemStack.EMPTY, InteractionHand.MAIN_HAND, hit);
+			helper.assertTrue(Artifacts.data(crucible.getItem()).upgrades().isEmpty(), "five physical shards are insufficient");
+			helper.assertTrue(pedestals.get(6).placeItem(new ItemStack(shard)), "place the sixth shard");
+			helper.assertTrue(player.gameMode.useItemOn(player, level, ItemStack.EMPTY, InteractionHand.MAIN_HAND, hit).consumesAction(),
+				"seven physical gifts tune the Poloz");
+			player.setShiftKeyDown(false);
 			helper.assertValueEqual(Artifacts.data(crucible.getItem()).upgrades(), List.of(Tunnel.POWER),
 				"the installed ID is already on the center stack");
-			helper.assertValueEqual(crucible.getStock(player.getUUID()).getFirst().getCount(), 1, "six Serpentine shards were consumed");
+			helper.assertTrue(pedestals.stream().allMatch(at -> at.getItem().isEmpty()), "exactly the seven gifts were spent");
+			helper.assertTrue(ItemStack.matches(stock, crucible.getStock(player.getUUID()).getFirst()), "saved stock stays untouched");
 			Vec3 display = CrucibleItemStrike.anchor(crucible, level.getGameTime(), 0);
 			player.snapTo(display.x, display.y - player.getEyeHeight() + 0.6, display.z + 2.4);
 			player.lookAt(Anchor.EYES, display);

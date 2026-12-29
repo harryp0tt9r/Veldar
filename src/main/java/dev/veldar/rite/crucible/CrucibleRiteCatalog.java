@@ -12,7 +12,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 import dev.veldar.ritual.RitualRequirement;
-import dev.veldar.ritual.RitualShardCost;
 import dev.veldar.ritual.RitualStep;
 import dev.veldar.ritual.Rituals;
 
@@ -29,21 +28,19 @@ public final class CrucibleRiteCatalog {
 	}
 
 	public record Definition(Identifier master, int requiredStage, int reserveGate, int etherCost, int manaPercent,
-			List<RitualShardCost> shards, Map<Direction, Offering> offerings, @org.jspecify.annotations.Nullable Identifier tuning) {
+			Map<Direction, Offering> offerings, @org.jspecify.annotations.Nullable Identifier tuning) {
 		public Definition {
-			shards = tuning == null ? List.of() : List.copyOf(shards);
 			offerings = Map.copyOf(offerings);
 		}
-		public Definition(Identifier master, int reserveGate, int etherCost, List<RitualShardCost> shards,
-				List<Offering> offerings) {
-			this(master, 1, reserveGate, etherCost, 0, shards, Map.of(
+		public Definition(Identifier master, int reserveGate, int etherCost, List<Offering> offerings) {
+			this(master, 1, reserveGate, etherCost, 0, Map.of(
 				Direction.NORTH, offerings.get(0), Direction.EAST, offerings.get(1),
 				Direction.SOUTH, offerings.get(2), Direction.WEST, offerings.get(3)), null);
 		}
 
 		Definition(Identifier master, int requiredStage, int reserveGate, int manaPercent,
-				List<RitualShardCost> shards, Map<Direction, Offering> offerings, Identifier tuning) {
-			this(master, requiredStage, reserveGate, 0, manaPercent, shards, offerings, tuning);
+				Map<Direction, Offering> offerings, Identifier tuning) {
+			this(master, requiredStage, reserveGate, 0, manaPercent, offerings, tuning);
 		}
 
 		public int price(int reserve) {
@@ -51,8 +48,7 @@ public final class CrucibleRiteCatalog {
 		}
 
 		private static Definition of(RitualStep step) {
-			return new Definition(step.master(), step.step() - 1, step.reserveGate(), step.etherCost(), 0,
-				List.of(), Map.of(
+			return new Definition(step.master(), step.step() - 1, step.reserveGate(), step.etherCost(), 0, Map.of(
 					Direction.NORTH, Offering.of(step.gift()), Direction.EAST, Offering.of(step.alloy()),
 					Direction.SOUTH, Offering.of(step.memory()), Direction.WEST, Offering.of(step.hand())), null);
 		}

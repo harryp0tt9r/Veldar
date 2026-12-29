@@ -112,6 +112,48 @@ public final class CrucibleIntegrationGameTest {
 	}
 
 	@GameTest
+	public void modernFirstTuningIgnoresMemoryOnTheOldContour(GameTestHelper helper) {
+		helper.setBlock(CENTRE, VeldarBlocks.CRUCIBLE);
+		var crucible = CrucibleTestUtil.crucible(helper, CENTRE);
+		FakePlayer owner = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
+		TestUtil.withMasters(helper, () -> {
+			ItemStack original = TestUtil.master(helper, "great_serpent", owner.nameAndId(), 3);
+			helper.assertTrue(crucible.placeItem(helper.getLevel(), owner.getUUID(), original), "owned III master");
+			var oldPosition = CENTRE.south(2);
+			helper.setBlock(oldPosition, VeldarBlocks.PEDESTAL);
+			var oldMemory = CrucibleTestUtil.pedestal(helper, oldPosition);
+			helper.assertTrue(oldMemory.placeItem(new ItemStack(VeldarItems.CHIME)), "old contour still holds memory");
+
+			var modern = CrucibleLayout.LARGE.pedestals().stream().map(offset -> {
+				var relative = CENTRE.offset(offset);
+				helper.setBlock(relative, VeldarBlocks.PEDESTAL);
+				return CrucibleTestUtil.pedestal(helper, relative);
+			}).toList();
+			helper.assertTrue(modern.getFirst().placeItem(new ItemStack(VeldarItems.VELADIUM_INGOT)), "one alloy on the active contour");
+			for (int i = 1; i <= 6; i++) {
+				helper.assertTrue(modern.get(i).placeItem(new ItemStack(CrystalKind.SERPENTINE.shard())),
+					"one of six physical shards on the active contour");
+			}
+			var extra = modern.get(7);
+			helper.assertTrue(extra.placeItem(new ItemStack(VeldarItems.CHIME)), "an extra item on the active contour");
+			owner.setShiftKeyDown(true);
+			try {
+				helper.assertFalse(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(),
+					"an extra gift on the active contour refuses first tuning");
+				helper.assertTrue(extra.takeItem().is(VeldarItems.CHIME), "the refusal preserves the extra gift");
+				helper.assertTrue(CrucibleTestUtil.click(helper, owner, CENTRE).consumesAction(),
+					"memory on the inactive old contour does not select second tuning");
+				helper.assertValueEqual(Artifacts.data(crucible.getItem()).upgrades(), List.of(TestUtil.id("tunnel")), "first tuning installed");
+				helper.assertTrue(modern.stream().allMatch(at -> at.getItem().isEmpty()), "all seven active gifts paid");
+				helper.assertTrue(oldMemory.getItem().is(VeldarItems.CHIME), "legacy memory remains untouched");
+			} finally {
+				owner.setShiftKeyDown(false);
+			}
+		}, "great_serpent");
+		helper.succeed();
+	}
+
+	@GameTest
 	public void wideDigTuningNeedsOneGiftAndWaitsForSharedPedestal(GameTestHelper helper) {
 		// Share the gift alone. At distance two the neighbour's feather also fills a required gap.
 		BlockPos east = CENTRE.east(3);

@@ -68,13 +68,13 @@ public class LangGameTest {
 
 	private static final List<String> CRUCIBLE_KEYS = List.of(
 		"veldar.crucible.owner_only", "veldar.crucible.not_genuine", "veldar.crucible.wrong_stage",
-		"veldar.crucible.reserve_low", "veldar.crucible.shards_low", "veldar.crucible.ether_low",
+		"veldar.crucible.reserve_low", "veldar.crucible.ether_low",
 		"veldar.crucible.table_unavailable", "veldar.crucible.pedestal_missing", "veldar.crucible.offering_wrong",
 		"veldar.crucible.pedestal_busy", "veldar.crucible.pedestal_busy_other", "veldar.crucible.crucible_busy",
 		"veldar.crucible.started", "veldar.crucible.stopped", "veldar.crucible.aborted", "veldar.crucible.penalty",
 		"veldar.crucible.penalty_unpaid", "veldar.crucible.title", "veldar.crucible.notch",
 		"veldar.crucible.second_power", "veldar.crucible.recall", "veldar.crucible.calm_contract",
-		"veldar.crucible.owner", "veldar.crucible.data", "veldar.crucible.reserve", "veldar.crucible.shards",
+		"veldar.crucible.owner", "veldar.crucible.data", "veldar.crucible.reserve",
 		"veldar.crucible.ether", "veldar.crucible.pedestals", "veldar.crucible.reward", "veldar.crucible.busy",
 		"veldar.crucible.claim", "veldar.crucible.failed", "veldar.crucible.recall", "veldar.crucible.contract",
 		"veldar.notch.learned_hand", "veldar.crucible.north", "veldar.crucible.east", "veldar.crucible.south",
@@ -84,10 +84,10 @@ public class LangGameTest {
 
 	private static final List<String> CRUCIBLE_REFUSAL_KEYS = List.of(
 		"veldar.crucible.owner_only", "veldar.crucible.not_genuine", "veldar.crucible.wrong_stage",
-		"veldar.crucible.reserve_low", "veldar.crucible.shards_low", "veldar.crucible.ether_low",
+		"veldar.crucible.reserve_low", "veldar.crucible.ether_low",
 		"veldar.crucible.table_unavailable", "veldar.crucible.pedestal_missing", "veldar.crucible.offering_wrong",
 		"veldar.crucible.pedestal_busy", "veldar.crucible.pedestal_busy_other", "veldar.crucible.crucible_busy",
-		"veldar.crucible.owner", "veldar.crucible.data", "veldar.crucible.reserve", "veldar.crucible.shards",
+		"veldar.crucible.owner", "veldar.crucible.data", "veldar.crucible.reserve",
 		"veldar.crucible.ether", "veldar.crucible.pedestals", "veldar.crucible.reward", "veldar.crucible.busy",
 		"veldar.crucible.claim");
 

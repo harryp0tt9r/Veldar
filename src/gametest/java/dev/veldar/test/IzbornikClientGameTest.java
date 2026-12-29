@@ -533,7 +533,6 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 					&& second.center().choices().contains(entry.icon()) && third.center().choices().contains(entry.icon())
 					&& second.etherCost() == 12 && second.minimumReserve() == 30
 					&& third.etherCost() == 30 && third.minimumReserve() == 60
-					&& second.stock().isEmpty() && third.stock().isEmpty()
 					&& third.offerings().values().stream().anyMatch(cell -> cell.count() == 1 && cell.choices().contains(VeldarItems.TEAR))
 					&& third.notes().stream().anyMatch(note -> note.getString().contains("Складень"));
 			});
@@ -560,7 +559,8 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		shotUnobstructed(c, "master_stage_three");
 		openCrucibleDiagram(c, 61, 0, 20);
 		check(c.computeOnClient(mc -> ((BookScreen) mc.gui.screen()).displayedDiagram() instanceof Diagram.Crucible scheme
-			&& !scheme.stock().isEmpty()), "the second honing page shows its personal stock price");
+			&& scheme.offerings().size() == 11 && scheme.offerings().values().stream().allMatch(cell -> cell.count() == 1)),
+			"the second honing page shows eleven physical offerings");
 		shotUnobstructed(c, "master_second_tuning");
 		c.runOnClient(mc -> mc.options.guiScale().set(3));
 		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
@@ -583,7 +583,12 @@ public final class IzbornikClientGameTest implements FabricClientGameTest {
 		}), "all eight III recipes include a localized ether price and selector");
 		for (int i = 1; i < 8; i++) bookClick(c, 133, 195);
 		check(c.computeOnClient(mc -> ((BookScreen)mc.gui.screen()).selectedVariant() == 83), "last addition variant");
-		shot(c, "stage_three_addition");
+		shotUnobstructed(c, "stage_three_addition");
+		c.runOnClient(mc -> mc.options.guiScale().set(3));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 3, 60);
+		shotUnobstructed(c, "stage_three_addition_scale_3");
+		c.runOnClient(mc -> mc.options.guiScale().set(2));
+		c.waitFor(mc -> mc.getWindow().getGuiScale() == 2, 60);
 		openFromMap(c, 60);
 		bookClick(c, 355, 29);
 		c.waitFor(mc -> ((BookScreen) mc.gui.screen()).getMenu().bookmark() == 60, 60);

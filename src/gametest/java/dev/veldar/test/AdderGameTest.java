@@ -868,32 +868,38 @@ public class AdderGameTest {
 				wrongBow.set(VeldarComponents.ARTIFACT, Artifacts.data(otherMaster));
 				player.setItemInHand(InteractionHand.MAIN_HAND, wrongBow);
 				helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "place a stack whose artifact data names a different master");
-				ItemStack ordinaryIngot = new ItemStack(VeldarItems.VELADIUM_INGOT);
-				crucible.setStock(owner, List.of(new ItemStack(CrystalKind.JACINTH.shard(), 6)));
-				player.setItemInHand(InteractionHand.MAIN_HAND, ordinaryIngot);
+				var pedestals = scene.tuningPedestals(pos);
+				scene.placeSecondSnakeGifts(pedestals);
+				player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+				player.setShiftKeyDown(true);
 				CrucibleTestUtil.click(helper, player, pos);
-				helper.assertFalse(ordinaryIngot.isEmpty(), "a mismatched bow consumes no ingot");
+				helper.assertTrue(pedestals.getFirst().getItem().is(VeldarItems.VELADIUM_INGOT), "a mismatched bow consumes no ingot");
 				helper.assertTrue(registry.entry(bowId).tuning().isEmpty(), "a mismatched bow cannot tune the other owner's master");
 				crucible.takeItem(owner, false).orElseThrow();
 
+				player.setShiftKeyDown(false);
 				scene.equip(2);
 				helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "place the genuine bow");
 				var protectedContents = ItemContainerContents.fromItems(List.of(crucible.getItem().copy()));
 				ItemStack protectedIngot = new ItemStack(VeldarItems.VELADIUM_INGOT);
 				protectedIngot.set(DataComponents.CONTAINER, protectedContents);
-				player.setItemInHand(InteractionHand.MAIN_HAND, protectedIngot);
+				var ordinaryIngot = pedestals.getFirst().takeItem();
+				CrucibleTestUtil.loadLegacyStack(pedestals.getFirst(), TestUtil.regs(helper), protectedIngot);
+				player.setShiftKeyDown(true);
 				CrucibleTestUtil.click(helper, player, pos);
-				helper.assertFalse(protectedIngot.isEmpty(), "a protected ingot survives");
+				helper.assertTrue(ItemStack.matches(pedestals.getFirst().getItem(), protectedIngot), "a protected ingot survives");
 				helper.assertTrue(registry.entry(bowId).tuning().isEmpty(), "the protected ingot did not tune the bow");
 
-				ItemStack protectedShards = new ItemStack(CrystalKind.JACINTH.shard(), 6);
-				protectedShards.set(DataComponents.CONTAINER, protectedContents);
-				crucible.setStock(owner, List.of(protectedShards));
-				player.setItemInHand(InteractionHand.MAIN_HAND, ordinaryIngot);
+				var protectedShard = pedestals.get(1).takeItem();
+				protectedShard.set(DataComponents.CONTAINER, protectedContents);
+				pedestals.getFirst().takeItem();
+				pedestals.getFirst().placeItem(ordinaryIngot);
+				CrucibleTestUtil.loadLegacyStack(pedestals.get(1), TestUtil.regs(helper), protectedShard);
 				CrucibleTestUtil.click(helper, player, pos);
-				helper.assertValueEqual(crucible.getStock(owner).getFirst().getCount(), 6, "old stock with protected contents survives");
-				helper.assertFalse(ordinaryIngot.isEmpty(), "failing to debit the shards does not spend the ingot");
-				helper.assertTrue(registry.entry(bowId).tuning().isEmpty(), "the protected shards did not tune the bow");
+				helper.assertTrue(pedestals.getFirst().getItem().is(VeldarItems.VELADIUM_INGOT), "a protected shard does not spend the ingot");
+				helper.assertTrue(ItemStack.matches(pedestals.get(1).getItem(), protectedShard), "a protected shard survives");
+				helper.assertTrue(registry.entry(bowId).tuning().isEmpty(), "the protected shard did not tune the bow");
+				player.setShiftKeyDown(false);
 			}, "snake_tongue", "dry_wind");
 		}
 		helper.succeed();
@@ -1069,25 +1075,38 @@ public class AdderGameTest {
 			helper.setBlock(pos, VeldarBlocks.CRUCIBLE);
 			var crucible = CrucibleTestUtil.crucible(helper, pos);
 			helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "place the owner's bow in the crucible");
-			ItemStack ingots = new ItemStack(VeldarItems.VELADIUM_INGOT, 2);
-			player.setItemInHand(InteractionHand.MAIN_HAND, ingots);
+			var pedestals = tuningPedestals(pos);
+			placeSecondSnakeGifts(pedestals);
+			var sixth = pedestals.get(6).takeItem();
+			player.setShiftKeyDown(true);
 			CrucibleTestUtil.click(helper, player, pos);
-			helper.assertValueEqual(ingots.getCount(), 2, "missing shards do not consume the ingot");
-			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CrystalKind.JACINTH.shard(), 7));
-			helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "deposit the player's jacinth in the crucible");
-			player.setItemInHand(InteractionHand.MAIN_HAND, ingots);
-			helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "apply the tuning with an ingot");
-			helper.assertValueEqual(ingots.getCount(), 1, "one ingot was consumed");
-			helper.assertValueEqual(crucible.getStock(player.getUUID()).getFirst().getCount(), 1, "six shards were consumed");
+			helper.assertTrue(pedestals.getFirst().getItem().is(VeldarItems.VELADIUM_INGOT), "missing shards do not consume the ingot");
+			pedestals.get(6).placeItem(sixth);
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "apply the tuning with seven gifts");
+			helper.assertTrue(pedestals.stream().allMatch(at -> at.getItem().isEmpty()), "one alloy and six shards were consumed");
 			helper.assertTrue(MasterRegistry.get(level.getServer()).entry(TestUtil.id("snake_tongue")).tuning().contains(Adder.SECOND_SNAKE),
 				"the physical interaction writes the normal tuning");
-			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CrystalKind.JACINTH.shard(), 5));
-			helper.assertTrue(CrucibleTestUtil.click(helper, player, pos).consumesAction(), "fund a duplicate attempt");
-			player.setItemInHand(InteractionHand.MAIN_HAND, ingots);
+			placeSecondSnakeGifts(pedestals);
 			CrucibleTestUtil.click(helper, player, pos);
-			helper.assertValueEqual(ingots.getCount(), 1, "a repeated interaction consumes no ingot");
-			helper.assertValueEqual(crucible.getStock(player.getUUID()).getFirst().getCount(), 6, "a repeated interaction consumes no shards");
+			helper.assertTrue(pedestals.subList(0, 7).stream().allMatch(at -> at.getItem().getCount() == 1),
+				"a repeated interaction consumes no gifts");
+			player.setShiftKeyDown(false);
 			player.setItemInHand(InteractionHand.MAIN_HAND, crucible.takeItem(player.getUUID(), false).orElseThrow());
+		}
+
+		private List<dev.veldar.crucible.PedestalBlockEntity> tuningPedestals(BlockPos centre) {
+			return dev.veldar.crucible.CrucibleLayout.LARGE.pedestals().stream().map(offset -> {
+				BlockPos relative = centre.offset(offset);
+				helper.setBlock(relative, VeldarBlocks.PEDESTAL);
+				return CrucibleTestUtil.pedestal(helper, relative);
+			}).toList();
+		}
+
+		private void placeSecondSnakeGifts(List<dev.veldar.crucible.PedestalBlockEntity> pedestals) {
+			helper.assertTrue(pedestals.getFirst().placeItem(new ItemStack(VeldarItems.VELADIUM_INGOT)), "one alloy");
+			for (int i = 1; i <= 6; i++) {
+				helper.assertTrue(pedestals.get(i).placeItem(new ItemStack(CrystalKind.JACINTH.shard())), "one of six shards");
+			}
 		}
 
 		AbstractArrow groundShot(int x, int z) {

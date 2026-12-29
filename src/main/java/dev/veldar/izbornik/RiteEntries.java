@@ -24,6 +24,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
+import dev.veldar.crystal.CrystalKind;
 import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarItems;
@@ -92,10 +93,10 @@ public final class RiteEntries {
 		var largeOfferings = oppositeOfferings(CrucibleLayout.LARGE, first, second);
 		int ether = data.get("ether_cost").getAsInt();
 		int reserve = data.get("minimum_reserve").getAsInt();
-		var small = new Diagram.Crucible(line("diagram.small"), CrucibleLayout.SMALL, center, smallOfferings, List.of(), ether, reserve,
+		var small = new Diagram.Crucible(line("diagram.small"), CrucibleLayout.SMALL, center, smallOfferings, ether, reserve,
 			result, List.of());
-		var large = new Diagram.Crucible(line("diagram.large"), CrucibleLayout.LARGE, center, largeOfferings, List.of(), ether, reserve,
-			result, List.of(line("diagram.stabilizers"), line("diagram.run"), line("diagram.symmetry")));
+		var large = new Diagram.Crucible(line("diagram.large"), CrucibleLayout.LARGE, center, largeOfferings, ether, reserve,
+			result, List.of(line("diagram.stabilizers"), line("diagram.run"), line("diagram.symmetry"), line("diagram.return_shards")));
 		return new Entry(50, 3, VeldarItems.CRUCIBLE, line("50.title"), List.of(line("50.0"), line("50.1")),
 			List.of(10, 51, 52, 74), 0, -1, List.of(CraftEntries.pedestal(), small, large));
 	}
@@ -107,38 +108,47 @@ public final class RiteEntries {
 	}
 
 	private static Entry addition(Entry master, ThirdStageAdditions.Recipe recipe) {
-		var second = SecondTuning.find(BuiltInRegistries.ITEM.getKey(master.icon())).orElseThrow();
+		var masterId = BuiltInRegistries.ITEM.getKey(master.icon());
+		var second = SecondTuning.find(masterId).orElseThrow();
 		var definition = recipe.definition(second);
-		var shard = definition.shards().getFirst();
+		var shard = SecondTuning.shard(masterId);
+		var selector = line("addition.west", recipe.selector().shard().getDefaultInstance().getHoverName());
 		String key = "addition." + recipe.tuning().getPath();
 		var notes = List.of(line("stage", master.title(), definition.requiredStage()),
 			line(key + ".effect"), line("addition.rite", definition.manaPercent()));
 		var lines = new ArrayList<>(notes);
 		lines.addAll(List.of(
-			line("master.shard", shard.count(), name(shard.item().toString())),
+			shardPrice(definition, shard),
 			line("master.alloy", definition.offerings().get(Direction.EAST).count(),
 				VeldarItems.VELADIUM_INGOT.getDefaultInstance().getHoverName()),
 			line("master.tuning_memory", VeldarItems.SENSITIVE_THREAD.getDefaultInstance().getHoverName(),
 				VeldarItems.CHIME.getDefaultInstance().getHoverName()),
-			line("addition.west", recipe.selector().shard().getDefaultInstance().getHoverName())
+			selector
 		));
-		var diagram = tuning(master.icon(), definition, new Cell(recipe.selector().shard(), 1), line(key + ".title"), notes);
+		var selectorCell = new Cell(List.of(recipe.selector().shard()), definition.offerings().get(Direction.WEST).count(), selector);
+		var diagram = tuning(master.icon(), definition, shard, selectorCell, line(key + ".title"), notes);
 		return new Entry(recipe.page(), 3, master.icon(), line(key + ".title"), lines,
 			List.of(9), Knowledge.CRUCIBLE, master.id(), List.of(diagram));
 	}
 
-	private static Diagram tuning(Item master, Definition definition, Cell west, Component title, List<Component> notes) {
+	private static Diagram tuning(Item master, Definition definition, CrystalKind shard, Cell selector,
+			Component title, List<Component> notes) {
 		var costs = definition.offerings();
 		var memory = new Cell(List.of(VeldarItems.SENSITIVE_THREAD, VeldarItems.CHIME),
 			costs.get(Direction.SOUTH).count(), line("diagram.honing_memory_item",
 				VeldarItems.SENSITIVE_THREAD.getDefaultInstance().getHoverName(), VeldarItems.CHIME.getDefaultInstance().getHoverName()));
-		var reserve = definition.shards().stream().map(c -> new Cell(item(c.item().toString()), c.count())).toList();
+		var shards = new Cell(shard.shard(), costs.get(Direction.NORTH).count());
 		var instructions = new ArrayList<>(notes);
 		instructions.add(line("diagram.honing_placement"));
 		instructions.add(line("diagram.honing_memory"));
 		return new Diagram.Crucible(title, CrucibleLayout.LARGE, new Cell(master, 1),
-			separateOfferings(List.of(new Cell(VeldarItems.VELADIUM_INGOT, costs.get(Direction.EAST).count()), memory, west)),
-			reserve, 0, 0, Cell.EMPTY, instructions, definition.manaPercent());
+			separateOfferings(List.of(new Cell(VeldarItems.VELADIUM_INGOT, costs.get(Direction.EAST).count()), memory, shards, selector)),
+			0, 0, Cell.EMPTY, instructions, definition.manaPercent());
+	}
+
+	private static Component shardPrice(Definition definition, CrystalKind shard) {
+		return line("master.shard", definition.offerings().get(Direction.NORTH).count(),
+			shard.shard().getDefaultInstance().getHoverName());
 	}
 
 	private static Entry small(int id, String file, int related) {
@@ -157,7 +167,7 @@ public final class RiteEntries {
 		lines.add(line("output", product.count(), product.hint()));
 		lines.add(line("small"));
 		var diagram = new Diagram.Rite(line("diagram.small"), true, new Cell(item(data.get("primary").getAsString()), 1),
-			offerings, List.of(), 0, product, List.of(line("small")));
+			offerings, 0, product, List.of(line("small")));
 		return new Entry(id, 3, output, line(id + ".title"), lines, List.of(related), Knowledge.CRUCIBLE, 50, List.of(diagram));
 	}
 
@@ -169,14 +179,14 @@ public final class RiteEntries {
 		for (int i = 0; i < paragraphs; i++) lines.add(line(id + "." + i));
 		var tuning = Objects.requireNonNull(CrucibleRiteService.tuningFor(master.getDefaultInstance()));
 		var gift = new Cell(tuning.offering(), 1);
-		var stock = tuning.stockCost().stream().map(cost -> new Cell(item(cost.item().toString()), cost.count())).toList();
+		var shardCost = tuning.pattern().get(Direction.NORTH);
 		Diagram diagram;
-		if (stock.isEmpty()) {
+		if (shardCost == null) {
 			diagram = new Diagram.Rite(line(id + ".title"), false, new Cell(master, 1),
-				Map.of(Direction.EAST, gift), List.of(), 0, Cell.EMPTY, lines);
+				Map.of(Direction.EAST, gift), 0, Cell.EMPTY, lines);
 		} else {
 			diagram = new Diagram.Crucible(line(id + ".title"), CrucibleLayout.LARGE, new Cell(master, 1),
-				separateOfferings(List.of(stock.getFirst(), gift)), List.of(), 0, 0, Cell.EMPTY, lines);
+				separateOfferings(List.of(new Cell(Objects.requireNonNull(tuning.crystal()).shard(), shardCost.count()), gift)), 0, 0, Cell.EMPTY, lines);
 		}
 		return new Entry(id, 3, id == 70 ? VeldarItems.WIDE_DIG_UPGRADE : master, line(id + ".title"),
 			lines, List.of(links), Knowledge.CRUCIBLE, parent, List.of(diagram));
@@ -205,15 +215,15 @@ public final class RiteEntries {
 		var second = SecondTuning.find(masterId).orElseThrow();
 		var instruction = line("master.tuning_ii");
 		lines.add(instruction);
-		for (var shard : second.shards()) {
-			lines.add(line("master.shard", shard.count(), item(shard.item().toString()).getDefaultInstance().getHoverName()));
-		}
-		lines.add(line("master.alloy", 1, VeldarItems.VELADIUM_INGOT.getDefaultInstance().getHoverName()));
+		var shard = SecondTuning.shard(masterId);
+		lines.add(shardPrice(second, shard));
+		lines.add(line("master.alloy", second.offerings().get(Direction.EAST).count(),
+			VeldarItems.VELADIUM_INGOT.getDefaultInstance().getHoverName()));
 		lines.add(line("master.tuning_memory", VeldarItems.SENSITIVE_THREAD.getDefaultInstance().getHoverName(),
 			VeldarItems.CHIME.getDefaultInstance().getHoverName()));
 		var effect = line("master.tuning_effect." + name);
 		lines.add(effect);
-		diagrams.add(tuning(master, second, Cell.EMPTY, line("diagram.tuning"), List.of(instruction, effect)));
+		diagrams.add(tuning(master, second, shard, Cell.EMPTY, line("diagram.tuning"), List.of(instruction, effect)));
 		links.add(9);
 		links.addAll(List.of(tuning));
 		return new Entry(id, 3, master, master.getDefaultInstance().getHoverName(), lines, links, Knowledge.CRUCIBLE, 51, diagrams);
@@ -242,7 +252,7 @@ public final class RiteEntries {
 		}
 		int step = definition.step();
 		return new Diagram.Crucible(line("diagram.promotion", step - 1, step), CrucibleLayout.LARGE,
-			new Cell(item(definition.master().toString()), 1), separateOfferings(offerings), List.of(), definition.etherCost(),
+			new Cell(item(definition.master().toString()), 1), separateOfferings(offerings), definition.etherCost(),
 			definition.reserveGate(), Cell.EMPTY, notes);
 	}
 

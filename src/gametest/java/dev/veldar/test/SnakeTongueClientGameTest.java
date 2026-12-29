@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 
+import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
@@ -26,10 +27,13 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.Artifacts;
 import dev.veldar.client.ClientAdder;
 import dev.veldar.client.ClientSigns;
 import dev.veldar.client.VeldarKeys;
 import dev.veldar.crucible.CrucibleBlockEntity;
+import dev.veldar.crucible.CrucibleLayout;
+import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.item.VeldarBlocks;
@@ -69,7 +73,7 @@ public final class SnakeTongueClientGameTest implements FabricClientGameTest {
 			long ready = context.computeOnClient(mc -> mc.level.getGameTime() + 200);
 			context.waitFor(mc -> ClientAdder.poses(1).isEmpty(), 40);
 
-			tuneBow(context, world, firingLine.east(2));
+			tuneBow(context, world, firingLine);
 			context.waitFor(mc -> !hasSign(SignIds.ADDER_HIT), 50);
 			context.waitFor(mc -> mc.level.getGameTime() >= ready, 220);
 			world.getServer().runOnServer(server -> ManaService.fill(world.getConnection().getServerPlayer()));
@@ -145,26 +149,79 @@ public final class SnakeTongueClientGameTest implements FabricClientGameTest {
 		});
 	}
 
-	private static void tuneBow(ClientGameTestContext context, TestSingleplayerContext world, BlockPos crucible) {
+	private static void tuneBow(ClientGameTestContext context, TestSingleplayerContext world, BlockPos firingLine) {
+		BlockPos crucible = firingLine.east(2);
+		var offsets = CrucibleLayout.LARGE.pedestals();
 		context.getInput().lookAt(crucible);
 		context.waitFor(mc -> mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(crucible), 30);
 		context.getInput().pressKey(options -> options.keyUse);
 		context.waitFor(mc -> mc.level.getBlockEntity(crucible) instanceof CrucibleBlockEntity centre
 			&& centre.getItemForRender().is(VeldarItems.SNAKE_TONGUE), 30);
-		useSlot(context, 1, CrystalKind.JACINTH.shard());
-		context.waitFor(mc -> mc.player.getMainHandItem().isEmpty(), 30);
-		useSlot(context, 2, VeldarItems.VELADIUM_INGOT);
-		context.waitFor(mc -> mc.player.getMainHandItem().isEmpty(), 30);
-		if (!world.getServer().computeOnServer(server -> {
-			var entry = MasterRegistry.get(server).entry(BOW);
-			return entry != null && entry.tuning().contains(SECOND_SNAKE);
-		})) {
-			throw new AssertionError("the bow must acquire its second snake through normal crucible interaction");
+		world.getServer().runOnServer(server -> {
+			var level = world.getConnection().getServerPlayer().level();
+			for (BlockPos offset : offsets) level.setBlockAndUpdate(crucible.offset(offset), VeldarBlocks.PEDESTAL.defaultBlockState());
+		});
+		for (BlockPos offset : offsets.subList(0, 6)) {
+			placeOffering(context, world, crucible, offset, 1, CrystalKind.JACINTH.shard());
 		}
+		placeOffering(context, world, crucible, offsets.get(7), 2, VeldarItems.VELADIUM_INGOT);
+		moveTo(context, world, Vec3.atBottomCenterOf(firingLine));
+		aimAt(context, crucible);
+		context.waitFor(mc -> mc.player.getMainHandItem().isEmpty(), 40);
+		context.getInput().holdKey(options -> options.keyShift);
+		try {
+			for (int tick = 0; tick < 40 && !serverSneaking(world); tick++) context.waitTick();
+			if (!serverSneaking(world)) throw new AssertionError("the server must receive sneak before the tuning click");
+			context.getInput().pressKey(options -> options.keyUse);
+			context.waitFor(mc -> mc.level.getBlockEntity(crucible) instanceof CrucibleBlockEntity centre
+				&& Artifacts.data(centre.getItemForRender()) != null
+				&& Artifacts.data(centre.getItemForRender()).upgrades().contains(SECOND_SNAKE), 60);
+		} finally {
+			context.getInput().releaseKey(options -> options.keyShift);
+		}
+		world.getServer().runOnServer(server -> {
+			var entry = MasterRegistry.get(server).entry(BOW);
+			if (entry == null || !entry.tuning().contains(SECOND_SNAKE)) {
+				throw new AssertionError("the bow must acquire its second snake through normal crucible interaction");
+			}
+			var level = world.getConnection().getServerPlayer().level();
+			for (BlockPos offset : offsets) {
+				BlockPos at = crucible.offset(offset);
+				if (!(level.getBlockEntity(at) instanceof PedestalBlockEntity pedestal) || !pedestal.getItem().isEmpty()) {
+					throw new AssertionError("the tuning must consume each pedestal offering");
+				}
+				level.setBlockAndUpdate(at, Blocks.AIR.defaultBlockState());
+			}
+		});
+		context.waitFor(mc -> !mc.player.isShiftKeyDown(), 40);
 		useSlot(context, 3, Items.STICK);
 		context.waitFor(mc -> mc.level.getBlockEntity(crucible) instanceof CrucibleBlockEntity centre
 			&& centre.getItemForRender().isEmpty(), 30);
 		context.getInput().pressKey(options -> options.keyHotbarSlots[0]);
+	}
+
+	private static void placeOffering(ClientGameTestContext context, TestSingleplayerContext world, BlockPos crucible,
+			BlockPos offset, int slot, Item item) {
+		BlockPos target = crucible.offset(offset);
+		moveTo(context, world, Vec3.atBottomCenterOf(crucible).add(offset.getX() * .45, 0, offset.getZ() * .45));
+		aimAt(context, target);
+		useSlot(context, slot, item);
+		context.waitFor(mc -> mc.level.getBlockEntity(target) instanceof PedestalBlockEntity pedestal
+			&& pedestal.getItem().is(item) && pedestal.getItem().getCount() == 1, 60);
+	}
+
+	private static void moveTo(ClientGameTestContext context, TestSingleplayerContext world, Vec3 position) {
+		world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().teleportTo(position.x, position.y, position.z));
+		context.waitFor(mc -> mc.player.position().distanceToSqr(position) < .02, 60);
+	}
+
+	private static void aimAt(ClientGameTestContext context, BlockPos pos) {
+		context.runOnClient(mc -> mc.player.lookAt(Anchor.EYES, Vec3.atCenterOf(pos).add(0, .2, 0)));
+		context.waitFor(mc -> mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(pos), 60);
+	}
+
+	private static boolean serverSneaking(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> world.getConnection().getServerPlayer().isShiftKeyDown());
 	}
 
 	private static void useSlot(ClientGameTestContext context, int slot, Item item) {

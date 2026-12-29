@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -41,6 +42,8 @@ import dev.veldar.izbornik.Izbornik;
 import dev.veldar.izbornik.Journal;
 import dev.veldar.izbornik.Knowledge;
 import dev.veldar.mana.ManaService;
+import dev.veldar.rite.crucible.SecondTuning;
+import dev.veldar.rite.crucible.ThirdStageAdditions;
 import dev.veldar.sensitive.SensitiveKind;
 
 public final class IzbornikKnowledgeGameTest {
@@ -163,7 +166,7 @@ public final class IzbornikKnowledgeGameTest {
 	}
 
 	@GameTest
-	public void diagramsKeepEmptySlotsCountsAndSeparatePersonalStock(GameTestHelper helper) {
+	public void diagramsKeepEmptySlotsAndPhysicalOfferingCounts(GameTestHelper helper) {
 		var table = (Diagram.Grid) Journal.get(18).diagrams().getFirst();
 		helper.assertValueEqual(table.inputs().size(), 9, "full workbench");
 		for (int index : new int[]{0, 2, 7}) {
@@ -192,22 +195,39 @@ public final class IzbornikKnowledgeGameTest {
 			helper.assertTrue(promotion.offerings().values().stream().allMatch(cell -> cell.count() == 1),
 				"every cell contains one item");
 			helper.assertValueEqual(offeringsOf(promotion, Items.WRITTEN_BOOK), 1L, "the sample includes the signed book");
-			helper.assertTrue(promotion.stock().isEmpty(), "promotions have no personal stock prices");
 		}
 		helper.assertValueEqual(offeringsOf(second, Items.BELL), 1L, "stage II gift");
 		helper.assertValueEqual(offeringsOf(second, VeldarItems.VELADIUM_INGOT), 2L, "stage II has two separate alloy cells");
 		helper.assertValueEqual(offeringsOf(second, VeldarItems.RISEN_ASH), 2L, "stage II has two separate memory cells");
 		helper.assertValueEqual(offeringsOf(third, VeldarItems.VELADIUM_INGOT), 4L, "stage III has four separate alloy cells");
 		helper.assertValueEqual(offeringsOf(third, VeldarItems.TEAR), 1L, "stage III memory");
-		var tuning = (Diagram.Crucible) rites.getLast();
-		helper.assertTrue(!tuning.stock().isEmpty(), "tuning keeps its separate stock prices");
+		for (var master : Journal.variants(60)) {
+			var masterId = BuiltInRegistries.ITEM.getKey(master.icon());
+			var shard = SecondTuning.shard(masterId).shard();
+			var tuning = (Diagram.Crucible) master.diagrams().getLast();
+			assertHoningLayout(helper, tuning, 11, 1);
+			helper.assertValueEqual(offeringsOf(tuning, shard), 6L, "six base shards on distinct pedestals");
+			helper.assertValueEqual(tuning.manaPercent(), 20, "second honing ether price");
+			for (var recipe : ThirdStageAdditions.recipes(masterId)) {
+				var page = Journal.variants(recipe.page()).stream().filter(entry -> entry.id() == recipe.page()).findFirst().orElseThrow();
+				var addition = (Diagram.Crucible) page.diagrams().getFirst();
+				var selector = recipe.selector().shard();
+				assertHoningLayout(helper, addition, 12, 2);
+				helper.assertValueEqual(offeringsOf(addition, shard), selector == shard ? 6L : 5L, "base shards and same-kind selector");
+				if (selector != shard) helper.assertValueEqual(offeringsOf(addition, selector), 1L, "one distinct selector shard");
+				helper.assertValueEqual(addition.offerings().values().stream().filter(cell ->
+					cell.choices().contains(selector) && cell.hint().getContents() instanceof TranslatableContents text
+						&& text.getKey().equals("veldar.izbornik.rite.addition.west")).count(), 1L, "exactly one selector tooltip");
+				helper.assertValueEqual(addition.manaPercent(), 25, "addition ether price");
+			}
+		}
 		var small = (Diagram.Rite) Journal.variants(74).getFirst().diagrams().getFirst();
 		helper.assertTrue(small.small() && small.offerings().size() == 2, "two occupied and two empty pedestals");
 		helper.succeed();
 	}
 
 	@GameTest
-	public void firstTuningsShowSevenPhysicalOfferingsAndExplainTheHandMethod(GameTestHelper helper) {
+	public void firstTuningsShowSevenPhysicalOfferings(GameTestHelper helper) {
 		var shards = List.of(CrystalKind.SERPENTINE, CrystalKind.JACINTH, CrystalKind.ROCK_CRYSTAL);
 		var variants = Journal.variants(70);
 		for (int id = 71; id <= 73; id++) {
@@ -221,13 +241,18 @@ public final class IzbornikKnowledgeGameTest {
 				&& setup.offerings().values().stream().allMatch(cell -> cell.count() == 1), "one item per physical slot");
 			helper.assertValueEqual(offeringsOf(setup, VeldarItems.VELADIUM_INGOT), 1L, "one physical ingot");
 			helper.assertValueEqual(offeringsOf(setup, shards.get(id - 71).shard()), 6L, "six physical shards");
-			helper.assertTrue(setup.stock().isEmpty(), "no stock is charged for the pictured pedestal method");
-			String handMethod = "veldar.izbornik.rite." + id + ".1";
-			helper.assertTrue(setup.notes().stream().anyMatch(note ->
-				note.getContents() instanceof TranslatableContents text && text.getKey().equals(handMethod)),
-				"the alternate hand method is explained in the page text");
 		}
 		helper.succeed();
+	}
+
+	private static void assertHoningLayout(GameTestHelper helper, Diagram.Crucible diagram, int occupied, long alloy) {
+		helper.assertValueEqual(diagram.layout(), CrucibleLayout.LARGE, "the diagram uses the twelve actual pedestal positions");
+		helper.assertTrue(CrucibleLayout.LARGE.pedestals().containsAll(diagram.offerings().keySet())
+			&& diagram.offerings().values().stream().allMatch(cell -> cell.count() == 1), "one offering per occupied pedestal");
+		helper.assertValueEqual(diagram.offerings().size(), occupied, "occupied pedestals");
+		helper.assertValueEqual(offeringsOf(diagram, VeldarItems.VELADIUM_INGOT), alloy, "alloy pedestals");
+		helper.assertValueEqual(diagram.offerings().values().stream().filter(cell ->
+			cell.choices().equals(List.of(VeldarItems.SENSITIVE_THREAD, VeldarItems.CHIME))).count(), 4L, "four memory pedestals");
 	}
 
 	private static long offeringsOf(Diagram.Crucible diagram, net.minecraft.world.item.Item item) {

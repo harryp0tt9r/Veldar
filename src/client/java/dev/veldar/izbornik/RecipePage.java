@@ -116,10 +116,6 @@ final class RecipePage {
 				text(label("ether"), 326, 166, INK);
 				text(Component.literal(recipe.manaPercent() + "%"), 326, 181, BLUE);
 			}
-			if (!recipe.reserve().isEmpty()) {
-				text(label("stock"), 212, 166, INK);
-				for (int i = 0; i < recipe.reserve().size(); i++) item(recipe.reserve().get(i), 220 + 18 * i, 186, 16);
-			}
 		}
 		// Four curved arrows mark the reading order, independent of the player's facing.
 		for (Direction dir : CLOCKWISE) {
@@ -136,9 +132,8 @@ final class RecipePage {
 
 	private void crucible(Diagram.Crucible recipe) {
 		boolean hasResult = recipe.result().count() > 0;
-		boolean hasStock = !recipe.stock().isEmpty();
 		boolean promotion = !hasResult && recipe.etherCost() > 0;
-		int diagramX = hasResult ? CX - 14 : hasStock ? CX + 14 : CX;
+		int diagramX = hasResult ? CX - 14 : CX;
 		boolean large = recipe.layout() == CrucibleLayout.LARGE;
 		int cy = large ? 117 : 119;
 		int step = 20;
@@ -157,12 +152,6 @@ final class RecipePage {
 			text(resultLabel, resultX - font.width(resultLabel) / 2, 97, INK);
 			slot(resultX, 116, 9, BLUE, PALE);
 			item(recipe.result(), resultX, 116, 15);
-		}
-		if (hasStock) {
-			int stockX = CX - 64;
-			Component stockLabel = label("stock");
-			text(stockLabel, stockX - font.width(stockLabel) / 2, 87, INK);
-			for (int i = 0; i < recipe.stock().size(); i++) item(recipe.stock().get(i), stockX, 106 + 20 * i, 16);
 		}
 		if (recipe.manaPercent() > 0) {
 			var cost = Component.translatable("veldar.izbornik.rite.diagram.ether_percent", recipe.manaPercent());

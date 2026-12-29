@@ -13,7 +13,6 @@ import dev.veldar.data.MasterEntry;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.rite.crucible.CrucibleRiteCatalog.Definition;
 import dev.veldar.rite.crucible.CrucibleRiteCatalog.Offering;
-import dev.veldar.ritual.RitualShardCost;
 import dev.veldar.upgrade.Upgrades;
 
 /** Optional III nodes. The west offering selects the node and is part of its price. */
@@ -22,7 +21,6 @@ public final class ThirdStageAdditions {
 	private static final Identifier GUARD = Veldar.id("radunitsa_guard");
 	private static final Identifier ABSORB = Veldar.id("radunitsa_absorb");
 	private static final Offering ALLOY = new Offering(2, (stack, owner) -> stack.is(VeldarItems.VELADIUM_INGOT));
-	public static final int SHARDS = 8;
 	public static final int MANA_PERCENT = 25;
 
 	public record Recipe(int page, Identifier tuning, CrystalKind selector) {
@@ -31,9 +29,10 @@ public final class ThirdStageAdditions {
 		}
 
 		public Definition definition(Definition second) {
-			var shard = second.shards().getFirst();
+			var shard = second.offerings().get(Direction.NORTH);
 			return new Definition(second.master(), 3, 0, MANA_PERCENT,
-				List.of(new RitualShardCost(shard.item(), SHARDS)), Map.of(
+				Map.of(
+					Direction.NORTH, new Offering(5, shard.matcher()),
 					Direction.EAST, ALLOY,
 					Direction.SOUTH, second.offerings().get(Direction.SOUTH),
 					Direction.WEST, new Offering(1, (stack, owner) -> selects(stack))), tuning);

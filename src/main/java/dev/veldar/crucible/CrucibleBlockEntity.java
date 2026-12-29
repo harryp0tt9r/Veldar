@@ -110,24 +110,22 @@ public final class CrucibleBlockEntity extends BlockEntity {
 		return stocks.getOrDefault(player, List.of()).stream().map(ItemStack::copy).toList();
 	}
 
-	boolean depositShards(UUID player, ItemStack held) {
-		if (CrucibleRiteService.isClaimed(this)) return false;
-		List<ItemStack> stock = new ArrayList<>(getStock(player));
-		ItemStack remainder = held.copy();
+	LegacyRecovery recoverLegacyStock(ServerPlayer player) {
+		List<ItemStack> stock = stocks.get(player.getUUID());
+		if (stock == null) return LegacyRecovery.NONE;
+		List<ItemStack> remaining = new ArrayList<>();
 		for (ItemStack stack : stock) {
-			if (!ItemStack.isSameItemSameComponents(stack, remainder)) continue;
-			int moved = Math.min(remainder.getCount(), stack.getMaxStackSize() - stack.getCount());
-			if (moved <= 0) continue;
-			stack.grow(moved);
-			remainder.shrink(moved);
-			if (remainder.isEmpty()) break;
+			if (!stack.isEmpty() && !CrucibleService.transferToPlayer(player, stack)) remaining.add(stack);
 		}
-		if (!remainder.isEmpty()) stock.add(remainder);
-		setStock(player, stock);
-		held.setCount(0);
-		return true;
+		if (remaining.size() < stock.size()) setStock(player.getUUID(), remaining);
+		return remaining.isEmpty() ? LegacyRecovery.RETURNED : LegacyRecovery.INVENTORY_FULL;
 	}
 
+	enum LegacyRecovery {
+		NONE, RETURNED, INVENTORY_FULL
+	}
+
+	/** Used by legacy save fixtures. Gameplay only removes previously stored stacks. */
 	public void setStock(UUID player, List<ItemStack> items) {
 		List<ItemStack> copy = items.stream().filter(stack -> !stack.isEmpty()).map(ItemStack::copy).toList();
 		Map<UUID, List<ItemStack>> next = new TreeMap<>(Comparator.comparing(UUID::toString));
