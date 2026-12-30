@@ -1,0 +1,10 @@
+{
+  "type": "veldar:foundry",
+  "ingredients": [
+    { "ingredient": "veldar:master_mold" },
+    { "ingredient": "veldar:veladium_ingot" }
+  ],
+  "result": { "id": "veldar:master_blank" },
+  "cook_ticks": 200,
+  "casting": true
+}

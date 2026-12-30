@@ -35,6 +35,7 @@ final class Atlas {
 			case 36 -> new Point(339, -53);
 			case 30 -> new Point(350, 61);
 
+			case Journal.MASTER_FORGE -> new Point(490, 88);
 			case 50 -> new Point(489, 147);
 			case 51 -> new Point(562, 158);
 			case 52 -> new Point(555, 41);

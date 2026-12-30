@@ -1,0 +1,8 @@
+{
+  "primary": "veldar:master_blank",
+  "offerings": ["veldar:sword_hilt", "veldar:opal"],
+  "result": { "id": "veldar:dry_wind" },
+  "duration": 200,
+  "layout": "both",
+  "forge_master": true
+}

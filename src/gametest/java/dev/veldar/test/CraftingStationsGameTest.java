@@ -1080,7 +1080,7 @@ public final class CraftingStationsGameTest {
 		for (int index = 0; index < 7; index++) helper.assertTrue(menu.getSlot(GRID + index).getItem().isEmpty(), "all seven inputs were consumed");
 	}
 
-	private static ItemStack mineDruse(GameTestHelper helper, ServerPlayer player, CrystalKind crystal) {
+	static ItemStack mineDruse(GameTestHelper helper, ServerPlayer player, CrystalKind crystal) {
 		var druse = STATION.west(2);
 		helper.setBlock(druse.below(), Blocks.STONE);
 		helper.setBlock(druse, crystal.druse());

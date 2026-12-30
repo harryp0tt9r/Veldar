@@ -711,7 +711,7 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(tab.getDisplayName().getString(), "Наследие Велдаров", Component.literal("tab title"));
 		tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
 		List<ItemStack> items = List.copyOf(tab.getDisplayItems());
-		var craftingItems = List.of(VeldarItems.VELADIUM_INGOT, VeldarItems.VELADIUM_BLOCK,
+		var craftingItems = List.of(VeldarItems.VELADIUM_INGOT, VeldarItems.SWORD_HILT, VeldarItems.VELADIUM_BLOCK,
 			VeldarItems.VELADIUM_HELMET, VeldarItems.VELADIUM_CHESTPLATE,
 			VeldarItems.VELADIUM_LEGGINGS, VeldarItems.VELADIUM_BOOTS, VeldarItems.CRYSTAL_POWDER,
 			VeldarItems.RISEN_ASH, VeldarItems.SENSITIVE_THREAD, VeldarItems.SHELL_FRAGMENT, VeldarItems.GUARD_BUCKLE,
@@ -725,7 +725,7 @@ public class MasterItemsGameTest {
 		int worldCrystals = crafting + craftingItems.size();
 		int lamps = worldCrystals + 10;
 		int flowers = lamps + Svetets.values().length;
-		helper.assertValueEqual(items.size(), 62, Component.literal("creative tab item count"));
+		helper.assertValueEqual(items.size(), 63, Component.literal("creative tab item count"));
 		helper.assertValueEqual(items.size(), flowers + 3, Component.literal("ritual blocks, masters, crafting items, crystals, lamps, flower and research tools"));
 		helper.assertValueEqual(items.stream().filter(stack -> stack.is(VeldarItems.WARD)).count(), 1L, "the Ward appears once");
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");

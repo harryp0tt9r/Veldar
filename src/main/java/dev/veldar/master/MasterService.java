@@ -154,12 +154,22 @@ public final class MasterService {
 		return mint(server, def, target, stage, true);
 	}
 
+	public static Issued forge(ServerPlayer player, MasterDef def, OpalData opal) {
+		MinecraftServer server = player.level().getServer();
+		boolean additional = MasterRegistry.get(server).entry(def.id()) != null;
+		return mint(server, def, player.nameAndId(), MasterRegistry.ISSUED_STAGE, additional, opal);
+	}
+
 	private static Issued mint(MinecraftServer server, MasterDef def, NameAndId target, int stage, boolean additional) {
+		return mint(server, def, target, stage, additional, OpalData.CLEAN.charged());
+	}
+
+	private static Issued mint(MinecraftServer server, MasterDef def, NameAndId target, int stage, boolean additional, OpalData opal) {
 		UUID instance = UUID.randomUUID();
 		MasterRegistry registry = MasterRegistry.get(server);
 		long tick = server.overworld().getGameTime();
-		MasterEntry entry = additional ? registry.issueAdditional(def.id(), Grant.of(target), instance, tick, stage)
-			: registry.issue(def.id(), Grant.of(target), instance, tick, stage);
+		MasterEntry entry = additional ? registry.issueAdditional(def.id(), Grant.of(target), instance, tick, stage, opal)
+			: registry.issue(def.id(), Grant.of(target), instance, tick, stage, opal);
 		ArtifactData data = new ArtifactData(ArtifactSchema.CURRENT, instance, Optional.of(def.id()), entry.stage(), List.of(),
 			entry.owner(), entry.allowed(), entry.revision(), VeldarSeason.CURRENT);
 		ItemStack stack = MasterItems.create(def, server.registryAccess(), data);

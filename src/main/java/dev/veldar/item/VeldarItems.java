@@ -45,6 +45,9 @@ public final class VeldarItems {
 	public static final Item LODESTAR = register("lodestar", LodestarItem::new, master().rarity(Rarity.RARE));
 
 	public static final Item VELADIUM_INGOT = register("veladium_ingot", Item::new, new Item.Properties());
+	public static final Item MASTER_MOLD = register("master_mold", MasterForgePart::new, new Item.Properties().stacksTo(1));
+	public static final Item MASTER_BLANK = register("master_blank", MasterForgePart::new, new Item.Properties());
+	public static final Item SWORD_HILT = register("sword_hilt", Item::new, new Item.Properties());
 	public static final Item VELADIUM_HELMET = veladiumArmor("veladium_helmet", ArmorType.HELMET);
 	public static final Item VELADIUM_CHESTPLATE = veladiumArmor("veladium_chestplate", ArmorType.CHESTPLATE);
 	public static final Item VELADIUM_LEGGINGS = veladiumArmor("veladium_leggings", ArmorType.LEGGINGS);

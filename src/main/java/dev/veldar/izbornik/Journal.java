@@ -21,6 +21,7 @@ public final class Journal {
 	public static final int MEMORY = 4;
 	public static final int SIGN_TRACE = 112;
 	public static final int ENCOUNTER = 114;
+	public static final int MASTER_FORGE = 115;
 	private static final Map<Integer, Entry> ENTRIES = new LinkedHashMap<>();
 	private static final Map<Integer, List<Entry>> VARIANTS = new LinkedHashMap<>();
 	private static final int FIRST_SAMPLE_BIT = Integer.numberOfTrailingZeros(Knowledge.CRYSTAL);
@@ -40,6 +41,9 @@ public final class Journal {
 		pages.add(trace(SIGN_TRACE, Items.SHIELD, 111, MEMORY, 111, 113));
 		pages.add(trace(113, CrystalKind.ROCK_CRYSTAL.shard(), 110, 11, 110, SIGN_TRACE, ENCOUNTER));
 		pages.add(trace(ENCOUNTER, Items.SPYGLASS, 113, 113, SIGN_TRACE));
+		pages.add(new Entry(MASTER_FORGE, 0, VeldarItems.MASTER_MOLD, text("forge.title"),
+			List.of(text("forge.imprint"), text("forge.blank"), text("forge.hilt"), text("forge.opal"), text("forge.rite")),
+			List.of(8, 10, 25, 35, 50), 0, -1));
 
 		var families = new LinkedHashMap<Integer, List<Entry>>();
 		var ids = new HashSet<Integer>();
@@ -130,6 +134,7 @@ public final class Journal {
 			case 30 -> List.of(6, 9);
 			case 36 -> List.of(25, 35);
 			case 50 -> List.of(10);
+			case MASTER_FORGE -> List.of(10, 36, 50);
 			case 51, 74 -> List.of(50);
 			case 53, 56, 57 -> List.of(52);
 			case 54 -> List.of(53, 30, 9);

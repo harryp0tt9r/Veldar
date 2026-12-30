@@ -532,7 +532,7 @@ public final class CrucibleIntegrationGameTest {
 		helper.succeed();
 	}
 
-	private static dev.veldar.data.ManaGrowth reserve30Growth() {
+	static dev.veldar.data.ManaGrowth reserve30Growth() {
 		List<dev.veldar.mana.reserve.CampId> camps = new java.util.ArrayList<>(4);
 		for (int i = 0; i < 4; i++) {
 			camps.add(new dev.veldar.mana.reserve.CampId(
@@ -542,7 +542,7 @@ public final class CrucibleIntegrationGameTest {
 		return new dev.veldar.data.ManaGrowth(true, false, false, false, camps, false, List.of());
 	}
 
-	private static ItemStack shippedStack(dev.veldar.ritual.RitualRequirement requirement,
+	static ItemStack shippedStack(dev.veldar.ritual.RitualRequirement requirement,
 		net.minecraft.server.level.ServerPlayer owner) {
 		ItemStack stack = requirement.poison()
 			? net.minecraft.world.item.alchemy.PotionContents.createItemStack(

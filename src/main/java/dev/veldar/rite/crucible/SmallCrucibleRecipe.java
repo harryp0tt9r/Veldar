@@ -19,7 +19,12 @@ import dev.veldar.master.Masters;
 import dev.veldar.protect.Protection;
 
 public record SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings, ItemStackTemplate result, int duration,
-		boolean allowExtras, boolean clockwise, Layout layout, int etherCost, int minimumReserve) {
+		boolean allowExtras, boolean clockwise, Layout layout, int etherCost, int minimumReserve, boolean forgeMaster) {
+	public SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings, ItemStackTemplate result, int duration,
+			boolean allowExtras, boolean clockwise, Layout layout, int etherCost, int minimumReserve) {
+		this(primary, offerings, result, duration, allowExtras, clockwise, layout, etherCost, minimumReserve, false);
+	}
+
 	public SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings, ItemStackTemplate result, int duration,
 			boolean allowExtras) {
 		this(primary, offerings, result, duration, allowExtras, false);
@@ -42,7 +47,8 @@ public record SmallCrucibleRecipe(Ingredient primary, List<Ingredient> offerings
 		Layout.CODEC.optionalFieldOf("layout", Layout.SMALL).forGetter(SmallCrucibleRecipe::layout),
 		Codec.intRange(0, Integer.MAX_VALUE / 100).optionalFieldOf("ether_cost", 0).forGetter(SmallCrucibleRecipe::etherCost),
 		Codec.intRange(0, Integer.MAX_VALUE / 100).optionalFieldOf("minimum_reserve", 0)
-			.forGetter(SmallCrucibleRecipe::minimumReserve)
+			.forGetter(SmallCrucibleRecipe::minimumReserve),
+		Codec.BOOL.optionalFieldOf("forge_master", false).forGetter(SmallCrucibleRecipe::forgeMaster)
 	).apply(i, SmallCrucibleRecipe::new));
 
 	public enum Layout implements StringRepresentable {

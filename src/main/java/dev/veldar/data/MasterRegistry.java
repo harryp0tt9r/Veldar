@@ -155,8 +155,13 @@ public final class MasterRegistry extends SavedData {
 	}
 
 	public MasterEntry issueAdditional(Identifier id, Grant owner, UUID instance, long tick, int stage) {
+		return issueAdditional(id, owner, instance, tick, stage, OpalData.CLEAN.charged());
+	}
+
+	public MasterEntry issueAdditional(Identifier id, Grant owner, UUID instance, long tick, int stage, OpalData opal) {
 		if (entry(id, instance) != null) throw new IllegalArgumentException("Already issued " + id + " " + instance);
-		MasterEntry entry = new MasterEntry(instance, Optional.of(owner), List.of(), stage, 1, tick, Optional.empty());
+		MasterEntry entry = new MasterEntry(instance, Optional.of(owner), List.of(), stage, stage, Set.of(), 1, tick,
+			Optional.empty(), Optional.of(opal));
 		putAdditional(id, entry);
 		changed();
 		return entry;
@@ -182,7 +187,12 @@ public final class MasterRegistry extends SavedData {
 
 	// As issue, at the given stage (the give command's stage argument)
 	public MasterEntry issue(Identifier id, Grant owner, UUID instance, long tick, int stage) {
-		MasterEntry entry = new MasterEntry(instance, Optional.of(owner), List.of(), stage, nextRevision(id), tick, Optional.empty());
+		return issue(id, owner, instance, tick, stage, OpalData.CLEAN.charged());
+	}
+
+	public MasterEntry issue(Identifier id, Grant owner, UUID instance, long tick, int stage, OpalData opal) {
+		MasterEntry entry = new MasterEntry(instance, Optional.of(owner), List.of(), stage, stage, Set.of(), nextRevision(id),
+			tick, Optional.empty(), Optional.of(opal));
 		put(id, entry);
 		changed();
 		return entry;

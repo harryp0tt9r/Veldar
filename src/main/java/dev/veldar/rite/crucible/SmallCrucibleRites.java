@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import dev.veldar.Veldar;
 import dev.veldar.fx.VeldarSound;
+import dev.veldar.master.MasterService;
 import dev.veldar.crucible.CrucibleBlockEntity;
 import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.crucible.CrucibleLighting;
@@ -95,7 +96,9 @@ public final class SmallCrucibleRites {
 			List<PedestalBlockEntity> pedestals, List<ItemStack> snapshots, Identifier recipeId,
 			SmallCrucibleRecipe recipe, List<Integer> matched, boolean large) {
 		ItemStack result = recipe.result().create();
-		if (!SmallCrucibleRecipe.canCraftWith(result) || !canPay(player, recipe)) return false;
+		MasterForgeOffer forge = recipe.forgeMaster()
+			? MasterForgeOffer.find(crucible.getItem(), matched.stream().map(snapshots::get).toList(), result) : null;
+		if ((recipe.forgeMaster() ? forge == null : !SmallCrucibleRecipe.canCraftWith(result)) || !canPay(player, recipe)) return false;
 		int corners = large ? CrucibleStructure.stabilizerMask(level, center.pos()) : 0;
 		if (corners < 0) return false;
 
@@ -108,7 +111,7 @@ public final class SmallCrucibleRites {
 		List<BlockPos> offerings = matched.stream().map(positions::get).toList();
 		long start = level.getGameTime();
 		Craft craft = new Craft(center, nonce, player, crucible, pedestals, crucible.getItem().copy(),
-			snapshots, recipeId, recipe, result, offerings, start, large, corners, balance.duration());
+			snapshots, recipeId, recipe, result, forge, offerings, start, large, corners, balance.duration());
 		ACTIVE.put(center, craft);
 
 		int primaryColor = StationCrystalColors.of(craft.primary, SmallCrucibleAnimation.DEFAULT_COLOR);
@@ -176,10 +179,12 @@ public final class SmallCrucibleRites {
 
 		// All mutations are on the server thread, under the same claim, after the last preflight.
 		// The single center slot is replaced only if it still contains the exact primary.
+		ItemStack result = craft.forge == null ? craft.result
+			: MasterService.forge(craft.player, craft.forge.master(), craft.forge.opal()).stack();
 		for (PedestalBlockEntity pedestal : craft.pedestals) {
 			if (craft.offerings.contains(pedestal.getBlockPos())) pedestal.stageRiteConsumption(craft.nonce, 1);
 		}
-		craft.crucible.replaceForSmallRite(craft.nonce, craft.result);
+		craft.crucible.replaceForSmallRite(craft.nonce, result);
 		for (PedestalBlockEntity pedestal : craft.pedestals) {
 			if (craft.offerings.contains(pedestal.getBlockPos())) pedestal.setChanged();
 		}
@@ -266,6 +271,7 @@ public final class SmallCrucibleRites {
 		private final Identifier recipeId;
 		private final SmallCrucibleRecipe recipe;
 		private final ItemStack result;
+		private final @Nullable MasterForgeOffer forge;
 		private final List<BlockPos> offerings;
 		private final long start;
 		private final boolean large;
@@ -277,7 +283,7 @@ public final class SmallCrucibleRites {
 
 		private Craft(GlobalPos center, UUID nonce, ServerPlayer player, CrucibleBlockEntity crucible,
 				List<PedestalBlockEntity> pedestals, ItemStack primary, List<ItemStack> snapshots,
-				Identifier recipeId, SmallCrucibleRecipe recipe, ItemStack result, List<BlockPos> offerings, long start,
+				Identifier recipeId, SmallCrucibleRecipe recipe, ItemStack result, @Nullable MasterForgeOffer forge, List<BlockPos> offerings, long start,
 				boolean large, int stabilizers, int duration) {
 			this.center = center;
 			this.nonce = nonce;
@@ -289,6 +295,7 @@ public final class SmallCrucibleRites {
 			this.recipeId = recipeId;
 			this.recipe = recipe;
 			this.result = result;
+			this.forge = forge;
 			this.offerings = offerings;
 			this.start = start;
 			this.large = large;

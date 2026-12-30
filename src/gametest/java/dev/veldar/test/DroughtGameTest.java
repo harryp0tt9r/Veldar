@@ -212,7 +212,7 @@ public class DroughtGameTest {
 		}
 	}
 
-	private static void set(ServerPlayer player, int ticks) {
+	static void set(ServerPlayer player, int ticks) {
 		try {
 			TICKER.setInt(player, ticks);
 		} catch (IllegalAccessException e) {

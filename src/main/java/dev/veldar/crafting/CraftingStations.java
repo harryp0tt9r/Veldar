@@ -36,6 +36,7 @@ public final class CraftingStations {
 	static final RecipeType<WorkbenchRecipe> WORKBENCH_RECIPE = recipeType("magical_workbench");
 	static final RecipeSerializer<StationRecipe.Foundry> FOUNDRY_SERIALIZER = serializer("foundry", StationRecipe.Foundry.CODEC);
 	static final RecipeSerializer<WorkbenchRecipe> WORKBENCH_SERIALIZER = serializer("magical_workbench", WorkbenchRecipe.CODEC);
+	static final RecipeSerializer<MasterMoldRecipe> MASTER_MOLD_SERIALIZER = serializer("master_mold", MasterMoldRecipe.CODEC);
 
 	private CraftingStations() {
 	}
