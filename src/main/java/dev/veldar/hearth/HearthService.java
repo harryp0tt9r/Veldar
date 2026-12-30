@@ -41,10 +41,12 @@ import dev.veldar.text.AdminChannel;
 import dev.veldar.text.Cues;
 import dev.veldar.text.Cues.Cue;
 import dev.veldar.text.Texts;
+import dev.veldar.sign.Sign;
+import dev.veldar.sign.SignService;
 
 /**
  * Последний Очаг (§10, A54): one common Hearth per server. Anyone holding the item lights it where none burns (status None
- * or Missing); the owner of a refined Lodestar can also place a personal Hearth. Only its keeper or an admin puts it out: the break
+ * or Missing). Further Hearths are personal. Only a Hearth’s keeper, its owner or an admin puts it out: the break
  * gate runs in a phase ahead of every default listener (VLD-027), so nothing else sees a refused break. Putting it out
  * forgets the point and the keeper; a creative breaker or block drops turned off still leave the one item (FT-C15).
  * Explosions, pistons, withers and the dragon are kept off by the block's properties and tags, the nether portals the
@@ -116,29 +118,9 @@ public final class HearthService {
 		return true;
 	}
 
-	// The second Hearth uses the same item. No other stack can replace the common destination.
-	private static ItemStack secondStar(ServerLevel level, @Nullable Player player) {
-		if (!(player instanceof ServerPlayer owner)) return ItemStack.EMPTY;
-		var existing = HearthData.get(level.getServer()).personal(owner.getUUID());
-		if (existing.isPresent() && status(level.getServer(), existing.get().point()) instanceof HearthStatus.Valid) return ItemStack.EMPTY;
-		var inventory = owner.getInventory();
-		for (int i = 0; i < inventory.getContainerSize(); i++) {
-			var stack = inventory.getItem(i);
-			if (stack.is(VeldarItems.LODESTAR) && PersonalAnchor.available(owner, stack)) return stack;
-		}
-		return ItemStack.EMPTY;
-	}
-
 	public static boolean refusesPlacement(ServerLevel level, @Nullable Player player) {
-		// Not in the End: the dragon respawn and the exit podium remove blocks there without any event (assumption 17.10)
-		if (level.dimension() == Level.END) {
-			if (player instanceof ServerPlayer serverPlayer) {
-				Cues.play(serverPlayer, Cue.REFUSE);
-				serverPlayer.containerMenu.sendAllDataToRemote();
-			}
-			return true;
-		}
-		if (!(status(level.getServer()) instanceof HearthStatus.Valid) || !secondStar(level, player).isEmpty()) return false;
+		// In the End, dragon respawn and the exit podium can remove Hearths without a break event.
+		if (!level.dimension().equals(Level.END)) return false;
 		if (player instanceof ServerPlayer serverPlayer) {
 			Cues.play(serverPlayer, Cue.REFUSE);
 			serverPlayer.containerMenu.sendAllDataToRemote();
@@ -148,8 +130,8 @@ public final class HearthService {
 
 	/**
 	 * Lights the Hearth just placed (HearthBlock.setPlacedBy, server side): the point and its keeper, the sound for
-	 * everyone near (the keeper's confirmation), the admin report and the log. A block placed by no player, or by a path that
-	 * passed by the gate while another Hearth is Valid, lights nothing and stays an unlit Hearth block.
+	 * everyone near (the keeper's confirmation), the admin report and the log. Blocks placed without a player or in the
+	 * End stay unlit.
 	 */
 	public static void light(ServerLevel level, BlockPos pos, @Nullable LivingEntity placer) {
 		MinecraftServer server = level.getServer();
@@ -158,21 +140,22 @@ public final class HearthService {
 			Veldar.LOGGER.info("[Veldar] Последний Очаг поставлен без игрока и не горит: {}", where(point).getString());
 			return;
 		}
-		if (level.dimension() == Level.END) {
+		if (level.dimension().equals(Level.END)) {
 			Veldar.LOGGER.warn("[Veldar] Последний Очаг в Крае не разожжён: {}", where(point).getString());
 			return;
 		}
+		HearthData data = HearthData.get(server);
+		// A block replaced at a previously registered location starts a fresh binding.
+		forgetPersonal(server, point);
 		if (status(server) instanceof HearthStatus.Valid(GlobalPos burning) && !burning.equals(point)) {
-			ItemStack star = secondStar(level, player);
-			if (star.isEmpty()) return;
-			var binding = new PersonalAnchor.Binding(player.getUUID(), point);
-			HearthData.get(server).register(binding);
-			PersonalAnchor.bind((ServerPlayer) player, star, binding);
-			Ambience.HEARTH_BIND.playAt(level, Vec3.atCenterOf(pos));
+			data.register(new PersonalAnchor.Binding(player.getUUID(), point));
+			if (player instanceof ServerPlayer owner) {
+				HearthNames.forget(owner, point);
+				PersonalAnchor.refreshInventory(owner);
+				SignService.set(owner, Veldar.id("hearth_bound"), 36, 36, Sign.NO_NUMBER);
+			}
 			return;
 		}
-		// A replaced, previously missing personal block may now be the common one.
-		HearthData.get(server).at(point).ifPresent(b -> HearthData.get(server).forget(b.owner()));
 		Grant keeper = Grant.of(player);
 		bind(server, point, keeper);
 		Ambience.HEARTH_BIND.playAt(level, Vec3.atCenterOf(pos));
@@ -180,11 +163,11 @@ public final class HearthService {
 		AdminChannel.send(server, Component.translatable(Texts.ADMIN_HEARTH_LIT, where(point), Texts.player(keeper)), serverPlayer);
 	}
 
-	// Who may break a Hearth block: the lit one its keeper or an admin, any other (unlit) one an admin only
+	// The common Hearth is protected for its keeper, a personal Hearth for its owner. Admins can break any Hearth.
 	public static boolean mayBreak(ServerLevel level, BlockPos pos, Player player) {
 		boolean keeper = isPoint(level, pos) && keeper(level.getServer()).map(k -> k.id().equals(player.getUUID())).orElse(false);
-		return keeper || HearthData.get(level.getServer()).personal(player.getUUID())
-			.filter(b -> b.point().equals(GlobalPos.of(level.dimension(), pos))).isPresent()
+		return keeper || HearthData.get(level.getServer()).at(GlobalPos.of(level.dimension(), pos))
+			.filter(b -> b.owner().equals(player.getUUID())).isPresent()
 			|| player instanceof ServerPlayer serverPlayer && VeldarPermissions.isAdmin(serverPlayer);
 	}
 
@@ -216,16 +199,24 @@ public final class HearthService {
 			AdminChannel.send(server, Component.translatable(Texts.ADMIN_HEARTH_OUT, where(GlobalPos.of(serverLevel.dimension(), pos)),
 				Texts.player(Grant.of(player))), serverPlayer);
 		}
-		HearthData.get(server).at(GlobalPos.of(level.dimension(), pos)).ifPresent(binding -> {
-			HearthData.get(server).forget(binding.owner());
-			ServerPlayer owner = server.getPlayerList().getPlayer(binding.owner());
-			if (owner != null) PersonalAnchor.refreshInventory(owner);
-		});
+		forgetPersonal(server, GlobalPos.of(level.dimension(), pos));
 		if (player.preventsBlockDrops() || !serverLevel.getGameRules().get(GameRules.BLOCK_DROPS)) {
 			ItemEntity item = new ItemEntity(serverLevel, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, new ItemStack(VeldarItems.LAST_HEARTH));
 			item.setDefaultPickUpDelay();
 			serverLevel.addFreshEntity(item);
 		}
+	}
+
+	private static void forgetPersonal(MinecraftServer server, GlobalPos point) {
+		HearthData data = HearthData.get(server);
+		data.at(point).ifPresent(binding -> {
+			data.forget(point);
+			ServerPlayer owner = server.getPlayerList().getPlayer(binding.owner());
+			if (owner != null) {
+				PersonalAnchor.refreshInventory(owner);
+				HearthNames.forget(owner, point);
+			}
+		});
 	}
 
 	// The keeper hears that someone else put the Hearth out (a break or /veldar hearth clear), when online

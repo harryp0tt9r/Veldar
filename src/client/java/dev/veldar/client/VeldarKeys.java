@@ -73,7 +73,11 @@ public final class VeldarKeys {
 
 	private static void tick(Minecraft minecraft) {
 		boolean open = gateOpen(minecraft);
-		poll(ABILITY, ABILITY_EDGE, PowerKey.X, open);
+		if (pressed(ABILITY, ABILITY_EDGE) && open && !(minecraft.hasShiftDown() && LodestarScreen.open(minecraft))) {
+			ClientPlayNetworking.send(new KeyPressPayload(PowerKey.X));
+			sent++;
+		}
+		open = open && minecraft.gui.screen() == null;
 		poll(ARMOR, ARMOR_EDGE, PowerKey.Z, open);
 		poll(THIRD, THIRD_EDGE, PowerKey.H, open);
 		if (pressed(RECALL, RECALL_EDGE) && open) {

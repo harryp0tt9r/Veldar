@@ -19,7 +19,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.ResourceKey;
@@ -146,52 +145,6 @@ public class HearthGameTest {
 		helper.succeed();
 	}
 
-	/**
-	 * While a Hearth is Valid a second one is refused, for anyone (a creative admin too): FAIL, the block is not placed,
-	 * the item stays, the point is unchanged; the player reads where it burns and gets the slots sent again (the client
-	 * predicted the placement).
-	 */
-	@GameTest
-	public void secondPlacementRefused(GameTestHelper helper) {
-		MinecraftServer server = helper.getLevel().getServer();
-		FakePlayer first = TestUtil.fakePlayer(helper, GameType.SURVIVAL);
-		FakePlayer admin = TestUtil.fakePlayer(helper, GameType.CREATIVE);
-		TestUtil.Connected b = TestUtil.connect(helper);
-		TestUtil.op(server, admin.nameAndId(), LevelBasedPermissionSet.GAMEMASTER);
-		try {
-			TestUtil.withHearth(helper, () -> {
-				HearthService.clear(server);
-				first.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.LAST_HEARTH));
-				helper.assertTrue(place(helper, first, A).consumesAction(), "the first is lit");
-
-				ServerPlayer player = b.player();
-				player.setGameMode(GameType.SURVIVAL);
-				player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.LAST_HEARTH));
-				b.sent();
-				InteractionResult refused = place(helper, player, B);
-				helper.assertFalse(refused.consumesAction(), "a second one is refused: " + refused);
-				helper.assertBlockPresent(Blocks.AIR, B);
-				helper.assertTrue(player.getMainHandItem().is(VeldarItems.LAST_HEARTH) && player.getMainHandItem().getCount() == 1,
-					"the item stays: " + player.getMainHandItem());
-				List<Object> sent = b.sent();
-				helper.assertValueEqual(chats(sent), List.of(), Component.literal("no line: the refusal is a sound"));
-				helper.assertTrue(sounds(sent).contains("veldar:cue.refuse 0.8 0.6"), "the REFUSE cue: " + sounds(sent));
-				helper.assertFalse(TestUtil.Connected.only(sent, ClientboundContainerSetContentPacket.class).isEmpty(), "slots sent again");
-
-				admin.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.LAST_HEARTH));
-				helper.assertFalse(place(helper, admin, C).consumesAction(), "an admin in creative is refused as well");
-				helper.assertBlockPresent(Blocks.AIR, C);
-				helper.assertValueEqual(HearthService.point(server), Optional.of(point(helper, A)), Component.literal("the point stays"));
-				helper.assertValueEqual(HearthService.keeper(server), Optional.of(Grant.of(first)), Component.literal("the keeper stays"));
-			});
-		} finally {
-			TestUtil.deop(server, admin.nameAndId());
-			b.leave();
-			first.getInventory().clearContent();
-			admin.getInventory().clearContent();
-		}
-		helper.succeed();
-	}
 
 	/**
 	 * /setblock air deletes the lit Hearth (an admin's act, no item): the point stays and is Missing, and then anyone may
@@ -229,8 +182,7 @@ public class HearthGameTest {
 
 	/**
 	 * Any dimension (an assumption of 0.1.13, the user may narrow it): a SURVIVAL player lights the Hearth in the nether,
-	 * online lodestars point there, and one per server holds across dimensions: a placement in the overworld is refused
-	 * with the nether point named. The nether blocks are put back in the same step.
+	 * online lodestars point there, and a placement in the overworld becomes personal. The nether blocks are put back in the same step.
 	 */
 	@GameTest
 	public void anyDimension(GameTestHelper helper) {
@@ -262,13 +214,11 @@ public class HearthGameTest {
 
 				player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.LAST_HEARTH));
 				b.sent();
-				InteractionResult refused = place(helper, player, B);
-				helper.assertFalse(refused.consumesAction(), "a second one in another dimension is refused: " + refused);
-				helper.assertBlockPresent(Blocks.AIR, B);
-				helper.assertTrue(player.getMainHandItem().is(VeldarItems.LAST_HEARTH), "the item stays: " + player.getMainHandItem());
-				List<Object> refusedSent = b.sent();
-				helper.assertValueEqual(chats(refusedSent), List.of(), Component.literal("no line: the refusal is a sound"));
-				helper.assertTrue(sounds(refusedSent).contains("veldar:cue.refuse 0.8 0.6"), "the REFUSE cue: " + sounds(refusedSent));
+				InteractionResult placed = place(helper, player, B);
+				helper.assertTrue(placed.consumesAction() && player.getMainHandItem().isEmpty(), "personal Hearth placed in the overworld");
+				helper.assertValueEqual(chats(b.sent()), List.of(), Component.literal("placement has no automatic messages"));
+				helper.assertTrue(HearthService.mayBreak(helper.getLevel(), helper.absolutePos(B), player), "personal Hearth is owned by its placer");
+				helper.assertTrue(player.gameMode.destroyBlock(helper.absolutePos(B)), "owner can take it back");
 				helper.assertValueEqual(HearthService.status(server), new HearthStatus.Valid(point), Component.literal("the nether one burns on"));
 			});
 		} finally {

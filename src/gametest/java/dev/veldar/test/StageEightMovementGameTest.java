@@ -228,7 +228,7 @@ public class StageEightMovementGameTest {
 					helper.assertTrue(press(player, PowerKey.H).fired().contains(Flare.POWER), "a tallied anchor guides even from outside its loaded area");
 					helper.assertTrue(SignService.has(player, Flare.POWER.withSuffix("_anchor")), "the wearer receives the bearing");
 				} finally {
-					HearthData.get(level.getServer()).forget(player.getUUID());
+					HearthData.get(level.getServer()).forget(GlobalPos.of(level.dimension(), anchor));
 					ManaTestUtil.done(player);
 				}
 			}, "lodestar"))
@@ -408,7 +408,8 @@ public class StageEightMovementGameTest {
 				helper.assertTrue(SignService.has(player, TestUtil.id("flare_anchor")), "direction sign");
 			} finally {
 				helper.getLevel().setBlockAndUpdate(anchor, Blocks.AIR.defaultBlockState());
-				HearthData.get(player.level().getServer()).forget(player.getUUID());
+				HearthData.get(player.level().getServer()).forget(GlobalPos.of(Level.NETHER, anchor));
+				HearthData.get(player.level().getServer()).forget(GlobalPos.of(player.level().dimension(), anchor));
 				ManaTestUtil.done(player);
 			}
 		}, "lodestar");

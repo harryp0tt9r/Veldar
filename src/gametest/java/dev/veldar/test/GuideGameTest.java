@@ -1,5 +1,7 @@
 package dev.veldar.test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -7,6 +9,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
@@ -20,6 +26,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
+import net.minecraft.world.level.storage.SavedDataStorage;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,6 +38,7 @@ import dev.veldar.artifact.Grant;
 import dev.veldar.channel.ChannelService;
 import dev.veldar.channel.HearthPath;
 import dev.veldar.channel.PersonalAnchor;
+import dev.veldar.combat.CombatClock;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.HearthData;
 import dev.veldar.data.ManaGrowth;
@@ -44,11 +52,14 @@ import dev.veldar.master.MasterService;
 import dev.veldar.net.LodestarTravelPayload;
 import dev.veldar.net.HearthNamePayload;
 import dev.veldar.hearth.HearthNames;
+import dev.veldar.hearth.HearthRoutes;
+import dev.veldar.net.LodestarRoutesPayload;
+import dev.veldar.net.LodestarRoutesRequestPayload;
 import dev.veldar.sign.SignService;
 import dev.veldar.power.AbilityPreferencesService;
 import dev.veldar.power.KeyPressHandler;
-import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerKey;
+import dev.veldar.power.PowerGrant;
 import dev.veldar.power.PowerPreferences.Choice;
 
 public final class GuideGameTest {
@@ -162,7 +173,7 @@ public final class GuideGameTest {
 	}
 
 	@GameTest
-	public void personalAnchorIsBoundByUseAndCanRepeatImmediately(GameTestHelper helper) {
+	public void personalRouteRequiresExplicitChoiceAndCanRepeatImmediately(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (Travel scene = new Travel(helper)) {
 				ServerPlayer guide = scene.guide;
@@ -195,11 +206,15 @@ public final class GuideGameTest {
 				var patrol = new Choice(Artifacts.data(helmet).instance(), TestUtil.id("patrol"));
 				helper.assertFalse(AbilityPreferencesService.request(guide, PowerKey.X, Optional.of(patrol)).rejected(), "ordinary X can prefer the worn power");
 				ManaService.fill(guide);
-				// With Patrol's empty-hand condition lifted by a data pack, the preferred helmet could otherwise answer first.
+				// With Patrol's empty-hand condition lifted, the menu must still target the main-hand Lodestar.
 				TestUtil.withTable(table -> TestUtil.withMasterGrants(table, "night_hag", grants -> grants.stream().map(grant ->
 					grant.power().equals(patrol.power()) ? new PowerGrant(grant.power(), grant.source(), grant.key(), grant.priority(),
 						List.of(), grant.minStage(), grant.cooldownTicks(), grant.params(), grant.mana(), grant.manaClass(), grant.requiresTuning())
-						: grant).toList()), scene::press);
+						: grant).toList()), () -> {
+							scene.press();
+							helper.assertFalse(ChannelService.running(guide), "crouch-X cannot start travel from the saved item binding");
+							KeyPressHandler.travel(guide, Artifacts.data(back).instance(), GlobalPos.of(level.dimension(), anchor));
+						});
 				scene.a.player().setShiftKeyDown(true);
 				ticks(guide, 50);
 				helper.assertTrue(guide.blockPosition().equals(anchor.above()), "personal arrival above the anchor");
@@ -229,11 +244,12 @@ public final class GuideGameTest {
 					MasterService.PromoteSource.ADMIN, false).changed(), "tuning");
 				guide.setShiftKeyDown(true);
 				var stack = guide.getMainHandItem();
+				var id = Artifacts.data(stack).instance();
 				scene.data.register(new PersonalAnchor.Binding(guide.getUUID(), GlobalPos.of(Level.NETHER, anchor)));
 				stack.set(VeldarComponents.PERSONAL_ANCHOR,
 					new PersonalAnchor.Binding(guide.getUUID(), GlobalPos.of(Level.NETHER, anchor)));
 				int before = ManaService.centi(guide);
-				scene.press();
+				KeyPressHandler.travel(guide, id, GlobalPos.of(Level.NETHER, anchor));
 				helper.assertFalse(ChannelService.running(guide), "a foreign world never starts the channel");
 
 				level.setBlockAndUpdate(anchor, VeldarBlocks.LAST_HEARTH.defaultBlockState());
@@ -241,10 +257,10 @@ public final class GuideGameTest {
 				UseBlockCallback.EVENT.invoker().interact(guide, level, InteractionHand.MAIN_HAND,
 					new BlockHitResult(Vec3.atCenterOf(anchor), Direction.UP, anchor, false));
 				level.setBlockAndUpdate(anchor.above(), Blocks.LAVA.defaultBlockState());
-				scene.press();
+				KeyPressHandler.travel(guide, id, GlobalPos.of(level.dimension(), anchor));
 				helper.assertFalse(ChannelService.running(guide), "lava prevents unsafe arrival");
 				level.setBlockAndUpdate(anchor.above(), Blocks.AIR.defaultBlockState());
-				scene.press();
+				KeyPressHandler.travel(guide, id, GlobalPos.of(level.dimension(), anchor));
 				helper.assertTrue(ChannelService.running(guide), "safe anchors can start");
 				level.setBlockAndUpdate(anchor, Blocks.AIR.defaultBlockState());
 				ticks(guide, 50);
@@ -262,16 +278,16 @@ public final class GuideGameTest {
 			try (Travel scene = new Travel(helper)) {
 				ServerPlayer guide = scene.guide;
 				var id = Artifacts.data(guide.getMainHandItem()).instance();
-				var request = new LodestarTravelPayload(id, true);
+				var request = new LodestarTravelPayload(id, Optional.of(GlobalPos.of(guide.level().dimension(), scene.hearth.south(3))));
 				helper.assertValueEqual(TestUtil.streamRoundTrip(LodestarTravelPayload.STREAM_CODEC, request), request,
 					Component.literal("menu route survives the wire"));
 				int before = ManaService.centi(guide);
-				helper.assertTrue(KeyPressHandler.travel(guide, java.util.UUID.randomUUID(), false) == null, "stale menu");
-				KeyPressHandler.travel(guide, id, true);
+				helper.assertTrue(KeyPressHandler.travel(guide, java.util.UUID.randomUUID(), null) == null, "stale menu");
+				KeyPressHandler.travel(guide, id, request.personal().orElseThrow());
 				helper.assertFalse(ChannelService.running(guide), "no personal route without a binding");
 				helper.assertValueEqual(ManaService.centi(guide), before, Component.literal("refusals spend nothing"));
 				guide.setShiftKeyDown(true);
-				KeyPressHandler.travel(guide, id, false);
+				KeyPressHandler.travel(guide, id, null);
 				helper.assertTrue(ChannelService.running(guide), "explicit Hearth selection ignores crouching");
 				ticks(guide, 50);
 				helper.assertTrue(guide.blockPosition().equals(scene.hearth.above()), "arrived over the lit Hearth");
@@ -286,7 +302,7 @@ public final class GuideGameTest {
 	}
 
 	@GameTest
-	public void secondHearthUsesTheSameItemAndOnlyItsKeeperCanMoveIt(GameTestHelper helper) {
+	public void personalHearthsCanBePlacedNamedAndRemovedIndependently(GameTestHelper helper) {
 		TestUtil.withMasters(helper, () -> {
 			try (Travel scene = new Travel(helper)) {
 				var player = scene.guide;
@@ -299,14 +315,18 @@ public final class GuideGameTest {
 				var second = GlobalPos.of(level.dimension(), pos);
 				var main = GlobalPos.of(level.dimension(), scene.hearth);
 				player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.LAST_HEARTH));
-				player.setItemInHand(InteractionHand.OFF_HAND, star);
+				player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
 				var hit = new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.UP, pos.below(), false);
 				var result = player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
 				helper.assertTrue(result.consumesAction() && player.getMainHandItem().isEmpty()
 					&& level.getBlockState(pos).is(VeldarBlocks.LAST_HEARTH), "second Hearth placed with the same item");
-				helper.assertTrue(star.get(VeldarComponents.PERSONAL_ANCHOR).point().equals(second), "automatic binding");
+				BlockPos another = pos.west();
+				GlobalPos third = GlobalPos.of(level.dimension(), another);
+				player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(VeldarItems.LAST_HEARTH));
+				var again = new BlockHitResult(Vec3.atBottomCenterOf(another), Direction.UP, another.below(), false);
+				result = player.gameMode.useItemOn(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, again);
+				helper.assertTrue(result.consumesAction() && player.getMainHandItem().isEmpty(), "same player places a third Hearth without a Star");
 				helper.assertTrue(HearthService.point(level.getServer()).orElseThrow().equals(main), "home stays put");
-				helper.assertTrue(HearthService.refusesPlacement(level, player), "no third slot");
 				helper.assertFalse(HearthService.mayBreak(level, pos, scene.a.player()), "another player cannot break it");
 				player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
 				player.setItemInHand(InteractionHand.MAIN_HAND, star);
@@ -318,11 +338,138 @@ public final class GuideGameTest {
 					.name(true, second).equals("Застава"), "only a valid name for this point was accepted");
 				helper.assertTrue(scene.a.player().getAttachedOrElse(VeldarAttachments.HEARTH_NAMES, HearthNames.EMPTY)
 					.name(true, second).isEmpty(), "names are private");
+				HearthNames.rename(player, new HearthNamePayload(id, true, third, "Перевал"));
 				helper.assertTrue(player.gameMode.destroyBlock(pos), "owner can take back the second Hearth");
-				helper.assertTrue(scene.data.personal(player.getUUID()).isEmpty() && !star.has(VeldarComponents.PERSONAL_ANCHOR)
-					&& scene.data.point().orElseThrow().equals(main), "only the second destination is removed");
+				helper.assertTrue(scene.data.at(second).isEmpty() && scene.data.at(third).isPresent()
+					&& scene.data.point().orElseThrow().equals(main), "only the broken destination is removed");
+				var names = player.getAttachedOrElse(VeldarAttachments.HEARTH_NAMES, HearthNames.EMPTY);
+				helper.assertTrue(names.name(true, second).isEmpty() && names.name(true, third).equals("Перевал"), "only the removed label is forgotten");
 			}
 		}, "lodestar");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void listsPagesAndValidatesEachSelectionForItsOwner(GameTestHelper helper) {
+		TestUtil.withMasters(helper, () -> {
+			try (Travel scene = new Travel(helper)) {
+				ServerPlayer guide = scene.guide;
+				var level = guide.level();
+				var star = guide.getMainHandItem();
+				var id = Artifacts.data(star).instance();
+				var points = java.util.stream.IntStream.rangeClosed(1, 4)
+					.mapToObj(i -> GlobalPos.of(level.dimension(), scene.hearth.south(i)))
+					.toList();
+				for (var point : points) {
+					level.setBlockAndUpdate(point.pos(), VeldarBlocks.LAST_HEARTH.defaultBlockState());
+					scene.data.register(new PersonalAnchor.Binding(guide.getUUID(), point));
+				}
+				var foreign = GlobalPos.of(level.dimension(), scene.hearth.north());
+				level.setBlockAndUpdate(foreign.pos(), VeldarBlocks.LAST_HEARTH.defaultBlockState());
+				scene.data.register(new PersonalAnchor.Binding(scene.a.player().getUUID(), foreign));
+
+				var request = new LodestarRoutesRequestPayload(id, 1);
+				var first = HearthRoutes.view(guide, new LodestarRoutesRequestPayload(id, 0));
+				helper.assertValueEqual(first.personal().size(), 3, Component.literal("several points per page"));
+				helper.assertFalse(first.personalTravel(), "the stage-II refinement still gates travel");
+				int before = ManaService.centi(guide);
+				KeyPressHandler.travel(guide, id, points.getFirst());
+				helper.assertFalse(ChannelService.running(guide), "an unrefined Lodestar cannot take a personal route");
+				helper.assertTrue(MasterService.promote(level.getServer(), PersonalAnchor.LODESTAR, PersonalAnchor.TUNING,
+					MasterService.PromoteSource.ADMIN, false).changed(), "refine travel");
+				var last = HearthRoutes.view(guide, TestUtil.streamRoundTrip(LodestarRoutesRequestPayload.STREAM_CODEC, request));
+				helper.assertValueEqual(last, TestUtil.streamRoundTrip(LodestarRoutesPayload.STREAM_CODEC, last), Component.literal("view wire format"));
+				helper.assertValueEqual(last.personal().getFirst().point(), points.getLast(), Component.literal("only the owner's fourth point is on page two"));
+
+				KeyPressHandler.travel(guide, id, foreign);
+				helper.assertFalse(ChannelService.running(guide), "a forged target belonging to another player cannot start");
+				helper.assertValueEqual(ManaService.centi(guide), before, Component.literal("no charge at refusal"));
+				CombatClock.start(guide);
+				KeyPressHandler.travel(guide, id, points.getFirst());
+				helper.assertFalse(ChannelService.running(guide), "the menu cannot bypass combat silence");
+				helper.assertValueEqual(ManaService.centi(guide), before, Component.literal("combat refusal costs nothing"));
+				CombatClock.clear(guide);
+				for (GlobalPos point : List.of(points.getLast(), points.getFirst())) {
+					ManaService.fill(guide);
+					KeyPressHandler.travel(guide, id, point);
+					helper.assertTrue(ChannelService.running(guide), "the chosen target starts a trip");
+					ticks(guide, 50);
+					helper.assertValueEqual(guide.blockPosition(), point.pos().above(), Component.literal("arrive at the chosen point"));
+				}
+
+				guide.giveExperiencePoints(50);
+				ManaService.fill(guide);
+				KeyPressHandler.travel(guide, id, points.get(1));
+				helper.assertTrue(ChannelService.running(guide), "a valid target starts before the held Star changes");
+				guide.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+				ticks(guide, 1);
+				helper.assertFalse(ChannelService.running(guide), "the trip ends after replacing the Star");
+				helper.assertValueEqual(ManaService.centi(guide), before, Component.literal("replacing the Star refunds the trip"));
+				guide.setItemInHand(InteractionHand.MAIN_HAND, star);
+				helper.assertTrue(guide.gameMode.destroyBlock(points.getLast().pos()), "owner can break the fourth Hearth");
+				var updated = HearthRoutes.view(guide, request);
+				helper.assertValueEqual(updated.page(), 0, Component.literal("the stale page is clamped after deletion"));
+				helper.assertValueEqual(updated.personal().size(), 3, Component.literal("all other points remain"));
+				KeyPressHandler.travel(guide, id, points.getLast());
+				helper.assertFalse(ChannelService.running(guide), "a stale selection cannot start");
+			}
+		}, "lodestar");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void reloadPreservesLegacyNamedAnchorAndAdditionalBindings(GameTestHelper helper) throws java.io.IOException {
+		var owner = java.util.UUID.randomUUID();
+		var original = GlobalPos.of(Level.OVERWORLD, helper.absolutePos(BlockPos.ZERO));
+		var additional = GlobalPos.of(Level.NETHER, original.pos());
+		var hearth = new PersonalAnchor.Binding(owner, original);
+		CompoundTag oldWorld = new CompoundTag();
+		ListTag oldList = new ListTag();
+		oldList.add(PersonalAnchor.Binding.CODEC.encodeStart(NbtOps.INSTANCE, hearth).getOrThrow());
+		oldWorld.put("personal_hearths", oldList);
+
+		CompoundTag oldPlayer = new CompoundTag();
+		CompoundTag legacyName = new CompoundTag();
+		legacyName.put("point", GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, original).getOrThrow());
+		legacyName.putString("name", "Старая застава");
+		oldPlayer.put("second", legacyName);
+		var names = HearthNames.CODEC.parse(NbtOps.INSTANCE, oldPlayer).getOrThrow();
+		var encodedNames = HearthNames.CODEC.encodeStart(NbtOps.INSTANCE, names).getOrThrow();
+		helper.assertValueEqual(HearthNames.CODEC.parse(NbtOps.INSTANCE, encodedNames).getOrThrow()
+			.name(true, original), "Старая застава", Component.literal("legacy nickname survives migration"));
+		var server = helper.getLevel().getServer();
+		Path directory = Files.createTempDirectory("veldar-hearth-migration-");
+		Path file = directory.resolve("veldar/hearth.dat");
+		try {
+			try (var storage = new SavedDataStorage(directory, server.getFixerUpper(), server.registryAccess())) {
+				storage.computeIfAbsent(HearthData.TYPE).register(hearth);
+				storage.saveAndJoin();
+			}
+			var envelope = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+			envelope.put("data", oldWorld);
+			NbtIo.writeCompressed(envelope, file);
+			try (var storage = new SavedDataStorage(directory, server.getFixerUpper(), server.registryAccess())) {
+				var loaded = storage.computeIfAbsent(HearthData.TYPE);
+				helper.assertValueEqual(loaded.personal(owner), List.of(hearth), Component.literal("legacy personal destination is loaded"));
+				loaded.register(new PersonalAnchor.Binding(owner, additional));
+				storage.saveAndJoin();
+			}
+			try (var storage = new SavedDataStorage(directory, server.getFixerUpper(), server.registryAccess())) {
+				var restored = storage.computeIfAbsent(HearthData.TYPE);
+				helper.assertValueEqual(restored.personal(owner), List.of(hearth, new PersonalAnchor.Binding(owner, additional)),
+					Component.literal("both destinations survive saved data reload"));
+				restored.forget(additional);
+				storage.saveAndJoin();
+			}
+			try (var storage = new SavedDataStorage(directory, server.getFixerUpper(), server.registryAccess())) {
+				helper.assertValueEqual(storage.computeIfAbsent(HearthData.TYPE).personal(owner), List.of(hearth),
+					Component.literal("only the removed destination disappears after reopening"));
+			}
+		} finally {
+			Files.deleteIfExists(file);
+			Files.deleteIfExists(file.getParent());
+			Files.deleteIfExists(directory);
+		}
 		helper.succeed();
 	}
 
@@ -374,7 +521,8 @@ public final class GuideGameTest {
 		@Override
 		public void close() {
 			ChannelService.end(guide, ChannelService.Reason.CANCEL, false);
-			data.forget(guide.getUUID());
+			data.personal(guide.getUUID()).forEach(binding -> data.forget(binding.point()));
+			data.personal(a.player().getUUID()).forEach(binding -> data.forget(binding.point()));
 			data.restore(oldPoint, oldKeeper);
 			a.leave();
 			b.leave();

@@ -1,5 +1,7 @@
 package dev.veldar.hearth;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import com.mojang.serialization.Codec;
@@ -8,18 +10,15 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerPlayer;
 
-import dev.veldar.access.AccessService;
-import dev.veldar.artifact.Artifacts;
 import dev.veldar.channel.PersonalAnchor;
-import dev.veldar.data.HearthData;
 import dev.veldar.data.VeldarAttachments;
-import dev.veldar.item.VeldarItems;
 import dev.veldar.net.HearthNamePayload;
 
-/** Two private labels, scoped to the actual positions so moving a Hearth cannot mislabel a destination. */
-public record HearthNames(Optional<Label> home, Optional<Label> second) {
+/** Private labels, scoped to the positions they describe. */
+public record HearthNames(Optional<Label> home, List<Label> personal) {
 	public static final int LIMIT = 20;
-	public static final HearthNames EMPTY = new HearthNames(Optional.empty(), Optional.empty());
+	public static final HearthNames EMPTY = new HearthNames(Optional.empty(), List.of());
+
 	public record Label(GlobalPos point, String name) {
 		static final Codec<Label> CODEC = RecordCodecBuilder.create(i -> i.group(
 			GlobalPos.CODEC.fieldOf("point").forGetter(Label::point),
@@ -29,11 +28,18 @@ public record HearthNames(Optional<Label> home, Optional<Label> second) {
 
 	public static final Codec<HearthNames> CODEC = RecordCodecBuilder.create(i -> i.group(
 		Label.CODEC.optionalFieldOf("home").forGetter(HearthNames::home),
-		Label.CODEC.optionalFieldOf("second").forGetter(HearthNames::second)
-	).apply(i, HearthNames::new));
+		Label.CODEC.listOf().optionalFieldOf("personal", List.of()).forGetter(HearthNames::personal),
+		Label.CODEC.optionalFieldOf("second").forGetter(names -> Optional.empty())
+	).apply(i, (home, personal, legacy) -> new HearthNames(home,
+		personal.isEmpty() ? legacy.stream().toList() : personal)));
 
-	public String name(boolean personal, GlobalPos point) {
-		return (personal ? second : home).filter(label -> label.point().equals(point)).map(Label::name).orElse("");
+	public HearthNames {
+		personal = List.copyOf(personal);
+	}
+
+	public String name(boolean isPersonal, GlobalPos point) {
+		return (isPersonal ? personal.stream() : home.stream())
+			.filter(label -> label.point().equals(point)).map(Label::name).filter(HearthNames::allowed).findFirst().orElse("");
 	}
 
 	public static boolean allowed(String name) {
@@ -43,19 +49,30 @@ public record HearthNames(Optional<Label> home, Optional<Label> second) {
 
 	public static void rename(ServerPlayer player, HearthNamePayload request) {
 		var server = player.level().getServer();
-		if (!player.isAlive() || player.isSpectator() || !VeldarAttachments.runtime(player).admitAbilityRequest(server.getTickCount())) return;
-		var stack = player.getMainHandItem();
-		var data = Artifacts.data(stack);
-		if (!stack.is(VeldarItems.LODESTAR) || data == null || !data.instance().equals(request.instance())
-				|| !AccessService.canUse(player, stack).granted() || !allowed(request.name())) return;
-		boolean personal = request.personal();
-		if (personal && !PersonalAnchor.available(player, stack)) return;
-		var current = personal ? HearthData.get(server).personal(player.getUUID()).map(PersonalAnchor.Binding::point)
-			: HearthService.point(server);
-		if (current.isEmpty() || !current.get().equals(request.point())) return;
+		if (!HearthRoutes.canView(player, request.instance()) || !allowed(request.name())
+			|| !VeldarAttachments.runtime(player).admitAbilityRequest(server.getTickCount())) return;
+		GlobalPos point = request.point();
+		boolean registered = request.personal() ? PersonalAnchor.owned(player, point) != null
+			: HearthService.point(server).filter(point::equals).isPresent();
+		if (!registered || !(HearthService.status(server, point) instanceof HearthStatus.Valid)) return;
 		var names = player.getAttachedOrElse(VeldarAttachments.HEARTH_NAMES, EMPTY);
 		String text = request.name().strip();
-		Optional<Label> label = text.isBlank() ? Optional.empty() : Optional.of(new Label(current.get(), text));
-		player.setAttached(VeldarAttachments.HEARTH_NAMES, personal ? new HearthNames(names.home, label) : new HearthNames(label, names.second));
+		player.setAttached(VeldarAttachments.HEARTH_NAMES, names.withName(request.personal(), point, text));
+	}
+
+	static void forget(ServerPlayer player, GlobalPos point) {
+		var names = player.getAttachedOrElse(VeldarAttachments.HEARTH_NAMES, EMPTY);
+		if (!names.name(true, point).isEmpty()) {
+			player.setAttached(VeldarAttachments.HEARTH_NAMES, names.withName(true, point, ""));
+		}
+	}
+
+	private HearthNames withName(boolean isPersonal, GlobalPos point, String text) {
+		Optional<Label> label = text.isBlank() ? Optional.empty() : Optional.of(new Label(point, text));
+		if (!isPersonal) return new HearthNames(label, personal);
+		List<Label> updated = new ArrayList<>(personal);
+		updated.removeIf(old -> old.point().equals(point));
+		label.ifPresent(updated::add);
+		return new HearthNames(home, updated);
 	}
 }

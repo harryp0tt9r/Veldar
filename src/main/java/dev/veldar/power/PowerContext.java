@@ -1,5 +1,8 @@
 package dev.veldar.power;
 
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
@@ -9,10 +12,9 @@ import net.minecraft.world.item.ItemStack;
  * the held use key, not from a press of the key: a channel started that way ends when the key is let go.
  */
 public record PowerContext(ServerPlayer player, ItemStack stack, PowerSlot slot, PowerDef power, PowerGrant grant, PowerKey key, boolean held,
-		boolean alternate) {
-	// An explicit menu choice can select the alternate route without changing the player's posture.
+		boolean alternate, @Nullable GlobalPos personalHearth) {
 	public PowerContext(ServerPlayer player, ItemStack stack, PowerSlot slot, PowerDef power, PowerGrant grant, PowerKey key, boolean held) {
-		this(player, stack, slot, power, grant, key, held, !held && player.isShiftKeyDown());
+		this(player, stack, slot, power, grant, key, held, !held && player.isShiftKeyDown(), null);
 	}
 
 	// A use by a press of a key: every context before 0.2.13

@@ -1,11 +1,13 @@
 package dev.veldar.data;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.google.common.collect.LinkedHashMultimap;
+import com.google.common.collect.SetMultimap;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
@@ -19,7 +21,7 @@ import dev.veldar.artifact.Grant;
 import dev.veldar.channel.PersonalAnchor;
 
 /**
- * World data veldar:hearth: the common Hearth and the optional second Hearth of each keeper. The rules that change it are in
+ * World data veldar:hearth: the common Hearth and each player’s personal Hearths. The rules that change it are in
  * HearthService (0.1.13).
  */
 public final class HearthData extends SavedData {
@@ -32,7 +34,8 @@ public final class HearthData extends SavedData {
 
 	public static final SavedDataType<HearthData> TYPE = new SavedDataType<>(Veldar.id("hearth"), HearthData::new, CODEC, null);
 
-	private final Map<UUID, PersonalAnchor.Binding> personal = new HashMap<>();
+	private final Map<GlobalPos, PersonalAnchor.Binding> personal = new LinkedHashMap<>();
+	private final SetMultimap<UUID, GlobalPos> ownedPoints = LinkedHashMultimap.create();
 	private Optional<GlobalPos> point = Optional.empty();
 	private Optional<Grant> keeper = Optional.empty();
 
@@ -40,7 +43,7 @@ public final class HearthData extends SavedData {
 	}
 
 	private HearthData(Optional<GlobalPos> point, Optional<Grant> keeper, List<PersonalAnchor.Binding> hearths) {
-		for (var hearth : hearths) personal.put(hearth.owner(), hearth);
+		for (var hearth : hearths) put(hearth);
 		this.point = point;
 		this.keeper = keeper;
 	}
@@ -49,21 +52,35 @@ public final class HearthData extends SavedData {
 		return server.getDataStorage().computeIfAbsent(TYPE);
 	}
 
-	public Optional<PersonalAnchor.Binding> personal(UUID owner) {
-		return Optional.ofNullable(personal.get(owner));
+	public List<PersonalAnchor.Binding> personal(UUID owner) {
+		return ownedPoints.get(owner).stream().map(personal::get).toList();
+	}
+
+	public Optional<PersonalAnchor.Binding> onlyPersonal(UUID owner) {
+		var points = ownedPoints.get(owner);
+		return points.size() == 1 ? at(points.iterator().next()) : Optional.empty();
 	}
 
 	public Optional<PersonalAnchor.Binding> at(GlobalPos pos) {
-		return personal.values().stream().filter(binding -> binding.point().equals(pos)).findFirst();
+		return Optional.ofNullable(personal.get(pos));
 	}
 
 	public void register(PersonalAnchor.Binding binding) {
-		personal.put(binding.owner(), binding);
+		put(binding);
 		setDirty();
 	}
 
-	public void forget(UUID owner) {
-		if (personal.remove(owner) != null) setDirty();
+	public void forget(GlobalPos point) {
+		var previous = personal.remove(point);
+		if (previous == null) return;
+		ownedPoints.remove(previous.owner(), point);
+		setDirty();
+	}
+
+	private void put(PersonalAnchor.Binding binding) {
+		var previous = personal.put(binding.point(), binding);
+		if (previous != null && !previous.owner().equals(binding.owner())) ownedPoints.remove(previous.owner(), binding.point());
+		ownedPoints.put(binding.owner(), binding.point());
 	}
 
 	public Optional<GlobalPos> point() {

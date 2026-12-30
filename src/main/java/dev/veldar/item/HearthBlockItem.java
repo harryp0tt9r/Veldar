@@ -16,7 +16,7 @@ import dev.veldar.hearth.HearthService;
 
 /**
  * The item of Последний Очаг: one per stack, never inside a shulker box or bundle. Anyone holding it may light the
- * Hearth where none burns (A54); a refined Lodestar also enables a second, personal Hearth.
+ * Hearth where none burns (A54); any further Hearth placed by a player belongs to that player.
  */
 public class HearthBlockItem extends BlockItem {
 	public static final int DESC_LINES = 2;
@@ -38,7 +38,7 @@ public class HearthBlockItem extends BlockItem {
 		return new ItemLore(lines);
 	}
 
-	// The server checks ownership and available Hearth slots; the client cannot know and predicts, the server sends the slots again
+	// The server enforces the dimension restriction.
 	@Override
 	public InteractionResult place(BlockPlaceContext context) {
 		if (context.getLevel() instanceof ServerLevel level && HearthService.refusesPlacement(level, context.getPlayer())) {

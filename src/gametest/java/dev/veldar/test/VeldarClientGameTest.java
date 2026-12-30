@@ -132,6 +132,7 @@ import dev.veldar.artifact.Grant;
 import dev.veldar.artifact.Notch;
 import net.minecraft.world.entity.item.ItemEntity;
 import dev.veldar.block.BlockBreaker;
+import dev.veldar.channel.PersonalAnchor;
 import dev.veldar.client.ClientSigns;
 import dev.veldar.client.SignRow;
 import dev.veldar.hud.HudConfig;
@@ -1701,9 +1702,8 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * 0.1.13: the Hearth lit through the real input, a right click on the ground with the item selected: none burns, so
-	 * the gate lets it through, the point and the keeper are bound, the line comes in chat and the item is used up. Then
-	 * the lodestar points home: bright when facing the lit Hearth.
+	 * Place the common Hearth and a personal Hearth through the real input. The Lodestar points at the common Hearth,
+	 * and a player without the refinement can place a personal one while the common Hearth burns.
 	 */
 	private static void hearth(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
 		check(singleplayer.getServer().computeOnServer(HearthService::status) == HearthStatus.NONE, "no Hearth burns yet");
@@ -1746,35 +1746,55 @@ public class VeldarClientGameTest implements FabricClientGameTest {
 			"bright when facing the lit Hearth");
 		context.takeScreenshot("lodestar_points_home");
 
-		// A second item while this Hearth burns (it also takes the used slot back, so the later layout stays: the helmet
-		// that slips off lands in slot 9). The client places the block ahead of the server, the server refuses: the block
-		// goes, the item comes back to the slot (the slots are sent again), the refusal is a sound, no chat line
-		singleplayer.getServer().runOnServer(server ->
-			singleplayer.getConnection().getServerPlayer().getInventory().setItem(HEARTH_SLOT, new ItemStack(VeldarItems.LAST_HEARTH)));
-		context.waitFor(mc -> mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH));
-		BlockPos second = at.west(2);
-		selectHotbar(context, HEARTH_SLOT);
-		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(second)));
-		context.waitTicks(2);
-		BlockHitResult aimedSecond = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult hit ? hit : null);
-		check(aimedSecond != null && aimedSecond.getBlockPos().equals(second.below()), "aimed at the ground under the second place");
-		CHAT.clear();
-		context.getInput().pressKey(options -> options.keyUse);
-		context.waitFor(mc -> mc.level.getBlockState(second).isAir()
-			&& mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH), 20);
-		String refused = singleplayer.getServer().computeOnServer(server -> {
+		singleplayer.getServer().runOnServer(server -> {
 			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
-			if (!player.level().getBlockState(second).isAir()) return "a second block on the server";
-			if (!player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH)) return "the server took the item";
-			HearthStatus status = HearthService.status(server);
-			return status.equals(new HearthStatus.Valid(GlobalPos.of(player.level().dimension(), at))) ? "" : "the point moved: " + status;
+			Inventory inventory = player.getInventory();
+			for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+				check(!PersonalAnchor.available(player, inventory.getItem(slot)), "the player carries no refined Lodestar");
+			}
+			inventory.setItem(HEARTH_SLOT, new ItemStack(VeldarItems.LAST_HEARTH));
 		});
-		check(refused.isEmpty(), "the second Hearth refused: " + refused);
-		check(CHAT.stream().noneMatch(l -> l.contains("уже горит")), "no chat line for the refusal: " + CHAT);
-		context.getInput().lookAt(at);
+		context.waitFor(mc -> mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH));
+		BlockPos personalPos = at.west(2);
+		selectHotbar(context, HEARTH_SLOT);
+		context.runOnClient(mc -> mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(personalPos)));
+		context.waitTicks(2);
+		BlockHitResult aimedPersonal = context.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult hit ? hit : null);
+		check(aimedPersonal != null && aimedPersonal.getBlockPos().equals(personalPos.below()) && aimedPersonal.getDirection() == Direction.UP,
+			"aimed at the ground under the personal Hearth");
+		CHAT.clear();
+		OVERLAY.clear();
+		context.getInput().pressKey(options -> options.keyUse);
+		context.waitFor(mc -> mc.level.getBlockState(personalPos).is(VeldarBlocks.LAST_HEARTH)
+			&& mc.player.getInventory().getItem(HEARTH_SLOT).isEmpty(), 40);
+		context.waitFor(mc -> ClientSigns.get().stream().anyMatch(shown -> shown.sign().id().equals(Veldar.id("hearth_bound"))), 40);
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			GlobalPos personal = GlobalPos.of(player.level().dimension(), personalPos);
+			GlobalPos common = GlobalPos.of(player.level().dimension(), at);
+			check(HearthService.status(server, personal).equals(new HearthStatus.Valid(personal)), "the personal Hearth stands on the server");
+			check(HearthData.get(server).at(personal).filter(binding -> binding.owner().equals(player.getUUID())).isPresent(),
+				"the personal Hearth belongs to the player");
+			check(player.getInventory().getItem(HEARTH_SLOT).isEmpty(), "placement used up the item on the server");
+			check(HearthService.status(server).equals(new HearthStatus.Valid(common)), "the common Hearth stays where it was");
+			check(HearthService.keeper(server).equals(Optional.of(Grant.of(player))), "the keeper of the common Hearth stays");
+		});
+		context.getInput().lookAt(personalPos);
 		context.waitTicks(5);
-		context.takeScreenshot("hearth_refused");
-		// The two Hearth lines would cover the action bar of the later shots
+		check(CHAT.isEmpty() && OVERLAY.isEmpty(), "placement uses the bound icon, with no automatic text: " + CHAT + " / " + OVERLAY);
+		context.takeScreenshot("hearth_personal_placed");
+
+		// Restore the cleared ground and occupied hotbar slot expected by the later equipment and route checks.
+		singleplayer.getServer().runOnServer(server -> {
+			ServerPlayer player = singleplayer.getConnection().getServerPlayer();
+			HearthData.get(server).forget(GlobalPos.of(player.level().dimension(), personalPos));
+			player.level().setBlockAndUpdate(personalPos, Blocks.AIR.defaultBlockState());
+			SignService.remove(player, Veldar.id("hearth_bound"));
+			player.getInventory().setItem(HEARTH_SLOT, new ItemStack(VeldarItems.LAST_HEARTH));
+		});
+		context.waitFor(mc -> mc.level.getBlockState(personalPos).isAir()
+			&& mc.player.getInventory().getItem(HEARTH_SLOT).is(VeldarItems.LAST_HEARTH), 40);
+		context.getInput().lookAt(at);
 		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
 	}
 

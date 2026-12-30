@@ -96,6 +96,7 @@ import dev.veldar.item.VeldarBlocks;
 import dev.veldar.item.VeldarComponents;
 import dev.veldar.item.Svetets;
 import dev.veldar.item.VeldarCreativeTab;
+import dev.veldar.shrine.MasterImprint;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.izbornik.Izbornik;
 import dev.veldar.item.VeldarTags;
@@ -711,21 +712,23 @@ public class MasterItemsGameTest {
 		helper.assertValueEqual(tab.getDisplayName().getString(), "Наследие Велдаров", Component.literal("tab title"));
 		tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
 		List<ItemStack> items = List.copyOf(tab.getDisplayItems());
-		var craftingItems = List.of(VeldarItems.VELADIUM_INGOT, VeldarItems.SWORD_HILT, VeldarItems.VELADIUM_BLOCK,
+		var craftingItems = List.of(VeldarItems.MASTER_MOLD, VeldarItems.MASTER_BLANK, VeldarItems.VELADIUM_INGOT,
+			VeldarItems.SWORD_HILT, VeldarItems.OPAL, VeldarItems.OPAL, VeldarItems.VELADIUM_BLOCK,
 			VeldarItems.VELADIUM_HELMET, VeldarItems.VELADIUM_CHESTPLATE,
 			VeldarItems.VELADIUM_LEGGINGS, VeldarItems.VELADIUM_BOOTS, VeldarItems.CRYSTAL_POWDER,
 			VeldarItems.RISEN_ASH, VeldarItems.SENSITIVE_THREAD, VeldarItems.SHELL_FRAGMENT, VeldarItems.GUARD_BUCKLE,
 			VeldarItems.ETHER_LENS, VeldarItems.SMOLDERING_WICK, VeldarItems.CHIME, VeldarItems.TEAR,
 			VeldarItems.CUT_JACINTH, VeldarItems.CUT_SERPENTINE, VeldarItems.CUT_ROCK_CRYSTAL,
-			VeldarItems.CUT_MORION, VeldarItems.CUT_AMBER, VeldarItems.OPAL, VeldarItems.OPAL_TONGS, VeldarItems.WARD,
+			VeldarItems.CUT_MORION, VeldarItems.CUT_AMBER, VeldarItems.OPAL_TONGS, VeldarItems.WARD,
 			VeldarItems.ETHER_BELT, VeldarItems.ACCUMULATION_AMULET, VeldarItems.RENEWAL_AMULET,
 			VeldarItems.CRYSTAL_CHARGER, VeldarItems.SMALL_FOUNDRY, VeldarItems.MAGICAL_WORKBENCH, VeldarItems.ETHER_INFUSION);
 		int masterStart = 4;
-		int crafting = masterStart + Masters.all().size();
+		int imprintStart = masterStart + Masters.all().size();
+		int crafting = imprintStart + Masters.all().size();
 		int worldCrystals = crafting + craftingItems.size();
 		int lamps = worldCrystals + 10;
 		int flowers = lamps + Svetets.values().length;
-		helper.assertValueEqual(items.size(), 63, Component.literal("creative tab item count"));
+		helper.assertValueEqual(items.size(), 76, Component.literal("creative tab item count"));
 		helper.assertValueEqual(items.size(), flowers + 3, Component.literal("ritual blocks, masters, crafting items, crystals, lamps, flower and research tools"));
 		helper.assertValueEqual(items.stream().filter(stack -> stack.is(VeldarItems.WARD)).count(), 1L, "the Ward appears once");
 		helper.assertTrue(items.getFirst().is(VeldarItems.LAST_HEARTH), "the Hearth comes first");
@@ -738,11 +741,20 @@ public class MasterItemsGameTest {
 			helper.assertTrue(stack.is(def.item()), def.path() + " is its own item");
 			helper.assertFalse(stack.has(VeldarComponents.ARTIFACT), def.path() + " is blank");
 			helper.assertFalse(stack.isEnchanted(), def.path() + " has no issue enchantments");
+			ItemStack imprint = items.get(imprintStart + i);
+			helper.assertValueEqual(MasterImprint.master(imprint).orElseThrow(), def, "imprint keeps the master ID");
+			helper.assertTrue(tab.getSearchTabDisplayItems().stream().anyMatch(found -> ItemStack.matches(found, imprint)),
+				"the typed imprint is available in search");
 		}
 		helper.assertValueEqual(items.subList(crafting, worldCrystals).stream().map(ItemStack::getItem).toList(),
 			craftingItems, Component.literal("ordered crafting items after the masters"));
-		ItemStack ingot = items.get(crafting);
-		helper.assertTrue(ingot.is(VeldarItems.VELADIUM_INGOT), "the veladium ingot follows the masters");
+		helper.assertValueEqual(items.get(crafting).get(MasterImprint.MASTER), TestUtil.id("dry_wind"), "the mold is for Dry Wind");
+		helper.assertValueEqual(items.get(crafting + 1).get(MasterImprint.MASTER), TestUtil.id("dry_wind"), "the blank is for Dry Wind");
+		helper.assertValueEqual(OpalData.fromItem(items.get(crafting + 4)).charge(), 0, "ordinary Opal first");
+		helper.assertValueEqual(OpalData.fromItem(items.get(crafting + 5)).charge(), OpalData.FULL, "charged Opal alongside it");
+		helper.assertValueEqual(items.stream().filter(stack -> stack.is(VeldarItems.SWORD_HILT)).count(), 1L, "one hilt");
+		ItemStack ingot = items.get(crafting + 2);
+		helper.assertTrue(ingot.is(VeldarItems.VELADIUM_INGOT), "the veladium ingot follows the forge parts");
 		helper.assertTrue(Artifacts.data(ingot) == null, "veladium is an ordinary item");
 		ItemStack infusion = items.get(worldCrystals - 1);
 		helper.assertTrue(infusion.is(VeldarItems.ETHER_INFUSION), "the infusion follows the crafting stations");

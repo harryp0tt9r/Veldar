@@ -47,7 +47,6 @@ import dev.veldar.client.VeldarKeys;
 import dev.veldar.cooldown.CooldownService;
 import dev.veldar.data.HearthData;
 import dev.veldar.hearth.HearthService;
-import dev.veldar.hearth.HearthNames;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.data.ManaGrowth;
 import dev.veldar.item.VeldarBlocks;
@@ -312,10 +311,11 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		clearScreenMessages(context);
 		shot(context, "stage7_last_hearth");
 		context.getInput().pressKey(VeldarKeys.TRAVEL);
-		context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen, 30);
+		context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen screen
+			&& routeButton(screen, Component.translatable("veldar.lodestar.hearth").getString()) != null, 50);
 		context.runOnClient(mc -> {
 			var buttons = mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast).toList();
-			check(buttons.stream().anyMatch(b -> b.active && b.getMessage().getString().equals(Component.translatable("veldar.lodestar.home").getString())),
+			check(buttons.stream().anyMatch(b -> b.active && b.getMessage().getString().equals(Component.translatable("veldar.lodestar.hearth").getString())),
 				"Hearth is available before binding");
 			check(buttons.stream().anyMatch(b -> !b.active && b.getMessage().getString().equals(Component.translatable("veldar.lodestar.solo").getString())),
 				"unbound anchor is unavailable");
@@ -343,17 +343,20 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		}
 		context.getInput().pressKey(VeldarKeys.TRAVEL);
 		context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen, 30);
-		rename(context, false, hearth, "Дом");
-		rename(context, true, anchor, "Лесная застава");
+		rename(context, false, "Дом");
+		rename(context, true, "Лесная застава");
 		context.runOnClient(mc -> mc.gui.screen().onClose());
 	}
 
-	private static void rename(ClientGameTestContext context, boolean second, BlockPos block, String name) {
+	private static void rename(ClientGameTestContext context, boolean second, String name) {
+		var label = Component.translatable(second ? "veldar.lodestar.anchor" : "veldar.lodestar.hearth").getString();
+		context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen screen && routeButton(screen, label) != null, 50);
 		context.runOnClient(mc -> {
-			var screen = mc.gui.screen();
+			var screen = (LodestarScreen) mc.gui.screen();
+			clickRoute(screen, label);
 			var button = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
 				.filter(b -> b.active && b.getMessage().getString().equals(Component.translatable("veldar.lodestar.rename").getString()))
-				.skip(second ? 1 : 0).findFirst().orElseThrow();
+				.findFirst().orElseThrow();
 			check(screen.mouseClicked(new MouseButtonEvent(button.getX()+5, button.getY()+5,
 				new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false), "edit button");
 			check(screen.getFocused() instanceof EditBox box && box.visible, "typing goes straight to the name field");
@@ -375,17 +378,11 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 			check(screen.mouseClicked(new MouseButtonEvent(save.getX()+5, save.getY()+5,
 				new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false), "save button");
 		});
-		context.waitFor(mc -> mc.player.getAttachedOrElse(VeldarAttachments.HEARTH_NAMES, HearthNames.EMPTY)
-			.name(second, GlobalPos.of(mc.level.dimension(), block)).equals(name), 40);
+		context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen screen && routeButton(screen, "✓ " + name) != null, 50);
 	}
 
 	private static void returnWithLodestar(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos hearth, BlockPos anchor) {
-		context.waitFor(mc -> {
-			var names = mc.player.getAttachedOrElse(VeldarAttachments.HEARTH_NAMES, HearthNames.EMPTY);
-			return mc.player.getMainHandItem().has(VeldarComponents.PERSONAL_ANCHOR)
-				&& names.name(false, GlobalPos.of(mc.level.dimension(), hearth)).equals("Дом")
-				&& names.name(true, GlobalPos.of(mc.level.dimension(), anchor)).equals("Лесная застава");
-		}, 60);
+		context.waitFor(mc -> mc.player.getMainHandItem().has(VeldarComponents.PERSONAL_ANCHOR), 60);
 		world.getServer().runOnServer(server -> placePlayer(world.getConnection().getServerPlayer(), start));
 		context.waitFor(mc -> mc.player.blockPosition().equals(start), 80);
 		context.getInput().lookAt(anchor);
@@ -393,10 +390,13 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		try {
 			context.waitTicks(3);
 			context.getInput().pressKey(InputConstants.KEY_X);
-			context.waitTicks(3);
+			context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen screen && routeButton(screen, "Лесная застава") != null, 50);
 		} finally {
 			context.getInput().releaseKey(options -> options.keyShift);
 		}
+		world.getServer().runOnServer(server -> check(!ChannelService.running(world.getConnection().getServerPlayer()),
+			"the crouch shortcut opens the menu without starting a channel"));
+		context.runOnClient(mc -> confirmRoute((LodestarScreen) mc.gui.screen(), "Лесная застава"));
 		context.waitFor(mc -> mc.player.blockPosition().equals(anchor.above()), 100);
 		context.getInput().lookAt(anchor);
 		shot(context, "stage7_second_hearth_arrival");
@@ -415,22 +415,35 @@ public final class ObeliskReturnClientGameTest implements FabricClientGameTest {
 		context.waitFor(mc -> mc.player.blockPosition().equals(start) && !mc.player.isShiftKeyDown(), 80);
 		context.getInput().lookAt(target);
 		context.getInput().pressKey(VeldarKeys.TRAVEL);
-		context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen, 30);
-		context.waitTicks(6);
+		String label = personal ? "Лесная застава" : "Дом";
+		context.waitFor(mc -> mc.gui.screen() instanceof LodestarScreen screen && routeButton(screen, label) != null, 50);
 		world.getServer().runOnServer(server -> check(!ChannelService.running(world.getConnection().getServerPlayer()),
 			"opening the travel menu does not start a channel"));
 		if (!personal) shot(context, "stage7_lodestar_routes");
-		context.runOnClient(mc -> {
-			var screen = mc.gui.screen();
-			var label = Component.translatable(personal ? "veldar.lodestar.solo" : "veldar.lodestar.home");
-			Button choice = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-				.filter(b -> b.active && b.getMessage().getString().equals(label.getString())).findFirst().orElseThrow();
-			double x = choice.getX() + choice.getWidth() / 2.0;
-			double y = choice.getY() + choice.getHeight() / 2.0;
-			check(screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false),
-				"the selected destination accepted the click");
-		});
+		context.runOnClient(mc -> clickRoute((LodestarScreen) mc.gui.screen(), label));
+		world.getServer().runOnServer(server -> check(!ChannelService.running(world.getConnection().getServerPlayer()),
+			"selecting a route waits for confirmation"));
+		context.runOnClient(mc -> clickRoute((LodestarScreen) mc.gui.screen(), Component.translatable("veldar.lodestar.solo").getString()));
 		context.waitFor(mc -> mc.gui.screen() == null && mc.player.blockPosition().equals(target.above()), 100);
+	}
+
+	private static Button routeButton(LodestarScreen screen, String label) {
+		return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+			.filter(button -> button.active && button.visible && button.getMessage().getString().equals(label))
+			.findFirst().orElse(null);
+	}
+
+	private static void clickRoute(LodestarScreen screen, String label) {
+		Button choice = java.util.Objects.requireNonNull(routeButton(screen, label), label);
+		double x = choice.getX() + choice.getWidth() / 2.0;
+		double y = choice.getY() + choice.getHeight() / 2.0;
+		check(screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false),
+			"the destination menu accepted the click: " + label);
+	}
+
+	private static void confirmRoute(LodestarScreen screen, String label) {
+		clickRoute(screen, label);
+		clickRoute(screen, Component.translatable("veldar.lodestar.solo").getString());
 	}
 
 	private static void guideCompanion(ClientGameTestContext context, TestSingleplayerContext world, BlockPos start, BlockPos hearth) {

@@ -66,8 +66,7 @@ public final class HearthApproachVisuals {
 		for (Channel channel : running) {
 			GlobalPos target = channel.columnTarget();
 			if (target != null && (HearthService.point(server).filter(target::equals).isPresent()
-					|| dev.veldar.data.HearthData.get(server).personal(channel.player().getUUID())
-						.filter(b -> b.point().equals(target)).isPresent())) next.add(target);
+					|| PersonalAnchor.owned(channel.player(), target) != null)) next.add(target);
 		}
 		SHOWN.removeIf(point -> {
 			if (next.contains(point)) return false;

@@ -15,6 +15,7 @@ import dev.veldar.crucible.CrucibleItemStrike;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.hearth.HearthNames;
+import dev.veldar.hearth.HearthRoutes;
 import dev.veldar.power.AbilityPreferencesService;
 import dev.veldar.power.KeyPressHandler;
 import dev.veldar.power.table.PowerTables;
@@ -55,6 +56,8 @@ public final class VeldarNetworking {
 		PayloadTypeRegistry.serverboundPlay().register(AbilityRequestPayload.TYPE, AbilityRequestPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(BindweedTargetViewPayload.TYPE, BindweedTargetViewPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(BindweedTargetRequestPayload.TYPE, BindweedTargetRequestPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(LodestarRoutesRequestPayload.TYPE, LodestarRoutesRequestPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(LodestarRoutesPayload.TYPE, LodestarRoutesPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(HearthNamePayload.TYPE, HearthNamePayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(LodestarTravelPayload.TYPE, LodestarTravelPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(KeyPressPayload.TYPE, KeyPressPayload.STREAM_CODEC);
@@ -79,9 +82,16 @@ public final class VeldarNetworking {
 					|| !VeldarAttachments.runtime(player).admitAbilityRequest(player.level().getServer().getTickCount())) return;
 			ServerPlayNetworking.send(player, BindweedTargetService.request(player, payload));
 		});
+		ServerPlayNetworking.registerGlobalReceiver(LodestarRoutesRequestPayload.TYPE, (payload, context) -> {
+			ServerPlayer player = context.player();
+			if (!ServerPlayNetworking.canSend(player, LodestarRoutesPayload.TYPE)
+					|| !VeldarAttachments.runtime(player).admitAbilityRequest(player.level().getServer().getTickCount())) return;
+			var view = HearthRoutes.view(player, payload);
+			if (view != null) ServerPlayNetworking.send(player, view);
+		});
 		ServerPlayNetworking.registerGlobalReceiver(HearthNamePayload.TYPE, (payload, context) -> HearthNames.rename(context.player(), payload));
 		ServerPlayNetworking.registerGlobalReceiver(LodestarTravelPayload.TYPE,
-			(payload, context) -> KeyPressHandler.travel(context.player(), payload.instance(), payload.personal()));
+			(payload, context) -> KeyPressHandler.travel(context.player(), payload.instance(), payload.personal().orElse(null)));
 		ServerPlayNetworking.registerGlobalReceiver(KeyPressPayload.TYPE, (payload, context) -> KeyPressHandler.handle(context.player(), payload.key()));
 		ServerPlayNetworking.registerGlobalReceiver(RecallPressPayload.TYPE, (payload, context) -> dev.veldar.recall.Recall.handlePress(context.player()));
 		ServerPlayNetworking.registerGlobalReceiver(RecallMenuRequestPayload.TYPE, (payload, context) -> RecallSelection.request(context.player(), payload));

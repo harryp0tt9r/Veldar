@@ -24,8 +24,7 @@ import dev.veldar.windfall.OnceHumanApples.DailyDrops;
  */
 public final class VeldarAttachments {
 	public static final AttachmentType<HearthNames> HEARTH_NAMES = AttachmentRegistry.create(Veldar.id("hearth_names"),
-		builder -> builder.persistent(HearthNames.CODEC).copyOnDeath()
-			.syncWith(ByteBufCodecs.fromCodec(HearthNames.CODEC), AttachmentSyncPredicate.targetOnly()));
+		builder -> builder.persistent(HearthNames.CODEC).copyOnDeath());
 	public static final AttachmentType<PowerToggles> TOGGLES = AttachmentRegistry.create(Veldar.id("toggles"),
 		builder -> builder.persistent(PowerToggles.CODEC).copyOnDeath());
 	public static final AttachmentType<PowerPreferences> POWER_PREFERENCES = AttachmentRegistry.create(Veldar.id("power_preferences"),

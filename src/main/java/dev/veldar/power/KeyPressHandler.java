@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
+import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -44,7 +45,7 @@ public final class KeyPressHandler {
 	}
 
 	// The travel screen is another way to press the Lodestar, with the same shared input budget.
-	public static @Nullable DispatchReport travel(ServerPlayer player, UUID instance, boolean personal) {
+	public static @Nullable DispatchReport travel(ServerPlayer player, UUID instance, @Nullable GlobalPos personal) {
 		if (player.isSpectator() || !player.isAlive()) return null;
 		RuntimeState state = VeldarAttachments.runtime(player);
 		if (!state.admitPress(player.level().getServer().getTickCount(), WINDOW, MAX_PRESSES)) return null;

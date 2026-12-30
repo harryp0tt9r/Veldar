@@ -6,15 +6,18 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 
 import dev.veldar.Veldar;
+import dev.veldar.artifact.OpalData;
 import dev.veldar.crystal.CrystalKind;
 import dev.veldar.izbornik.Izbornik;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
+import dev.veldar.shrine.MasterImprint;
 
 /**
  * Tab veldar:artifacts: Veldar devices, master items and crafting resources.
@@ -36,8 +39,16 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.PEDESTAL);
 				output.accept(VeldarItems.CRUCIBLE_STABILIZER);
 				for (MasterDef def : Masters.all()) output.accept(def.item());
+				for (MasterDef def : Masters.all()) output.accept(MasterImprint.create(def.id()));
+				for (MasterDef def : Masters.all()) {
+					if (!MasterForgePart.supported(def)) continue;
+					output.accept(forgePart(VeldarItems.MASTER_MOLD, def));
+					output.accept(forgePart(VeldarItems.MASTER_BLANK, def));
+				}
 				output.accept(VeldarItems.VELADIUM_INGOT);
 				output.accept(VeldarItems.SWORD_HILT);
+				output.accept(VeldarItems.OPAL);
+				output.accept(OpalData.CLEAN.charged().toItem());
 				output.accept(VeldarItems.VELADIUM_BLOCK);
 				output.accept(VeldarItems.VELADIUM_HELMET);
 				output.accept(VeldarItems.VELADIUM_CHESTPLATE);
@@ -57,7 +68,6 @@ public final class VeldarCreativeTab {
 				output.accept(VeldarItems.CUT_ROCK_CRYSTAL);
 				output.accept(VeldarItems.CUT_MORION);
 				output.accept(VeldarItems.CUT_AMBER);
-				output.accept(VeldarItems.OPAL);
 				output.accept(VeldarItems.OPAL_TONGS);
 				output.accept(VeldarItems.WARD);
 				output.accept(VeldarItems.ETHER_BELT);
@@ -77,5 +87,10 @@ public final class VeldarCreativeTab {
 				output.accept(Izbornik.TABLE_ITEM);
 			})
 			.build());
+	}
+	private static ItemStack forgePart(Item item, MasterDef master) {
+		ItemStack stack = new ItemStack(item);
+		stack.set(MasterImprint.MASTER, master.id());
+		return stack;
 	}
 }

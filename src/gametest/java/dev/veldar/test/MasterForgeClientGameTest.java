@@ -11,16 +11,22 @@ import dev.veldar.crucible.CrucibleLayout;
 import dev.veldar.crucible.PedestalBlockEntity;
 import dev.veldar.data.MasterRegistry;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.rite.crucible.SmallCrucibleRites;
 import dev.veldar.shrine.MasterImprint;
+import net.fabricmc.fabric.api.client.creativetab.v1.FabricCreativeModeInventoryScreen;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameType;
@@ -38,6 +44,7 @@ public final class MasterForgeClientGameTest implements FabricClientGameTest {
 				.filter(entry -> entry.preset() != null && entry.preset().is(WorldPresets.FLAT)).findFirst().orElseThrow());
 		}).create()) {
 			world.getConnection().waitForChunksDownload();
+			verifyCreativeSearch(context, world);
 			center = world.getServer().computeOnServer(server -> {
 				var player = world.getConnection().getServerPlayer();
 				player.setGameMode(GameType.SURVIVAL);
@@ -95,6 +102,52 @@ public final class MasterForgeClientGameTest implements FabricClientGameTest {
 					"the completed rite does not restore spent items");
 				check(cup.takeItem(player.getUUID(), false).isPresent(), "the owner can collect the restored sword");
 			});
+		}
+	}
+
+	private static void verifyCreativeSearch(ClientGameTestContext context, TestSingleplayerContext world) {
+		world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().setGameMode(GameType.CREATIVE));
+		context.waitFor(mc -> mc.gameMode.getPlayerMode() == GameType.CREATIVE, 80);
+		context.runOnClient(mc -> {
+			var screen = new CreativeModeInventoryScreen(mc.player, mc.level.enabledFeatures(), false);
+			mc.gui.setScreen(screen);
+			var creative = (FabricCreativeModeInventoryScreen) screen;
+			check(creative.setSelectedTab(BuiltInRegistries.CREATIVE_MODE_TAB.getValueOrThrow(VeldarCreativeTab.KEY)),
+				"the Veldar tab is open on its creative page");
+		});
+		context.takeScreenshot("veldar_091_creative_forge");
+		context.runOnClient(mc -> {
+			var screen = (CreativeModeInventoryScreen) mc.gui.screen();
+			check(((FabricCreativeModeInventoryScreen) screen).setSelectedTab(CreativeModeTabs.searchTab()), "open creative search");
+			search(screen, "Суховей");
+			var shown = screen.getMenu().slots.stream().map(slot -> slot.getItem()).filter(stack -> !stack.isEmpty()).toList();
+			check(shown.stream().anyMatch(stack -> MasterImprint.master(stack).filter(def -> def.id().equals(Veldar.id("dry_wind"))).isPresent()),
+				"search finds the imprint by the master name in its tooltip");
+			check(shown.stream().anyMatch(stack -> stack.is(VeldarItems.MASTER_MOLD))
+				&& shown.stream().anyMatch(stack -> stack.is(VeldarItems.MASTER_BLANK)),
+				"search finds the named mold and blank");
+		});
+		context.takeScreenshot("veldar_091_creative_search");
+		context.runOnClient(mc -> {
+			var screen = (CreativeModeInventoryScreen) mc.gui.screen();
+			search(screen, "Опал");
+			var opals = screen.getMenu().slots.stream().map(slot -> slot.getItem()).filter(stack -> stack.is(VeldarItems.OPAL)).toList();
+			check(opals.stream().map(OpalData::fromItem).map(OpalData::charge).toList().equals(java.util.List.of(0, OpalData.FULL)),
+				"search shows both Opals in order");
+			mc.gui.setScreen(null);
+		});
+	}
+
+	private static void search(CreativeModeInventoryScreen screen, String text) {
+		try {
+			var field = CreativeModeInventoryScreen.class.getDeclaredField("searchBox");
+			field.setAccessible(true);
+			((EditBox) field.get(screen)).setValue(text);
+			var method = CreativeModeInventoryScreen.class.getDeclaredMethod("refreshSearchResults");
+			method.setAccessible(true);
+			method.invoke(screen);
+		} catch (ReflectiveOperationException error) {
+			throw new IllegalStateException("Cannot search the creative tab", error);
 		}
 	}
 

@@ -11,6 +11,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -118,8 +119,8 @@ public final class PowerDispatcher {
 	}
 
 	// A menu choice targets only the main-hand Lodestar grant, independent of X preferences.
-	static DispatchReport travel(ServerPlayer player, boolean personal) {
-		Press press = new Press(player, PowerKey.X, false, personal);
+	static DispatchReport travel(ServerPlayer player, @Nullable GlobalPos personal) {
+		Press press = new Press(player, PowerKey.X, false, personal != null, personal);
 		press.held(LoadoutService.rebuild(player), HearthPath.POWER);
 		return press.finish();
 	}
@@ -163,6 +164,7 @@ public final class PowerDispatcher {
 		// The press is the held use key, not a key (0.2.13)
 		private final boolean useKey;
 		private final boolean alternate;
+		private final @Nullable GlobalPos personalHearth;
 		private final List<Step> steps = new ArrayList<>();
 		// Action bar texts without the prefix (the few lines a sound cannot carry): one for X, the parts of the merged line for Z
 		private final List<Component> line = new ArrayList<>();
@@ -176,11 +178,12 @@ public final class PowerDispatcher {
 		private boolean signShown;
 
 		Press(ServerPlayer player, PowerKey key, boolean useKey) {
-			this(player, key, useKey, !useKey && player.isShiftKeyDown());
+			this(player, key, useKey, !useKey && player.isShiftKeyDown(), null);
 		}
 
-		Press(ServerPlayer player, PowerKey key, boolean useKey, boolean alternate) {
+		Press(ServerPlayer player, PowerKey key, boolean useKey, boolean alternate, @Nullable GlobalPos personalHearth) {
 			this.alternate = alternate;
+			this.personalHearth = personalHearth;
 			this.player = player;
 			this.key = key;
 			this.useKey = useKey;
@@ -317,7 +320,7 @@ public final class PowerDispatcher {
 			if (stage < entry.grant().minStage() || !LoadoutService.tuningAvailable(stack, entry.grant(), registry)) {
 				return new Gate(Outcome.STAGE, stack, access, null);
 			}
-			PowerContext ctx = new PowerContext(player, stack, entry.slot(), entry.power(), entry.grant(), key, useKey, alternate);
+			PowerContext ctx = new PowerContext(player, stack, entry.slot(), entry.power(), entry.grant(), key, useKey, alternate, personalHearth);
 			return switch (entry.power().kind()) {
 				case TOGGLE -> {
 					if (entry.power().skill() && (key != PowerKey.H || useKey || !player.isShiftKeyDown())) yield skipped(stack);

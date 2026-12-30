@@ -126,9 +126,9 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 		if (ChannelService.end(player, ChannelService.Reason.CANCEL, false)) {
 			return EffectResult.refused(Notice.cue(interruptCue()));
 		}
-		if (personal(ctx)) {
-			PersonalAnchor.Binding point = PersonalAnchor.selected(player, ctx.stack());
-			if (point == null) return EffectResult.refused(Notice.cue(Cue.REFUSE));
+		if (ctx.alternate()) {
+			PersonalAnchor.Binding point = personalTarget(ctx);
+			if (point == null) return EffectResult.refused(anchorUnavailable());
 			if (!checkAnchor(player, point).ok()) return EffectResult.refused(anchorUnavailable());
 			return EffectResult.PROCEED;
 		}
@@ -137,16 +137,17 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 
 	@Override
 	public EffectResult apply(PowerContext ctx) {
-		if (personal(ctx)) {
-			PersonalAnchor.Binding point = PersonalAnchor.selected(ctx.player(), ctx.stack());
+		if (ctx.alternate()) {
+			PersonalAnchor.Binding point = personalTarget(ctx);
 			return point == null ? EffectResult.refused(anchorUnavailable()) : ChannelService.start(ctx, new HearthPath(point, null));
 		}
 		GuideParty companions = guides(ctx.player(), ctx.stack()) ? new GuideParty(duration(ctx)) : null;
 		return ChannelService.start(ctx, new HearthPath(null, companions));
 	}
 
-	private static boolean personal(PowerContext ctx) {
-		return ctx.alternate();
+	private static PersonalAnchor.@Nullable Binding personalTarget(PowerContext ctx) {
+		GlobalPos point = ctx.personalHearth();
+		return point != null && PersonalAnchor.available(ctx.player(), ctx.stack()) ? PersonalAnchor.owned(ctx.player(), point) : null;
 	}
 
 	private static boolean guides(ServerPlayer player, ItemStack stack) {
@@ -300,7 +301,8 @@ public final class HearthPath implements PowerEffect, ChannelBehaviour {
 	}
 
 	private static Target checkAnchor(ServerPlayer player, PersonalAnchor.Binding anchor) {
-		if (!anchor.equals(PersonalAnchor.selected(player, player.getMainHandItem()))) return Target.refused(Block.MISSING);
+		if (!anchor.equals(PersonalAnchor.owned(player, anchor.point()))
+			|| !PersonalAnchor.available(player, player.getMainHandItem())) return Target.refused(Block.MISSING);
 		ServerLevel level = player.level();
 		GlobalPos point = anchor.point();
 		if (!point.dimension().equals(level.dimension())) return Target.refused(Block.OTHER_WORLD);

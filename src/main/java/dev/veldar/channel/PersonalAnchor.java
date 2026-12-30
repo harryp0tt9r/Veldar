@@ -91,8 +91,13 @@ public final class PersonalAnchor {
 		});
 	}
 
+	public static @Nullable Binding owned(ServerPlayer owner, GlobalPos point) {
+		return HearthData.get(owner.level().getServer()).at(point)
+			.filter(binding -> binding.owner().equals(owner.getUUID())).orElse(null);
+	}
+
 	private static boolean registered(ServerPlayer owner, Binding binding) {
-		return HearthData.get(owner.level().getServer()).personal(owner.getUUID()).filter(binding::equals).isPresent();
+		return binding.equals(owned(owner, binding.point()));
 	}
 
 	public static void bind(ServerPlayer owner, ItemStack star, Binding binding) {
@@ -103,12 +108,13 @@ public final class PersonalAnchor {
 	// Old respawn-anchor coordinates remain readable but can never become travel targets.
 	public static void refresh(ServerPlayer owner, ItemStack stack) {
 		var current = stack.get(VeldarComponents.PERSONAL_ANCHOR);
-		var saved = HearthData.get(owner.level().getServer()).personal(owner.getUUID()).orElse(null);
-		if (saved == null && current == null) return;
-		if (current != null && current.owner().equals(owner.getUUID()) && !current.equals(saved)) {
+		if (current != null && current.owner().equals(owner.getUUID())) {
+			if (registered(owner, current)) return;
 			stack.remove(VeldarComponents.PERSONAL_ANCHOR);
 		}
-		if (saved != null && !saved.equals(current) && available(owner, stack)) stack.set(VeldarComponents.PERSONAL_ANCHOR, saved);
+		if (!available(owner, stack)) return;
+		HearthData.get(owner.level().getServer()).onlyPersonal(owner.getUUID())
+			.ifPresent(binding -> stack.set(VeldarComponents.PERSONAL_ANCHOR, binding));
 	}
 
 	public static void refreshInventory(ServerPlayer owner) {

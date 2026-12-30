@@ -19,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 
-/** Stable key shared by the reward and the future forge recipe. */
+/** Stable key shared by the shrine reward and the forge recipe. */
 public final class MasterImprint extends Item {
 	private static final Identifier ID = Veldar.id("master_imprint");
 	public static final DataComponentType<Identifier> MASTER = Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE,
@@ -34,7 +34,7 @@ public final class MasterImprint extends Item {
 	static void init() {
 	}
 
-	static ItemStack create(Identifier master) {
+	public static ItemStack create(Identifier master) {
 		if (Masters.byId(master).isEmpty()) throw new IllegalArgumentException("Unknown imprint master " + master);
 		var item = new ItemStack(ITEM);
 		item.set(MASTER, master);

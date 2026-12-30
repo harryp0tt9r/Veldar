@@ -18,6 +18,7 @@ import dev.veldar.data.MasterRegistry;
 import dev.veldar.data.VeldarAttachments;
 import dev.veldar.drought.Drought;
 import dev.veldar.item.VeldarBlocks;
+import dev.veldar.item.VeldarCreativeTab;
 import dev.veldar.item.VeldarItems;
 import dev.veldar.izbornik.Izbornik;
 import dev.veldar.izbornik.ResearchTableMenu;
@@ -29,6 +30,7 @@ import dev.veldar.shrine.MasterImprint;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
@@ -40,6 +42,7 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
@@ -80,7 +83,9 @@ public final class MasterForgeGameTest {
 
 		helper.setBlock(FOUNDRY, VeldarBlocks.SMALL_FOUNDRY);
 		var foundry = helper.getBlockEntity(FOUNDRY, FoundryBlockEntity.class);
-		foundry.setItem(2, mold);
+		var creativeMold = creativeItems(helper).stream().filter(stack -> stack.is(VeldarItems.MASTER_MOLD)).findFirst().orElseThrow();
+		helper.assertTrue(ItemStack.matches(mold, creativeMold), "the creative mold has exactly the crafted components");
+		foundry.setItem(2, creativeMold);
 		foundry.setItem(0, new ItemStack(VeldarItems.VELADIUM_INGOT, 2));
 		foundry.setItem(FUEL, new ItemStack(Items.COAL));
 		foundry.setItem(OUTPUT, new ItemStack(Items.STONE));
@@ -246,21 +251,22 @@ public final class MasterForgeGameTest {
 		var prior = registry.entry(MASTER);
 		var legacy = prior == null ? dev.veldar.master.MasterService.issue(helper.getLevel().getServer(),
 			TestUtil.def("dry_wind"), TestUtil.player()).orElseThrow().entry() : prior;
-		var blank = new ItemStack(VeldarItems.MASTER_BLANK);
-		blank.set(MasterImprint.MASTER, MASTER);
+		var creative = creativeItems(helper);
+		var blank = creative.stream().filter(stack -> stack.is(VeldarItems.MASTER_BLANK)).findFirst().orElseThrow();
 		helper.setBlock(CENTER, VeldarBlocks.CRUCIBLE);
 		for (BlockPos offset : CrucibleLayout.SMALL.pedestals()) helper.setBlock(CENTER.offset(offset), VeldarBlocks.PEDESTAL);
 		var crucible = CrucibleTestUtil.crucible(helper, CENTER);
 		helper.assertTrue(crucible.placeOrdinaryItem(blank), "second blank is in the cup");
 		var north = CrucibleTestUtil.pedestal(helper, CENTER.north(2));
 		var south = CrucibleTestUtil.pedestal(helper, CENTER.south(2));
-		north.placeItem(new ItemStack(VeldarItems.SWORD_HILT));
+		north.placeItem(creative.stream().filter(stack -> stack.is(VeldarItems.SWORD_HILT)).findFirst().orElseThrow());
 		var wrongType = OpalData.CLEAN.charged().withTuning(Veldar.id("axe"), Veldar.id("test"));
 		south.placeItem(wrongType.toItem());
 		helper.assertFalse(SmallCrucibleRites.start(player, crucible), "an Opal tuned for another item type cannot be inserted");
 		helper.assertTrue(OpalData.fromItem(south.takeItem()).equals(wrongType), "refusal leaves the incompatible Opal intact");
-		south.placeItem(OpalData.CLEAN.charged().toItem());
-		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "an existing original does not prevent forging");
+		south.placeItem(creative.stream().filter(stack -> stack.is(VeldarItems.OPAL)
+			&& OpalData.fromItem(stack).charge() == OpalData.FULL).findFirst().orElseThrow());
+		helper.assertTrue(SmallCrucibleRites.start(player, crucible), "creative inputs forge without replacing an earlier original");
 		helper.runAfterDelay(205, () -> {
 			var sword = crucible.getItem();
 			var data = Artifacts.data(sword);
@@ -306,6 +312,12 @@ public final class MasterForgeGameTest {
 				cleanup.run();
 			}
 		});
+	}
+
+	private static List<ItemStack> creativeItems(GameTestHelper helper) {
+		var tab = BuiltInRegistries.CREATIVE_MODE_TAB.getValueOrThrow(VeldarCreativeTab.KEY);
+		tab.buildContents(new CreativeModeTab.ItemDisplayParameters(helper.getLevel().enabledFeatures(), true, TestUtil.regs(helper)));
+		return tab.getDisplayItems().stream().map(ItemStack::copy).toList();
 	}
 
 	private static ItemStack craft(GameTestHelper helper, int width, int height, ItemStack... items) {
