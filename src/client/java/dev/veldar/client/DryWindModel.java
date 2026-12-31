@@ -7,6 +7,7 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 
+import dev.veldar.shrine.DryWindSpirit;
 import dev.veldar.shrine.DryWindSpirit.Attack;
 import dev.veldar.shrine.DryWindSpirit.Phase;
 
@@ -220,10 +221,24 @@ final class DryWindModel extends EntityModel<DryWindRenderer.State> {
 				body.xRot += (.25F * stroke - .13F) * weight;
 			}
 			case SPIN -> {
-				body.y += 1.9F * weight;
-				body.yRot = .84F * weight - (recovering ? 0 : 6.283185F * stroke);
+				// Start each turn three ticks before impact. Finish in the same stance
+				// before the next turn, changing the height of the cut between waves.
+				float ticks = switch (state.phase) {
+					case WINDUP -> state.elapsed - state.duration;
+					case STRIKE -> t * DryWindSpirit.SPIN_STRIKE_TICKS;
+					default -> DryWindSpirit.SPIN_STRIKE_TICKS;
+				};
+				float interval = DryWindSpirit.SPIN_WAVE_INTERVAL;
+				float turns = 0;
+				for (int wave = 0; wave < 3; wave++) {
+					turns += ease((ticks - wave * interval + 3) / 11);
+				}
+				float lift = ease((ticks - 4) / 6) - ease((ticks - interval - 4) / 6);
+				float finish = ease((ticks - interval - 4) / 6);
+				body.y += (1.9F - 2 * lift + finish) * weight;
+				body.yRot = .84F * weight - (float) (2 * Math.PI * turns);
 				right.yRot = 1.32F * weight;
-				right.xRot -= 1.5F * weight;
+				right.xRot -= (1.5F + .29F * lift - .24F * finish) * weight;
 				sword.xRot += 3.14F * weight;
 				left.zRot += (-1.52F - left.zRot) * weight;
 				left.xRot *= 1 - weight;

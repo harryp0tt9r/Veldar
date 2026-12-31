@@ -10,25 +10,23 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 
 enum ShrineMasters {
-	DRY_WIND("dry_wind", 100, 7, 0xff9a5c),
-	WINDFALL("windfall", 94, 8, 0xc98e4c),
-	STORM_PETREL("storm_petrel", 80, 7, 0xa2c9ff),
-	GREAT_SERPENT("great_serpent", 84, 6, 0xc2c86a),
-	EARTH_RUMBLE("earth_rumble", 90, 8, 0xd8a06a),
-	NIGHT_HAG("night_hag", 76, 6, 0xc38cf7),
-	IRON_HEART("iron_heart", 108, 8, 0xb9c7d6),
-	STARFALL("starfall", 82, 7, 0xaaa2ff),
-	SNAKE_TONGUE("snake_tongue", 78, 5, 0x75e7ae),
-	LODESTAR("lodestar", 80, 6, 0xffe6a3);
+	DRY_WIND("dry_wind", 7, 0xff9a5c),
+	WINDFALL("windfall", 8, 0xc98e4c),
+	STORM_PETREL("storm_petrel", 7, 0xa2c9ff),
+	GREAT_SERPENT("great_serpent", 6, 0xc2c86a),
+	EARTH_RUMBLE("earth_rumble", 8, 0xd8a06a),
+	NIGHT_HAG("night_hag", 6, 0xc38cf7),
+	IRON_HEART("iron_heart", 8, 0xb9c7d6),
+	STARFALL("starfall", 7, 0xaaa2ff),
+	SNAKE_TONGUE("snake_tongue", 5, 0x75e7ae),
+	LODESTAR("lodestar", 6, 0xffe6a3);
 
 	private final Identifier id;
-	final int health;
 	final int damage;
 	final int color;
 
-	ShrineMasters(String path, int health, int damage, int color) {
+	ShrineMasters(String path, int damage, int color) {
 		this.id = Veldar.id(path);
-		this.health = health;
 		this.damage = damage;
 		this.color = color;
 	}

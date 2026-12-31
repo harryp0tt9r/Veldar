@@ -45,7 +45,7 @@ public final class StormPetrelPursuitGameTest {
 					var level = helper.getLevel();
 					var link = spirit.getAttachedOrThrow(ShrineTrials.BOSS);
 					helper.assertTrue(ShrineTrials.inArena(spirit, link), "the dash stays in the arena");
-					spirit.hurtServer(level, level.damageSources().playerAttack(player), 200);
+					spirit.hurtServer(level, level.damageSources().playerAttack(player), 300);
 					var chest = (ChestBlockEntity) level.getBlockEntity(scene.reward());
 					ShrineTrials.open(player, chest);
 					helper.assertValueEqual(chest.getItem(0).get(MasterImprint.MASTER), ShrineMasters.STORM_PETREL.id(),

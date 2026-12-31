@@ -44,10 +44,12 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class DryWindClientGameTest implements FabricClientGameTest {
+	private static final int MAX_COMBAT_EXCHANGES = 600;
 	private static final BlockPos ACTIVATION = arena(135, 38, 61);
 	private static final BlockPos STONE = arena(135, 37, 63);
 	private static final BlockPos LEVER = arena(128, 21, 45);
@@ -70,12 +72,12 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		}
 		TestWorldSave save;
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
-			settings.setName("Veldar 0.9.4 — Суховей");
+			settings.setName("Veldar 0.9.4 — Суховей, 300 HP");
 			settings.setSeed("27923");
 			settings.setWorldType(settings.getNormalPresetList().stream()
 				.filter(entry -> entry.preset() != null && entry.preset().is(WorldPresets.NORMAL)).findFirst().orElseThrow());
 			settings.setGenerateStructures(true);
-			settings.setDifficulty(Difficulty.NORMAL);
+			settings.setDifficulty(Difficulty.EASY);
 			settings.setGameMode(WorldCreationUiState.SelectedGameMode.SURVIVAL);
 		}).create()) {
 			world.getConnection().waitForChunksDownload();
@@ -83,15 +85,18 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			world.getConnection().waitForChunksRender();
 			save = world.getWorldSave();
 		}
-		export(save, "Veldar-094-Dry-Wind");
+		export(save, "Veldar-094-Balance-Dry-Wind");
 		EncounterSnapshot snapshot;
+		long fightStarted;
 		try (var world = save.open()) {
 			world.getConnection().waitForChunksRender();
+			world.getServer().runOnServer(server -> equipDiamondArmor(world.getConnection().getServerPlayer()));
 			context.getInput().lookAt(arena(135, 50, 116));
 			context.takeScreenshot("094_route_approach");
 			walk(context, APPROACH);
 			walk(context, List.of(ACTIVATION));
 			context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 65);
+			fightStarted = gameTime(context);
 			fight(context, true, true);
 			int fov = context.computeOnClient(mc -> mc.options.fov().get());
 			context.runOnClient(mc -> mc.options.fov().set(90));
@@ -108,6 +113,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 65);
 			check(snapshot.equals(snapshot(world)), "the unique boss and both helpers retain their UUIDs and the boss retains its health");
 			fightUntil(context, false, false);
+			Veldar.LOGGER.info("Solo diamond-armor iron-sword victory after {} game ticks", gameTime(context) - fightStarted);
 			checkVictory(world);
 			rewardAndExit(context, true);
 			verifyForgeInput(world);
@@ -166,10 +172,10 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			});
 			context.waitFor(mc -> {
 				var boss = spirit(mc.level.entitiesForRendering());
-				return boss != null && boss.getMaxHealth() == 100;
+				return boss != null && boss.getMaxHealth() == DryWindSpirit.BOSS_MAX_HEALTH;
 			}, 120);
 			var migrated = snapshot(world);
-			check(migrated.boss().equals(oldId) && Math.abs(migrated.health() - 29 * 100F / 42) < .01F,
+			check(migrated.boss().equals(oldId) && Math.abs(migrated.health() - 29F * DryWindSpirit.BOSS_MAX_HEALTH / 42) < .01F,
 				"an active 0.9.2 boss keeps its UUID and health percentage");
 		}
 		TestWorldSave completed = loadFixture(context, fixtures.resolve("Legacy-Completed"));
@@ -222,9 +228,11 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 
 		context.waitFor(mc -> {
 			var spirit = spirit(mc.level.entitiesForRendering());
-			return spirit != null && spirit.getMaxHealth() == 100;
+			return spirit != null && spirit.getMaxHealth() == DryWindSpirit.BOSS_MAX_HEALTH;
 		}, 600);
+		long fightStarted = gameTime(context);
 		fight(context, host, false);
+		Veldar.LOGGER.info("Pair iron-equipment victory after {} game ticks", gameTime(context) - fightStarted);
 		check(context.computeOnClient(mc -> mc.player.isAlive()), "the iron-equipped partner survives");
 		if (!host) context.waitTicks(80);
 		rewardAndExit(context, host);
@@ -285,7 +293,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 	private static void checkVictory(TestSingleplayerContext world) {
 		world.getServer().runOnServer(server -> {
 			var player = world.getConnection().getServerPlayer();
-			check(player.isAlive(), "the iron-equipped player survives");
+			check(player.isAlive(), "the survival-equipped player survives");
 			check(player.level().getEntities(DryWindSpirit.TYPE, DryWindSpirit::isAlive).isEmpty(), "the player defeats the spirit");
 		});
 	}
@@ -301,6 +309,9 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		BlockPos supply = start.east(2);
 		int supplyY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, supply.getX(), supply.getZ());
 		placeSupplyChest(level, supply.atY(supplyY));
+		BlockPos armor = supply.south(2);
+		int armorY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, armor.getX(), armor.getZ());
+		placeDiamondArmorChest(level, armor.atY(armorY));
 		level.getGameRules().set(GameRules.SPAWN_MOBS, false, level.getServer());
 		level.getGameRules().set(GameRules.RESPAWN_RADIUS, 0, level.getServer());
 		level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(),
@@ -314,6 +325,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		player.getInventory().setItem(1, new ItemStack(Items.COOKED_BEEF, 16));
 		player.getInventory().setItem(2, new ItemStack(Items.BOW));
 		player.getInventory().setItem(3, new ItemStack(Items.ARROW, 32));
+		player.getInventory().setItem(4, new ItemStack(Items.SHIELD));
 		player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
 		player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
 		player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
@@ -336,6 +348,25 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		var tipped = new ItemStack(Items.TIPPED_ARROW, 16);
 		tipped.set(DataComponents.POTION_CONTENTS, new PotionContents(Potions.POISON));
 		chest.setItem(19, tipped);
+		chest.setItem(20, new ItemStack(Items.SHIELD));
+		chest.setItem(21, new ItemStack(Items.SHIELD));
+	}
+
+	private static void equipDiamondArmor(ServerPlayer player) {
+		player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+		player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+		player.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+		player.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+	}
+
+	private static void placeDiamondArmorChest(ServerLevel level, BlockPos position) {
+		level.setBlockAndUpdate(position, Blocks.CHEST.defaultBlockState());
+		var chest = (ChestBlockEntity) level.getBlockEntity(position);
+		var armor = List.of(Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS);
+		for (int slot = 0; slot < armor.size(); slot++) {
+			chest.setItem(slot, new ItemStack(armor.get(slot)));
+			chest.setItem(9 + slot, new ItemStack(armor.get(slot)));
+		}
 	}
 
 	private static void verifyForgeInput(TestSingleplayerContext world) {
@@ -368,8 +399,8 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 
 	private static void fight(ClientGameTestContext context, boolean capture, boolean stopAfterWave) {
 		context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 65);
-		check(context.computeOnClient(mc -> spirit(mc.level.entitiesForRendering()).getMaxHealth()) == 100,
-			"Dry Wind has exactly 100 health");
+		check(context.computeOnClient(mc -> spirit(mc.level.entitiesForRendering()).getMaxHealth()) == DryWindSpirit.BOSS_MAX_HEALTH,
+			"Dry Wind has exactly 300 health");
 		lookAtSpirit(context);
 		if (capture) context.takeScreenshot("094_route_encounter");
 		context.waitFor(mc -> {
@@ -397,8 +428,8 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 
 	private static void fightUntil(ClientGameTestContext context, boolean capture, boolean stopAfterWave) {
 		boolean capturedTransition = false;
-		for (int exchange = 0; exchange < 150; exchange++) {
-			check(context.computeOnClient(mc -> mc.player.isAlive()), "the iron-equipped player survives");
+		for (int exchange = 0; exchange < MAX_COMBAT_EXCHANGES; exchange++) {
+			check(context.computeOnClient(mc -> mc.player.isAlive()), "the survival-equipped player survives");
 			DryWindSpirit.Phase phase = context.computeOnClient(mc -> {
 				var spirit = spirit(mc.level.entitiesForRendering());
 				return spirit == null || !spirit.isAlive() ? null : spirit.phase();
@@ -419,31 +450,95 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			}
 			lookAtSpirit(context);
 			if (capture && !capturedTransition && phase == DryWindSpirit.Phase.TRANSITION) {
-				context.takeScreenshot("094_route_transition");
+				check(context.computeOnClient(mc -> spirit(mc.level.entitiesForRendering()).getHealth()) == DryWindSpirit.PHASE_THRESHOLD,
+					"the live transition holds Dry Wind at exactly 150 HP");
+				context.takeScreenshot("094_balance_threshold_150");
 				capturedTransition = true;
 			}
 			if (phase == DryWindSpirit.Phase.WINDUP || phase == DryWindSpirit.Phase.STRIKE) {
-				context.getInput().holdKey(options -> options.keyUse);
-				try {
-					context.waitFor(mc -> {
-						var spirit = spirit(mc.level.entitiesForRendering());
-						return spirit == null || spirit.phase() != DryWindSpirit.Phase.WINDUP
-							&& spirit.phase() != DryWindSpirit.Phase.STRIKE;
-					}, 80);
-				} finally {
-					context.getInput().releaseKey(options -> options.keyUse);
-				}
+				defend(context);
+				continue;
+			}
+			if (phase == DryWindSpirit.Phase.RECOVER && (replaceBrokenShield(context) || eatIfNeeded(context))) continue;
+			if (phase == DryWindSpirit.Phase.TRANSITION) {
+				context.waitTicks(4);
 				continue;
 			}
 			if (context.computeOnClient(mc -> {
 				var spirit = spirit(mc.level.entitiesForRendering());
 				return spirit != null && mc.player.distanceTo(spirit) > 2.4;
-			})) context.getInput().holdKeyFor(options -> options.keyUp, 5);
+			})) context.getInput().holdKeyFor(options -> options.keyUp, 3);
 			lookAtCombatTarget(context);
-			context.getInput().pressKey(options -> options.keyAttack);
-			context.waitTicks(9);
+			if (context.computeOnClient(mc -> mc.player.getAttackStrengthScale(0) >= .95F
+				&& mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof DryWindSpirit)) {
+				context.getInput().pressKey(options -> options.keyAttack);
+			}
+			context.waitTicks(3);
 		}
-		throw new AssertionError("Dry Wind did not fall within 150 exchanges");
+		throw new AssertionError("Dry Wind did not fall within " + MAX_COMBAT_EXCHANGES + " exchanges");
+	}
+
+	private static void defend(ClientGameTestContext context) {
+		boolean shieldReady = context.computeOnClient(mc -> mc.player.getOffhandItem().is(Items.SHIELD)
+			&& !mc.player.getCooldowns().isOnCooldown(mc.player.getOffhandItem()));
+		if (shieldReady) context.getInput().holdKey(options -> options.keyUse);
+		try {
+			if (!shieldReady) evade(context);
+			context.waitFor(mc -> {
+				var spirit = spirit(mc.level.entitiesForRendering());
+				return spirit == null || spirit.phase() != DryWindSpirit.Phase.WINDUP
+					&& spirit.phase() != DryWindSpirit.Phase.STRIKE;
+			}, 80);
+		} finally {
+			if (shieldReady) context.getInput().releaseKey(options -> options.keyUse);
+		}
+	}
+
+	private static void evade(ClientGameTestContext context) {
+		var attack = context.computeOnClient(mc -> {
+			var spirit = spirit(mc.level.entitiesForRendering());
+			return spirit == null ? DryWindSpirit.Attack.SWEEP : spirit.attack();
+		});
+		if (attack == DryWindSpirit.Attack.THRUST) {
+			context.getInput().holdKeyFor(options -> options.keyRight, 9);
+			return;
+		}
+		float yaw = context.computeOnClient(mc -> mc.player.getYRot());
+		context.getInput().lookAt(yaw + 180, 0);
+		context.getInput().holdKey(options -> options.keySprint);
+		try {
+			context.getInput().holdKeyFor(options -> options.keyUp, 15);
+		} finally {
+			context.getInput().releaseKey(options -> options.keySprint);
+		}
+	}
+
+	private static boolean replaceBrokenShield(ClientGameTestContext context) {
+		if (!context.computeOnClient(mc -> mc.player.getOffhandItem().isEmpty()
+				&& mc.player.getInventory().getItem(4).is(Items.SHIELD))) return false;
+		context.getInput().pressKey(options -> options.keyHotbarSlots[4]);
+		context.waitTicks(2);
+		context.getInput().pressKey(options -> options.keySwapOffhand);
+		context.waitTicks(2);
+		context.getInput().pressKey(options -> options.keyHotbarSlots[0]);
+		context.waitTicks(2);
+		return true;
+	}
+
+	private static boolean eatIfNeeded(ClientGameTestContext context) {
+		if (!context.computeOnClient(mc -> (mc.player.getFoodData().getFoodLevel() <= 16
+				|| mc.player.getHealth() <= 14 && mc.player.getFoodData().getFoodLevel() < 20)
+				&& mc.player.getInventory().getItem(1).is(Items.COOKED_BEEF))) return false;
+		context.getInput().pressKey(options -> options.keyHotbarSlots[1]);
+		context.waitTicks(2);
+		context.getInput().holdKeyFor(options -> options.keyUse, 34);
+		context.getInput().pressKey(options -> options.keyHotbarSlots[0]);
+		context.waitTicks(2);
+		return true;
+	}
+
+	private static long gameTime(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> mc.level.getGameTime());
 	}
 
 	private static DryWindSpirit spirit(Iterable<? extends net.minecraft.world.entity.Entity> entities) {

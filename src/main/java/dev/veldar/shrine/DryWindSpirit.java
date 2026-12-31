@@ -45,17 +45,27 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	private static final Phase[] PHASES = Phase.values();
 	public static final int EMERGE_TICKS = 32;
-	public static final int WINDUP_TICKS = 30;
+	public static final int WINDUP_TICKS = 24;
 	public static final int STRIKE_TICKS = 6;
+	public static final int SPIN_STRIKE_TICKS = 32;
+	public static final int SPIN_WAVE_INTERVAL = 12;
 	public static final int RECOVER_TICKS = 26;
 	public static final int SUMMON_TICKS = 30;
 	public static final int TRANSITION_TICKS = 36;
-	private static final float PHASE_THRESHOLD = 50;
+	public static final int BOSS_MAX_HEALTH = 300;
+	public static final int PHASE_THRESHOLD = BOSS_MAX_HEALTH / 2;
 	private static final double SPIN_REACH = 4;
 	private static final double THRUST_REACH = 6;
 	private static final double THRUST_HALF_WIDTH = .9;
 	private static final Attack[] ATTACKS = Attack.values();
 	static final int SUMMON_LIFETIME = 300;
+	static final int HELPER_MAX_HEALTH = 30;
+	static final float HELPER_DAMAGE = 7.5F;
+	private static final int HELPER_WINDUP_TICKS = 12;
+	private static final int HELPER_RECOVER_TICKS = 14;
+	private static final int HELPER_PURSUIT_TICKS = 8;
+	private static final int DRY_WIND_RECOVER_TICKS = 21;
+	private static final int DRY_WIND_PURSUIT_TICKS = 10;
 	private static final int INITIAL_PURSUIT_TICKS = 12;
 	static final double REACH = 5.5;
 	static final double HALF_ANGLE = Math.toRadians(55);
@@ -91,7 +101,7 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	static void init() {
 		FabricDefaultAttributeRegistry.register(TYPE, createMobAttributes()
-			.add(Attributes.MAX_HEALTH, 100)
+			.add(Attributes.MAX_HEALTH, BOSS_MAX_HEALTH)
 			.add(Attributes.MOVEMENT_SPEED, .26)
 			.add(Attributes.ATTACK_DAMAGE, 7)
 			.add(Attributes.KNOCKBACK_RESISTANCE, .55));
@@ -134,9 +144,18 @@ public final class DryWindSpirit extends PathfinderMob {
 		summoner = input.read("SpiritSummoner", UUIDUtil.CODEC).orElse(null);
 		helperSite = input.read("SpiritHelperSite", ShrineTrials.BossLink.CODEC).orElse(null);
 		entityData.set(SUMMONED, summoner != null);
+		// Earlier versions stored their configured maximum in vanilla entity attributes.
+		int maximum = summoned() ? HELPER_MAX_HEALTH : BOSS_MAX_HEALTH;
+		var maxHealth = getAttribute(Attributes.MAX_HEALTH);
+		if (maxHealth.getBaseValue() != maximum) {
+			float healthFraction = getHealth() / getMaxHealth();
+			maxHealth.setBaseValue(maximum);
+			setHealth(getMaxHealth() * healthFraction);
+		}
+		if (summoned()) getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(HELPER_DAMAGE);
 		setInvisible(false);
 		long now = level().getGameTime();
-		if (engaged) phase(Phase.RECOVER, now, RECOVER_TICKS);
+		if (engaged) phase(Phase.RECOVER, now, recoverTicks());
 		secondPhase(isDryWindBoss() && input.getBooleanOr("SpiritSecondPhase", getHealth() <= PHASE_THRESHOLD));
 		nextAttack = Math.floorMod(input.getIntOr("SpiritNextAttack", 0), ATTACKS.length);
 		long transitionStart = input.getLongOr("SpiritTransitionStart", -1);
@@ -192,8 +211,8 @@ public final class DryWindSpirit extends PathfinderMob {
 	void configure(ShrineMasters master, boolean helper) {
 		entityData.set(MASTER, master.id().toString());
 		entityData.set(SUMMONED, helper);
-		getAttribute(Attributes.MAX_HEALTH).setBaseValue(helper ? 10 : master.health);
-		getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(helper ? 3 : master.damage);
+		getAttribute(Attributes.MAX_HEALTH).setBaseValue(helper ? HELPER_MAX_HEALTH : BOSS_MAX_HEALTH);
+		getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(helper ? HELPER_DAMAGE : master.damage);
 		if (helper) {
 			getAttribute(Attributes.SCALE).setBaseValue(.58);
 			getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(.29);
@@ -211,7 +230,7 @@ public final class DryWindSpirit extends PathfinderMob {
 		setHealth(getMaxHealth() * healthFraction);
 		secondPhase(isDryWindBoss() && getHealth() <= PHASE_THRESHOLD);
 		engaged = true;
-		phase(Phase.RECOVER, now, RECOVER_TICKS);
+		phase(Phase.RECOVER, now, recoverTicks());
 	}
 
 	void watch(ServerPlayer player) {
@@ -230,7 +249,7 @@ public final class DryWindSpirit extends PathfinderMob {
 		getNavigation().stop();
 		setInvisible(false);
 		if (phase() == Phase.WINDUP || phase() == Phase.STRIKE || phase() == Phase.SUMMON) {
-			phase(Phase.RECOVER, now, RECOVER_TICKS);
+			phase(Phase.RECOVER, now, recoverTicks());
 		}
 	}
 
@@ -280,7 +299,9 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	@Override
 	protected void actuallyHurt(ServerLevel level, DamageSource source, float amount) {
-		boolean crossesPhase = isDryWindBoss() && !secondPhase() && getHealth() > PHASE_THRESHOLD;
+		float before = getHealth();
+		boolean crossesPhase = isDryWindBoss() && !secondPhase() && before > PHASE_THRESHOLD;
+		if (!summoned() && before <= PHASE_THRESHOLD) amount *= .5F;
 		clampDamage = crossesPhase;
 		try {
 			super.actuallyHurt(level, source, amount);
@@ -298,7 +319,7 @@ public final class DryWindSpirit extends PathfinderMob {
 	@Override
 	public float getSecondsToDisableBlocking() {
 		// Vanilla calls this after its authoritative shield angle and damage checks.
-		if (phase() == Phase.STRIKE && isDryWindBoss() && attack() != Attack.SPIN) return 3F;
+		if (phase() == Phase.STRIKE && isDryWindBoss() && attack() != Attack.SPIN) return 6F;
 		return super.getSecondsToDisableBlocking();
 	}
 
@@ -328,21 +349,22 @@ public final class DryWindSpirit extends PathfinderMob {
 						8, .38, .72, .38, .025);
 				}
 			}
-			case WAITING -> phase(Phase.PURSUE, now, INITIAL_PURSUIT_TICKS);
+			case WAITING -> phase(Phase.PURSUE, now, pursuitTicks());
 			case EMERGE -> {
 				if (elapsed < EMERGE_TICKS && elapsed % 4 == 0) {
 					var color = Mote.Shape.ASH.of(summoned() ? 0xbcecff : master.color, 1.2F);
 					level.sendParticles(color, getX(), getY() + .25 + 1.5 * elapsed / EMERGE_TICKS, getZ(), 12, .45, .2, .45, .02);
 				}
 				if (elapsed == 1) playSound(SoundEvents.WITHER_SKELETON_AMBIENT, 1.2F, .72F);
-				if (elapsed >= phaseDuration()) phase(Phase.PURSUE, now, INITIAL_PURSUIT_TICKS);
+				if (elapsed >= phaseDuration()) phase(Phase.PURSUE, now, pursuitTicks());
 			}
 			case PURSUE -> pursue(level, target, now, elapsed, master);
 			case WINDUP -> {
 				face(strikeYaw);
 				if (elapsed >= phaseDuration()) {
 					setInvisible(false);
-					phase(Phase.STRIKE, now, ShrineAttacks.strikeTicks(master));
+					int duration = isDryWindBoss() && attack() == Attack.SPIN ? SPIN_STRIKE_TICKS : ShrineAttacks.strikeTicks(master);
+					phase(Phase.STRIKE, now, duration);
 					attack(level, players, master, 0);
 				} else if (elapsed % 5 == 0) {
 					telegraph(level, master, false);
@@ -350,13 +372,13 @@ public final class DryWindSpirit extends PathfinderMob {
 			}
 			case STRIKE -> {
 				if (elapsed >= phaseDuration()) {
-					phase(Phase.RECOVER, now, RECOVER_TICKS);
+					phase(Phase.RECOVER, now, recoverTicks());
 				} else if (elapsed > 0) {
 					attack(level, players, master, (int) elapsed);
 				}
 			}
 			case RECOVER, REST -> {
-				if (elapsed >= phaseDuration()) phase(Phase.PURSUE, now, INITIAL_PURSUIT_TICKS);
+				if (elapsed >= phaseDuration()) phase(Phase.PURSUE, now, pursuitTicks());
 			}
 			case SUMMON -> {
 				if (elapsed >= phaseDuration()) {
@@ -412,16 +434,26 @@ public final class DryWindSpirit extends PathfinderMob {
 	}
 
 	private int windup(ShrineMasters master) {
-		if (summoned()) return 20;
+		if (summoned()) return HELPER_WINDUP_TICKS;
 		return switch (master) {
 			case DRY_WIND -> switch (attack()) {
-				case SWEEP -> secondPhase() ? 26 : WINDUP_TICKS;
-				case SPIN -> 34;
-				case THRUST -> 25;
+				case SWEEP -> secondPhase() ? 21 : WINDUP_TICKS;
+				case SPIN -> 27;
+				case THRUST -> 20;
 			};
 			case WINDFALL, EARTH_RUMBLE -> 32;
 			default -> 26;
 		};
+	}
+
+	private int pursuitTicks() {
+		if (summoned()) return HELPER_PURSUIT_TICKS;
+		return isDryWindBoss() ? DRY_WIND_PURSUIT_TICKS : INITIAL_PURSUIT_TICKS;
+	}
+
+	private int recoverTicks() {
+		if (summoned()) return HELPER_RECOVER_TICKS;
+		return isDryWindBoss() ? DRY_WIND_RECOVER_TICKS : RECOVER_TICKS;
 	}
 
 	boolean guards(LivingEntity attacker) {
@@ -432,7 +464,9 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	private void attack(ServerLevel level, List<ServerPlayer> players, ShrineMasters master, int elapsed) {
 		if (master == ShrineMasters.DRY_WIND) {
-			if (elapsed == 0) {
+			boolean impact = elapsed == 0
+				|| (attack() == Attack.SPIN && (elapsed == SPIN_WAVE_INTERVAL || elapsed == 2 * SPIN_WAVE_INTERVAL));
+			if (impact) {
 				telegraph(level, master, true);
 				playSound(SoundEvents.BREEZE_SHOOT, 1.15F, switch (attack()) {
 					case SWEEP -> .7F;
@@ -441,7 +475,9 @@ public final class DryWindSpirit extends PathfinderMob {
 				});
 				for (var player : players) {
 					var difference = player.position().subtract(position());
-					if (hitShape(difference, forward(), attack(), summoned())) hit(level, player);
+					if (hitShape(difference, forward(), attack(), summoned())) {
+						hit(level, player, dryWindDamage());
+					}
 				}
 			}
 			if (attack() == Attack.THRUST && elapsed < 4) advanceThrust(level);
@@ -491,10 +527,21 @@ public final class DryWindSpirit extends PathfinderMob {
 		return horizontal <= REACH * REACH && difference.dot(forward) >= MIN_DOT * Math.sqrt(horizontal);
 	}
 
+	private float dryWindDamage() {
+		if (summoned()) return (float) getAttributeValue(Attributes.ATTACK_DAMAGE);
+		return switch (attack()) {
+			case SWEEP -> 25F;
+			case SPIN -> 9F;
+			case THRUST -> 30F;
+		};
+	}
+
 	void hit(ServerLevel level, ServerPlayer player) {
-		if (hasLineOfSight(player)) {
-			player.hurtServer(level, level.damageSources().mobAttack(this), (float) getAttributeValue(Attributes.ATTACK_DAMAGE));
-		}
+		hit(level, player, (float) getAttributeValue(Attributes.ATTACK_DAMAGE));
+	}
+
+	private void hit(ServerLevel level, ServerPlayer player, float damage) {
+		if (hasLineOfSight(player)) player.hurtServer(level, level.damageSources().mobAttack(this), damage);
 	}
 
 	Vec3 forward() {

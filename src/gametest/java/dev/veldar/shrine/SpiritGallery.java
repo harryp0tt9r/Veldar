@@ -53,7 +53,7 @@ public final class SpiritGallery implements FabricClientGameTest {
 		TestWorldSave save;
 		int y;
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
-			settings.setName("Veldar 0.9.4 — Буревестник и стенд духов");
+			settings.setName("Veldar 0.9.4 — Буревестник и стенд, 300 HP");
 			settings.setDifficulty(Difficulty.NORMAL);
 			settings.setGameMode(WorldCreationUiState.SelectedGameMode.SURVIVAL);
 			settings.setAllowCommands(true);
@@ -62,7 +62,7 @@ public final class SpiritGallery implements FabricClientGameTest {
 			y = world.getServer().computeOnServer(server -> setup(world.getConnection().getServerPlayer()));
 			save = world.getWorldSave();
 		}
-		DryWindClientGameTest.export(save, "Veldar-094-Storm-Petrel");
+		DryWindClientGameTest.export(save, "Veldar-094-Balance-Storm-Petrel");
 		try (var world = save.open()) {
 			world.getConnection().waitForChunksDownload();
 			context.getInput().pressKey(options -> options.keyToggleGui);
@@ -78,7 +78,8 @@ public final class SpiritGallery implements FabricClientGameTest {
 				world.getConnection().waitForChunksRender();
 				context.waitFor(mc -> {
 					for (var entity : mc.level.entitiesForRendering()) {
-						if (entity instanceof DryWindSpirit spirit && spirit.masterId().equals(Veldar.id(booth.id()))) return true;
+						if (entity instanceof DryWindSpirit spirit && spirit.masterId().equals(Veldar.id(booth.id()))
+							&& spirit.getMaxHealth() == DryWindSpirit.BOSS_MAX_HEALTH) return true;
 					}
 					return false;
 				}, 120);
@@ -137,7 +138,7 @@ public final class SpiritGallery implements FabricClientGameTest {
 					boss.attack(attack);
 					int time = phase == Phase.WINDUP ? 800 : switch (attack) {
 						case SWEEP -> 680;
-						case SPIN -> 390;
+						case SPIN -> 0;
 						case THRUST -> 930;
 					};
 					boss.phase(phase, boss.level().getGameTime() - time, 1000);
@@ -146,6 +147,20 @@ public final class SpiritGallery implements FabricClientGameTest {
 					&& spirit.phase() == phase && spirit.attack() == attack, 60);
 				context.waitTicks(3);
 				context.takeScreenshot(("094_" + attack + "_" + phase).toLowerCase(Locale.ROOT));
+				if (attack == Attack.SPIN && phase == Phase.STRIKE) {
+					for (int wave = 1; wave <= 2; wave++) {
+						long offset = 1000L * wave * DryWindSpirit.SPIN_WAVE_INTERVAL / DryWindSpirit.SPIN_STRIKE_TICKS;
+						long start = world.getServer().computeOnServer(server -> {
+							long tick = boss.level().getGameTime() - offset;
+							boss.phase(Phase.STRIKE, tick, 1000);
+							return tick;
+						});
+						context.waitFor(mc -> mc.level.getEntity(boss.getId()) instanceof DryWindSpirit spirit
+							&& spirit.phaseStarted() == start, 60);
+						context.waitTicks(3);
+						context.takeScreenshot("094_spin_wave_" + (wave + 1));
+					}
+				}
 			}
 		}
 		context.getInput().lookAt(180, 9);
@@ -155,9 +170,11 @@ public final class SpiritGallery implements FabricClientGameTest {
 		context.takeScreenshot("094_transition");
 		context.runOnClient(mc -> mc.options.fov().set(68));
 		context.getInput().lookAt(180, 10);
-		world.getServer().runOnServer(server -> {
+		var helper = world.getServer().computeOnServer(server -> {
 			boss.phase(Phase.WAITING, boss.level().getGameTime(), 1);
-			for (int side : new int[]{-1, 1}) exhibit(world.getConnection().getServerPlayer().level(), center.offset(2 * side, 0, 1), true);
+			var level = world.getConnection().getServerPlayer().level();
+			exhibit(level, center.offset(-2, 0, 1), true);
+			return exhibit(level, center.offset(2, 0, 1), true);
 		});
 		context.waitTicks(10);
 		context.takeScreenshot("094_ash_pair");
@@ -171,6 +188,13 @@ public final class SpiritGallery implements FabricClientGameTest {
 		context.waitFor(mc -> mc.hitResult instanceof EntityHitResult hit
 			&& hit.getEntity() instanceof DryWindSpirit spirit && spirit.summoned(), 60);
 		context.takeScreenshot("094_ash_portrait");
+		context.getInput().lookAt(180, 11);
+		context.runOnClient(mc -> mc.options.fov().set(65));
+		world.getServer().runOnServer(server -> helper.phase(Phase.WINDUP, helper.level().getGameTime() - 800, 1000));
+		context.waitFor(mc -> mc.level.getEntity(helper.getId()) instanceof DryWindSpirit spirit
+			&& spirit.phase() == Phase.WINDUP, 60);
+		context.waitTicks(3);
+		context.takeScreenshot("094_ash_windup");
 	}
 
 	private static DryWindSpirit exhibit(ServerLevel level, BlockPos pos, boolean helper) {

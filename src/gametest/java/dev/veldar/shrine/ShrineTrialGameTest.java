@@ -69,7 +69,7 @@ public final class ShrineTrialGameTest {
 			var level = helper.getLevel();
 			helper.assertValueEqual(interact(first.player(), scene.chest()), InteractionResult.FAIL, "early chest stays shut");
 			var boss = boss(helper, scene);
-			helper.assertValueEqual(boss.getMaxHealth(), 100.0F, "Dry Wind has the same 100 health for two players");
+			helper.assertValueEqual(boss.getMaxHealth(), 300F, "Dry Wind has the same 300 health for two players");
 			helper.assertValueEqual(saved(helper).attempt(scene.site()).orElseThrow().boss(), boss.getUUID(), "active UUID survives serialization");
 			boss.hurtServer(level, level.damageSources().playerAttack(first.player()), 12);
 			var loaded = reload(helper, boss);
@@ -224,10 +224,10 @@ public final class ShrineTrialGameTest {
 		helper.runAfterDelay(12, () -> {
 			var original = boss(helper, scene);
 			try {
-				helper.assertValueEqual(original.getMaxHealth(), 100.0F, "solo Dry Wind has 100 health");
-				original.hurtServer(helper.getLevel(), helper.getLevel().damageSources().genericKill(), 200);
-				helper.assertTrue(original.isAlive(), "the environment cannot win the encounter");
-				original.hurtServer(player.level(), player.level().damageSources().playerAttack(player), 68);
+				helper.assertValueEqual(original.getMaxHealth(), 300F, "solo Dry Wind has 300 health");
+				original.hurtServer(helper.getLevel(), helper.getLevel().damageSources().genericKill(), 400);
+				helper.assertValueEqual(original.getHealth(), 300F, "uncredited environmental damage cannot win the encounter");
+				original.hurtServer(player.level(), player.level().damageSources().playerAttack(player), 168);
 				helper.assertTrue(original.secondPhase(), "the lost attempt had reached the second phase");
 				player.hurtServer(player.level(), player.level().damageSources().mobAttack(original), 200);
 				helper.assertFalse(player.isAlive(), "player is defeated by the master");
@@ -259,12 +259,12 @@ public final class ShrineTrialGameTest {
 		equip(player);
 		helper.runAfterDelay(12, () -> {
 			var original = boss(helper, scene);
-			original.setHealth(67);
+			original.setHealth(201);
 			player.snapTo(Vec3.atBottomCenterOf(scene.spawn().east(18)));
 			helper.runAfterDelay(30, () -> {
 				player.snapTo(helper.absoluteVec(new Vec3(2.5, 1, 2.5)));
 				helper.assertValueEqual(boss(helper, scene), original, "the short absence preserves the spirit");
-				helper.assertValueEqual(original.getHealth(), 67.0F, "the short absence preserves the battle progress");
+				helper.assertValueEqual(original.getHealth(), 201F, "the short absence preserves the battle progress");
 				finishDefeat(helper, player, original, () -> {
 					connection.leave();
 					helper.succeed();
@@ -284,6 +284,8 @@ public final class ShrineTrialGameTest {
 		equip(partner);
 		defender.snapTo(helper.absoluteVec(new Vec3(3.5, 1, 6.5)));
 		defender.setYRot(180);
+		defender.getAttribute(Attributes.MAX_HEALTH).setBaseValue(60);
+		defender.setHealth(defender.getMaxHealth());
 		partner.snapTo(helper.absoluteVec(new Vec3(3.5, 1, 7.5)));
 		float defenderHealth = defender.getHealth();
 		float partnerHealth = partner.getHealth();
@@ -303,13 +305,15 @@ public final class ShrineTrialGameTest {
 				helper.assertTrue(defender.getOffhandItem().getDamageValue() > 0, "the blocked strike wears the ordinary shield");
 				helper.assertValueEqual(partner.getHealth(), partnerHealth, "sidestepping the committed sector avoids the strike");
 				var cooldowns = TestUtil.Connected.only(first.sent(), ClientboundCooldownPacket.class);
-				helper.assertTrue(cooldowns.stream().anyMatch(packet -> packet.duration() == 60),
-					"the blocking client receives a three-second cooldown");
+				helper.assertTrue(cooldowns.stream().anyMatch(packet -> packet.duration() == 120),
+					"the blocking client receives a six-second cooldown");
 				helper.assertTrue(TestUtil.Connected.only(second.sent(), ClientboundCooldownPacket.class).isEmpty(),
 					"the second player receives no cooldown");
 				helper.assertTrue(defender.getCooldowns().isOnCooldown(defender.getOffhandItem()), "the shield is temporarily unavailable");
-				for (int tick = 0; tick < 60; tick++) defender.doTick();
-				helper.assertFalse(defender.getCooldowns().isOnCooldown(defender.getOffhandItem()), "shield recovers after 60 ticks");
+				for (int tick = 0; tick < 119; tick++) defender.doTick();
+				helper.assertTrue(defender.getCooldowns().isOnCooldown(defender.getOffhandItem()), "shield remains disabled through tick 119");
+				defender.doTick();
+				helper.assertFalse(defender.getCooldowns().isOnCooldown(defender.getOffhandItem()), "shield recovers after 120 ticks");
 			}).thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.WINDUP, "spirit attacks again after recovery"))
 			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.STRIKE, "second strike is released"))
 			.thenExecute(() -> {
@@ -322,6 +326,70 @@ public final class ShrineTrialGameTest {
 					helper.succeed();
 				});
 			});
+	}
+
+	@GameTest(padding = 16, maxTicks = 80)
+	public void otherSpiritTakesHalfDamageOnlyWhenHitAtOrBelowHalfHealth(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.WINDFALL);
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		equip(first.player());
+		equip(second.player());
+		var level = helper.getLevel();
+		helper.runAfterDelay(12, () -> {
+			try {
+				var spirit = boss(helper, scene);
+				helper.assertValueEqual(spirit.getHealth(), 300F, "a pair still starts with 300 HP");
+				var sword = level.damageSources().playerAttack(first.player());
+				spirit.hurtServer(level, sword, 145);
+				helper.assertValueEqual(spirit.getHealth(), 155F, "damage above half is unscaled");
+				spirit.damageCooldownTime = 0;
+				spirit.hurtServer(level, sword, 10);
+				helper.assertValueEqual(spirit.getHealth(), 145F, "a crossing hit deals its full damage");
+				spirit.hurtServer(level, level.damageSources().playerAttack(second.player()), 14);
+				helper.assertValueEqual(spirit.getHealth(), 143F, "vanilla cooldown admits the stronger hit's extra four damage, then halves it");
+				spirit.setHealth(150);
+				var loaded = reload(helper, spirit);
+				var arrow = new Arrow(level, second.player(), new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+				helper.assertTrue(arrowHit(second.player(), loaded, arrow), "arrows still hit this spirit at half health");
+				helper.assertValueEqual(loaded.getHealth(), 147.5F, "an arrow at exactly half health does half damage");
+				helper.assertFalse(loaded.secondPhase() || loaded.phase() == DryWindSpirit.Phase.TRANSITION, "Windfall gains no transition");
+				helper.succeed();
+			} finally {
+				first.leave();
+				second.leave();
+			}
+		});
+	}
+
+	@GameTest(padding = 16, maxTicks = 80)
+	public void dryWindMigrates093AtHalfHealthWithoutRepeatingTransition(GameTestHelper helper) {
+		var scene = place(helper);
+		var connection = TestUtil.connect(helper);
+		equip(connection.player());
+		var level = helper.getLevel();
+		helper.runAfterDelay(12, () -> {
+			try {
+				var original = boss(helper, scene);
+				original.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+				original.setHealth(50);
+				var link = original.getAttachedOrThrow(ShrineTrials.BOSS);
+				var tag = saveEntity(helper, original);
+				tag.remove("SpiritSecondPhase");
+				tag.remove("SpiritNextAttack");
+				var migrated = reload(helper, original, tag);
+				helper.assertValueEqual(migrated.getMaxHealth(), 300F, "0.9.3 spirit loads with the updated maximum");
+				helper.assertValueEqual(migrated.getHealth(), 150F, "half health from 0.9.3 remains half health");
+				helper.assertTrue(migrated.secondPhase(), "old half-health Dry Wind is inferred to be awakened");
+				helper.assertValueEqual(migrated.phase(), DryWindSpirit.Phase.RECOVER, "the fight resumes without a new transition");
+				helper.assertValueEqual(migrated.getAttachedOrThrow(ShrineTrials.BOSS), link, "the active boss link survives migration");
+				helper.assertValueEqual(boss(helper, scene), migrated, "the migrated boss is still current for the site");
+				helper.assertFalse(ShrineTrials.completed(level, scene.site().starter()), "migration alone does not grant a reward");
+				helper.succeed();
+			} finally {
+				connection.leave();
+			}
+		});
 	}
 
 	@GameTest(padding = 32, maxTicks = 180)
@@ -338,15 +406,19 @@ public final class ShrineTrialGameTest {
 				var normal = new Arrow(level, player, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
 				helper.assertTrue(arrowHit(player, spirit, normal), "ordinary arrows hurt in phase one");
 				spirit.damageCooldownTime = 0;
-				spirit.hurtServer(level, level.damageSources().playerAttack(player), 200);
-				helper.assertValueEqual(spirit.getHealth(), 50F, "one lethal blow stops at 50 HP");
+				spirit.hurtServer(level, level.damageSources().playerAttack(player), 400);
+				helper.assertValueEqual(spirit.getHealth(), 150F, "one lethal blow stops at 150 HP");
 				helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.TRANSITION, "the threshold starts the transition");
 				helper.assertFalse(ShrineTrials.completed(level, scene.site().starter()), "the threshold does not unlock the reward");
 			}).thenExecuteAfter(11, () -> {
 				var spirit = boss(helper, scene);
 				long start = spirit.phaseStarted();
+				// 0.9.4 persisted the same transition at 50/100 HP.
+				spirit.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+				spirit.setHealth(50);
 				var loaded = reload(helper, spirit);
-				helper.assertValueEqual(loaded.getHealth(), 50F, "restored Dry Wind retains 50 HP");
+				helper.assertValueEqual(loaded.getMaxHealth(), 300F, "an older transitioning boss gets the new maximum");
+				helper.assertValueEqual(loaded.getHealth(), 150F, "restored Dry Wind retains the same health fraction");
 				helper.assertTrue(loaded.secondPhase(), "the awakened state persists during the transition");
 				helper.assertValueEqual(loaded.phase(), DryWindSpirit.Phase.TRANSITION, "transition resumes after reload");
 				helper.assertValueEqual(loaded.phaseStarted(), start, "time already spent in the transition survives reload");
@@ -357,7 +429,10 @@ public final class ShrineTrialGameTest {
 				var spirit = boss(helper, scene);
 				helper.assertFalse(spirit.phase() == DryWindSpirit.Phase.TRANSITION, "the transition expires on schedule");
 			}).thenExecute(() -> {
-				var spirit = boss(helper, scene);
+				var spirit = reload(helper, boss(helper, scene));
+				helper.assertValueEqual(spirit.getHealth(), 150F, "subsequent reload keeps the new health");
+				helper.assertTrue(spirit.secondPhase(), "the awakened state survives another restart at half health");
+				helper.assertFalse(spirit.phase() == DryWindSpirit.Phase.TRANSITION, "the expired transition does not restart");
 				var bow = new ItemStack(Items.BOW);
 				var arrows = List.<AbstractArrow>of(
 					new Arrow(level, player, new ItemStack(Items.ARROW), bow),
@@ -366,17 +441,21 @@ public final class ShrineTrialGameTest {
 				for (var arrow : arrows) {
 					helper.assertFalse(arrowHit(player, spirit, arrow), "all arrow types are rejected after the transition");
 				}
-				helper.assertValueEqual(spirit.getHealth(), 50F, "rejected arrows cause no HP loss");
+				helper.assertValueEqual(spirit.getHealth(), 150F, "rejected arrows cause no HP loss");
 				helper.assertTrue(spirit.hurtServer(level, level.damageSources().playerAttack(player), 8), "melee works after the transition");
-				helper.assertTrue(spirit.getHealth() < 50F, "melee lowers HP below the threshold");
+				helper.assertValueEqual(spirit.getHealth(), 146F, "melee removes half damage from 150 HP");
 			}).thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 2, "the transition leads to the helper wave"))
 			.thenExecute(() -> {
 				try {
 					var summoned = helpers(helper, scene).getFirst();
-					helper.assertValueEqual(summoned.getMaxHealth(), 10F, "the ash helper has 10 HP");
+					helper.assertValueEqual(summoned.getMaxHealth(), 30F, "the ash helper has 30 HP");
 					helper.assertTrue(arrowHit(player, summoned, new Arrow(level, player, new ItemStack(Items.ARROW), new ItemStack(Items.BOW))),
 						"the ordinary arrow hurts an ash helper");
-					helper.assertTrue(summoned.getHealth() < summoned.getMaxHealth(), "arrow damage passes through to helper HP");
+					helper.assertValueEqual(summoned.getHealth(), 25F, "the helper takes the full hit");
+					summoned.setHealth(15F);
+					helper.assertTrue(arrowHit(player, summoned, new Arrow(level, player, new ItemStack(Items.ARROW), new ItemStack(Items.BOW))),
+						"the ordinary arrow still hurts a half-health ash helper");
+					helper.assertValueEqual(summoned.getHealth(), 10F, "the half-health helper takes the full hit");
 					var spirit = reload(helper, boss(helper, scene));
 					helper.assertFalse(spirit.phase() == DryWindSpirit.Phase.TRANSITION, "reload after awakening cannot repeat the transition");
 					hitUntilDead(helper, player, spirit);
@@ -415,14 +494,18 @@ public final class ShrineTrialGameTest {
 						defender.startUsingItem(InteractionHand.OFF_HAND);
 						for (int tick = 0; tick < 6; tick++) defender.doTick();
 						helper.assertTrue(defender.isBlocking(), "the vanilla shield is ready");
+						first.sent();
 						float before = defender.getHealth();
 						defender.hurtServer(level, damage, 7);
 						helper.assertValueEqual(defender.getHealth(), before, "the shield absorbs " + move);
 						helper.assertValueEqual(defender.getCooldowns().isOnCooldown(shield), move != DryWindSpirit.Attack.SPIN,
 							"only sweep and thrust disable the shield");
+						var cooldowns = TestUtil.Connected.only(first.sent(), ClientboundCooldownPacket.class);
+						helper.assertValueEqual(cooldowns.stream().anyMatch(packet -> packet.duration() == 120),
+							move != DryWindSpirit.Attack.SPIN, "sweep and thrust send a 120-tick cooldown to the blocker");
 						helper.assertFalse(second.player().getCooldowns().isOnCooldown(second.player().getOffhandItem()), "the bystander keeps a usable shield");
 						defender.stopUsingItem();
-						for (int tick = 0; tick < 60; tick++) defender.doTick();
+						for (int tick = 0; tick < 120; tick++) defender.doTick();
 					}
 					spirit.attack(DryWindSpirit.Attack.THRUST);
 					defender.damageCooldownTime = 0;
@@ -462,7 +545,7 @@ public final class ShrineTrialGameTest {
 				assertWindup(helper, spirit, DryWindSpirit.Attack.SWEEP);
 				helper.assertFalse(spirit.secondPhase(), "the first phase uses the sweep");
 			})
-			.thenExecute(() -> boss(helper, scene).hurtServer(level, level.damageSources().playerAttack(player), 55))
+			.thenExecute(() -> boss(helper, scene).hurtServer(level, level.damageSources().playerAttack(player), 155))
 			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 2, "the wave arrives after awakening"))
 			.thenExecute(() -> helpers(helper, scene).forEach(Entity::discard));
 		for (var move : DryWindSpirit.Attack.values()) {
@@ -471,16 +554,153 @@ public final class ShrineTrialGameTest {
 				.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.RECOVER, "recovery follows " + move))
 				.thenExecute(() -> {
 					var spirit = boss(helper, scene);
+					helper.assertValueEqual(spirit.phaseDuration(), 21, "Dry Wind recovers for 21 ticks");
 					var destination = spirit.position().subtract(Vec3.atBottomCenterOf(scene.spawn())).normalize();
 					player.snapTo(spirit.position().subtract(destination.scale(2)));
+				}).thenWaitUntil(() -> {
+					var spirit = boss(helper, scene);
+					helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.PURSUE, "pursuit follows recovery");
+					helper.assertValueEqual(spirit.phaseDuration(), 10, "Dry Wind pursues for at least 10 ticks");
 				});
 		}
 		sequence.thenExecute(connection::leave).thenSucceed();
 	}
 
+	@GameTest(padding = 32, maxTicks = 80)
+	public void dryWindSweepAndThrustUseTheirOwnRawDamage(GameTestHelper helper) {
+		var scene = place(helper);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		prepareDamageTarget(player);
+		var level = helper.getLevel();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the boss is engaged"))
+			.thenExecute(() -> {
+				try {
+					var spirit = boss(helper, scene);
+					var now = level.getGameTime();
+					for (var move : List.of(DryWindSpirit.Attack.SWEEP, DryWindSpirit.Attack.THRUST)) {
+						player.snapTo(spirit.position().add(spirit.forward().scale(2)));
+						player.damageCooldownTime = 0;
+						player.setHealth(player.getMaxHealth());
+						spirit.attack(move);
+						spirit.phase(DryWindSpirit.Phase.WINDUP, now - 1, 1);
+						spirit.fight(level, player, List.of(player), now);
+						helper.assertValueEqual(player.getMaxHealth() - player.getHealth(),
+							move == DryWindSpirit.Attack.SWEEP ? 25F : 30F, "unarmored player takes the committed attack damage");
+					}
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 105)
+	public void dryWindSpinLandsThreeWavesAndChecksTheRadiusEachTime(GameTestHelper helper) {
+		var scene = place(helper);
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		var stationary = first.player();
+		var dodging = second.player();
+		prepareDamageTarget(stationary);
+		prepareDamageTarget(dodging);
+		var centre = Vec3.atBottomCenterOf(scene.spawn());
+		var level = helper.getLevel();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the boss is engaged"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				spirit.snapTo(centre);
+				stationary.snapTo(centre.add(2, 0, 0));
+				dodging.snapTo(centre.add(0, 0, 2));
+				spirit.secondPhase(true);
+				spirit.attack(DryWindSpirit.Attack.SPIN);
+				spirit.phase(DryWindSpirit.Phase.WINDUP, level.getGameTime(), 1);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.STRIKE, "spin enters its strike phase"))
+			.thenExecute(() -> {
+				helper.assertValueEqual(boss(helper, scene).phaseDuration(), 32, "spin reserves time for all three waves");
+				helper.assertValueEqual(stationary.getHealth(), 51F, "first wave hits the stationary player immediately");
+				helper.assertValueEqual(dodging.getHealth(), 51F, "first wave reaches the second player as well");
+				dodging.snapTo(centre.add(0, 0, 4.5));
+			})
+			.thenExecuteAfter(12, () -> {
+				helper.assertValueEqual(stationary.getHealth(), 42F, "second wave hits through the normal damage cooldown");
+				helper.assertValueEqual(dodging.getHealth(), 51F, "stepping out of range avoids wave two");
+			})
+			.thenExecuteAfter(12, () -> {
+				helper.assertValueEqual(stationary.getHealth(), 33F, "third wave deals one more 9 HP hit");
+				helper.assertValueEqual(dodging.getHealth(), 51F, "staying out of range avoids wave three");
+				var restored = reload(helper, boss(helper, scene));
+				helper.assertValueEqual(restored.phase(), DryWindSpirit.Phase.RECOVER, "reloading discards the in-progress spin");
+			})
+			.thenExecuteAfter(12, () -> {
+				try {
+					helper.assertValueEqual(stationary.getHealth(), 33F, "no spin impact repeats after reload");
+				} finally {
+					first.leave();
+					second.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 180)
+	public void dryWindHelperTelegraphsBeforeItsUnarmoredHit(GameTestHelper helper) {
+		var scene = place(helper);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		prepareDamageTarget(player);
+		var level = helper.getLevel();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the boss is engaged"))
+			.thenExecute(() -> boss(helper, scene).setHealth(149))
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 2, "the helpers arrive"))
+			.thenExecute(() -> {
+				var wave = helpers(helper, scene);
+				wave.getLast().discard();
+				var ash = wave.getFirst();
+				player.snapTo(ash.position().add(0, 0, 2));
+				boss(helper, scene).phase(DryWindSpirit.Phase.RECOVER, level.getGameTime(), 80);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).getFirst().phase(), DryWindSpirit.Phase.WINDUP, "helper signals its attack"))
+			.thenExecute(() -> {
+				helper.assertValueEqual(helpers(helper, scene).getFirst().phaseDuration(), 12, "helper telegraph is 12 ticks");
+				helper.assertValueEqual(player.getHealth(), 60F, "telegraph precedes damage");
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).getFirst().phase(), DryWindSpirit.Phase.STRIKE, "helper releases its attack"))
+			.thenExecute(() -> helper.assertValueEqual(player.getHealth(), 52.5F, "the helper hit deals exactly 7.5 HP"))
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).getFirst().phase(), DryWindSpirit.Phase.RECOVER, "helper recovers after attacking"))
+			.thenExecute(() -> {
+				helper.assertValueEqual(helpers(helper, scene).getFirst().phaseDuration(), 14, "helper recovers for 14 ticks");
+				helper.assertValueEqual(player.getHealth(), 52.5F, "only one hit lands per helper windup");
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).getFirst().phase(), DryWindSpirit.Phase.PURSUE, "helper must pursue again after recovery"))
+			.thenExecute(() -> {
+				try {
+					helper.assertValueEqual(helpers(helper, scene).getFirst().phaseDuration(), 8, "helper pursues for at least 8 ticks");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	private static void prepareDamageTarget(ServerPlayer player) {
+		equip(player);
+		player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+		player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(60);
+		player.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+		player.setHealth(player.getMaxHealth());
+	}
+
 	private static void assertWindup(GameTestHelper helper, DryWindSpirit spirit, DryWindSpirit.Attack move) {
 		helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.WINDUP, "enter the attack windup");
 		helper.assertValueEqual(spirit.attack(), move, "the expected attack is selected");
+		int duration = switch (move) {
+			case SWEEP -> spirit.secondPhase() ? 21 : 24;
+			case SPIN -> 27;
+			case THRUST -> 20;
+		};
+		helper.assertValueEqual(spirit.phaseDuration(), duration, "the faster windup duration for " + move);
 	}
 
 	private static boolean arrowHit(ServerPlayer player, DryWindSpirit spirit, AbstractArrow arrow) {
@@ -497,9 +717,13 @@ public final class ShrineTrialGameTest {
 		var second = TestUtil.connect(helper);
 		equip(first.player());
 		equip(second.player());
+		for (var player : List.of(first.player(), second.player())) {
+			player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(150);
+			player.setHealth(player.getMaxHealth());
+		}
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "arena entry starts the encounter"))
-			.thenExecute(() -> boss(helper, scene).setHealth(49))
+			.thenExecute(() -> boss(helper, scene).setHealth(149))
 			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.SUMMON, "half health starts the visible ritual"))
 			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 2, "one pair of helpers is summoned"))
 			.thenExecute(() -> {
@@ -532,10 +756,21 @@ public final class ShrineTrialGameTest {
 		player.setHealth(player.getMaxHealth());
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "arena entry starts the encounter"))
-			.thenExecute(() -> boss(helper, scene).setHealth(49))
+			.thenExecute(() -> boss(helper, scene).setHealth(149))
 			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 2, "the helpers arrive"))
-			.thenExecuteAfter(DryWindSpirit.SUMMON_LIFETIME - 2, () ->
-				helper.assertValueEqual(helpers(helper, scene).size(), 2, "helpers remain until their lifetime elapses"))
+			.thenExecuteAfter(100, () -> {
+				for (var spirit : helpers(helper, scene)) {
+					spirit.getAttribute(Attributes.MAX_HEALTH).setBaseValue(10);
+					spirit.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(3);
+					spirit.setHealth(5);
+					var migrated = reload(helper, spirit);
+					helper.assertValueEqual(migrated.getMaxHealth(), 30F, "the old helper gets a 30 HP maximum");
+					helper.assertValueEqual(migrated.getHealth(), 15F, "the old helper remains at half health");
+					helper.assertValueEqual(migrated.getAttributeValue(Attributes.ATTACK_DAMAGE), 7.5, "old helper gets the updated attack strength");
+				}
+			})
+			.thenExecuteAfter(DryWindSpirit.SUMMON_LIFETIME - 102, () ->
+				helper.assertValueEqual(helpers(helper, scene).size(), 2, "migrated helpers remain linked until their original lifetime elapses"))
 			.thenExecuteAfter(4, () -> {
 				try {
 					helper.assertTrue(helpers(helper, scene).isEmpty(), "the wave expires after 300 ticks");
@@ -566,7 +801,7 @@ public final class ShrineTrialGameTest {
 		var edge = centre.add(new Vec3(towardX, 0, towardZ).normalize().scale(9.99));
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "arena entry starts the encounter"))
-			.thenExecute(() -> boss(helper, scene).setHealth(49))
+			.thenExecute(() -> boss(helper, scene).setHealth(149))
 			.thenWaitUntil(() ->
 				helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.SUMMON, "the ritual starts"))
 			.thenExecute(() -> {
@@ -720,7 +955,7 @@ public final class ShrineTrialGameTest {
 					var scene = scenes[index];
 					var boss = boss(helper, scene);
 					helper.assertValueEqual(boss.masterId(), profile.id(), "fixed master ID");
-					helper.assertValueEqual(boss.getMaxHealth(), (float) profile.health, "fixed profile HP");
+					helper.assertValueEqual(boss.getMaxHealth(), 300F, "every spirit starts with a 300 HP maximum");
 					hitUntilDead(helper, connection.player(), boss);
 					interact(connection.player(), scene.chest());
 					interact(connection.player(), scene.chest());
@@ -764,7 +999,7 @@ public final class ShrineTrialGameTest {
 				var migrated = boss(helper, active);
 				helper.assertValueEqual(migrated.getUUID(), original, "migration preserves the live boss UUID");
 				helper.assertValueEqual(migrated.masterId(), ShrineMasters.NIGHT_HAG.id(), "legacy entity master outranks the new location pool");
-				helper.assertValueEqual(migrated.getHealth(), ShrineMasters.NIGHT_HAG.health * .75F, "migration preserves progress");
+				helper.assertValueEqual(migrated.getHealth(), 225F, "migration preserves progress");
 				helper.assertTrue(data.attempt(finished.site()).isEmpty(), "a finished old site does not reawaken");
 				interact(connection.player(), finished.chest());
 				helper.assertValueEqual(saved(helper).imprint(finished.site()).orElseThrow(), ShrineMasters.LODESTAR.id(),
@@ -828,7 +1063,10 @@ public final class ShrineTrialGameTest {
 	}
 
 	private static DryWindSpirit reload(GameTestHelper helper, DryWindSpirit spirit) {
-		var tag = saveEntity(helper, spirit);
+		return reload(helper, spirit, saveEntity(helper, spirit));
+	}
+
+	private static DryWindSpirit reload(GameTestHelper helper, DryWindSpirit spirit, CompoundTag tag) {
 		spirit.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
 		var level = helper.getLevel();
 		var loaded = (DryWindSpirit) EntityType.loadEntityRecursive(spirit.getType(), tag, level, EntitySpawnReason.LOAD, entity -> entity);
@@ -894,7 +1132,7 @@ public final class ShrineTrialGameTest {
 
 	private static void swordDamage(ServerPlayer player, Mob boss) {
 		var level = player.level();
-		for (int i = 0; i < 22 && boss.isAlive(); i++) {
+		for (int i = 0; i < 80 && boss.isAlive(); i++) {
 			if (boss instanceof DryWindSpirit spirit && spirit.phase() == DryWindSpirit.Phase.TRANSITION) return;
 			boss.setInvulnerableTime(0);
 			boss.damageCooldownTime = 0;
