@@ -168,6 +168,14 @@ final class DryWindModel extends EntityModel<DryWindRenderer.State> {
 			sword.zRot = .36F;
 			body.xRot += .24F;
 			head.xRot -= .24F;
+			if (state.phase == Phase.CHANNEL) {
+				float focus = ease(t / 4);
+				body.xRot += .11F * focus;
+				right.xRot -= 1.16F * focus;
+				left.xRot -= 1.40F * focus;
+				left.zRot *= 1 - focus;
+				sword.xRot += .85F * focus;
+			}
 		}
 		for (int i = 0; i < strips.length; i++) {
 			strips[i].visible = !state.summoned || i == 1;
@@ -245,10 +253,12 @@ final class DryWindModel extends EntityModel<DryWindRenderer.State> {
 				streamer.yRot += 1.23F * weight;
 			}
 			case THRUST -> {
-				body.z += (3 - 10 * stroke) * weight;
-				body.xRot += .36F * stroke * weight;
-				right.xRot += (-.12F - 1.8F * stroke) * weight;
-				sword.xRot += (1.64F + 1.44F * stroke) * weight;
+				if (state.phase == Phase.STRIKE) stroke = ease(t / .34F);
+				body.y += (4.8F - 2.8F * stroke) * weight;
+				body.z += (2 - 9 * stroke) * weight;
+				body.xRot += (.42F + .29F * stroke) * weight;
+				right.xRot += (-.82F - 1.05F * stroke) * weight;
+				sword.xRot += (2.89F + .44F * stroke) * weight;
 				left.xRot += (-1.61F + 2.35F * stroke - left.xRot) * weight;
 				left.zRot *= 1 - weight;
 				right.x += 2 * weight;

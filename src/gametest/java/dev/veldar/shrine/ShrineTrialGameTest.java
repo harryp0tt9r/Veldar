@@ -555,7 +555,8 @@ public final class ShrineTrialGameTest {
 				.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.RECOVER, "recovery follows " + move))
 				.thenExecute(() -> {
 					var spirit = boss(helper, scene);
-					helper.assertValueEqual(spirit.phaseDuration(), 21, "Dry Wind recovers for 21 ticks");
+					helper.assertValueEqual(spirit.phaseDuration(), move == DryWindSpirit.Attack.THRUST
+						? DryWindSpirit.THRUST_RECOVER_TICKS : 21, "Dry Wind gives a counterattack window");
 					var destination = spirit.position().subtract(Vec3.atBottomCenterOf(scene.spawn())).normalize();
 					player.snapTo(spirit.position().subtract(destination.scale(2)));
 				}).thenWaitUntil(() -> {
@@ -587,11 +588,128 @@ public final class ShrineTrialGameTest {
 						spirit.attack(move);
 						spirit.phase(DryWindSpirit.Phase.WINDUP, now - 1, 1);
 						spirit.fight(level, player, List.of(player), now);
+						if (move == DryWindSpirit.Attack.THRUST) {
+							for (int tick = 1; tick < DryWindSpirit.THRUST_STRIKE_TICKS; tick++) {
+								spirit.fight(level, player, List.of(player), now + tick);
+							}
+						}
 						helper.assertValueEqual(player.getMaxHealth() - player.getHealth(),
 							move == DryWindSpirit.Attack.SWEEP ? 25F : 30F, "unarmored player takes the committed attack damage");
 					}
 				} finally {
 					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 80)
+	public void dryWindThrustMovesBeforeDamagingAndStopsOnUnsafeTerrain(GameTestHelper helper) {
+		var scene = place(helper);
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		var line = first.player();
+		var dodge = second.player();
+		prepareDamageTarget(line);
+		prepareDamageTarget(dodge);
+		var level = helper.getLevel();
+		var arenaChunk = ChunkPos.containing(scene.spawn());
+		int anchorX = (scene.chest().getBlockPos().getX() & 15) == 6 ? 10 : 6;
+		var anchor = new BlockPos(arenaChunk.getMinBlockX() + anchorX, scene.spawn().getY(), arenaChunk.getMinBlockZ() + 1);
+		var centre = Vec3.atBottomCenterOf(anchor);
+		var link = new ShrineTrials.BossLink(scene.site(), anchor, ShrineMasters.DRY_WIND.id());
+		// The default structure has barrier blocks around it and may end before the next chunk.
+		for (int x = -3; x <= 3; x++) {
+			for (int z = 0; z <= 13; z++) {
+				level.setBlockAndUpdate(anchor.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+				for (int y = 0; y <= 2; y++) {
+					var position = anchor.offset(x, y, z);
+					if (!position.equals(scene.chest().getBlockPos())) level.setBlockAndUpdate(position, Blocks.AIR.defaultBlockState());
+				}
+			}
+		}
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "arena entry starts the encounter"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				var originalLink = spirit.getAttachedOrThrow(ShrineTrials.BOSS);
+				try {
+					spirit.setAttached(ShrineTrials.BOSS, link);
+					var direction = spirit.forward();
+					var side = new Vec3(-direction.z, 0, direction.x);
+					var players = List.of(line, dodge);
+					long now = level.getGameTime();
+					spirit.secondPhase(true);
+					spirit.attack(DryWindSpirit.Attack.THRUST);
+					spirit.snapTo(centre);
+					line.snapTo(centre.add(direction.scale(3)));
+					dodge.snapTo(line.position().add(side.scale(1.5)));
+					spirit.phase(DryWindSpirit.Phase.WINDUP, now - 1, 1);
+					spirit.fight(level, line, players, now);
+					helper.assertValueEqual(line.getHealth(), 60F, "distant player is safe while the thrust approaches");
+					// The old target changes lanes. A different player remains on the original line.
+					for (int tick = 1; tick < DryWindSpirit.THRUST_STRIKE_TICKS; tick++) {
+						line.damageCooldownTime = 0;
+						spirit.fight(level, dodge, players, now + tick);
+					}
+					helper.assertTrue(Math.abs(centre.distanceTo(spirit.position()) - 5) < .01, "the open thrust covers five blocks");
+					helper.assertTrue(spirit.position().distanceTo(centre.add(direction.scale(5))) < .01, "changing targets cannot turn the thrust");
+					helper.assertValueEqual(line.getHealth(), 30F, "the swept contact hits once despite cleared damage cooldown");
+					helper.assertValueEqual(dodge.getHealth(), 60F, "the player outside the instant lane can counterattack");
+					spirit.fight(level, dodge, players, now + DryWindSpirit.THRUST_STRIKE_TICKS);
+					helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.RECOVER, "the completed thrust has a counterattack pause");
+
+					spirit.snapTo(centre);
+					line.snapTo(centre.add(direction.scale(.7)));
+					line.setYRot(spirit.strikeYaw() + 180);
+					line.setHealth(60F);
+					line.damageCooldownTime = 0;
+					line.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+					line.startUsingItem(InteractionHand.OFF_HAND);
+					for (int tick = 0; tick < 6; tick++) line.doTick();
+					first.sent();
+					now += 20;
+					spirit.phase(DryWindSpirit.Phase.WINDUP, now - 1, 1);
+					spirit.fight(level, line, players, now);
+					helper.assertValueEqual(line.getHealth(), 60F, "a shield faces the spirit's approach even when it passes the defender");
+					helper.assertTrue(TestUtil.Connected.only(first.sent(), ClientboundCooldownPacket.class).stream()
+						.anyMatch(packet -> packet.duration() == 120), "the swept contact disables the blocked shield for six seconds");
+					line.stopUsingItem();
+					line.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+
+					for (boolean wall : List.of(true, false)) {
+						for (int offset = -2; offset <= 2; offset++) {
+							var obstacle = BlockPos.containing(centre.add(direction.scale(2.4)).add(side.scale(offset)));
+							if (wall) {
+								level.setBlockAndUpdate(obstacle, Blocks.STONE.defaultBlockState());
+								level.setBlockAndUpdate(obstacle.above(), Blocks.STONE.defaultBlockState());
+							} else {
+								level.setBlockAndUpdate(obstacle, Blocks.AIR.defaultBlockState());
+								level.setBlockAndUpdate(obstacle.above(), Blocks.AIR.defaultBlockState());
+								level.setBlockAndUpdate(obstacle.below(), Blocks.AIR.defaultBlockState());
+							}
+						}
+						spirit.snapTo(centre);
+						line.snapTo(centre.add(direction.scale(4)));
+						line.setHealth(60F);
+						now += 20;
+						spirit.phase(DryWindSpirit.Phase.WINDUP, now - 1, 1);
+						for (int tick = 0; tick < DryWindSpirit.THRUST_STRIKE_TICKS; tick++) {
+							spirit.fight(level, line, players, now + tick);
+						}
+						helper.assertTrue(centre.distanceTo(spirit.position()) < 2.4, "the thrust stops at the wall or gap");
+						helper.assertValueEqual(line.getHealth(), 60F, "the hit does not continue past a wall or gap");
+					}
+					spirit.snapTo(centre.add(direction.scale(ShrineTrials.arenaRadius(link) - 1.5)));
+					now += 20;
+					spirit.phase(DryWindSpirit.Phase.WINDUP, now - 1, 1);
+					for (int tick = 0; tick < DryWindSpirit.THRUST_STRIKE_TICKS; tick++) {
+						spirit.fight(level, line, players, now + tick);
+					}
+					helper.assertTrue(ShrineTrials.inArena(spirit, link), "the thrust cannot cross the arena boundary");
+				} finally {
+					spirit.setAttached(ShrineTrials.BOSS, originalLink);
+					first.leave();
+					second.leave();
 				}
 			}).thenSucceed();
 	}
@@ -712,7 +830,7 @@ public final class ShrineTrialGameTest {
 	}
 
 	@GameTest(padding = 32, maxTicks = 250)
-	public void dryWindSummonsOnePersistentWaveAndClearsItOnVictory(GameTestHelper helper) {
+	public void dryWindHelpersKeepTheirIdentitiesAndClearOnVictory(GameTestHelper helper) {
 		var scene = place(helper);
 		var first = TestUtil.connect(helper);
 		var second = TestUtil.connect(helper);
@@ -747,39 +865,145 @@ public final class ShrineTrialGameTest {
 			}).thenSucceed();
 	}
 
-	@GameTest(padding = 32, maxTicks = 470)
-	public void dryWindHelpersExpireDuringAnUnfinishedBattle(GameTestHelper helper) {
+	@GameTest(padding = 32, maxTicks = 1160)
+	public void dryWindHelpersHealAndRefillOnlyTheMissingSlot(GameTestHelper helper) {
 		var scene = place(helper);
 		var connection = TestUtil.connect(helper);
 		var player = connection.player();
 		equip(player);
-		player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(500);
+		player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(3000);
 		player.setHealth(player.getMaxHealth());
+		var level = helper.getLevel();
+		var centre = Vec3.atBottomCenterOf(scene.spawn());
+		double x = (scene.spawn().getX() & 15) < 8 ? 1 : -1;
+		double z = (scene.spawn().getZ() & 15) < 8 ? 1 : -1;
+		var distantLane = new Vec3(x, 0, z).normalize();
+		var outsideRange = centre.add(distantLane.scale(9.25));
+		long[] waveAt = new long[1];
+		java.util.UUID[] survivor = new java.util.UUID[1];
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "arena entry starts the encounter"))
 			.thenExecute(() -> boss(helper, scene).setHealth(149))
 			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 2, "the helpers arrive"))
-			.thenExecuteAfter(100, () -> {
+			.thenExecute(() -> {
+				waveAt[0] = level.getGameTime();
+				var owner = boss(helper, scene);
+				var oldOwner = saveEntity(helper, owner);
+				oldOwner.remove("SpiritNextSummonAt");
+				reload(helper, owner, oldOwner);
 				for (var spirit : helpers(helper, scene)) {
 					spirit.getAttribute(Attributes.MAX_HEALTH).setBaseValue(10);
 					spirit.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(3);
 					spirit.setHealth(5);
-					var migrated = reload(helper, spirit);
+					var oldHelper = saveEntity(helper, spirit);
+					oldHelper.remove("SpiritHelperEpoch");
+					oldHelper.remove("SpiritHealReadyAt");
+					var migrated = reload(helper, spirit, oldHelper);
 					helper.assertValueEqual(migrated.getMaxHealth(), 30F, "the old helper gets a 30 HP maximum");
 					helper.assertValueEqual(migrated.getHealth(), 15F, "the old helper remains at half health");
 					helper.assertValueEqual(migrated.getAttributeValue(Attributes.ATTACK_DAMAGE), 7.5, "old helper gets the updated attack strength");
 				}
 			})
-			.thenExecuteAfter(DryWindSpirit.SUMMON_LIFETIME - 102, () ->
-				helper.assertValueEqual(helpers(helper, scene).size(), 2, "migrated helpers remain linked until their original lifetime elapses"))
-			.thenExecuteAfter(4, () -> {
-				try {
-					helper.assertTrue(helpers(helper, scene).isEmpty(), "the wave expires after 300 ticks");
-					helper.assertTrue(boss(helper, scene).isAlive(), "expiry does not depend on winning the fight");
-					helper.assertFalse(ShrineTrials.completed(helper.getLevel(), scene.site().starter()), "expiry grants no reward");
-				} finally {
-					connection.leave();
+			.thenExecuteAfter(DryWindSpirit.HELPER_HEAL_AGE - 2, () -> {
+				var owner = boss(helper, scene);
+				helper.assertValueEqual(owner.getHealth(), 149F, "helpers cannot heal before 15 seconds of life");
+				var pair = helpers(helper, scene);
+				helper.assertValueEqual(pair.size(), 2, "legacy helpers stay linked through the old expiry point");
+				long now = level.getGameTime();
+				owner.snapTo(centre);
+				owner.getNavigation().stop();
+				owner.setDeltaMovement(Vec3.ZERO);
+				owner.phase(DryWindSpirit.Phase.RECOVER, now, 85);
+				for (int index = 0; index < pair.size(); index++) {
+					var spirit = pair.get(index);
+					spirit.snapTo(centre.add(index == 0 ? -2 : 2, 0, 0));
+					spirit.getNavigation().stop();
+					spirit.setDeltaMovement(Vec3.ZERO);
+					spirit.phase(DryWindSpirit.Phase.PURSUE, now, 10);
 				}
+			})
+			.thenWaitUntil(() -> {
+				var pair = helpers(helper, scene);
+				helper.assertValueEqual(pair.stream().filter(spirit -> spirit.phase() == DryWindSpirit.Phase.CHANNEL).count(), 2L,
+					"both helpers channel with a clear path to the boss");
+			})
+			.thenExecuteAfter(20, () -> {
+				var owner = boss(helper, scene);
+				helper.assertValueEqual(owner.getHealth(), 153F, "the pair heals four HP per second");
+				helper.assertTrue(owner.secondPhase(), "healing above 150 HP cannot undo awakening");
+				var pair = helpers(helper, scene);
+				var interrupted = pair.getFirst();
+				survivor[0] = pair.getLast().getUUID();
+				interrupted.damageCooldownTime = 0;
+				helper.assertTrue(interrupted.hurtServer(level, level.damageSources().playerAttack(player), 1), "damage lands on a channeling helper");
+				helper.assertFalse(interrupted.phase() == DryWindSpirit.Phase.CHANNEL, "a hit immediately breaks the beam");
+				reload(helper, interrupted);
+			})
+			.thenExecuteAfter(20, () -> {
+				var owner = boss(helper, scene);
+				helper.assertValueEqual(owner.getHealth(), 155F, "only the uninterrupted beam heals during the persisted grace period");
+				var pair = helpers(helper, scene);
+				var remaining = pair.stream().filter(spirit -> spirit.getUUID().equals(survivor[0])).findFirst().orElseThrow();
+				var wall = BlockPos.containing(centre.lerp(remaining.position(), .5));
+				level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+				level.setBlockAndUpdate(wall.above(), Blocks.STONE.defaultBlockState());
+				pair.stream().filter(spirit -> spirit != remaining).forEach(Entity::discard);
+			})
+			.thenExecuteAfter(2, () -> {
+				var remaining = helpers(helper, scene).getFirst();
+				helper.assertFalse(remaining.phase() == DryWindSpirit.Phase.CHANNEL, "losing sight breaks the other beam");
+			})
+			.thenExecuteAfter(DryWindSpirit.HELPER_HEAL_RETRY, () -> {
+				var owner = reload(helper, boss(helper, scene));
+				var remaining = helpers(helper, scene).getFirst();
+				long now = level.getGameTime();
+				owner.snapTo(centre);
+				owner.getNavigation().stop();
+				owner.setDeltaMovement(Vec3.ZERO);
+				owner.phase(DryWindSpirit.Phase.RECOVER, now, 30);
+				remaining.snapTo(centre.add(0, 0, 2));
+				remaining.setDeltaMovement(Vec3.ZERO);
+				remaining.phase(DryWindSpirit.Phase.PURSUE, now, 10);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).getFirst().phase(),
+				DryWindSpirit.Phase.CHANNEL, "a helper can channel again after the interruption grace"))
+			.thenExecute(() -> {
+				var remaining = helpers(helper, scene).getFirst();
+				helper.assertTrue(level.isPositionEntityTicking(BlockPos.containing(outsideRange)),
+					"the wounded helper remains in a ticking chunk after it leaves the beam range");
+				for (int xOffset = -7; xOffset <= 7; xOffset++) {
+					for (int zOffset = -7; zOffset <= 7; zOffset++) {
+						var feet = scene.spawn().offset(xOffset, 0, zOffset);
+						level.setBlockAndUpdate(feet.below(), Blocks.STONE.defaultBlockState());
+						for (int y = 0; y <= 2; y++) {
+							var block = feet.above(y);
+							if (!block.equals(scene.chest().getBlockPos())) level.setBlockAndUpdate(block, Blocks.AIR.defaultBlockState());
+						}
+					}
+				}
+				remaining.snapTo(outsideRange);
+				remaining.getNavigation().stop();
+				remaining.setDeltaMovement(Vec3.ZERO);
+				var owner = boss(helper, scene);
+				helper.assertTrue(remaining.hasLineOfSight(owner), "the distant helper still sees its owner");
+				helper.assertTrue(remaining.distanceTo(owner) > 8, "the owner is outside the beam range");
+				helper.assertTrue(ShrineTrials.inArena(remaining, owner.getAttachedOrThrow(ShrineTrials.BOSS)),
+					"the helper can be outside beam range while still inside the arena");
+			})
+			.thenExecuteAfter(2, () -> helper.assertFalse(helpers(helper, scene).getFirst().phase() == DryWindSpirit.Phase.CHANNEL,
+				"leaving the eight-block beam range interrupts the channel"))
+			.thenWaitUntil(() -> helper.assertTrue(level.getGameTime() - waveAt[0] >= DryWindSpirit.SUMMON_INTERVAL - 5,
+				"the first refill is still due at the original 40-second deadline"))
+			.thenExecute(() -> helper.assertValueEqual(helpers(helper, scene).size(), 1, "no early replacement arrives"))
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 2, "the refill adds only the missing helper"))
+			.thenExecute(() -> {
+				helper.assertTrue(helpers(helper, scene).stream().anyMatch(spirit -> spirit.getUUID().equals(survivor[0])),
+					"the surviving helper keeps its identity");
+				connection.leave();
+			})
+			.thenWaitUntil(() -> {
+				helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.WAITING, "an abandoned attempt resets");
+				helper.assertTrue(helpers(helper, scene).isEmpty(), "reset clears both helper generations");
 			}).thenSucceed();
 	}
 
@@ -1244,6 +1468,8 @@ public final class ShrineTrialGameTest {
 					helper.assertTrue(level.isPositionEntityTicking(player.blockPosition()), "the far link is in a ticking chunk");
 					helper.assertTrue(spirit.attackOrigin().add(spirit.forward().scale(6)).distanceTo(player.position()) < .1,
 						"the return fixture stands in the far link");
+					spirit.fight(level, player, players, impact + 15);
+					helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.STRIKE, "a far player does not trigger the side swing");
 					spirit.fight(level, player, players, impact + 25);
 					helper.assertTrue(player.getHealth() < 20.0F, "the awakened chain returns from its far end");
 
@@ -1279,6 +1505,108 @@ public final class ShrineTrialGameTest {
 					}
 				} finally {
 					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 80)
+	public void caveSerpentAnnouncesASideSwingAndTheChipsStopAtCover(GameTestHelper helper) {
+		var scene = placeCave(helper, ShrineMasters.GREAT_SERPENT);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		var home = Vec3.atBottomCenterOf(scene.spawn());
+		player.snapTo(home.add(0, 0, 3));
+		var level = helper.getLevel();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the prospector awakens"))
+			.thenExecute(() -> {
+				try {
+					var spirit = boss(helper, scene);
+					var players = List.of(player);
+					spirit.secondPhase(true);
+					for (boolean covered : new boolean[]{true, false}) {
+						player.snapTo(home.add(0, 0, 3));
+						startCaveWindup(helper, spirit, players);
+						float originalYaw = spirit.strikeYaw();
+						long impact = spirit.phaseStarted() + spirit.phaseDuration();
+						player.snapTo(home.add(2.45, 0, 0));
+						for (int beat : new int[]{0, 7, 14}) {
+							spirit.fight(level, player, players, impact + beat);
+							helper.assertValueEqual(spirit.strikeYaw(), originalYaw, "the wave stays on its original line");
+						}
+						helper.assertValueEqual(player.getHealth(), 20F, "sidestepping clears the forward chain");
+						spirit.fight(level, player, players, impact + 15);
+						helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.WINDUP, "position can cause a new windup");
+						helper.assertValueEqual(spirit.phaseDuration(), CaveMasterAttacks.SIDE_WINDUP_TICKS, "the side swing has its own warning");
+						helper.assertTrue(spirit.strikeYaw() != originalYaw, "the separate windup aims at the flank");
+						helper.assertValueEqual(player.getHealth(), 20F, "turning does no damage");
+						var cover = scene.spawn().east();
+						if (covered) level.setBlockAndUpdate(cover, Blocks.STONE.defaultBlockState());
+						spirit.fight(level, player, players, spirit.phaseStarted() + spirit.phaseDuration());
+						helper.assertValueEqual(player.getHealth() < 20F, !covered, "only an exposed player is hit by the stone fan");
+						level.setBlockAndUpdate(cover, Blocks.AIR.defaultBlockState());
+					}
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 80)
+	public void caveRumbleRidgeBranchesAroundAGapAndAbortsAtCover(GameTestHelper helper) {
+		var scene = placeCave(helper, ShrineMasters.EARTH_RUMBLE);
+		var near = TestUtil.connect(helper);
+		var far = TestUtil.connect(helper);
+		var player = near.player();
+		var partner = far.player();
+		equip(player);
+		equip(partner);
+		var home = Vec3.atBottomCenterOf(scene.spawn());
+		player.snapTo(home.add(0, 0, 3));
+		partner.snapTo(home.add(0, 0, 6));
+		var level = helper.getLevel();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the digger awakens"))
+			.thenExecute(() -> {
+				try {
+					var spirit = boss(helper, scene);
+					var players = List.of(player, partner);
+					spirit.secondPhase(true);
+					for (boolean blocked : new boolean[]{true, false}) {
+						player.snapTo(home.add(0, 0, 3));
+						partner.snapTo(home.add(0, 0, 6));
+						startCaveWindup(helper, spirit, players);
+						long ring = spirit.phaseStarted() + spirit.phaseDuration();
+						player.snapTo(home.add(5, 0, 4));
+						spirit.fight(level, player, players, ring);
+						spirit.fight(level, player, players, ring + spirit.phaseDuration());
+
+						player.snapTo(home.add(0, 0, 3));
+						startCaveWindup(helper, spirit, players);
+						helper.assertValueEqual(spirit.phaseDuration(), CaveMasterAttacks.RIDGE_WINDUP_TICKS,
+							"the ridge alternates with the ring");
+						var origin = spirit.attackOrigin();
+						var trunk = origin.add(spirit.forward().scale(.95 * 3));
+						var left = Vec3.directionFromRotation(0, spirit.strikeYaw() + 43);
+						var right = Vec3.directionFromRotation(0, spirit.strikeYaw() - 43);
+						player.snapTo(trunk.add(left.scale(1.9)));
+						partner.snapTo(trunk.add(left.add(right).scale(.95)));
+						var cover = BlockPos.containing(origin.add(spirit.forward().scale(1.9)));
+						long impact = spirit.phaseStarted() + spirit.phaseDuration();
+						spirit.fight(level, player, players, impact);
+						helper.assertValueEqual(player.getHealth(), 20F, "the far end does not hit all at once");
+						if (blocked) level.setBlockAndUpdate(cover, Blocks.STONE.defaultBlockState());
+						spirit.fight(level, player, players, impact + 4);
+						level.setBlockAndUpdate(cover, Blocks.AIR.defaultBlockState());
+						for (int beat : new int[]{8, 12, 16}) spirit.fight(level, player, players, impact + beat);
+						helper.assertValueEqual(player.getHealth() < 20F, !blocked, "the branch reaches its end only with a clear path");
+						helper.assertValueEqual(partner.getHealth(), 20F, "the gap between branches stays open");
+						spirit.fight(level, player, players, impact + spirit.phaseDuration());
+					}
+				} finally {
+					near.leave();
+					far.leave();
 				}
 			}).thenSucceed();
 	}

@@ -47,7 +47,7 @@ public final class WaterShrineAttacksGameTest {
 			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.RECOVER))
 			.thenExecute(() -> {
 				try {
-					helper.assertValueEqual(spirit(helper, scene).phaseDuration(), 30, "the first fan gives 30 ticks for a counterattack");
+					helper.assertValueEqual(spirit(helper, scene).phaseDuration(), 18, "the first fan gives 18 ticks for a counterattack");
 				} finally {
 					elevated.leave();
 					lower.leave();
@@ -160,7 +160,7 @@ public final class WaterShrineAttacksGameTest {
 			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.RECOVER))
 			.thenExecute(() -> {
 				try {
-					helper.assertValueEqual(spirit(helper, scene).phaseDuration(), 36, "the collapse gives 36 ticks for a counterattack");
+					helper.assertValueEqual(spirit(helper, scene).phaseDuration(), 18, "the collapse gives 18 ticks for a counterattack");
 				} finally {
 					connection.leave();
 				}

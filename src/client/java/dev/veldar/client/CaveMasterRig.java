@@ -3,6 +3,7 @@ package dev.veldar.client;
 import static dev.veldar.client.DryWindModel.ease;
 import static dev.veldar.client.MasterRig.*;
 
+import dev.veldar.shrine.CaveMasterAttacks;
 import dev.veldar.shrine.DryWindSpirit.Phase;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
@@ -193,6 +194,20 @@ final class CaveMasterRig {
 		switch (state.master) {
 			case "great_serpent" -> {
 				left.getChild("awakened").visible = state.secondPhase;
+				boolean side = state.phase == Phase.WINDUP && state.duration == CaveMasterAttacks.SIDE_WINDUP_TICKS
+					|| strike && state.duration == CaveMasterAttacks.SIDE_STRIKE_TICKS;
+				if (side) {
+					float turn = strike ? 1 - 2 * ease(t / 3) : windup;
+					body.yRot = .95F * turn;
+					body.xRot = .18F;
+					right.xRot = -.95F - .4F * windup;
+					right.yRot = 1.15F * turn;
+					right.zRot = .75F;
+					left.xRot = -.62F;
+					tool.xRot = -right.xRot + .6F;
+					tool.zRot = -.65F * turn;
+					break;
+				}
 				// Reload the pick between links, with a longer pause before the return chain.
 				float raised = windup;
 				float hit = release;
@@ -217,15 +232,19 @@ final class CaveMasterRig {
 				tool.yRot = .17F + .13F * hit;
 			}
 			case "earth_rumble" -> {
+				boolean ridge = state.phase == Phase.WINDUP && state.duration == CaveMasterAttacks.RIDGE_WINDUP_TICKS
+					|| strike && (state.duration == CaveMasterAttacks.RIDGE_STRIKE_TICKS
+						|| state.duration == CaveMasterAttacks.LONG_RIDGE_STRIKE_TICKS);
 				float lift = windup;
 				if (strike) {
 					lift = 1 - ease(t / 2);
-					if (state.secondPhase) lift += ease((t - 3) / 12) - ease((t - 19) / 2);
+					if (state.secondPhase && !ridge) lift += ease((t - 3) / 12) - ease((t - 19) / 2);
 				}
 				float press = strike ? 1 - lift : release;
-				body.xRot = .05F + .23F * press + .19F * rise;
+				if (ridge && strike) press *= 1 - ease((t - 5) / 8);
+				body.xRot = .05F + (ridge ? .55F : .23F) * press + .19F * rise;
 				body.y += .54F * press - .65F * lift;
-				right.xRot = -.48F - .9F * lift - .35F * rise;
+				right.xRot = -.48F - (ridge ? 1.65F : .9F) * lift - .35F * rise;
 				right.zRot = .26F;
 				left.xRot = -.43F - .89F * lift - .68F * rise;
 				left.zRot = -.2F - .94F * press - .8F * opening;

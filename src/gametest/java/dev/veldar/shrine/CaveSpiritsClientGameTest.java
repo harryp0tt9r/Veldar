@@ -17,6 +17,7 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.Vec3;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class CaveSpiritsClientGameTest implements FabricClientGameTest {
@@ -138,13 +139,50 @@ public final class CaveSpiritsClientGameTest implements FabricClientGameTest {
 			}
 			return false;
 		}, 200);
-		world.getServer().runOnServer(server -> {
+		var boss = world.getServer().computeOnServer(server -> {
 			var player = world.getConnection().getServerPlayer();
 			var bosses = player.level().getEntities(DryWindSpirit.TYPE,
 				spirit -> spirit.isAlive() && spirit.masterId().equals(master.id()));
 			if (bosses.size() != 1) throw new AssertionError("Expected one stand encounter for " + master.id());
-			player.setGameMode(GameType.CREATIVE);
+			return bosses.getFirst();
 		});
+		if (master == ShrineMasters.EARTH_RUMBLE) {
+			world.getServer().runOnServer(server -> boss.setHealth(145));
+			context.waitFor(mc -> mc.level.getEntity(boss.getId()) instanceof DryWindSpirit spirit
+				&& spirit.phase() == DryWindSpirit.Phase.WINDUP
+				&& spirit.phaseDuration() == CaveMasterAttacks.RIDGE_WINDUP_TICKS, 220);
+			world.getServer().runOnServer(server -> moveToFlank(world.getConnection().getServerPlayer(), boss, 4.1, 3.4));
+			context.waitFor(mc -> mc.level.getEntity(boss.getId()) instanceof DryWindSpirit spirit
+				&& spirit.secondPhase() && spirit.phase() == DryWindSpirit.Phase.STRIKE
+				&& spirit.phaseDuration() == CaveMasterAttacks.RIDGE_STRIKE_TICKS
+				&& mc.level.getGameTime() - spirit.phaseStarted() >= 12, 100);
+			context.takeScreenshot(TestScreenshotOptions.of("099_earth_rumble_ridge").withSize(1600, 900));
+		}
+		if (master == ShrineMasters.GREAT_SERPENT) {
+			world.getServer().runOnServer(server -> {
+				var player = world.getConnection().getServerPlayer();
+				move(player, center.south(4));
+				boss.setHealth(145);
+			});
+			context.waitFor(mc -> mc.level.getEntity(boss.getId()) instanceof DryWindSpirit spirit
+				&& spirit.secondPhase() && spirit.phase() == DryWindSpirit.Phase.WINDUP
+				&& spirit.phaseDuration() == CaveMasterAttacks.windupTicks(master), 200);
+			world.getServer().runOnServer(server -> moveToFlank(world.getConnection().getServerPlayer(), boss, 0, 2.45));
+			context.waitFor(mc -> mc.level.getEntity(boss.getId()) instanceof DryWindSpirit spirit
+				&& spirit.phase() == DryWindSpirit.Phase.STRIKE
+				&& spirit.phaseDuration() == CaveMasterAttacks.SIDE_STRIKE_TICKS, 120);
+			context.takeScreenshot(TestScreenshotOptions.of("099_great_serpent_side").withSize(1600, 900));
+		}
+		world.getServer().runOnServer(server -> world.getConnection().getServerPlayer().setGameMode(GameType.CREATIVE));
+	}
+
+	private static void moveToFlank(ServerPlayer player, DryWindSpirit boss, double forwardDistance, double sideDistance) {
+		var direction = boss.forward();
+		var side = new Vec3(-direction.z, 0, direction.x);
+		var point = boss.position().add(direction.scale(forwardDistance)).add(side.scale(sideDistance));
+		var toward = boss.position().add(direction.scale(forwardDistance * .55)).subtract(point);
+		float yaw = (float) Math.toDegrees(Math.atan2(toward.z, toward.x)) - 90F;
+		player.teleportTo(player.level(), point.x, point.y, point.z, Set.of(), yaw, 14, true);
 	}
 
 	private static void portraits(ClientGameTestContext context, TestSingleplayerContext world, ShrineMasters master,

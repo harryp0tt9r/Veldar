@@ -265,12 +265,27 @@ public final class ShrineTrials {
 	}
 
 	private static boolean arenaEntitiesLoaded(ServerLevel level, BlockPos arena) {
-		int firstX = (arena.getX() - 15) >> 4;
-		int firstZ = (arena.getZ() - 15) >> 4;
-		int lastX = (arena.getX() + 15) >> 4;
-		int lastZ = (arena.getZ() + 15) >> 4;
+		return arenaEntitiesLoaded(level, arena, 15, false);
+	}
+
+	static boolean arenaEntitiesLoaded(ServerLevel level, BossLink link) {
+		return arenaEntitiesLoaded(level, link.arena(), arenaRadius(link), true);
+	}
+
+	private static boolean arenaEntitiesLoaded(ServerLevel level, BlockPos arena, int radius, boolean round) {
+		int firstX = (arena.getX() - radius) >> 4;
+		int firstZ = (arena.getZ() - radius) >> 4;
+		int lastX = (arena.getX() + radius) >> 4;
+		int lastZ = (arena.getZ() + radius) >> 4;
+		double cx = arena.getX() + .5;
+		double cz = arena.getZ() + .5;
 		for (int x = firstX; x <= lastX; x++) {
 			for (int z = firstZ; z <= lastZ; z++) {
+				if (round) {
+					double dx = cx - Math.clamp(cx, x * 16D, x * 16D + 16);
+					double dz = cz - Math.clamp(cz, z * 16D, z * 16D + 16);
+					if (dx * dx + dz * dz > radius * radius) continue;
+				}
 				if (!level.areEntitiesLoaded(ChunkPos.pack(x, z))) return false;
 			}
 		}

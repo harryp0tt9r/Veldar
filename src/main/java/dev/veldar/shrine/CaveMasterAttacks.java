@@ -2,6 +2,10 @@ package dev.veldar.shrine;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 import java.util.List;
 
 import dev.veldar.fx.Mote;
@@ -16,12 +20,26 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-final class CaveMasterAttacks {
+public final class CaveMasterAttacks {
 	static final int TRANSITION_TICKS = 28;
 	static final int HAG_HIDE_AT = 6;
+	public static final int RIDGE_WINDUP_TICKS = 24;
+	public static final int RIDGE_STRIKE_TICKS = 19;
+	public static final int LONG_RIDGE_STRIKE_TICKS = 23;
+	public static final int SIDE_WINDUP_TICKS = 12;
+	public static final int SIDE_STRIKE_TICKS = 6;
+	static final int CHAIN_BRANCH_TICK = 15;
 	static final int HAG_REVEAL_BEFORE = 8;
 	private static final int CHAIN_STEP_TICKS = 7;
 	private static final int CHAIN_RETURN = 25;
+	private static final int RIDGE_STEP_TICKS = 4;
+	private static final double RIDGE_SPACING = .95;
+	private static final double RIDGE_DAMAGE_RADIUS = .62;
+	private static final double SIDE_RANGE = 2.85;
+	private static final double SIDE_HALF_ANGLE = 60;
+	private static final Mote CRACK = Mote.Shape.CHIP.of(0xeb9d4b, 1.4F);
+	private static final Mote ROCK_BASE = Mote.Shape.FACET.of(0x837366, 3.9F);
+	private static final Mote ROCK_TIP = Mote.Shape.FACET.of(0xb39578, 2.4F);
 	private static final int RUMBLE_RETURN = 19;
 	private static final int HAG_RETURN = 17;
 	private static final double CHAIN_RADIUS = 1.35;
@@ -78,7 +96,7 @@ final class CaveMasterAttacks {
 		};
 	}
 
-	static @Nullable Plan plan(DryWindSpirit spirit, ServerLevel level, ShrineMasters master) {
+	static @Nullable Plan plan(DryWindSpirit spirit, ServerLevel level, ShrineMasters master, boolean ridgeNext) {
 		var ground = new GroundCast(spirit, level);
 		var marked = spirit.markedGround();
 		var origin = ground.surface(spirit.attackOrigin());
@@ -91,31 +109,114 @@ final class CaveMasterAttacks {
 				for (int step = first; step <= first + 4; step += 2) {
 					links.add(ground.capture(origin.add(spirit.forward().scale(step)), origin, 0, CHAIN_RADIUS));
 				}
-				yield new Plan(List.copyOf(links), null, marked);
+				yield new Plan(Move.CHAIN, List.copyOf(links), null, marked, null);
 			}
 			case EARTH_RUMBLE -> {
 				if (origin == null) yield null;
+				if (ridgeNext) {
+					var paths = ridge(ground, origin);
+					if (!paths.isEmpty()) yield new Plan(Move.RIDGE, List.of(), null, marked, new Ridge(paths));
+				}
 				var core = ground.capture(origin, null, 0, RUMBLE_INNER);
 				var ring = ground.capture(origin, null, RUMBLE_INNER, RUMBLE_OUTER);
 				boolean coreFirst = range < RUMBLE_INNER * RUMBLE_INNER;
-				yield new Plan(List.of(coreFirst ? core : ring), coreFirst ? ring : core, marked);
+				yield new Plan(Move.FIELD, List.of(coreFirst ? core : ring), coreFirst ? ring : core, marked, null);
 			}
 			case NIGHT_HAG -> {
 				var mark = ground.surface(marked, 1.65);
 				if (mark == null) yield null;
 				var first = ground.capture(mark, null, 0, HAG_MARK);
 				if (first.cells().length == 0) yield null;
-				yield new Plan(List.of(first), ground.capture(mark, null, HAG_MARK, HAG_ECHO), mark);
+				yield new Plan(Move.FIELD, List.of(first), ground.capture(mark, null, HAG_MARK, HAG_ECHO), mark, null);
 			}
 			default -> throw new IllegalArgumentException(master.name());
 		};
 	}
 
-	record Plan(List<Field> first, @Nullable Field echo, Vec3 markedGround) {
+	private enum Move { FIELD, CHAIN, RIDGE, SIDE }
+
+	static @Nullable ServerPlayer sideTarget(DryWindSpirit spirit, List<ServerPlayer> players) {
+		return players.stream()
+			.filter(player -> {
+				var offset = player.position().subtract(spirit.position());
+				double horizontal = offset.horizontalDistanceSqr();
+				return horizontal > .35 && horizontal <= SIDE_RANGE * SIDE_RANGE && Math.abs(offset.y) <= 1
+					&& Math.abs(offset.dot(spirit.forward())) <= .65 * Math.sqrt(horizontal)
+					&& spirit.hasLineOfSight(player);
+			})
+			.min(Comparator.comparingDouble(spirit::distanceToSqr))
+			.orElse(null);
+	}
+
+	static Plan sidePlan(DryWindSpirit spirit) {
+		return new Plan(Move.SIDE, List.of(), null, spirit.position(), null);
+	}
+
+	private static List<RidgePath> ridge(GroundCast cast, Vec3 origin) {
+		boolean split = cast.spirit.secondPhase();
+		var trunk = cast.ridgePath(origin, cast.spirit.forward(), split ? 3 : 6, 0);
+		if (trunk.points.isEmpty()) return List.of();
+		if (!split || trunk.points.size() < 3) return List.of(trunk);
+		var fork = trunk.points.getLast();
+		float yaw = cast.spirit.strikeYaw();
+		return List.of(trunk,
+			cast.ridgePath(fork, Vec3.directionFromRotation(0, yaw - 43), 2, 3),
+			cast.ridgePath(fork, Vec3.directionFromRotation(0, yaw + 43), 2, 3));
+	}
+
+	private record RidgePath(Vec3 origin, List<Vec3> points, int delay) {}
+
+	private record Ridge(List<RidgePath> paths, Set<RidgePath> stopped, Set<UUID> hits) {
+		Ridge(List<RidgePath> paths) {
+			this(paths, new HashSet<>(), new HashSet<>());
+		}
+	}
+
+	record Plan(Move move, List<Field> first, @Nullable Field echo, Vec3 markedGround, @Nullable Ridge ridgeEffect) {
+		boolean ridge() {
+			return ridgeEffect != null;
+		}
+
+		boolean chain() {
+			return move == Move.CHAIN;
+		}
+
+		int windupTicks(ShrineMasters master) {
+			return switch (move) {
+				case RIDGE -> RIDGE_WINDUP_TICKS;
+				case SIDE -> SIDE_WINDUP_TICKS;
+				default -> CaveMasterAttacks.windupTicks(master);
+			};
+		}
+
+		int strikeTicks(ShrineMasters master, boolean secondPhase) {
+			return switch (move) {
+				case RIDGE -> secondPhase ? RIDGE_STRIKE_TICKS : LONG_RIDGE_STRIKE_TICKS;
+				case SIDE -> SIDE_STRIKE_TICKS;
+				default -> CaveMasterAttacks.strikeTicks(master, secondPhase);
+			};
+		}
+
 		void telegraph(DryWindSpirit spirit, ServerLevel level, ShrineMasters master) {
 			var cast = new GroundCast(spirit, level);
 			var marker = Mote.Shape.CINDER.of(master.color, 1.3F);
-			for (var field : first) cast.show(marker, field);
+			if (ridgeEffect != null) {
+				var trunk = ridgeEffect.paths.getFirst();
+				for (var path : ridgeEffect.paths) {
+					if (path.delay > 0 && !cast.ridgeOpen(trunk, trunk.points.size() - 1)) break;
+					var previous = path.origin;
+					for (var point : path.points) {
+						if (!cast.ridgeConnected(previous, point)) break;
+						DryWindSpirit.show(level, CRACK, previous.lerp(point, .5));
+						DryWindSpirit.show(level, marker, point);
+						previous = point;
+					}
+				}
+			} else if (move == Move.SIDE) {
+				cast.chipFan(spirit.attackOrigin(), false);
+			} else {
+				for (var field : first) cast.show(marker, field);
+			}
 		}
 
 		void strike(DryWindSpirit spirit, ServerLevel level, List<ServerPlayer> players, ShrineMasters master, int elapsed) {
@@ -123,7 +224,25 @@ final class CaveMasterAttacks {
 			var impact = Mote.Shape.SPARK.of(master.color, 1.45F);
 			var warning = Mote.Shape.WISP.of(master.color, 1.4F);
 			boolean secondPhase = spirit.secondPhase();
-			if (master == ShrineMasters.GREAT_SERPENT) {
+			if (ridgeEffect != null) {
+				if (elapsed == 0) spirit.playSound(cue(master), 1.3F, .55F);
+				if (elapsed % RIDGE_STEP_TICKS == 0) strikeRidge(ridgeEffect, cast, players, elapsed / RIDGE_STEP_TICKS);
+			} else if (move == Move.SIDE) {
+				if (elapsed == 0) {
+					var origin = spirit.attackOrigin();
+					cast.chipFan(origin, true);
+					spirit.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.1F, .85F);
+					for (var player : players) {
+						var offset = player.position().subtract(origin);
+						double flat = offset.horizontalDistanceSqr();
+						if (Math.abs(offset.y) <= 1.15 && flat <= SIDE_RANGE * SIDE_RANGE
+								&& offset.dot(spirit.forward()) >= Math.cos(Math.toRadians(SIDE_HALF_ANGLE)) * Math.sqrt(flat)
+								&& cast.chipLineClear(origin, player.position())) {
+							spirit.hit(level, player);
+						}
+					}
+				}
+			} else if (chain()) {
 				int returnEnd = CHAIN_RETURN + 2 * CHAIN_STEP_TICKS;
 				if (elapsed <= 2 * CHAIN_STEP_TICKS && elapsed % CHAIN_STEP_TICKS == 0) {
 					int link = elapsed / CHAIN_STEP_TICKS;
@@ -146,6 +265,29 @@ final class CaveMasterAttacks {
 				else if (elapsed < delay && elapsed % 4 == 1) {
 					if (elapsed == 1) cast.narrow(echo);
 					cast.show(warning, echo);
+				}
+			}
+		}
+
+		private static void strikeRidge(Ridge ridge, GroundCast cast, List<ServerPlayer> players, int beat) {
+			var trunk = ridge.paths.getFirst();
+			for (var path : ridge.paths) {
+				int index = beat - path.delay;
+				if (index < 0 || index >= path.points.size() || ridge.stopped.contains(path)) continue;
+				if (!cast.ridgeOpen(path, index) || path.delay > 0
+						&& (ridge.stopped.contains(trunk) || !cast.ridgeOpen(trunk, trunk.points.size() - 1))) {
+					ridge.stopped.add(path);
+					continue;
+				}
+				var point = path.points.get(index);
+				cast.rock(point);
+				for (var player : players) {
+					var offset = player.position().subtract(point);
+					if (Math.abs(offset.y) <= .9 && offset.horizontalDistanceSqr() <= RIDGE_DAMAGE_RADIUS * RIDGE_DAMAGE_RADIUS
+							&& cast.visible(point, player.position()) && ridge.hits.add(player.getUUID())) {
+						player.hurtServer(cast.level, cast.level.damageSources().mobAttack(cast.spirit),
+							(float) cast.spirit.getAttributeValue(Attributes.ATTACK_DAMAGE));
+					}
 				}
 			}
 		}
@@ -196,6 +338,74 @@ final class CaveMasterAttacks {
 			var spot = floor.getLocation();
 			return ShrineTrials.inArena(spot, link) && spot.y - point.y <= SURFACE_TOLERANCE
 				&& point.y - spot.y <= maxDrop ? spot : null;
+		}
+
+		RidgePath ridgePath(Vec3 origin, Vec3 direction, int count, int delay) {
+			var points = new ArrayList<Vec3>();
+			var last = origin;
+			for (int step = 1; step <= count; step++) {
+				var horizontal = origin.add(direction.scale(step * RIDGE_SPACING));
+				var next = surface(new Vec3(horizontal.x, last.y, horizontal.z));
+				if (next == null || !ridgeConnected(last, next)) break;
+				points.add(next);
+				last = next;
+			}
+			return new RidgePath(origin, List.copyOf(points), delay);
+		}
+
+		boolean ridgeOpen(RidgePath path, int index) {
+			var last = path.origin;
+			for (int i = 0; i <= index; i++) {
+				var next = path.points.get(i);
+				if (!ridgeConnected(last, next)) return false;
+				last = next;
+			}
+			return true;
+		}
+
+		boolean ridgeConnected(Vec3 from, Vec3 to) {
+			var currentFrom = surface(from);
+			var currentTo = surface(to);
+			if (currentFrom == null || currentTo == null
+					|| Math.abs(currentFrom.y - from.y) > .02 || Math.abs(currentTo.y - to.y) > .02
+					|| trace(from.add(0, .65, 0), to.add(0, .65, 0)).getType() != HitResult.Type.MISS) return false;
+			for (int step = 1; step <= 3; step++) {
+				if (surface(from.lerp(to, step * .25)) == null) return false;
+			}
+			return true;
+		}
+
+		void rock(Vec3 point) {
+			for (int layer = 0; layer < 4; layer++) {
+				double width = .30 - .07 * layer;
+				level.sendParticles(layer < 2 ? ROCK_BASE : ROCK_TIP,
+					point.x + .05 * layer, point.y + .17 + layer * .22, point.z,
+					layer < 3 ? 5 : 2, width, .06, width, .018);
+			}
+			level.sendParticles(CRACK, point.x, point.y + .15, point.z, 7, .2, .08, .2, .13);
+			spirit.playSound(SoundEvents.DEEPSLATE_BREAK, .9F, .75F);
+		}
+
+		boolean chipLineClear(Vec3 origin, Vec3 target) {
+			var source = origin.add(0, .65, 0);
+			return trace(source, new Vec3(target.x, source.y, target.z)).getType() == HitResult.Type.MISS;
+		}
+
+		void chipFan(Vec3 origin, boolean impact) {
+			var source = origin.add(0, .65, 0);
+			for (int ray = -3; ray <= 3; ray++) {
+				var direction = Vec3.directionFromRotation(0, spirit.strikeYaw() + (float) (ray * SIDE_HALF_ANGLE / 3));
+				var limit = source.add(direction.scale(SIDE_RANGE));
+				var edge = trace(source, limit).getLocation();
+				if (impact) {
+					for (int step = 1; step <= 3; step++) {
+						var point = source.lerp(edge, step / 3.0);
+						level.sendParticles(CRACK, point.x, point.y, point.z, 3, .11, .13, .11, .12);
+					}
+				} else {
+					DryWindSpirit.show(level, CRACK, edge.subtract(0, .5, 0));
+				}
+			}
 		}
 
 		Field capture(Vec3 point, @Nullable Vec3 source, double inner, double outer) {

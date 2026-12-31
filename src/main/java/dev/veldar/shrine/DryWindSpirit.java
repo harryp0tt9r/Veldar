@@ -1,12 +1,15 @@
 package dev.veldar.shrine;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import dev.veldar.Veldar;
 import dev.veldar.fx.Mote;
 import dev.veldar.master.Masters;
+import net.minecraft.network.chat.Component;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -14,7 +17,6 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -38,11 +40,12 @@ import net.minecraft.world.entity.projectile.arrow.SpectralArrow;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 public final class DryWindSpirit extends PathfinderMob {
-	public enum Phase { EMERGE, PURSUE, WINDUP, STRIKE, RECOVER, WAITING, SUMMON, TRANSITION, REST }
+	public enum Phase { EMERGE, PURSUE, WINDUP, STRIKE, RECOVER, WAITING, SUMMON, TRANSITION, REST, CHANNEL }
 	public enum Attack { SWEEP, SPIN, THRUST }
 
 	private static final Phase[] PHASES = Phase.values();
@@ -52,15 +55,23 @@ public final class DryWindSpirit extends PathfinderMob {
 	public static final int SPIN_STRIKE_TICKS = 32;
 	public static final int SPIN_WAVE_INTERVAL = 12;
 	public static final int RECOVER_TICKS = 26;
-	public static final int SUMMON_TICKS = 30;
+	public static final int SUMMON_TICKS = 14;
 	public static final int TRANSITION_TICKS = 36;
 	public static final int BOSS_MAX_HEALTH = 300;
 	public static final int PHASE_THRESHOLD = BOSS_MAX_HEALTH / 2;
 	private static final double SPIN_REACH = 4;
-	private static final double THRUST_REACH = 6;
+	private static final double THRUST_REACH = 5;
+	static final int THRUST_STRIKE_TICKS = 7;
+	static final int THRUST_RECOVER_TICKS = 13;
+	private static final double THRUST_STEP = THRUST_REACH / THRUST_STRIKE_TICKS;
 	private static final double THRUST_HALF_WIDTH = .9;
 	private static final Attack[] ATTACKS = Attack.values();
-	static final int SUMMON_LIFETIME = 300;
+	static final int SUMMON_INTERVAL = 800;
+	private static final int MAX_HELPERS = 2;
+	static final int HELPER_HEAL_AGE = 300;
+	static final int HELPER_HEAL_RETRY = 50;
+	private static final int HELPER_HEAL_PERIOD = 10;
+	private static final double HELPER_HEAL_RANGE = 8;
 	static final int HELPER_MAX_HEALTH = 30;
 	static final float HELPER_DAMAGE = 7.5F;
 	private static final int HELPER_WINDUP_TICKS = 12;
@@ -71,13 +82,15 @@ public final class DryWindSpirit extends PathfinderMob {
 	private static final int INITIAL_PURSUIT_TICKS = 12;
 	private static final int ARENA_TRANSITION_TICKS = 20;
 	private static final int STORM_TURN_TICKS = 16;
-	private static final double STORM_HORIZONTAL_DRIFT = .01;
+	private static final double STORM_HORIZONTAL_DRIFT = .1;
 	private static final double STORM_VERTICAL_DRIFT = .25;
 	static final double REACH = 5.5;
 	static final double HALF_ANGLE = Math.toRadians(55);
 	private static final double HELPER_HALF_ANGLE = Math.PI / 6;
 	private static final double MIN_DOT = Math.cos(HALF_ANGLE);
 	private static final Mote ASH = Mote.Shape.ASH.of(0xb4b0a4, 1.4F);
+	private static final Mote BEAM_WHITE = Mote.Shape.ETHER_BOLT.of(0xf4fbff, 1.15F);
+	private static final Mote BEAM_BLUE = Mote.Shape.ETHER_BOLT.of(0x7bbdff, 1.55F);
 
 	private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(DryWindSpirit.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Long> PHASE_STARTED = SynchedEntityData.defineId(DryWindSpirit.class, EntityDataSerializers.LONG);
@@ -96,6 +109,7 @@ public final class DryWindSpirit extends PathfinderMob {
 	private Vec3 attackOrigin = Vec3.ZERO;
 	private Vec3 waterAttackOrigin = Vec3.ZERO;
 	private CaveMasterAttacks.@Nullable Plan cavePlan;
+	private boolean rumbleRidgeNext;
 	private boolean engaged;
 	private boolean clampDamage;
 	private int nextAttack;
@@ -104,8 +118,13 @@ public final class DryWindSpirit extends PathfinderMob {
 	private boolean stormReturn;
 	private Vec3 stormDashOrigin = Vec3.ZERO;
 	private double stormDashRemaining;
-	private boolean ritualAttempted;
+	private final Set<UUID> thrustContacts = new HashSet<>();
+	private Vec3 thrustEnd = Vec3.ZERO;
+	// Keep the first wave tick as the encounter identity, including in saves from before refills.
 	private long summonedAt = -1;
+	private long nextSummonAt;
+	private long helperEpoch = -1;
+	private long healReadyAt;
 	private @Nullable UUID summoner;
 	private ShrineTrials.@Nullable BossLink helperSite;
 
@@ -142,8 +161,12 @@ public final class DryWindSpirit extends PathfinderMob {
 		output.putInt("SpiritNextAttack", nextAttack);
 		if (phase() == Phase.TRANSITION) output.putLong("SpiritTransitionStart", phaseStarted());
 		output.putLong("SpiritSummonedAt", summonedAt);
-		output.putBoolean("SpiritRitualAttempted", ritualAttempted);
-		if (summoner != null) output.store("SpiritSummoner", UUIDUtil.CODEC, summoner);
+		if (isDryWindBoss()) output.putLong("SpiritNextSummonAt", nextSummonAt);
+		if (summoner != null) {
+			output.store("SpiritSummoner", UUIDUtil.CODEC, summoner);
+			output.putLong("SpiritHelperEpoch", helperEpoch);
+			output.putLong("SpiritHealReadyAt", healReadyAt);
+		}
 		if (helperSite != null) output.store("SpiritHelperSite", ShrineTrials.BossLink.CODEC, helperSite);
 		// Resume a threshold transition after load. Discard in-flight attacks to avoid replaying a strike.
 	}
@@ -154,7 +177,9 @@ public final class DryWindSpirit extends PathfinderMob {
 		entityData.set(MASTER, input.read("SpiritMaster", Identifier.CODEC).orElse(ShrineMasters.DRY_WIND.id()).toString());
 		engaged = input.getBooleanOr("SpiritEngaged", false);
 		summonedAt = input.getLongOr("SpiritSummonedAt", -1);
-		ritualAttempted = input.getBooleanOr("SpiritRitualAttempted", summonedAt >= 0);
+		nextSummonAt = input.getLongOr("SpiritNextSummonAt", summonedAt < 0 ? 0 : summonedAt + SUMMON_INTERVAL);
+		helperEpoch = input.getLongOr("SpiritHelperEpoch", summonedAt);
+		healReadyAt = input.getLongOr("SpiritHealReadyAt", 0);
 		summoner = input.read("SpiritSummoner", UUIDUtil.CODEC).orElse(null);
 		helperSite = input.read("SpiritHelperSite", ShrineTrials.BossLink.CODEC).orElse(null);
 		entityData.set(SUMMONED, summoner != null);
@@ -197,7 +222,6 @@ public final class DryWindSpirit extends PathfinderMob {
 		}
 		return super.getTypeName();
 	}
-
 
 	public boolean summoned() {
 		return entityData.get(SUMMONED);
@@ -291,6 +315,7 @@ public final class DryWindSpirit extends PathfinderMob {
 		storm.release(now);
 		getNavigation().stop();
 		setInvisible(false);
+		if (phase() == Phase.CHANNEL) interruptHeal(now);
 		if (phase() == Phase.WINDUP || phase() == Phase.STRIKE || phase() == Phase.SUMMON) {
 			phase(Phase.RECOVER, now, recoverTicks());
 		}
@@ -298,7 +323,7 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	void returnHome(BlockPos arena, long now) {
 		var master = ShrineMasters.byId(masterId());
-		if ((hasArenaSecondPhase(master) || isCaveBoss() || TowerSpiritAttacks.applies(master)
+		if ((isDryWindBoss() || hasArenaSecondPhase(master) || isCaveBoss() || TowerSpiritAttacks.applies(master)
 				|| WaterShrineAttacks.hasSecondPhase(master))
 				&& (phase() == Phase.WINDUP || phase() == Phase.STRIKE || stormReturn)) {
 			stormReturn = false;
@@ -318,12 +343,14 @@ public final class DryWindSpirit extends PathfinderMob {
 		returnHome(arena);
 		suspend(now);
 		engaged = false;
-		ritualAttempted = false;
+		nextSummonAt = 0;
 		summonedAt = -1;
 		secondPhase(false);
 		nextAttack = 0;
 		attack(Attack.SWEEP);
 		storm.reset();
+		stormReturn = false;
+		rumbleRidgeNext = false;
 		setHealth(getMaxHealth());
 		removeAllEffects();
 		phase(Phase.WAITING, now, 1);
@@ -344,6 +371,7 @@ public final class DryWindSpirit extends PathfinderMob {
 		}
 		float before = getHealth();
 		boolean handled = super.hurtServer(level, source, amount);
+		if (phase() == Phase.CHANNEL && getHealth() < before) interruptHeal(level.getGameTime());
 		if (getHealth() < before && isAlive() && engaged && ShrineMasters.STORM_PETREL.id().equals(masterId())
 				&& (source.getDirectEntity() instanceof Arrow || source.getDirectEntity() instanceof SpectralArrow)
 				&& source.getEntity() instanceof ServerPlayer player) {
@@ -449,7 +477,7 @@ public final class DryWindSpirit extends PathfinderMob {
 					phase(Phase.RECOVER, now, recoverTicks());
 					return;
 				}
-				if (master == ShrineMasters.WINDFALL || master == ShrineMasters.STORM_PETREL) {
+				if (master == ShrineMasters.WINDFALL || master == ShrineMasters.STORM_PETREL || isThrust()) {
 					setDeltaMovement(0, getDeltaMovement().y, 0);
 				}
 				face(strikeYaw);
@@ -465,18 +493,37 @@ public final class DryWindSpirit extends PathfinderMob {
 				}
 			}
 			case STRIKE -> {
-				if (TowerSpiritAttacks.applies(master)) face(strikeYaw);
+				if (TowerSpiritAttacks.applies(master) || isThrust()) face(strikeYaw);
+				if (master == ShrineMasters.GREAT_SERPENT && secondPhase() && elapsed == CaveMasterAttacks.CHAIN_BRANCH_TICK
+						&& cavePlan != null && cavePlan.chain()) {
+					var sideTarget = CaveMasterAttacks.sideTarget(this, players);
+					if (sideTarget != null) {
+						attackOrigin = position();
+						strikeYaw = yawTo(sideTarget);
+						face(strikeYaw);
+						cavePlan = CaveMasterAttacks.sidePlan(this);
+						phase(Phase.WINDUP, now, windup(master));
+						telegraph(level, master, false);
+						playSound(CaveMasterAttacks.cue(master), 1.2F, 1.15F);
+						return;
+					}
+				}
 				if (elapsed >= phaseDuration()) {
-					boolean turn = master == ShrineMasters.STORM_PETREL && secondPhase() && !stormReturn;
+					if (master == ShrineMasters.EARTH_RUMBLE && cavePlan != null) {
+						rumbleRidgeNext = !cavePlan.ridge();
+					}
+					boolean returning = master == ShrineMasters.STORM_PETREL && stormReturn;
+					boolean turn = master == ShrineMasters.STORM_PETREL && secondPhase() && !returning;
 					stormReturn = turn;
-					phase(Phase.RECOVER, now, turn ? STORM_TURN_TICKS : recoverTicks());
+					int recovery = returning ? recoverTicks() : completedStrikeRecovery(master);
+					phase(Phase.RECOVER, now, turn ? STORM_TURN_TICKS : recovery);
 				} else if (elapsed > 0) {
 					attack(level, players, master, (int) elapsed);
 				}
 			}
 			case RECOVER -> {
 				if (elapsed >= phaseDuration() && !beginStormReturn(level, now)) {
-					phase(Phase.PURSUE, now, pursuitTicks());
+					phase(Phase.PURSUE, now, nextPursuitTicks(master));
 				}
 			}
 			case REST -> {
@@ -484,12 +531,13 @@ public final class DryWindSpirit extends PathfinderMob {
 			}
 			case SUMMON -> {
 				if (elapsed >= phaseDuration()) {
-					spawnHelpers(level, now);
-					phase(Phase.REST, now, 18);
+					nextSummonAt = now + (spawnHelpers(level, now) ? SUMMON_INTERVAL : SUMMON_TICKS);
+					phase(Phase.PURSUE, now, 5);
 				} else if (elapsed % 4 == 0) {
 					showRitual(level, elapsed);
 				}
 			}
+			case CHANNEL -> { } // The helper tick owns the link and healing cadence.
 		}
 	}
 
@@ -556,14 +604,8 @@ public final class DryWindSpirit extends PathfinderMob {
 		boolean canSee = hasLineOfSight(player);
 		boolean plannedLeap = starfall && canSee && distanceToSqr(player) <= reach * reach
 			&& tower.planLeap(level, player, yawTo(player), elapsed >= phaseDuration());
+		if (elapsed >= phaseDuration() && isDryWindBoss() && secondPhase() && beginSummon(level, now)) return;
 		if (elapsed >= phaseDuration() && canSee) {
-			if (master == ShrineMasters.DRY_WIND && secondPhase() && !ritualAttempted) {
-				getNavigation().stop();
-				phase(Phase.SUMMON, now, SUMMON_TICKS);
-				showRitual(level, 0);
-				playSound(SoundEvents.BLAZE_AMBIENT, 1.4F, .68F);
-				return;
-			}
 			if (isDryWindBoss() && secondPhase()) reach = attackReach(ATTACKS[nextAttack]);
 			if (distanceToSqr(player) <= reach * reach && (!starfall || plannedLeap)) {
 				if (isDryWindBoss() && secondPhase()) {
@@ -585,9 +627,13 @@ public final class DryWindSpirit extends PathfinderMob {
 				strikeYaw = yawTo(player);
 				attackOrigin = position();
 				markedGround = player.position();
+				if (master == ShrineMasters.LODESTAR && distanceToSqr(player) <= 2.85 * 2.85
+						&& Math.abs(player.getY() - attackOrigin.y) <= .8) {
+					markedGround = attackOrigin;
+				}
 				if (master == ShrineMasters.SNAKE_TONGUE) waterAttackOrigin = position().add(0, 1.1, 0);
 				if (CaveMasterAttacks.applies(master)) {
-					cavePlan = CaveMasterAttacks.plan(this, level, master);
+					cavePlan = CaveMasterAttacks.plan(this, level, master, rumbleRidgeNext);
 					if (cavePlan == null) {
 						getNavigation().moveTo(player, 1.05);
 						return;
@@ -638,7 +684,8 @@ public final class DryWindSpirit extends PathfinderMob {
 			case STARFALL -> secondPhase() ? 32 : 28;
 			case SNAKE_TONGUE -> 28;
 			case LODESTAR -> 32;
-			case GREAT_SERPENT, EARTH_RUMBLE, NIGHT_HAG -> CaveMasterAttacks.windupTicks(master);
+			case GREAT_SERPENT, EARTH_RUMBLE, NIGHT_HAG -> cavePlan == null
+				? CaveMasterAttacks.windupTicks(master) : cavePlan.windupTicks(master);
 			default -> 26;
 		};
 	}
@@ -649,11 +696,32 @@ public final class DryWindSpirit extends PathfinderMob {
 	}
 
 	private int strikeTicks(ShrineMasters master) {
-		if (CaveMasterAttacks.applies(master)) return CaveMasterAttacks.strikeTicks(master, secondPhase());
+		if (CaveMasterAttacks.applies(master)) {
+			return cavePlan == null ? CaveMasterAttacks.strikeTicks(master, secondPhase()) : cavePlan.strikeTicks(master, secondPhase());
+		}
 		if (isDryWindBoss() && attack() == Attack.SPIN) return SPIN_STRIKE_TICKS;
+		if (isThrust()) return THRUST_STRIKE_TICKS;
 		if (TowerSpiritAttacks.applies(master)) return tower.strikeTicks(master);
 		if (WaterShrineAttacks.hasSecondPhase(master)) return WaterShrineAttacks.strikeTicks(master, secondPhase());
 		return ShrineAttacks.strikeTicks(master);
+	}
+
+	private int nextPursuitTicks(ShrineMasters master) {
+		return switch (master) {
+			case WINDFALL, STORM_PETREL, IRON_HEART, GREAT_SERPENT, EARTH_RUMBLE,
+				NIGHT_HAG, SNAKE_TONGUE, LODESTAR -> 3;
+			default -> pursuitTicks();
+		};
+	}
+
+	private int completedStrikeRecovery(ShrineMasters master) {
+		return switch (master) {
+			case WINDFALL, IRON_HEART -> 14;
+			case STORM_PETREL, NIGHT_HAG -> 16;
+			case GREAT_SERPENT -> cavePlan != null && !cavePlan.chain() ? 17 : 13;
+			case EARTH_RUMBLE, SNAKE_TONGUE, LODESTAR -> 18;
+			default -> recoverTicks();
+		};
 	}
 
 	private int recoverTicks() {
@@ -661,7 +729,7 @@ public final class DryWindSpirit extends PathfinderMob {
 		var master = ShrineMasters.byId(masterId());
 		if (CaveMasterAttacks.applies(master)) return CaveMasterAttacks.recoverTicks(master);
 		return switch (master) {
-			case DRY_WIND -> DRY_WIND_RECOVER_TICKS;
+			case DRY_WIND -> isThrust() ? THRUST_RECOVER_TICKS : DRY_WIND_RECOVER_TICKS;
 			case SNAKE_TONGUE -> secondPhase() ? 34 : 30;
 			case LODESTAR -> 36;
 			default -> RECOVER_TICKS;
@@ -675,7 +743,9 @@ public final class DryWindSpirit extends PathfinderMob {
 	}
 
 	private void attack(ServerLevel level, List<ServerPlayer> players, ShrineMasters master, int elapsed) {
-		if (master == ShrineMasters.DRY_WIND) {
+		if (isThrust()) {
+			advanceThrust(level, players, elapsed);
+		} else if (master == ShrineMasters.DRY_WIND) {
 			boolean impact = elapsed == 0
 				|| (attack() == Attack.SPIN && (elapsed == SPIN_WAVE_INTERVAL || elapsed == 2 * SPIN_WAVE_INTERVAL));
 			if (impact) {
@@ -692,7 +762,6 @@ public final class DryWindSpirit extends PathfinderMob {
 					}
 				}
 			}
-			if (attack() == Attack.THRUST && elapsed < 4) advanceThrust(level);
 			if (elapsed == 3 && attack() == Attack.SWEEP) telegraph(level, master, true);
 		} else if (CaveMasterAttacks.applies(master)) {
 			if (cavePlan != null) cavePlan.strike(this, level, players, master, elapsed);
@@ -703,16 +772,65 @@ public final class DryWindSpirit extends PathfinderMob {
 		}
 	}
 
-	private void advanceThrust(ServerLevel level) {
-		var link = getAttached(ShrineTrials.BOSS);
-		if (link == null) return;
-		var stride = forward().scale(.27);
-		var destination = position().add(stride);
-		var floor = BlockPos.containing(destination).below();
-		if (ShrineTrials.inArena(destination, link) && level.isPositionEntityTicking(floor)
-				&& !level.getBlockState(floor).getCollisionShape(level, floor).isEmpty()) {
-			move(MoverType.SELF, stride);
+	private boolean isThrust() {
+		return isDryWindBoss() && attack() == Attack.THRUST;
+	}
+
+	private void advanceThrust(ServerLevel level, List<ServerPlayer> players, int elapsed) {
+		long now = phaseStarted() + elapsed;
+		setDeltaMovement(0, getDeltaMovement().y, 0);
+		var origin = position();
+		if (elapsed == 0) {
+			thrustContacts.clear();
+			playSound(SoundEvents.BREEZE_SHOOT, 1.15F, 1.2F);
+		} else if (origin.subtract(thrustEnd).horizontalDistanceSqr() > .01) {
+			phase(Phase.RECOVER, now, THRUST_RECOVER_TICKS);
+			return;
 		}
+		var direction = forward();
+		double safe = ShrineAttacks.safeDashLength(this, level, direction, THRUST_STEP);
+		if (safe > 0) move(MoverType.SELF, direction.scale(safe));
+		thrustEnd = position();
+		double traveled = thrustEnd.subtract(origin).dot(direction);
+		if (traveled > 1.0E-6) {
+			level.sendParticles(ASH, getX(), getY() + .6, getZ(), 5, .25, .25, .25, .01);
+			var damage = new ThrustDamage(this, origin);
+			for (var player : players) {
+				if (touchesThrust(player.position().subtract(origin), direction, traveled)
+						&& hasLineOfSight(player) && thrustContacts.add(player.getUUID())) {
+					player.hurtServer(level, damage, dryWindDamage());
+				}
+			}
+		}
+		if (traveled + 1.0E-6 < THRUST_STEP) phase(Phase.RECOVER, now, THRUST_RECOVER_TICKS);
+	}
+
+	// A defender blocks against the approaching spirit, even when the stride carries it past them.
+	private static final class ThrustDamage extends DamageSource {
+		private final Vec3 origin;
+
+		ThrustDamage(DryWindSpirit spirit, Vec3 origin) {
+			super(spirit.damageSources().mobAttack(spirit).typeHolder(), spirit);
+			this.origin = origin;
+		}
+
+		@Override
+		public Vec3 getSourcePosition() {
+			return origin;
+		}
+
+		@Override
+		public Vec3 sourcePositionRaw() {
+			return origin;
+		}
+	}
+
+	private static boolean touchesThrust(Vec3 difference, Vec3 direction, double distance) {
+		double along = difference.dot(direction);
+		double across = difference.x * direction.z - difference.z * direction.x;
+		// Treat the swept body and blade as a lane, with a short allowance for player width.
+		return Math.abs(difference.y) <= 1.8 && along >= -.35 && along <= distance + .35
+			&& Math.abs(across) <= THRUST_HALF_WIDTH;
 	}
 
 	static boolean hitShape(Vec3 difference, Vec3 forward, Attack attack, boolean helper) {
@@ -723,18 +841,14 @@ public final class DryWindSpirit extends PathfinderMob {
 					&& difference.dot(forward) >= Math.cos(HELPER_HALF_ANGLE) * Math.sqrt(difference.horizontalDistanceSqr())
 				: insideSector(difference, forward);
 			case SPIN -> difference.horizontalDistanceSqr() <= SPIN_REACH * SPIN_REACH;
-			case THRUST -> {
-				double along = difference.dot(forward);
-				double across = difference.x * forward.z - difference.z * forward.x;
-				yield along >= 0 && along <= THRUST_REACH && Math.abs(across) <= THRUST_HALF_WIDTH;
-			}
+			case THRUST -> touchesThrust(difference, forward, THRUST_REACH);
 		};
 	}
 
 	private static int attackReach(Attack attack) {
 		return switch (attack) {
 			case SWEEP, SPIN -> 4;
-			case THRUST -> 6;
+			case THRUST -> (int) THRUST_REACH;
 		};
 	}
 
@@ -795,10 +909,16 @@ public final class DryWindSpirit extends PathfinderMob {
 			return;
 		}
 		if (attack() == Attack.SPIN) return;
-		if (attack() == Attack.THRUST) {
-			for (int distance = 1; distance <= THRUST_REACH; distance++) {
-				show(level, particle, position().add(forward().scale(distance)));
+		if (isThrust()) {
+			var direction = forward();
+			var sideways = new Vec3(-direction.z, 0, direction.x).scale(THRUST_HALF_WIDTH);
+			double safe = ShrineAttacks.safeDashLength(this, level, direction, THRUST_REACH);
+			for (double distance = .5; distance < safe; distance += .75) {
+				var point = position().add(direction.scale(distance));
+				show(level, particle, point.add(sideways));
+				show(level, particle, point.subtract(sideways));
 			}
+			if (safe > 0) show(level, particle, position().add(direction.scale(safe)));
 			return;
 		}
 		float halfAngleDegrees = (float) Math.toDegrees(summoned() ? HELPER_HALF_ANGLE : HALF_ANGLE);
@@ -824,28 +944,52 @@ public final class DryWindSpirit extends PathfinderMob {
 		level.sendParticles(particle, point.x, point.y + .25, point.z, 1, .07, .12, .07, .01);
 	}
 
-	private void spawnHelpers(ServerLevel level, long now) {
-		ritualAttempted = true;
+	private boolean beginSummon(ServerLevel level, long now) {
+		if (now < nextSummonAt) return false;
 		var link = getAttached(ShrineTrials.BOSS);
-		if (link == null) return;
+		if (link == null || !ShrineTrials.arenaEntitiesLoaded(level, link)) return false;
+		if (activeHelpers(level, link).size() >= MAX_HELPERS) {
+			nextSummonAt = now + SUMMON_INTERVAL;
+			return false;
+		}
+		getNavigation().stop();
+		phase(Phase.SUMMON, now, SUMMON_TICKS);
+		showRitual(level, 0);
+		playSound(SoundEvents.BLAZE_AMBIENT, 1.4F, .68F);
+		return true;
+	}
+
+	private List<DryWindSpirit> activeHelpers(ServerLevel level, ShrineTrials.BossLink link) {
+		return level.getEntitiesOfClass(DryWindSpirit.class, new AABB(link.arena()).inflate(ShrineTrials.arenaRadius(link)),
+			helper -> helper.isAlive() && getUUID().equals(helper.summoner) && helper.helperEpoch == summonedAt
+				&& ShrineTrials.inArena(helper, link));
+	}
+
+	private boolean spawnHelpers(ServerLevel level, long now) {
+		var link = getAttached(ShrineTrials.BOSS);
+		if (link == null || !ShrineTrials.arenaEntitiesLoaded(level, link)) return false;
+		var occupied = new ArrayList<>(activeHelpers(level, link).stream().map(DryWindSpirit::position).toList());
+		if (occupied.size() >= MAX_HELPERS) return true;
+		long epoch = summonedAt < 0 ? now : summonedAt;
 		var lateral = new Vec3(-forward().z, 0, forward().x);
 		var inward = Vec3.atBottomCenterOf(link.arena()).subtract(position()).multiply(1, 0, 1).normalize();
 		var tangent = new Vec3(-inward.z, 0, inward.x);
-		Vec3 firstSpawn = null;
 		for (int side : new int[]{-1, 1}) {
+			if (occupied.size() >= MAX_HELPERS) break;
 			var helper = TYPE.create(level, EntitySpawnReason.EVENT);
 			if (helper == null) continue;
 			helper.configure(ShrineMasters.DRY_WIND, true);
 			helper.summoner = getUUID();
 			helper.helperSite = link;
 			helper.summonedAt = now;
+			helper.helperEpoch = epoch;
 			helper.setPersistenceRequired();
 			helper.phase(Phase.EMERGE, now, 16);
 			var offsets = List.of(lateral.scale(side * 2.7), lateral.scale(side * 1.5),
 				inward.scale(2.4).add(tangent.scale(side * 1.5)),
 				inward.scale(3.6).add(tangent.scale(side * 1.5)),
 				inward.scale(side == -1 ? 2 : 3.8));
-			var spot = spawnHelper(level, helper, link, offsets.stream().map(position()::add).toList(), firstSpawn);
+			var spot = spawnHelper(level, helper, link, offsets.stream().map(position()::add).toList(), occupied);
 			if (spot == null) {
 				var centre = Vec3.atBottomCenterOf(link.arena());
 				var fallback = new ArrayList<Vec3>();
@@ -854,23 +998,24 @@ public final class DryWindSpirit extends PathfinderMob {
 						fallback.add(centre.add(Vec3.directionFromRotation(0, angle).scale(ring)));
 					}
 				}
-				spot = spawnHelper(level, helper, link, fallback, firstSpawn);
+				spot = spawnHelper(level, helper, link, fallback, occupied);
 			}
 			if (spot != null) {
-				summonedAt = now;
-				if (firstSpawn == null) firstSpawn = spot;
+				summonedAt = epoch;
+				occupied.add(spot);
 			}
 		}
+		return occupied.size() == MAX_HELPERS;
 	}
 
 	private @Nullable Vec3 spawnHelper(ServerLevel level, DryWindSpirit helper, ShrineTrials.BossLink link,
-			List<Vec3> candidates, @Nullable Vec3 firstSpawn) {
+			List<Vec3> candidates, List<Vec3> occupied) {
 		for (var candidate : candidates) {
 			for (int adjustment : new int[]{0, 1, -1}) {
 				var spot = candidate.add(0, adjustment, 0);
 				var feet = BlockPos.containing(spot);
 				var floor = feet.below();
-				if (position().distanceToSqr(spot) < 1 || (firstSpawn != null && firstSpawn.distanceToSqr(spot) < 1)
+				if (position().distanceToSqr(spot) < 1 || occupied.stream().anyMatch(existing -> existing.distanceToSqr(spot) < 1)
 						|| !ShrineTrials.inArena(spot, link) || !level.isPositionEntityTicking(feet)
 						|| !level.getBlockState(floor).isCollisionShapeFullBlock(level, floor)
 						|| !level.getFluidState(feet).isEmpty()) continue;
@@ -891,14 +1036,15 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	private void finishTransition(long now) {
 		if (phase() == Phase.TRANSITION && now - phaseStarted() >= phaseDuration()) {
-			phase(Phase.REST, now, 14);
+			phase(Phase.REST, now, isDryWindBoss() ? 7 : 14);
 		}
 	}
 
 	private void tickHelper(ServerLevel level) {
 		long now = level.getGameTime();
-		if (now - summonedAt >= SUMMON_LIFETIME || level.getDifficulty() == Difficulty.PEACEFUL
-				|| helperSite == null || ShrineTrialData.get(level).imprint(helperSite.site()).isPresent()) {
+		if (level.getDifficulty() == Difficulty.PEACEFUL || helperSite == null
+				|| !ShrineTrials.inArena(this, helperSite)
+				|| ShrineTrialData.get(level).attempt(helperSite.site()).filter(attempt -> attempt.boss().equals(summoner)).isEmpty()) {
 			discard();
 			return;
 		}
@@ -908,16 +1054,55 @@ public final class DryWindSpirit extends PathfinderMob {
 			return;
 		}
 		var link = owner.getAttached(ShrineTrials.BOSS);
-		if (!owner.isAlive() || owner.summonedAt != summonedAt || link == null || !ShrineTrials.inArena(this, link)) {
+		if (!owner.isAlive() || !owner.engaged() || !owner.secondPhase() || owner.summonedAt != helperEpoch
+				|| !helperSite.equals(link)) {
 			discard();
 			return;
 		}
 		var players = ShrineTrials.participants(level, link);
-		if (players.isEmpty()) suspend(now);
-		else fight(level, players.stream().min(java.util.Comparator.comparingDouble(this::distanceToSqr)).orElseThrow(), players, now);
+		if (players.isEmpty()) {
+			suspend(now);
+			return;
+		}
+		boolean canHeal = owner.getHealth() < owner.getMaxHealth() && distanceToSqr(owner) <= HELPER_HEAL_RANGE * HELPER_HEAL_RANGE
+			&& hasLineOfSight(owner);
+		if (phase() == Phase.CHANNEL) {
+			if (!canHeal) interruptHeal(now);
+			else channelHeal(level, owner, now);
+			return;
+		}
+		boolean betweenAttacks = phase() == Phase.PURSUE || phase() == Phase.RECOVER || phase() == Phase.WAITING;
+		if (betweenAttacks && canHeal && now >= Math.max(summonedAt + HELPER_HEAL_AGE, healReadyAt)) {
+			phase(Phase.CHANNEL, now, HELPER_HEAL_PERIOD);
+			channelHeal(level, owner, now);
+			return;
+		}
+		fight(level, players.stream().min(java.util.Comparator.comparingDouble(this::distanceToSqr)).orElseThrow(), players, now);
 	}
 
-	private float yawTo(ServerPlayer player) {
+	private void interruptHeal(long now) {
+		healReadyAt = now + HELPER_HEAL_RETRY;
+		phase(Phase.RECOVER, now, HELPER_RECOVER_TICKS);
+	}
+
+	private void channelHeal(ServerLevel level, DryWindSpirit owner, long now) {
+		getNavigation().stop();
+		setDeltaMovement(0, getDeltaMovement().y, 0);
+		face(yawTo(owner));
+		long elapsed = now - phaseStarted();
+		if (elapsed > 0 && elapsed % HELPER_HEAL_PERIOD == 0) owner.heal(1);
+		if (elapsed % 2 != 0) return;
+		var start = position().add(0, getBbHeight() * .65, 0);
+		var end = owner.position().add(0, owner.getBbHeight() * .65, 0);
+		int points = Math.max(1, (int) Math.ceil(start.distanceTo(end) / .16));
+		for (int i = 0; i <= points; i++) {
+			var point = start.lerp(end, (double) i / points);
+			var mote = (i + elapsed / 2) % 4 == 0 ? BEAM_BLUE : BEAM_WHITE;
+			level.sendParticles(mote, point.x, point.y, point.z, 0, 0, 0, 0, 0);
+		}
+	}
+
+	private float yawTo(LivingEntity player) {
 		return (float) (Mth.atan2(player.getZ() - getZ(), player.getX() - getX()) * (180 / Math.PI)) - 90F;
 	}
 

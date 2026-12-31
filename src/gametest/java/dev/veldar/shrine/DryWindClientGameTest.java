@@ -112,7 +112,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			world.getConnection().waitForChunksRender();
 			context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 65);
 			check(snapshot.equals(snapshot(world)), "the unique boss and both helpers retain their UUIDs and the boss retains its health");
-			fightUntil(context, false, false);
+			fightUntil(context, true, false);
 			Veldar.LOGGER.info("Solo diamond-armor iron-sword victory after {} game ticks", gameTime(context) - fightStarted);
 			checkVictory(world);
 			rewardAndExit(context, true);
@@ -428,6 +428,8 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 
 	private static void fightUntil(ClientGameTestContext context, boolean capture, boolean stopAfterWave) {
 		boolean capturedTransition = false;
+		boolean capturedThrust = false;
+		boolean capturedBeam = false;
 		for (int exchange = 0; exchange < MAX_COMBAT_EXCHANGES; exchange++) {
 			check(context.computeOnClient(mc -> mc.player.isAlive()), "the survival-equipped player survives");
 			DryWindSpirit.Phase phase = context.computeOnClient(mc -> {
@@ -454,6 +456,40 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 					"the live transition holds Dry Wind at exactly 150 HP");
 				context.takeScreenshot("094_balance_threshold_150");
 				capturedTransition = true;
+			}
+			if (capture && !stopAfterWave && !capturedThrust && phase == DryWindSpirit.Phase.WINDUP
+					&& context.computeOnClient(mc -> spirit(mc.level.entitiesForRendering()).attack() == DryWindSpirit.Attack.THRUST)) {
+				context.waitFor(mc -> {
+					var boss = spirit(mc.level.entitiesForRendering());
+					return boss == null || boss.phase() != DryWindSpirit.Phase.WINDUP
+						|| mc.level.getGameTime() - boss.phaseStarted() >= 10;
+				}, 25);
+				if (context.computeOnClient(mc -> {
+					var boss = spirit(mc.level.entitiesForRendering());
+					return boss != null && boss.phase() == DryWindSpirit.Phase.WINDUP;
+				})) {
+					lookAtSpirit(context);
+					context.takeScreenshot("099_dry_wind_thrust_windup");
+					capturedThrust = true;
+				}
+			}
+			if (capture && !stopAfterWave && !capturedBeam) {
+				Vec3 focus = context.computeOnClient(mc -> {
+					var boss = spirit(mc.level.entitiesForRendering());
+					if (boss == null) return null;
+					for (var entity : mc.level.entitiesForRendering()) {
+						if (entity instanceof DryWindSpirit helper && helper.summoned() && helper.phase() == DryWindSpirit.Phase.CHANNEL) {
+							return boss.position().lerp(helper.position(), .5).add(0, .9, 0);
+						}
+					}
+					return null;
+				});
+				if (focus != null) {
+					lookAt(context, focus, true);
+					context.takeScreenshot("099_dry_wind_healing_beam");
+					capturedBeam = true;
+					lookAtSpirit(context);
+				}
 			}
 			if (phase == DryWindSpirit.Phase.WINDUP || phase == DryWindSpirit.Phase.STRIKE) {
 				defend(context);
