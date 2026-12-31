@@ -18,7 +18,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -265,13 +264,13 @@ public final class WaterShrineAttacksGameTest {
 		var scene = place(helper, master);
 		var first = connect(helper, helper.absoluteVec(new Vec3(4.5, 1, 6.5)));
 		var second = paired ? connect(helper, helper.absoluteVec(new Vec3(6.5, 1, 4.5))) : first;
-		var chest = (ChestBlockEntity) level.getBlockEntity(helper.absolutePos(new BlockPos(4, 1, 1)));
+		var vault = helper.absolutePos(new BlockPos(4, 1, 1));
 		helper.startSequence()
 			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.PURSUE))
 			.thenExecute(() -> {
 				var spirit = spirit(helper, scene);
-				helper.assertValueEqual(ShrineTrials.open(first.player(), chest), InteractionResult.FAIL,
-					"the reward chest is locked in combat");
+				helper.assertValueEqual(ShrineRewardChecks.interact(first.player(), vault), InteractionResult.PASS,
+					"without a key the vault stays shut");
 				spirit.hurtServer(level, level.damageSources().playerAttack(first.player()), spirit.getMaxHealth() * .6F);
 				helper.assertTrue(spirit.isAlive() && spirit.getHealth() <= spirit.getMaxHealth() * .5F,
 					"an in-arena player hit crosses half health");
@@ -288,12 +287,12 @@ public final class WaterShrineAttacksGameTest {
 				loaded.damageCooldownTime = 0;
 				loaded.hurtServer(level, level.damageSources().playerAttack(second.player()), loaded.getMaxHealth() * 2);
 				helper.assertFalse(loaded.isAlive(), "a credited player defeats the restored spirit");
-				helper.assertValueEqual(ShrineTrials.open(first.player(), chest), InteractionResult.PASS, "victory opens the chest");
-				helper.assertValueEqual(chest.getItem(0).get(MasterImprint.MASTER), master.id(), "one imprint belongs to this master");
-				helper.assertValueEqual(chest.getItem(0).getCount(), 1, "the stack contains one imprint");
-				chest.removeItem(0, 1);
-				helper.assertValueEqual(ShrineTrials.open(second.player(), chest), InteractionResult.PASS, "the next player can open the same chest");
-				helper.assertTrue(chest.isEmpty(), "opening it again grants no duplicate reward");
+				var winner = second.player();
+				winner.setItemInHand(InteractionHand.MAIN_HAND, ShrineRewardChecks.takeKey(winner, master.id()));
+				helper.assertValueEqual(ShrineRewardChecks.interact(winner, vault), InteractionResult.SUCCESS, "the victor can redeem the key");
+				helper.assertTrue(ShrineRewardChecks.isImprint(winner.getMainHandItem(), master.id())
+					&& winner.getMainHandItem().getCount() == 1, "one imprint belongs to this master");
+				ShrineRewardChecks.assertSpent(first.player(), vault, master.id());
 			})
 			.thenExecuteAfter(60, () -> {
 				try {

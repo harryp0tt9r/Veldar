@@ -10,7 +10,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
-import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.core.BlockPos;
@@ -20,13 +19,11 @@ import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
@@ -93,9 +90,7 @@ public final class CaveShrineRouteClientGameTest implements FabricClientGameTest
 					if (!ShrineTrials.completed(level, site.at(STARTER))) throw new AssertionError("Victory lost after restart");
 					BlockPos reward = site.at(CHEST);
 					level.getChunk(reward.getX() >> 4, reward.getZ() >> 4);
-					var chest = (ChestBlockEntity) level.getBlockEntity(reward);
-					ShrineTrials.open(player, chest);
-					if (!chest.isEmpty()) throw new AssertionError("Imprint duplicated after restart");
+					ShrineRewardChecks.assertSpent(player, reward, site.master().id());
 				}
 			});
 		}
@@ -181,23 +176,7 @@ public final class CaveShrineRouteClientGameTest implements FabricClientGameTest
 		context.waitTicks(45);
 		context.takeScreenshot("096_natural_" + master.id().getPath() + "_shutter");
 		walkGallery(context, site);
-		DryWindClientGameTest.useBlock(context, site.at(CHEST));
-		context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 60);
-		context.runOnClient(mc -> {
-			var menu = ((ContainerScreen) mc.gui.screen()).getMenu();
-			var slots = menu.slots.stream().limit(27).filter(slot -> master.id().equals(slot.getItem().get(MasterImprint.MASTER))).toList();
-			if (slots.size() != 1 || slots.getFirst().getItem().getCount() != 1) {
-				throw new AssertionError("Chest must hold one imprint of " + master.id());
-			}
-		});
-		context.takeScreenshot("096_natural_" + master.id().getPath() + "_imprint");
-		context.runOnClient(mc -> {
-			var menu = ((ContainerScreen) mc.gui.screen()).getMenu();
-			var slot = menu.slots.stream().limit(27).filter(s -> master.id().equals(s.getItem().get(MasterImprint.MASTER))).findFirst().orElseThrow();
-			mc.gameMode.handleContainerInput(menu.containerId, slot.index, 0, ContainerInput.QUICK_MOVE, mc.player);
-		});
-		context.waitFor(mc -> mc.player.getInventory().contains(stack -> master.id().equals(stack.get(MasterImprint.MASTER))), 80);
-		context.getInput().pressKey(options -> options.keyInventory);
+		ShrineRewardChecks.collect(context, site.at(CHEST), master.id(), "096_natural_" + master.id().getPath());
 	}
 
 	private static void equip(ServerPlayer player) {
@@ -264,6 +243,15 @@ public final class CaveShrineRouteClientGameTest implements FabricClientGameTest
 				}
 			});
 			strikeAtRecovery(context, world, site.master(), true, partner.player());
+			world.getServer().runOnServer(server -> {
+				var player = world.getConnection().getServerPlayer();
+				if (player.getInventory().countItem(MasterKey.ITEM) != 0
+						|| partner.player().getInventory().countItem(MasterKey.ITEM) != 1) {
+					throw new AssertionError("Only the partner who landed the final hit receives the shared key");
+				}
+				var key = ShrineRewardChecks.takeKey(partner.player(), site.master().id());
+				if (!player.getInventory().add(key)) throw new AssertionError("The partner can hand over the shared key");
+			});
 		} finally {
 			world.getServer().runOnServer(server -> partner.leave());
 		}

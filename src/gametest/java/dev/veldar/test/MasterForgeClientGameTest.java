@@ -80,6 +80,9 @@ public final class MasterForgeClientGameTest implements FabricClientGameTest {
 			});
 			context.waitFor(mc -> mc.level.getBlockEntity(center) instanceof CrucibleBlockEntity cup
 				&& cup.getItem().is(VeldarItems.DRY_WIND), 280);
+			context.getInput().lookAt(center.above());
+			context.waitTicks(8);
+			context.takeScreenshot("0910_dry_wind_in_crucible");
 			instance = world.getServer().computeOnServer(server -> {
 				var player = world.getConnection().getServerPlayer();
 				return Artifacts.data(crucible(player, center).getItem()).instance();

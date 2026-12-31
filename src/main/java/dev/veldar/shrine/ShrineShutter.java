@@ -88,7 +88,7 @@ final class ShrineShutter extends BaseEntityBlock {
 			}
 			boolean open = level.getBlockState(links.port()).is(Blocks.REDSTONE_BLOCK);
 			boolean requested = powered(level, links.leverA()) ^ powered(level, links.leverB());
-			if (open == requested || (requested && !ShrineTrials.completed(level, links.starter()))) {
+			if (open == requested) {
 				return;
 			}
 			if (!requested && level.getPlayers(player -> !player.isSpectator()

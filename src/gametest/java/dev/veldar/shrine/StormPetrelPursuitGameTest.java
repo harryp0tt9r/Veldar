@@ -7,6 +7,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -14,7 +15,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.Vec3;
 
 public final class StormPetrelPursuitGameTest {
@@ -50,13 +50,12 @@ public final class StormPetrelPursuitGameTest {
 					spirit.damageCooldownTime = 0;
 					spirit.hurtServer(level, level.damageSources().playerAttack(player), DryWindSpirit.BOSS_MAX_HEALTH);
 					helper.assertFalse(spirit.isAlive(), "a participant can defeat Storm Petrel");
-					var chest = (ChestBlockEntity) level.getBlockEntity(scene.reward());
-					ShrineTrials.open(player, chest);
-					helper.assertValueEqual(chest.getItem(0).get(MasterImprint.MASTER), ShrineMasters.STORM_PETREL.id(),
+					var master = ShrineMasters.STORM_PETREL.id();
+					player.setItemInHand(InteractionHand.MAIN_HAND, ShrineRewardChecks.takeKey(player, master));
+					helper.assertTrue(ShrineRewardChecks.interact(player, scene.reward()).consumesAction(), "the key opens the vault");
+					helper.assertTrue(ShrineRewardChecks.isImprint(player.getMainHandItem(), master),
 						"the defeated Storm Petrel grants its own imprint");
-					chest.removeItem(0, 1);
-					ShrineTrials.open(player, chest);
-					helper.assertTrue(chest.isEmpty(), "the reward is granted once");
+					ShrineRewardChecks.assertSpent(player, scene.reward(), master);
 				} finally {
 					connection.leave();
 				}

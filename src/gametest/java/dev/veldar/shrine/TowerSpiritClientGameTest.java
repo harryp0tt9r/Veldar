@@ -15,7 +15,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
@@ -25,7 +24,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
@@ -231,6 +229,8 @@ public final class TowerSpiritClientGameTest implements FabricClientGameTest {
 				var player = world.getConnection().getServerPlayer();
 				var level = player.level();
 				check(ShrineTrials.completed(level, tower.position(APPROACH).below()), "Victory survives restart");
+				level.getChunk(tower.position(CHEST));
+				ShrineRewardChecks.assertSpent(player, tower.position(CHEST), tower.master());
 				check(level.getEntities(DryWindSpirit.TYPE, DryWindSpirit::isAlive).isEmpty(), "Defeated tower has no respawn");
 			});
 		}
@@ -256,15 +256,16 @@ public final class TowerSpiritClientGameTest implements FabricClientGameTest {
 		}
 		fight(context, tower, false);
 		Veldar.LOGGER.info("{} pair survived after {} ticks", tower.id(), context.computeOnClient(mc -> mc.level.getGameTime()) - started);
-		if (lead) {
-			walk(context, tower, List.of(at(50, 71, 38), APPROACH));
-			walk(context, tower, STAIRS);
-			useBlock(context, tower.position(LEVER));
-			context.waitFor(mc -> mc.level.getBlockState(tower.position(PORT)).is(Blocks.REDSTONE_BLOCK), 100);
-			context.waitTicks(45);
-			walk(context, tower, GALLERY);
-			openReward(context, tower);
-		}
+		if (!lead) context.waitTicks(60);
+		walk(context, tower, List.of(at(50, 71, 38), APPROACH));
+		walk(context, tower, STAIRS);
+		if (lead) useBlock(context, tower.position(LEVER));
+		context.waitFor(mc -> mc.level.getBlockState(tower.position(PORT)).is(Blocks.REDSTONE_BLOCK), 180);
+		context.waitTicks(45);
+		walk(context, tower, GALLERY);
+		if (context.computeOnClient(mc -> mc.player.getInventory()
+				.contains(stack -> ShrineRewardChecks.isKey(stack, tower.master())))) openReward(context, tower);
+		ShrineRewardChecks.awaitOpen(context, tower.position(CHEST));
 		context.runOnClient(mc -> {
 			mc.level.disconnect(Component.empty());
 			mc.disconnectWithSavingScreen();
@@ -332,7 +333,7 @@ public final class TowerSpiritClientGameTest implements FabricClientGameTest {
 		check(!level.getBlockState(stone).is(ShrineTrials.STARTER), "Tower needs no trial button");
 		var chest = tower.position(CHEST);
 		var chestChunk = level.getChunk(chest.getX() >> 4, chest.getZ() >> 4);
-		check(chestChunk.getBlockState(chest).is(Blocks.CHEST), "Natural tower has its authored reward chest at " + chest
+		check(chestChunk.getBlockState(chest).is(ShrineVault.BLOCK), "Natural tower has its authored vault at " + chest
 			+ ", found " + chestChunk.getBlockState(chest));
 		check(ShrineMasters.select(level, stone, tower.position(BOSS)).id().equals(tower.master()), "Tower matches expected seed assignment");
 	}
@@ -373,23 +374,7 @@ public final class TowerSpiritClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void openReward(ClientGameTestContext context, Tower tower) {
-		useBlock(context, tower.position(CHEST));
-		context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 60);
-		context.takeScreenshot(tower.id() + "_imprint");
-		context.runOnClient(mc -> {
-			var menu = ((ContainerScreen) mc.gui.screen()).getMenu();
-			var slots = menu.slots.stream().limit(27)
-				.filter(slot -> tower.master().equals(slot.getItem().get(MasterImprint.MASTER))).toList();
-			check(slots.size() == 1 && slots.getFirst().getItem().getCount() == 1, "Chest holds exactly one matching imprint");
-			mc.gameMode.handleContainerInput(menu.containerId, slots.getFirst().index, 0, ContainerInput.QUICK_MOVE, mc.player);
-		});
-		context.waitFor(mc -> mc.player.getInventory().contains(stack -> tower.master().equals(stack.get(MasterImprint.MASTER))), 80);
-		context.getInput().pressKey(options -> options.keyInventory);
-		useBlock(context, tower.position(CHEST));
-		context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 60);
-		check(context.computeOnClient(mc -> ((ContainerScreen) mc.gui.screen()).getMenu().slots.stream().limit(27)
-			.noneMatch(slot -> slot.hasItem())), "Reopening an emptied chest does not issue another imprint");
-		context.getInput().pressKey(options -> options.keyInventory);
+		ShrineRewardChecks.collect(context, tower.position(CHEST), tower.master(), tower.id());
 	}
 
 	private static void useBlock(ClientGameTestContext context, BlockPos position) {

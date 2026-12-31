@@ -20,7 +20,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
@@ -31,7 +30,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -115,7 +113,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			fightUntil(context, true, false);
 			Veldar.LOGGER.info("Solo diamond-armor iron-sword victory after {} game ticks", gameTime(context) - fightStarted);
 			checkVictory(world);
-			rewardAndExit(context, true);
+			rewardAndExit(context, true, true);
 			verifyForgeInput(world);
 		}
 		try (var world = save.open()) {
@@ -123,9 +121,10 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			world.getServer().runOnServer(server -> {
 				var player = world.getConnection().getServerPlayer();
 				check(ShrineTrials.completed(player.level(), STONE), "victory survives a full restart");
-				check(player.level().getEntities(DryWindSpirit.TYPE, DryWindSpirit::isAlive).isEmpty(),
-					"the conquered shrine does not respawn");
+				player.level().getChunk(CHEST);
+				ShrineRewardChecks.assertSpent(player, CHEST, Veldar.id("dry_wind"));
 			});
+			assertNoSpiritOnApproach(context, world);
 		}
 		String fixtures = System.getenv("VELDAR_093_LEGACY_FIXTURES");
 		if (fixtures != null) verifyLegacyFixtures(context, Path.of(fixtures));
@@ -142,7 +141,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 65);
 			fight(context, false, false);
 			checkVictory(world);
-			rewardAndExit(context, true);
+			rewardAndExit(context, true, true);
 			verifyForgeInput(world);
 		}
 		Veldar.LOGGER.info("Verified the route and imprint on a copy of the 0.9.3 release arena");
@@ -177,6 +176,14 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			var migrated = snapshot(world);
 			check(migrated.boss().equals(oldId) && Math.abs(migrated.health() - 29F * DryWindSpirit.BOSS_MAX_HEALTH / 42) < .01F,
 				"an active 0.9.2 boss keeps its UUID and health percentage");
+			var master = context.computeOnClient(mc -> spirit(mc.level.entitiesForRendering()).masterId());
+			moveToLegacyGallery(world);
+			context.waitFor(mc -> mc.level.getBlockState(CHEST).is(ShrineVault.BLOCK), 120);
+			world.getServer().runOnServer(server -> {
+				var level = world.getConnection().getServerPlayer().level();
+				var vault = (ShrineVault.Vault) level.getBlockEntity(CHEST);
+				check(vault != null && master.equals(vault.master()), "the migrated vault matches the already active master");
+			});
 		}
 		TestWorldSave completed = loadFixture(context, fixtures.resolve("Legacy-Completed"));
 		try (var world = completed.open()) {
@@ -187,14 +194,38 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 				var site = new ShrineTrialData.Site(level, STONE);
 				check(ShrineTrialData.get(level).imprint(site).orElseThrow().equals(Veldar.id("starfall")),
 					"the completed 0.9.2 arena preserves its original Starfall reward");
-				var chest = (ChestBlockEntity) level.getBlockEntity(CHEST);
-				ShrineTrials.open(player, chest);
-				check(chest.isEmpty(), "a claimed 0.9.2 chest cannot supply another reward");
-				check(level.getEntities(DryWindSpirit.TYPE, DryWindSpirit::isAlive).isEmpty(),
-					"the completed 0.9.2 site stays conquered");
 			});
+			assertNoSpiritOnApproach(context, world);
+			moveToLegacyGallery(world);
+			context.waitFor(mc -> mc.level.getBlockState(CHEST).is(ShrineVault.BLOCK), 120);
+			world.getServer().runOnServer(server ->
+				ShrineRewardChecks.assertSpent(world.getConnection().getServerPlayer(), CHEST, Veldar.id("starfall")));
 		}
 		Veldar.LOGGER.info("Verified untouched, active and completed 0.9.2 world copies");
+	}
+
+	private static void assertNoSpiritOnApproach(ClientGameTestContext context, TestSingleplayerContext world) {
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			var approach = Vec3.atBottomCenterOf(ACTIVATION);
+			player.teleportTo(player.level(), approach.x, approach.y, approach.z, Set.of(), 90, 0, true);
+		});
+		world.getConnection().waitForChunksDownload();
+		context.waitTicks(60);
+		world.getServer().runOnServer(server -> {
+			var level = world.getConnection().getServerPlayer().level();
+			check(level.getEntities(DryWindSpirit.TYPE, DryWindSpirit::isAlive).stream()
+				.noneMatch(spirit -> spirit.distanceToSqr(Vec3.atCenterOf(ACTIVATION)) < 28 * 28),
+				"the conquered shrine does not reawaken on approach");
+		});
+	}
+
+	private static void moveToLegacyGallery(TestSingleplayerContext world) {
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			var gallery = Vec3.atBottomCenterOf(GALLERY.getLast());
+			player.teleportTo(player.level(), gallery.x, gallery.y, gallery.z, Set.of(), 0, 0, true);
+		});
 	}
 
 	private static TestWorldSave loadFixture(ClientGameTestContext context, Path source) {
@@ -235,7 +266,9 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		Veldar.LOGGER.info("Pair iron-equipment victory after {} game ticks", gameTime(context) - fightStarted);
 		check(context.computeOnClient(mc -> mc.player.isAlive()), "the iron-equipped partner survives");
 		if (!host) context.waitTicks(80);
-		rewardAndExit(context, host);
+		var earnedKey = context.computeOnClient(mc -> mc.player.getInventory()
+			.contains(stack -> ShrineRewardChecks.isKey(stack, Veldar.id("dry_wind"))));
+		rewardAndExit(context, host, earnedKey);
 		context.runOnClient(mc -> {
 			mc.level.disconnect(Component.empty());
 			mc.disconnectWithSavingScreen();
@@ -244,9 +277,9 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		context.setScreen(TitleScreen::new);
 	}
 
-	private static void rewardAndExit(ClientGameTestContext context, boolean collectsReward) {
+	private static void rewardAndExit(ClientGameTestContext context, boolean opensGate, boolean collectsReward) {
 		walk(context, List.of(APPROACH.getLast()));
-		if (collectsReward) {
+		if (opensGate) {
 			walk(context, DESCENT);
 			context.getInput().lookAt(LEVER);
 			context.takeScreenshot("094_route_shutter");
@@ -257,31 +290,14 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		}
 		context.waitFor(mc -> mc.level.getBlockState(LEVER).getOptionalValue(
 			net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED).orElse(false), 320);
-		if (!collectsReward) walk(context, DESCENT.subList(DESCENT.size() - 2, DESCENT.size()));
+		if (!opensGate) walk(context, DESCENT.subList(DESCENT.size() - 2, DESCENT.size()));
 		context.waitFor(mc -> mc.level.getBlockState(arena(126, 18, 33)).is(Blocks.REDSTONE_BLOCK), 80);
 		context.waitTicks(45);
 		walk(context, GALLERY);
 		context.getInput().lookAt(CHEST);
 		context.takeScreenshot("094_route_reward_room");
-		if (collectsReward) {
-			useBlock(context, CHEST);
-			context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 60);
-			var slots = context.computeOnClient(mc -> {
-				var screen = (ContainerScreen) mc.gui.screen();
-				return screen.getMenu().slots.stream().limit(27)
-					.filter(slot -> slot.getItem().getCount() == 1
-						&& Veldar.id("dry_wind").equals(slot.getItem().get(MasterImprint.MASTER)))
-					.map(slot -> slot.index).toList();
-			});
-			check(slots.size() == 1, "the opened chest holds one Dry Wind imprint");
-			context.takeScreenshot("094_route_imprint");
-			context.runOnClient(mc -> {
-				var menu = ((ContainerScreen) mc.gui.screen()).getMenu();
-				mc.gameMode.handleContainerInput(menu.containerId, slots.getFirst(), 0, ContainerInput.QUICK_MOVE, mc.player);
-			});
-			context.waitFor(mc -> mc.player.getInventory().contains(stack -> MasterImprint.master(stack).isPresent()), 60);
-			context.getInput().pressKey(options -> options.keyInventory);
-		}
+		if (collectsReward) ShrineRewardChecks.collect(context, CHEST, Veldar.id("dry_wind"), "0910_dry_wind");
+		ShrineRewardChecks.awaitOpen(context, CHEST);
 		var returnRoute = new ArrayList<BlockPos>();
 		returnRoute.addAll(APPROACH);
 		returnRoute.addAll(DESCENT);
@@ -317,7 +333,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(),
 			"setworldspawn " + start.getX() + " " + y + " " + start.getZ() + " 90 0");
 		check(!level.getBlockState(STONE).is(ShrineTrials.STARTER), "the new structure has no trial button");
-		check(level.getBlockState(CHEST).is(Blocks.CHEST), "the seed naturally generates the reward chest");
+		check(level.getBlockState(CHEST).is(ShrineVault.BLOCK), "the seed naturally generates the reward vault");
 	}
 
 	static void equip(ServerPlayer player) {
@@ -373,7 +389,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		world.getServer().runOnServer(server -> {
 			var player = world.getConnection().getServerPlayer();
 			var imprint = player.getInventory().getNonEquipmentItems().stream()
-				.filter(stack -> Veldar.id("dry_wind").equals(stack.get(MasterImprint.MASTER))).findFirst().orElseThrow();
+				.filter(stack -> ShrineRewardChecks.isImprint(stack, Veldar.id("dry_wind"))).findFirst().orElseThrow();
 			var input = CraftingInput.of(2, 2, List.of(imprint, new ItemStack(Items.NETHERITE_INGOT),
 				new ItemStack(Items.NETHERITE_INGOT), ItemStack.EMPTY));
 			var mold = server.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, player.level())

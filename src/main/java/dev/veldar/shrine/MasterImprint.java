@@ -19,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 
-/** Stable key shared by the shrine reward and the forge recipe. */
+/** The named imprint used by the forge recipe. Its master component also identifies keys and forge parts. */
 public final class MasterImprint extends Item {
 	private static final Identifier ID = Veldar.id("master_imprint");
 	public static final DataComponentType<Identifier> MASTER = Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE,

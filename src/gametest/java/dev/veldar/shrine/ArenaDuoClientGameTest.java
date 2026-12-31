@@ -11,7 +11,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
-import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
@@ -19,12 +18,10 @@ import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -138,6 +135,13 @@ public final class ArenaDuoClientGameTest implements FabricClientGameTest {
 				world.getServer().runOnServer(server -> {
 					var level = world.getConnection().getServerPlayer().level();
 					check(ShrineTrials.completed(level, arena.starter()), "victory is stored for " + master);
+					var player = world.getConnection().getServerPlayer();
+					check(player.getInventory().countItem(MasterKey.ITEM) + partner.player().getInventory().countItem(MasterKey.ITEM) == 1,
+						"the pair shares exactly one key");
+					if (partner.player().getInventory().countItem(MasterKey.ITEM) == 1) {
+						check(player.getInventory().add(ShrineRewardChecks.takeKey(partner.player(), master.id())),
+							"the partner can hand the key to the client for the descent");
+					}
 				});
 			} finally {
 				world.getServer().runOnServer(server -> partner.leave());
@@ -217,20 +221,7 @@ public final class ArenaDuoClientGameTest implements FabricClientGameTest {
 		context.waitTicks(45);
 		DryWindClientGameTest.walk(context, List.of(arena.at(130, 20, 43), arena.at(41, 3, 43), arena.at(41, 3, 57),
 			arena.at(17, 3, 57), arena.at(17, 3, 44)));
-		DryWindClientGameTest.useBlock(context, arena.at(15, 3, 43));
-		context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 80);
-		context.waitFor(mc -> ((ContainerScreen) mc.gui.screen()).getMenu().slots.stream()
-			.limit(27).anyMatch(slot -> master.id().equals(slot.getItem().get(MasterImprint.MASTER))), 80);
-		context.takeScreenshot(frame + "_imprint");
-		context.runOnClient(mc -> {
-			var menu = ((ContainerScreen) mc.gui.screen()).getMenu();
-			var items = menu.slots.stream().limit(27).filter(slot -> !slot.getItem().isEmpty()).toList();
-			check(items.size() == 1 && items.getFirst().getItem().getCount() == 1, "the chest holds exactly one imprint");
-			mc.gameMode.handleContainerInput(menu.containerId, items.getFirst().index, 0, ContainerInput.QUICK_MOVE, mc.player);
-		});
-		context.waitFor(mc -> ((ContainerScreen) mc.gui.screen()).getMenu().slots.stream()
-			.limit(27).allMatch(slot -> slot.getItem().isEmpty()), 60);
-		context.getInput().pressKey(options -> options.keyInventory);
+		ShrineRewardChecks.collect(context, arena.at(15, 3, 43), master.id(), frame);
 	}
 
 	private static void verifyClaimPersists(TestSingleplayerContext world, Arena arena, ShrineMasters master) {
@@ -240,9 +231,7 @@ public final class ArenaDuoClientGameTest implements FabricClientGameTest {
 			var reward = arena.at(15, 3, 43);
 			var chunk = ChunkPos.containing(reward);
 			level.getChunk(chunk.x(), chunk.z());
-			var chest = (ChestBlockEntity) level.getBlockEntity(reward);
-			ShrineTrials.open(player, chest);
-			check(chest.isEmpty(), "reopened " + master + " chest stays empty");
+			ShrineRewardChecks.assertSpent(player, reward, master.id());
 			int retainedImprints = player.getInventory().getNonEquipmentItems().stream()
 				.filter(stack -> MasterImprint.master(stack).filter(definition -> master.id().equals(definition.id())).isPresent())
 				.mapToInt(stack -> stack.getCount()).sum();
@@ -283,7 +272,7 @@ public final class ArenaDuoClientGameTest implements FabricClientGameTest {
 		var reward = arena.at(15, 3, 43);
 		var rewardChunk = ChunkPos.containing(reward);
 		level.getChunk(rewardChunk.x(), rewardChunk.z());
-		check(level.getBlockState(reward).is(Blocks.CHEST), "the authored arena has its reward chest");
+		check(level.getBlockState(reward).is(ShrineVault.BLOCK), "the authored arena has its vault");
 	}
 
 	private static DryWindSpirit boss(ServerLevel level, Arena arena) {

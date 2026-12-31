@@ -26,7 +26,9 @@ import dev.veldar.mana.ManaService;
 import dev.veldar.rite.crucible.CrucibleRiteService;
 import dev.veldar.rite.crucible.SmallCrucibleRites;
 import dev.veldar.ritual.Rituals;
+import dev.veldar.shrine.DryWindSpirit;
 import dev.veldar.shrine.MasterImprint;
+import dev.veldar.shrine.ShrineTrials;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -48,7 +50,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class MasterForgeGameTest {
@@ -59,13 +63,43 @@ public final class MasterForgeGameTest {
 	private static final int OUTPUT = 4;
 	private static final Identifier MASTER = Veldar.id("dry_wind");
 
-	@GameTest(maxTicks = 1050, environment = "veldar-test:master_forge")
+	@GameTest(maxTicks = 1120, environment = "veldar-test:master_forge")
 	public void castsTwiceAndJoinsChargedOpalInSurvival(GameTestHelper helper) {
 		var owner = TestUtil.connect(helper);
 		var other = TestUtil.connect(helper);
 		var player = owner.player();
 		prepare(helper, player);
 		prepare(helper, other.player());
+		var level = helper.getLevel();
+		var arena = CENTER.north(2);
+		var vault = CENTER.west(2);
+		helper.setBlock(arena.below(), Blocks.STONE);
+		var spawn = helper.absolutePos(arena);
+		ShrineTrials.placeDemoSite(level, spawn, spawn, helper.absolutePos(vault), MASTER);
+		helper.runAfterDelay(25, () -> {
+			var spirit = level.getEntitiesOfClass(DryWindSpirit.class, new AABB(spawn).inflate(3), DryWindSpirit::isAlive)
+				.stream().findFirst().orElseThrow();
+			spirit.setHealth(1);
+			helper.assertTrue(spirit.hurtServer(level, level.damageSources().playerAttack(player), 12)
+				&& !spirit.isAlive(), "the smith earns the key by defeating the shrine spirit");
+			var key = player.getInventory().getNonEquipmentItems().stream()
+				.filter(stack -> !stack.is(MasterImprint.ITEM) && MASTER.equals(stack.get(MasterImprint.MASTER)))
+				.findFirst().orElseThrow();
+			var ingot = new ItemStack(Items.NETHERITE_INGOT);
+			helper.assertTrue(craft(helper, 2, 2, key, ingot, ingot, ItemStack.EMPTY).isEmpty(), "a key cannot replace an imprint");
+			var inventory = player.getInventory();
+			int keySlot = inventory.findSlotMatchingItem(key);
+			player.setItemInHand(InteractionHand.MAIN_HAND, inventory.removeItem(keySlot, 1));
+			helper.assertTrue(CrucibleTestUtil.click(helper, player, vault).consumesAction(), "the earned key opens the vault");
+			var imprint = player.getMainHandItem();
+			helper.assertTrue(imprint.is(MasterImprint.ITEM) && imprint.getCount() == 1, "the vault gives one imprint");
+			player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+			castAndAssemble(helper, owner, other, imprint);
+		});
+	}
+
+	private static void castAndAssemble(GameTestHelper helper, TestUtil.Connected owner, TestUtil.Connected other, ItemStack earnedImprint) {
+		var player = owner.player();
 		var regs = TestUtil.regs(helper);
 		var ops = regs.createSerializationContext(NbtOps.INSTANCE);
 		ItemStack legacy = new ItemStack(MasterImprint.ITEM);
@@ -78,14 +112,16 @@ public final class MasterForgeGameTest {
 		ItemStack unsupported = imprint.copy();
 		unsupported.set(MasterImprint.MASTER, Veldar.id("iron_heart"));
 		helper.assertTrue(craft(helper, 2, 2, unsupported, ingot, ingot, ItemStack.EMPTY).isEmpty(), "other imprints stay intact");
-		ItemStack mold = craft(helper, 2, 2, imprint, ingot, ingot, ItemStack.EMPTY);
+		ItemStack mold = craft(helper, 2, 2, earnedImprint, ingot, ingot, ItemStack.EMPTY);
+		helper.assertTrue(ItemStack.matches(mold, craft(helper, 2, 2, imprint, ingot, ingot, ItemStack.EMPTY)),
+			"an old imprint yields the same mold as the earned one");
 		helper.assertTrue(mold.is(VeldarItems.MASTER_MOLD) && MASTER.equals(mold.get(MasterImprint.MASTER)), "mold copies the imprint ID");
 
 		helper.setBlock(FOUNDRY, VeldarBlocks.SMALL_FOUNDRY);
 		var foundry = helper.getBlockEntity(FOUNDRY, FoundryBlockEntity.class);
 		var creativeMold = creativeItems(helper).stream().filter(stack -> stack.is(VeldarItems.MASTER_MOLD)).findFirst().orElseThrow();
 		helper.assertTrue(ItemStack.matches(mold, creativeMold), "the creative mold has exactly the crafted components");
-		foundry.setItem(2, creativeMold);
+		foundry.setItem(2, mold);
 		foundry.setItem(0, new ItemStack(VeldarItems.VELADIUM_INGOT, 2));
 		foundry.setItem(FUEL, new ItemStack(Items.COAL));
 		foundry.setItem(OUTPUT, new ItemStack(Items.STONE));

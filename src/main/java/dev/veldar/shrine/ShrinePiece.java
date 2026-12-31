@@ -88,16 +88,19 @@ final class ShrinePiece extends TemplateStructurePiece {
 		}
 		template.placeInWorld(level, templatePosition, reference, placement, random, UPDATE_FLAGS);
 		if (writable.isInside(links.starter()) && getBoundingBox().isInside(links.starter())) {
-			var master = ShrineMasters.select(level.getLevel(), links.starter(), links.boss());
-			ShrineTrials.linkSite(level.getChunk(links.starter()), links.starter(), links.boss(), links.reward(), master.id());
+			ShrineTrials.linkSite(level.getChunk(links.starter()), links.starter(), links.boss(), links.reward(), master(level));
 		}
 		if (writable.isInside(links.reward()) && getBoundingBox().isInside(links.reward())) {
-			ShrineTrials.linkReward(level.getBlockEntity(links.reward()), links.starter());
+			ShrineVault.place(level, links.reward(), master(level), false);
 		}
 		BlockPos controller = links.port().below();
 		if (writable.isInside(controller) && getBoundingBox().isInside(controller)) {
 			ShrineShutter.place(level, controller, links);
 		}
+	}
+
+	private Identifier master(WorldGenLevel level) {
+		return ShrineMasters.select(level.getLevel(), links.starter(), links.boss()).id();
 	}
 
 	private void blendColumn(WorldGenLevel level, ChunkGenerator generator, BlockPos mark, int distance) {

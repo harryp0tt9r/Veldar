@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "veldar:block/shrine_vault_end",
+    "side": "veldar:block/shrine_vault"
+  }
+}

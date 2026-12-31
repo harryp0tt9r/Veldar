@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "open=true": {
+      "model": "veldar:block/shrine_vault_open"
+    },
+    "open=false": {
+      "model": "veldar:block/shrine_vault"
+    }
+  }
+}

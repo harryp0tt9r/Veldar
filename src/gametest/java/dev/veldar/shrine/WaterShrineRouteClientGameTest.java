@@ -7,17 +7,13 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
-import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
@@ -72,6 +68,7 @@ public final class WaterShrineRouteClientGameTest implements FabricClientGameTes
 			world.getConnection().waitForChunksRender();
 			context.getInput().lookAt(site.world(ENTRANCE.south(6)));
 			context.takeScreenshot(site.frame("entrance"));
+			verifyShutterBeforeVictory(context, world, site);
 			world.getServer().runOnServer(server -> move(world.getConnection().getServerPlayer(), site, ARENA.south(5)));
 			captureWindup(context, site, false, "arena");
 			world.getServer().runOnServer(server -> {
@@ -95,15 +92,28 @@ public final class WaterShrineRouteClientGameTest implements FabricClientGameTes
 			world.getServer().runOnServer(server -> {
 				var player = world.getConnection().getServerPlayer();
 				require(ShrineTrials.completed(player.level(), site.world(STARTER)), "victory survives restart at " + site.name());
-				var chest = (ChestBlockEntity) player.level().getBlockEntity(site.world(REWARD));
-				require(chest != null && chest.isEmpty(), "looted natural chest stays empty");
-				ShrineTrials.open(player, chest);
-				require(chest.isEmpty(), "opening the natural chest after restart supplies no duplicate");
+				ShrineRewardChecks.assertSpent(player, site.world(REWARD), site.master().id());
 				move(player, site, ARENA.south(5));
 			});
 			context.waitTicks(60);
 			require(context.computeOnClient(mc -> spirit(mc.level.entitiesForRendering(), site) == null), "the spirit stays defeated");
 		}
+	}
+
+	private static void verifyShutterBeforeVictory(ClientGameTestContext context, TestSingleplayerContext world, Site site) {
+		world.getServer().runOnServer(server -> move(world.getConnection().getServerPlayer(), site, GALLERY.getFirst()));
+		world.getConnection().waitForChunksDownload();
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			require(ShrineRewardChecks.interact(player, site.world(LEVER)).consumesAction(), "the authored lever can be toggled");
+		});
+		context.waitFor(mc -> mc.level.getBlockState(site.world(PORT)).is(Blocks.REDSTONE_BLOCK), 100);
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			require(!ShrineTrials.completed(player.level(), site.world(STARTER)), "the shutter opens before local victory");
+			require(ShrineRewardChecks.interact(player, site.world(LEVER)).consumesAction(), "the lever can request closing");
+		});
+		context.waitFor(mc -> !mc.level.getBlockState(site.world(PORT)).is(Blocks.REDSTONE_BLOCK), 100);
 	}
 
 	private static void setup(ServerPlayer player, Site site) {
@@ -117,7 +127,7 @@ public final class WaterShrineRouteClientGameTest implements FabricClientGameTes
 			"setworldspawn " + entrance.getX() + " " + entrance.getY() + " " + entrance.getZ() + " " + site.yaw() + " 0");
 		move(player, site, ENTRANCE);
 		require(!level.getBlockState(site.world(STARTER)).is(ShrineTrials.STARTER), "the natural encounter has no trial button");
-		require(level.getBlockState(site.world(REWARD)).is(Blocks.CHEST), "the seed contains the natural reward chest");
+		require(level.getBlockState(site.world(REWARD)).is(ShrineVault.BLOCK), "the seed contains the natural vault");
 		require(ShrineMasters.select(level, site.world(STARTER), site.world(ARENA)) == site.master(), "the seed chooses " + site.name());
 	}
 
@@ -153,28 +163,7 @@ public final class WaterShrineRouteClientGameTest implements FabricClientGameTes
 	private static void collect(ClientGameTestContext context, Site site) {
 		context.getInput().lookAt(site.world(REWARD));
 		context.takeScreenshot(site.frame("gallery"));
-		DryWindClientGameTest.useBlock(context, site.world(REWARD));
-		context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 60);
-		var rewardSlot = context.computeOnClient(mc -> {
-			var screen = (ContainerScreen) mc.gui.screen();
-			var contents = screen.getMenu().slots.stream().limit(27).filter(slot -> slot.hasItem()).toList();
-			require(contents.size() == 1, "the natural chest contains exactly one stack");
-			var slot = contents.getFirst();
-			require(slot.getItem().getCount() == 1 && matches(slot.getItem(), site),
-				"the natural chest contains one imprint of " + site.name());
-			return slot.index;
-		});
-		context.takeScreenshot(site.frame("imprint"));
-		context.runOnClient(mc -> {
-			var menu = ((ContainerScreen) mc.gui.screen()).getMenu();
-			mc.gameMode.handleContainerInput(menu.containerId, rewardSlot, 0, ContainerInput.QUICK_MOVE, mc.player);
-		});
-		context.waitFor(mc -> mc.player.getInventory().contains(stack -> matches(stack, site)), 60);
-		context.getInput().pressKey(options -> options.keyInventory);
-	}
-
-	private static boolean matches(ItemStack stack, Site site) {
-		return stack.is(MasterImprint.ITEM) && site.master().id().equals(stack.get(MasterImprint.MASTER));
+		ShrineRewardChecks.collect(context, site.world(REWARD), site.master().id(), site.frame("reward"));
 	}
 
 	private static void move(ServerPlayer player, Site site, BlockPos local) {

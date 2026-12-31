@@ -37,13 +37,14 @@ final class ShrineTrialData extends SavedData {
 		).apply(i, Attempt::new));
 	}
 
-	record Trial(Site site, BlockPos reward, Optional<Attempt> attempt, Optional<Identifier> imprint, Optional<Identifier> master) {
+	record Trial(Site site, BlockPos reward, Optional<Attempt> attempt, Optional<Identifier> imprint, Optional<Identifier> master, boolean keyAwarded) {
 		static final Codec<Trial> CODEC = RecordCodecBuilder.create(i -> i.group(
 			Site.CODEC.fieldOf("site").forGetter(Trial::site),
 			BlockPos.CODEC.fieldOf("reward").forGetter(Trial::reward),
 			Attempt.CODEC.optionalFieldOf("attempt").forGetter(Trial::attempt),
 			Identifier.CODEC.optionalFieldOf("imprint").forGetter(Trial::imprint),
-			Identifier.CODEC.optionalFieldOf("master").forGetter(Trial::master)
+			Identifier.CODEC.optionalFieldOf("master").forGetter(Trial::master),
+			Codec.BOOL.optionalFieldOf("key_awarded", false).forGetter(Trial::keyAwarded)
 		).apply(i, Trial::new));
 	}
 
@@ -68,7 +69,12 @@ final class ShrineTrialData extends SavedData {
 
 	Optional<Identifier> imprintAt(Site site, BlockPos reward) {
 		var trial = trials.get(site);
-		return trial != null && trial.reward().equals(reward) ? trial.imprint() : Optional.empty();
+		return trial != null && trial.reward().equals(reward) && !trial.keyAwarded() ? trial.imprint() : Optional.empty();
+	}
+
+	Optional<BlockPos> reward(Site site) {
+		var trial = trials.get(site);
+		return trial == null ? Optional.empty() : Optional.of(trial.reward());
 	}
 
 	Optional<Attempt> attempt(Site site) {
@@ -87,21 +93,21 @@ final class ShrineTrialData extends SavedData {
 
 	void started(Site site, BlockPos reward, UUID boss, long time, @Nullable Identifier master) {
 		if (imprint(site).isPresent()) return;
-		trials.put(site, new Trial(site, reward, Optional.of(new Attempt(boss, time)), Optional.empty(), Optional.ofNullable(master)));
+		trials.put(site, new Trial(site, reward, Optional.of(new Attempt(boss, time)), Optional.empty(), Optional.ofNullable(master), false));
 		setDirty();
 	}
 
 	void bindMaster(Site site, Identifier master) {
 		var trial = trials.get(site);
 		if (trial == null || trial.master().isPresent() || trial.imprint().isPresent()) return;
-		trials.put(site, new Trial(site, trial.reward(), trial.attempt(), trial.imprint(), Optional.of(master)));
+		trials.put(site, new Trial(site, trial.reward(), trial.attempt(), trial.imprint(), Optional.of(master), trial.keyAwarded()));
 		setDirty();
 	}
 
-	boolean resolves(Site site, UUID boss, @Nullable Identifier imprint) {
+	boolean resolves(Site site, UUID boss, @Nullable Identifier imprint, boolean keyAwarded) {
 		if (attempt(site).filter(attempt -> attempt.boss().equals(boss)).isEmpty()) return false;
 		var trial = trials.get(site);
-		trials.put(site, new Trial(site, trial.reward(), Optional.empty(), Optional.ofNullable(imprint), trial.master()));
+		trials.put(site, new Trial(site, trial.reward(), Optional.empty(), Optional.ofNullable(imprint), trial.master(), keyAwarded));
 		setDirty();
 		return true;
 	}

@@ -20,6 +20,7 @@ import dev.veldar.shrine.ShrineTrialData.Site;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -35,6 +36,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
@@ -59,6 +61,7 @@ public final class ShrineTrials {
 	private static final Identifier STARTER_ID = Veldar.id("shrine_starter");
 	private static final Identifier STARTED = Veldar.id("shrine_started");
 	private static final Identifier REWARD = Veldar.id("shrine_reward");
+	private static final Identifier KEY = Veldar.id("shrine_key");
 	private static final Identifier WAIT = Veldar.id("shrine_wait");
 	private static final int RESET_TICKS = 160;
 	private static final int LOAD_GRACE_TICKS = 40;
@@ -104,6 +107,7 @@ public final class ShrineTrials {
 	private static final AttachmentType<RewardChest> CHEST = persistent("shrine_reward_chest", RewardChest.CODEC);
 	static final AttachmentType<BossLink> BOSS = persistent("shrine_boss", BossLink.CODEC);
 	private static final AttachmentType<List<SiteLayout>> SITES = persistent("shrine_sites", SiteLayout.CODEC.listOf());
+	private static final Map<ServerLevel, Set<BlockPos>> LEGACY_REWARDS = new HashMap<>();
 	private static final Map<ServerLevel, Map<Mob, Encounter>> BOSSES = new HashMap<>();
 	private static final Map<ServerLevel, Map<BlockPos, Long>> MISSING = new HashMap<>();
 
@@ -133,6 +137,8 @@ public final class ShrineTrials {
 
 	public static void init() {
 		MasterImprint.init();
+		MasterKey.init();
+		ShrineVault.init();
 		DryWindSpirit.init();
 		ServerLivingEntityEvents.AFTER_DEATH.register(ShrineTrials::onDeath);
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register(ShrineTrials::allowDamage);
@@ -147,16 +153,29 @@ public final class ShrineTrials {
 			var encounter = tracked == null ? null : tracked.remove(entity);
 			if (encounter != null) encounter.bar.removeAllPlayers();
 		});
+		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
+			if (generated) return;
+			for (var pos : chunk.getBlockEntitiesPos()) {
+				if (chunk.getBlockState(pos).is(Blocks.CHEST)
+						&& chunk.getBlockEntity(pos) instanceof ChestBlockEntity chest && chest.hasAttached(CHEST)) {
+					LEGACY_REWARDS.computeIfAbsent(level, ignored -> new HashSet<>()).add(pos.immutable());
+				}
+			}
+		});
 		ServerTickEvents.END_LEVEL_TICK.register(ShrineTrials::tick);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			BOSSES.keySet().removeIf(level -> level.getServer() == server);
 			MISSING.keySet().removeIf(level -> level.getServer() == server);
+			LEGACY_REWARDS.keySet().removeIf(level -> level.getServer() == server);
 		});
 		UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
 			if (!(player instanceof ServerPlayer serverPlayer) || !canFight(serverPlayer) || hand != InteractionHand.MAIN_HAND) {
 				return InteractionResult.PASS;
 			}
-			if (level.getBlockEntity(hit.getBlockPos()) instanceof ChestBlockEntity chest) return open(serverPlayer, chest);
+			if (level.getBlockEntity(hit.getBlockPos()) instanceof ChestBlockEntity chest) {
+				if (migrateReward(serverPlayer.level(), chest)) return ShrineVault.redeem(serverPlayer, hit.getBlockPos(), hand);
+				return open(serverPlayer, chest);
+			}
 			return InteractionResult.PASS;
 		});
 		PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> {
@@ -165,6 +184,7 @@ public final class ShrineTrials {
 	}
 
 	public static boolean protectReward(BlockEntity blockEntity) {
+		if (blockEntity instanceof ShrineVault.Vault) return true;
 		var reward = blockEntity == null ? null : blockEntity.getAttached(CHEST);
 		return reward != null && !reward.supplied();
 	}
@@ -176,7 +196,7 @@ public final class ShrineTrials {
 		anchor.setChanged();
 	}
 
-	/** Link the authored, ordinary single chest in its own chunk, which may be far from the starter. */
+	/** Link a chest using the legacy reward format. */
 	public static void linkReward(BlockEntity chest, BlockPos starter) {
 		if (!(chest instanceof ChestBlockEntity)) throw new IllegalArgumentException("Expected shrine chest");
 		if (chest.hasAttached(CHEST)) return;
@@ -200,7 +220,7 @@ public final class ShrineTrials {
 	/** Installs a fixed encounter without placing a block at the site position. */
 	public static void placeDemoSite(ServerLevel level, BlockPos site, BlockPos arena, BlockPos reward, Identifier master) {
 		ShrineMasters.byId(master);
-		linkReward(level.getBlockEntity(reward), site);
+		ShrineVault.place(level, reward, master, false);
 		linkSite(level.getChunk(site), site, arena, reward, master);
 	}
 
@@ -244,13 +264,51 @@ public final class ShrineTrials {
 			}
 			if (now - missing.computeIfAbsent(site.starter(), ignored -> now) < LOAD_GRACE_TICKS) return;
 		}
-		var master = data.master(site).or(() -> placement.master()).orElseGet(() -> attempt.isPresent()
-			? ShrineMasters.legacy(level, site.starter()).id()
-			: ShrineMasters.select(level, site.starter(), layout.arena()).id());
+		var master = siteMaster(level, site, placement);
 		var spirit = createSpirit(level, new BossLink(site, layout.arena(), master), attempt.map(ShrineTrialData.Attempt::boss).orElse(null));
 		if (spirit == null || !level.noCollision(spirit) || !level.addFreshEntity(spirit)) return;
 		data.started(site, layout.reward(), spirit.getUUID(), now, master);
+		migrateLoadedReward(level, layout.reward());
 		missing.remove(site.starter());
+	}
+
+	private static Identifier siteMaster(ServerLevel level, Site site, SiteLayout placement) {
+		var data = ShrineTrialData.get(level);
+		return data.master(site).or(() -> placement.master()).orElseGet(() -> data.attempt(site).isPresent()
+			? ShrineMasters.legacy(level, site.starter()).id()
+			: ShrineMasters.select(level, site.starter(), placement.layout().arena()).id());
+	}
+
+	private static void migrateLoadedReward(ServerLevel level, BlockPos pos) {
+		if (level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof ChestBlockEntity chest) migrateReward(level, chest);
+	}
+
+	private static boolean migrateReward(ServerLevel level, ChestBlockEntity chest) {
+		var reward = chest.getAttached(CHEST);
+		if (reward == null || !chest.isEmpty()) return false;
+		var pos = chest.getBlockPos();
+		var site = new Site(level, reward.starter());
+		var data = ShrineTrialData.get(level);
+		var oldImprint = data.imprintAt(site, pos);
+		if (oldImprint.isPresent() && !reward.supplied()) return false;
+		var master = data.master(site).or(() -> oldImprint);
+		if (master.isEmpty()) {
+			// A pre-profile boss may carry its master only on the entity until it loads.
+			if (data.attempt(site).isPresent()) return false;
+			var chunk = level.getChunk(site.starter());
+			var layouts = chunk.getAttached(SITES);
+			SiteLayout placement = layouts == null ? null : layouts.stream()
+				.filter(layout -> layout.starter().equals(site.starter()) && layout.layout().reward().equals(pos))
+				.findFirst().orElse(null);
+			if (placement == null && chunk.getBlockEntity(site.starter()) instanceof ShrineStarter.Anchor anchor) {
+				var layout = anchor.getAttached(LAYOUT);
+				if (layout != null && layout.reward().equals(pos)) placement = new SiteLayout(site.starter(), layout, Optional.empty());
+			}
+			if (placement == null) return false;
+			master = Optional.of(siteMaster(level, site, placement));
+		}
+		ShrineVault.place(level, pos, master.get(), reward.supplied());
+		return level.getBlockState(pos).is(ShrineVault.BLOCK);
 	}
 
 	private static @Nullable DryWindSpirit createSpirit(ServerLevel level, BossLink link, @Nullable UUID uuid) {
@@ -298,6 +356,8 @@ public final class ShrineTrials {
 	}
 
 	private static void tick(ServerLevel level) {
+		var legacy = LEGACY_REWARDS.remove(level);
+		if (legacy != null) for (var pos : legacy) migrateLoadedReward(level, pos);
 		if (level.getGameTime() % 10 == 0) findNewSites(level);
 		var tracked = BOSSES.get(level);
 		if (tracked == null || tracked.isEmpty()) return;
@@ -334,6 +394,7 @@ public final class ShrineTrials {
 				if (!level.addFreshEntity(replacement)) return;
 			}
 			data.bindMaster(link.site(), link.master());
+			data.reward(link.site()).ifPresent(pos -> migrateLoadedReward(level, pos));
 			if (!(boss instanceof DryWindSpirit)) return;
 		}
 		if (!(boss instanceof DryWindSpirit spirit)) return;
@@ -426,9 +487,14 @@ public final class ShrineTrials {
 		if (link == null || !current(level, boss, link)) return;
 		var encounter = BOSSES.getOrDefault(level, Map.of()).get(boss);
 		if (encounter != null) encounter.bar.removeAllPlayers();
-		var imprint = creditedPlayer(boss, source, link) == null ? null : link.master();
-		if (ShrineTrialData.get(level).resolves(link.site(), boss.getUUID(), imprint) && imprint != null) {
-			for (var player : participants(level, link)) cue(player, REWARD);
+		var winner = creditedPlayer(boss, source, link);
+		var master = winner == null ? null : link.master();
+		var data = ShrineTrialData.get(level);
+		// An entity can die in its first loaded tick, before the legacy encounter tick binds its master.
+		data.bindMaster(link.site(), link.master());
+		if (data.resolves(link.site(), boss.getUUID(), master, winner != null) && winner != null) {
+			winner.getInventory().placeItemBackInInventory(MasterKey.create(link.master()), Prediction.SERVER_ONLY);
+			for (var player : participants(level, link)) cue(player, KEY);
 		}
 	}
 
@@ -437,20 +503,26 @@ public final class ShrineTrials {
 		if (reward == null || reward.supplied()) return InteractionResult.PASS;
 		var level = player.level();
 		var imprint = ShrineTrialData.get(level).imprintAt(new Site(level, reward.starter()), chest.getBlockPos());
-		if (imprint.isEmpty()) {
-			cue(player, WAIT);
-			return InteractionResult.FAIL;
-		}
+		if (imprint.isEmpty()) return InteractionResult.PASS;
 		for (int slot = 0; slot < chest.getContainerSize(); slot++) {
 			if (chest.getItem(slot).isEmpty()) {
 				// The receipt and item persist in the same chest NBT. Neither repeated opens nor a restart can refill it.
 				chest.setItem(slot, MasterImprint.create(imprint.get()));
 				chest.setAttached(CHEST, new RewardChest(reward.starter(), true));
 				chest.setChanged();
+				rewardCue(player);
 				break;
 			}
 		}
 		return InteractionResult.PASS;
+	}
+
+	static void rewardCue(ServerPlayer player) {
+		cue(player, REWARD);
+	}
+
+	static void waitCue(ServerPlayer player) {
+		cue(player, WAIT);
 	}
 
 	private static void cue(ServerPlayer player, Identifier icon) {

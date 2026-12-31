@@ -10,10 +10,8 @@ import java.util.UUID;
 
 import dev.veldar.master.Masters;
 import dev.veldar.test.TestUtil;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -23,6 +21,7 @@ import net.minecraft.network.protocol.game.ClientboundCooldownPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.BossEvent;
@@ -35,6 +34,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.entity.projectile.arrow.SpectralArrow;
@@ -46,9 +46,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class ShrineTrialGameTest {
@@ -56,7 +56,7 @@ public final class ShrineTrialGameTest {
 	private static final BlockPos SPAWN = new BlockPos(3, 1, 3);
 	private static final BlockPos REWARD = new BlockPos(3, 1, 1);
 
-	private record Scene(ChestBlockEntity chest, ShrineTrialData.Site site, BlockPos spawn) {
+	private record Scene(BlockPos reward, ShrineTrialData.Site site, BlockPos spawn) {
 	}
 
 	@GameTest(padding = 16, maxTicks = 80)
@@ -68,7 +68,7 @@ public final class ShrineTrialGameTest {
 		equip(second.player());
 		helper.runAfterDelay(12, () -> {
 			var level = helper.getLevel();
-			helper.assertValueEqual(interact(first.player(), scene.chest()), InteractionResult.FAIL, "early chest stays shut");
+			helper.assertValueEqual(interact(first.player(), scene.reward()), InteractionResult.PASS, "empty hand cannot open the vault");
 			var boss = boss(helper, scene);
 			helper.assertValueEqual(boss.getMaxHealth(), 300F, "Dry Wind has the same 300 health for two players");
 			helper.assertValueEqual(saved(helper).attempt(scene.site()).orElseThrow().boss(), boss.getUUID(), "active UUID survives serialization");
@@ -80,27 +80,88 @@ public final class ShrineTrialGameTest {
 			finishDefeat(helper, second.player(), loaded, () -> {
 				try {
 					helper.assertTrue(ShrineTrials.completed(level, scene.site().starter()), "player kill unlocks the shrine");
-					helper.assertValueEqual(interact(first.player(), scene.chest()), InteractionResult.PASS, "first player reaches vanilla chest");
-					helper.assertValueEqual(interact(second.player(), scene.chest()), InteractionResult.PASS, "second player reaches the same inventory");
-					helper.assertValueEqual(count(scene.chest()), 1, "two opens supply one imprint");
-					var stack = scene.chest().removeItem(0, 1);
-					helper.assertValueEqual(stack.get(MasterImprint.MASTER), loaded.masterId(), "the reward belongs to the defeated spirit");
-					helper.assertValueEqual(saved(helper).imprint(scene.site()).orElseThrow(), loaded.masterId(), "finished reward persists");
+					var master = loaded.masterId();
+					helper.assertValueEqual(first.player().getInventory().countItem(MasterKey.ITEM), 0, "partner gets no second key");
+					helper.assertValueEqual(second.player().getInventory().countItem(MasterKey.ITEM), 1, "winner gets the sole key");
+					var target = scene.reward().east(2);
+					var remoteSite = new ShrineTrialData.Site(level, target.east());
+					ShrineTrials.placeDemoSite(level, remoteSite.starter(), target.east(3), target, master);
+					var vault = (ShrineVault.Vault) level.getBlockEntity(target);
+					helper.assertValueEqual(vault.master(), master, "master is assigned before combat");
+					helper.assertTrue(saved(helper).attempt(remoteSite).isEmpty(), "the second shrine has not awakened");
+					var wrong = MasterKey.create(ShrineMasters.WINDFALL.id());
+					first.player().setItemInHand(InteractionHand.MAIN_HAND, wrong);
+					helper.assertValueEqual(interact(first.player(), target), InteractionResult.PASS, "wrong master is refused");
+					helper.assertTrue(ItemStack.matches(first.player().getMainHandItem(), wrong) && wrong.getCount() == 1,
+						"the wrong key survives");
+					var oldImprint = MasterImprint.create(master);
+					first.player().setItemInHand(InteractionHand.MAIN_HAND, oldImprint);
+					helper.assertValueEqual(interact(first.player(), target), InteractionResult.PASS, "even a matching imprint is refused");
+					helper.assertTrue(ItemStack.matches(first.player().getMainHandItem(), oldImprint) && oldImprint.getCount() == 1,
+						"the old imprint survives");
+					var key = ShrineRewardChecks.takeKey(second.player(), master);
+					first.player().setItemInHand(InteractionHand.MAIN_HAND, key);
+					helper.assertValueEqual(interact(first.player(), target), InteractionResult.SUCCESS, "another player can redeem at an unbeaten shrine");
+					helper.assertTrue(ShrineRewardChecks.isImprint(first.player().getMainHandItem(), master)
+						&& first.player().getMainHandItem().getCount() == 1 && key.isEmpty(), "one key becomes one imprint");
+					ShrineRewardChecks.assertSpent(second.player(), target, master);
+					helper.assertFalse(ShrineTrials.completed(level, remoteSite.starter()), "opening a vault does not finish its trial");
+					helper.assertFalse(level.getBlockState(scene.reward()).getValue(BlockStateProperties.OPEN), "the first vault stays closed");
+					helper.assertValueEqual(saved(helper).imprint(scene.site()).orElseThrow(), master, "finished reward persists");
 					helper.assertTrue(saved(helper).attempt(scene.site()).isEmpty(), "victory clears the active UUID");
 
-					var diskChest = scene.chest().saveWithFullMetadata(level.registryAccess());
-					var reloadedChest = (ChestBlockEntity) BlockEntity.loadStatic(scene.chest().getBlockPos(), scene.chest().getBlockState(),
-						diskChest, level.registryAccess());
-					helper.assertTrue(reloadedChest != null, "reward chest deserializes");
-					level.setBlockEntity(reloadedChest);
-					interact(second.player(), reloadedChest);
-					helper.assertValueEqual(count(reloadedChest), 0, "persisted chest receipt prevents a refill");
+					var state = level.getBlockState(target);
+					var diskVault = vault.saveWithFullMetadata(level.registryAccess());
+					var reloaded = (ShrineVault.Vault) BlockEntity.loadStatic(target, state, diskVault, level.registryAccess());
+					helper.assertTrue(reloaded != null && master.equals(reloaded.master()), "vault master survives serialization");
+					level.setBlockEntity(reloaded);
+					ShrineRewardChecks.assertSpent(second.player(), target, master);
 					helper.succeed();
 				} finally {
 					first.leave();
 					second.leave();
 				}
 			});
+		});
+	}
+
+	@GameTest(padding = 16)
+	public void fullInventoryDropsOneKeyAndRedeemsOneFromAStack(GameTestHelper helper) {
+		var scene = place(helper);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		var inventory = player.getInventory();
+		for (int slot = 0; slot < inventory.getNonEquipmentItems().size(); slot++) {
+			inventory.setItem(slot, new ItemStack(Items.STICK, 64));
+		}
+		helper.runAfterDelay(12, () -> {
+			try {
+				var level = helper.getLevel();
+				var spirit = boss(helper, scene);
+				var master = spirit.masterId();
+				spirit.setHealth(1);
+				spirit.hurtServer(level, level.damageSources().playerAttack(player), 12);
+				var nearby = player.getBoundingBox().inflate(2);
+				var dropped = level.getEntitiesOfClass(ItemEntity.class, nearby, item -> ShrineRewardChecks.isKey(item.getItem(), master));
+				helper.assertValueEqual(dropped.size(), 1, "one key entity drops beside the credited player");
+				var drop = dropped.getFirst();
+				helper.assertValueEqual(drop.getItem().getCount(), 1, "the overflow contains one key");
+				helper.assertValueEqual(inventory.countItem(MasterKey.ITEM), 0, "overflow does not duplicate the key in inventory");
+				var keys = drop.getItem().copyWithCount(2);
+				drop.discard();
+				player.setItemInHand(InteractionHand.MAIN_HAND, keys);
+				helper.assertValueEqual(interact(player, scene.reward()), InteractionResult.SUCCESS, "a stack can open a matching vault");
+				helper.assertTrue(ShrineRewardChecks.isKey(player.getMainHandItem(), master) && keys.getCount() == 1,
+					"the opened vault consumes only one key from the stack");
+				var imprints = level.getEntitiesOfClass(ItemEntity.class, nearby, item -> ShrineRewardChecks.isImprint(item.getItem(), master));
+				helper.assertValueEqual(imprints.stream().mapToInt(item -> item.getItem().getCount()).sum(), 1,
+					"with no inventory space the vault drops one matching imprint");
+				ShrineRewardChecks.assertSpent(player, scene.reward(), master);
+				helper.succeed();
+			} finally {
+				connection.leave();
+			}
 		});
 	}
 
@@ -183,8 +244,7 @@ public final class ShrineTrialGameTest {
 				boss.damageCooldownTime = 0;
 				boss.hurtServer(level, level.damageSources().onFire(), 4);
 				helper.assertFalse(boss.isAlive(), "ongoing fire finishes the master");
-				interact(player, scene.chest());
-				helper.assertValueEqual(count(scene.chest()), 1, "recent player credit unlocks one imprint");
+				redeemEarnedKey(helper, player, scene.reward(), boss.masterId());
 				helper.succeed();
 			} finally {
 				connection.leave();
@@ -207,8 +267,7 @@ public final class ShrineTrialGameTest {
 				boss.setHealth(1);
 				boss.hurtServer(level, level.damageSources().mobAttack(wolf), 4);
 				helper.assertFalse(boss.isAlive(), "tame wolf finishes the master");
-				interact(player, scene.chest());
-				helper.assertValueEqual(count(scene.chest()), 1, "wolf's owner unlocks one imprint");
+				redeemEarnedKey(helper, player, scene.reward(), boss.masterId());
 				helper.succeed();
 			} finally {
 				connection.leave();
@@ -613,7 +672,7 @@ public final class ShrineTrialGameTest {
 		prepareDamageTarget(dodge);
 		var level = helper.getLevel();
 		var arenaChunk = ChunkPos.containing(scene.spawn());
-		int anchorX = (scene.chest().getBlockPos().getX() & 15) == 6 ? 10 : 6;
+		int anchorX = (scene.reward().getX() & 15) == 6 ? 10 : 6;
 		var anchor = new BlockPos(arenaChunk.getMinBlockX() + anchorX, scene.spawn().getY(), arenaChunk.getMinBlockZ() + 1);
 		var centre = Vec3.atBottomCenterOf(anchor);
 		var link = new ShrineTrials.BossLink(scene.site(), anchor, ShrineMasters.DRY_WIND.id());
@@ -623,7 +682,7 @@ public final class ShrineTrialGameTest {
 				level.setBlockAndUpdate(anchor.offset(x, -1, z), Blocks.STONE.defaultBlockState());
 				for (int y = 0; y <= 2; y++) {
 					var position = anchor.offset(x, y, z);
-					if (!position.equals(scene.chest().getBlockPos())) level.setBlockAndUpdate(position, Blocks.AIR.defaultBlockState());
+					if (!position.equals(scene.reward())) level.setBlockAndUpdate(position, Blocks.AIR.defaultBlockState());
 				}
 			}
 		}
@@ -856,7 +915,7 @@ public final class ShrineTrialGameTest {
 				var summoned = helpers(helper, scene);
 				helper.assertValueEqual(summoned.size(), 2, "neither participant starts a second wave");
 				hitUntilDead(helper, first.player(), summoned.getFirst());
-				helper.assertValueEqual(interact(first.player(), scene.chest()), InteractionResult.FAIL, "a helper gives no reward");
+				helper.assertValueEqual(interact(first.player(), scene.reward()), InteractionResult.PASS, "a helper gives no reward");
 				hitUntilDead(helper, first.player(), boss(helper, scene));
 			}).thenWaitUntil(() -> helper.assertTrue(helpers(helper, scene).isEmpty(), "victory removes the whole wave"))
 			.thenExecute(() -> {
@@ -977,7 +1036,7 @@ public final class ShrineTrialGameTest {
 						level.setBlockAndUpdate(feet.below(), Blocks.STONE.defaultBlockState());
 						for (int y = 0; y <= 2; y++) {
 							var block = feet.above(y);
-							if (!block.equals(scene.chest().getBlockPos())) level.setBlockAndUpdate(block, Blocks.AIR.defaultBlockState());
+							if (!block.equals(scene.reward())) level.setBlockAndUpdate(block, Blocks.AIR.defaultBlockState());
 						}
 					}
 				}
@@ -1631,7 +1690,7 @@ public final class ShrineTrialGameTest {
 					var spirit = boss(helper, scene);
 					var players = List.of(outer, inner);
 					assertCaveParticipants(helper, spirit, players);
-					helper.assertValueEqual(interact(inner, scene.chest()), InteractionResult.FAIL, "the chest is shut during combat");
+					helper.assertValueEqual(interact(inner, scene.reward()), InteractionResult.PASS, "without a key the vault stays shut");
 					startCaveWindup(helper, spirit, players);
 					long impact = spirit.phaseStarted() + spirit.phaseDuration();
 					spirit.fight(level, inner, players, impact);
@@ -1841,7 +1900,7 @@ public final class ShrineTrialGameTest {
 		var reward = home.north(2);
 		level.setBlockAndUpdate(reward, Blocks.CHEST.defaultBlockState());
 		ShrineTrials.placeDemoSite(level, home, home, reward, master.id());
-		return new Scene((ChestBlockEntity) level.getBlockEntity(reward), new ShrineTrialData.Site(level, home), home);
+		return new Scene(reward, new ShrineTrialData.Site(level, home), home);
 	}
 
 	private static void assertCaveParticipants(GameTestHelper helper, DryWindSpirit spirit, List<ServerPlayer> players) {
@@ -1859,10 +1918,9 @@ public final class ShrineTrialGameTest {
 		spirit.damageCooldownTime = 0;
 		spirit.hurtServer(level, level.damageSources().playerAttack(second), 1000);
 		helper.assertFalse(spirit.isAlive(), "the pair can defeat the awakened spirit");
-		helper.assertValueEqual(interact(first, scene.chest()), InteractionResult.PASS, "the first player can open the same chest");
-		helper.assertValueEqual(interact(second, scene.chest()), InteractionResult.PASS, "the second player can open the same chest");
-		helper.assertValueEqual(count(scene.chest()), 1, "the chest carries one reward for the pair");
-		helper.assertValueEqual(scene.chest().getItem(0).get(MasterImprint.MASTER), master.id(), "the imprint belongs to the defeated master");
+		helper.assertValueEqual(first.getInventory().countItem(MasterKey.ITEM), 0, "the partner gets no duplicate key");
+		redeemEarnedKey(helper, second, scene.reward(), master.id());
+		ShrineRewardChecks.assertSpent(first, scene.reward(), master.id());
 		helper.assertTrue(saved(helper).attempt(scene.site()).isEmpty(), "a saved victory has no active boss UUID");
 	}
 
@@ -1875,16 +1933,16 @@ public final class ShrineTrialGameTest {
 	}
 
 	@GameTest
-	public void unopenedRewardChestSurvivesARealExplosion(GameTestHelper helper) {
+	public void unopenedVaultSurvivesARealExplosion(GameTestHelper helper) {
 		var scene = place(helper);
 		var decoy = REWARD.offset(0, 0, 1);
 		helper.setBlock(decoy, Blocks.OAK_PLANKS);
-		var blast = Vec3.atCenterOf(scene.chest().getBlockPos());
+		var blast = Vec3.atCenterOf(helper.absolutePos(decoy).above()).add(0, -.35, 0);
 		helper.getLevel().explode(null, blast.x, blast.y, blast.z, 3.0F, Level.ExplosionInteraction.TNT);
-		helper.assertBlockPresent(Blocks.CHEST, REWARD);
+		helper.assertBlockPresent(ShrineVault.BLOCK, REWARD);
 		helper.assertBlockNotPresent(Blocks.OAK_PLANKS, decoy);
-		helper.assertTrue(ShrineTrials.protectReward(helper.getLevel().getBlockEntity(scene.chest().getBlockPos())),
-			"the actual sealed reward chest survives, with its receipt information intact");
+		helper.assertTrue(ShrineTrials.protectReward(helper.getLevel().getBlockEntity(scene.reward())),
+			"the sealed vault survives the explosion");
 		helper.succeed();
 	}
 
@@ -1930,7 +1988,7 @@ public final class ShrineTrialGameTest {
 			var reward = spawn.south();
 			level.setBlockAndUpdate(reward, Blocks.CHEST.defaultBlockState());
 			ShrineTrials.placeDemoSite(level, spawn, spawn, reward, profiles[index].id());
-			scenes[index] = new Scene((ChestBlockEntity) level.getBlockEntity(reward), new ShrineTrialData.Site(level, spawn), spawn);
+			scenes[index] = new Scene(reward, new ShrineTrialData.Site(level, spawn), spawn);
 		}
 		helper.startSequence().thenWaitUntil(() -> {
 			for (int index = 0; index < profiles.length; index++) {
@@ -1953,10 +2011,10 @@ public final class ShrineTrialGameTest {
 					helper.assertValueEqual(boss.masterId(), profile.id(), "fixed master ID");
 					helper.assertValueEqual(boss.getMaxHealth(), 300F, "every spirit starts with a 300 HP maximum");
 					hitUntilDead(helper, connection.player(), boss);
-					interact(connection.player(), scene.chest());
-					interact(connection.player(), scene.chest());
-					helper.assertValueEqual(count(scene.chest()), 1, "one reward per spirit");
-					helper.assertValueEqual(scene.chest().getItem(0).get(MasterImprint.MASTER), profile.id(), "matching reward");
+					helper.assertValueEqual(((ShrineVault.Vault) level.getBlockEntity(scene.reward())).master(), profile.id(),
+						"assigned vault master agrees with the boss");
+					redeemEarnedKey(helper, connection.player(), scene.reward(), profile.id());
+					ShrineRewardChecks.assertSpent(connection.player(), scene.reward(), profile.id());
 				}
 			} finally {
 				connection.leave();
@@ -1974,20 +2032,20 @@ public final class ShrineTrialGameTest {
 		legacy.setPersistenceRequired();
 		legacy.setHealth(legacy.getMaxHealth() * .75F);
 		legacy.setAttached(ShrineTrials.BOSS, new ShrineTrials.BossLink(active.site(), active.spawn(), ShrineMasters.NIGHT_HAG.id()));
-		data.started(active.site(), active.chest().getBlockPos(), legacy.getUUID(), level.getGameTime());
+		data.started(active.site(), active.reward(), legacy.getUUID(), level.getGameTime());
 		var original = legacy.getUUID();
 		var savedLegacy = saveEntity(helper, legacy);
 		legacy.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
 		var loadedLegacy = EntityType.loadEntityRecursive(legacy.getType(), savedLegacy, level, EntitySpawnReason.LOAD, entity -> entity);
 		helper.assertTrue(loadedLegacy != null && level.addFreshEntity(loadedLegacy), "active vanilla spirit loads its old attachment");
 		var completed = UUID.randomUUID();
-		data.started(finished.site(), finished.chest().getBlockPos(), completed, level.getGameTime());
-		data.resolves(finished.site(), completed, ShrineMasters.LODESTAR.id());
+		data.started(finished.site(), finished.reward(), completed, level.getGameTime());
+		data.resolves(finished.site(), completed, ShrineMasters.LODESTAR.id(), false);
 
 		var connection = TestUtil.connect(helper);
 		equip(connection.player());
-		interact(connection.player(), finished.chest());
-		var previouslyIssued = finished.chest().removeItem(0, 1);
+		interact(connection.player(), finished.reward());
+		var previouslyIssued = ((ChestBlockEntity) level.getBlockEntity(finished.reward())).removeItem(0, 1);
 		helper.assertValueEqual(previouslyIssued.get(MasterImprint.MASTER), ShrineMasters.LODESTAR.id(),
 			"a legacy reward can already have been delivered");
 		helper.runAfterDelay(15, () -> {
@@ -1997,10 +2055,10 @@ public final class ShrineTrialGameTest {
 				helper.assertValueEqual(migrated.masterId(), ShrineMasters.NIGHT_HAG.id(), "legacy entity master outranks the new location pool");
 				helper.assertValueEqual(migrated.getHealth(), 225F, "migration preserves progress");
 				helper.assertTrue(data.attempt(finished.site()).isEmpty(), "a finished old site does not reawaken");
-				interact(connection.player(), finished.chest());
+				interact(connection.player(), finished.reward());
 				helper.assertValueEqual(saved(helper).imprint(finished.site()).orElseThrow(), ShrineMasters.LODESTAR.id(),
 					"the already issued legacy reward survives migration");
-				helper.assertValueEqual(count(finished.chest()), 0, "an old reward chest is never refilled after collection");
+				ShrineRewardChecks.assertSpent(connection.player(), finished.reward(), ShrineMasters.LODESTAR.id());
 				helper.succeed();
 			} finally {
 				connection.leave();
@@ -2085,11 +2143,8 @@ public final class ShrineTrialGameTest {
 				second.leave();
 				front.snapTo(restored.position().add(2, 0, 0));
 				hitUntilDead(helper, front, restored);
-				interact(front, scene.chest());
-				interact(front, scene.chest());
-				helper.assertValueEqual(count(scene.chest()), 1, "the winner can collect one imprint");
-				helper.assertValueEqual(scene.chest().getItem(0).get(MasterImprint.MASTER), ShrineMasters.WINDFALL.id(),
-					"the reward matches the defeated master");
+				redeemEarnedKey(helper, front, scene.reward(), ShrineMasters.WINDFALL.id());
+				ShrineRewardChecks.assertSpent(front, scene.reward(), ShrineMasters.WINDFALL.id());
 			}).thenExecuteAfter(10, () -> {
 				try {
 					var position = Vec3.atBottomCenterOf(scene.spawn());
@@ -2171,7 +2226,7 @@ public final class ShrineTrialGameTest {
 		var spawn = helper.absolutePos(SPAWN);
 		var reward = helper.absolutePos(REWARD);
 		ShrineTrials.placeDemoSite(level, spawn, spawn, reward, profile.id());
-		return new Scene((ChestBlockEntity) level.getBlockEntity(reward), new ShrineTrialData.Site(level, spawn), spawn);
+		return new Scene(reward, new ShrineTrialData.Site(level, spawn), spawn);
 	}
 
 	private static Scene placeLegacy(GameTestHelper helper, BlockPos starter, BlockPos spawn, BlockPos reward) {
@@ -2183,7 +2238,7 @@ public final class ShrineTrialGameTest {
 		var chest = (ChestBlockEntity) level.getBlockEntity(helper.absolutePos(reward));
 		ShrineTrials.linkStarter(level.getBlockEntity(start), helper.absolutePos(spawn), chest.getBlockPos());
 		ShrineTrials.linkReward(chest, start);
-		return new Scene(chest, new ShrineTrialData.Site(level, start), helper.absolutePos(spawn));
+		return new Scene(chest.getBlockPos(), new ShrineTrialData.Site(level, start), helper.absolutePos(spawn));
 	}
 
 	private static DryWindSpirit reload(GameTestHelper helper, DryWindSpirit spirit) {
@@ -2221,10 +2276,19 @@ public final class ShrineTrialGameTest {
 		player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
 	}
 
-	private static InteractionResult interact(ServerPlayer player, ChestBlockEntity chest) {
-		var pos = chest.getBlockPos();
-		return UseBlockCallback.EVENT.invoker().interact(player, player.level(), InteractionHand.MAIN_HAND,
-			new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
+	private static InteractionResult interact(ServerPlayer player, BlockPos pos) {
+		return ShrineRewardChecks.interact(player, pos);
+	}
+
+	private static void redeemEarnedKey(GameTestHelper helper, ServerPlayer player, BlockPos pos, Identifier master) {
+		var held = player.getMainHandItem();
+		player.setItemInHand(InteractionHand.MAIN_HAND, ShrineRewardChecks.takeKey(player, master));
+		helper.assertValueEqual(interact(player, pos), InteractionResult.SUCCESS, "the earned key opens the matching vault");
+		helper.assertTrue(ShrineRewardChecks.isImprint(player.getMainHandItem(), master)
+			&& player.getMainHandItem().getCount() == 1, "the vault issues one matching imprint");
+		var imprint = player.getMainHandItem();
+		player.setItemInHand(InteractionHand.MAIN_HAND, held);
+		player.getInventory().add(imprint);
 	}
 
 	private static DryWindSpirit boss(GameTestHelper helper, Scene scene) {
@@ -2279,15 +2343,6 @@ public final class ShrineTrialGameTest {
 				}
 			});
 		}
-	}
-
-	private static int count(ChestBlockEntity chest) {
-		int count = 0;
-		for (int slot = 0; slot < chest.getContainerSize(); slot++) {
-			var stack = chest.getItem(slot);
-			if (stack.is(MasterImprint.ITEM)) count += stack.getCount();
-		}
-		return count;
 	}
 
 	private static ShrineTrialData saved(GameTestHelper helper) {
