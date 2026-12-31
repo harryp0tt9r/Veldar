@@ -10,6 +10,7 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 
 import dev.veldar.master.Masters;
+import dev.veldar.shrine.DryWindSpirit.Attack;
 import dev.veldar.shrine.DryWindSpirit.Phase;
 
 /** Reuse one baked model, just like the render dispatcher does across entities and passes. */
@@ -24,7 +25,7 @@ public final class SpiritModelCheck {
 			String id = master.id().getPath();
 			state.master = id;
 			for (boolean glow : new boolean[]{false, true}) {
-				var texture = DryWindRenderer.texture(id, glow);
+				var texture = DryWindRenderer.texture(state, glow);
 				check(Minecraft.getInstance().getResourceManager().getResource(texture).isPresent(), "Missing " + texture);
 			}
 			var torso = model.root().getChild(id.equals("dry_wind") ? "body" : id);
@@ -44,9 +45,27 @@ public final class SpiritModelCheck {
 			if (id.equals("dry_wind")) {
 				var summon = pose(model, state, torso, Phase.SUMMON);
 				check(!summon.equals(ready) && !summon.equals(idle), "summon gesture");
+				state.secondPhase = true;
+				var planted = pose(model, state, torso, Phase.TRANSITION);
+				check(!planted.equals(summon) && torso.getChild("cinders").visible, "planted blade and flared mantle");
+				var preparations = new HashSet<List<PartPose>>();
+				var strikes = new HashSet<List<PartPose>>();
+				for (Attack attack : Attack.values()) {
+					state.attack = attack;
+					check(preparations.add(pose(model, state, torso, Phase.WINDUP)), attack + " preparation");
+					check(strikes.add(pose(model, state, torso, Phase.STRIKE)), attack + " strike");
+					check(torso.getChild("cinders").visible, "phase two mantle persists");
+				}
+				state.attack = Attack.SWEEP;
+				state.secondPhase = false;
 				state.summoned = true;
+				for (boolean glow : new boolean[]{false, true}) {
+					var texture = DryWindRenderer.texture(state, glow);
+					check(Minecraft.getInstance().getResourceManager().getResource(texture).isPresent(), "Missing " + texture);
+				}
 				pose(model, state, torso, Phase.WAITING);
 				check(!torso.getChild("cloak").visible && !torso.getChild("streamer").visible, "ash blade shape");
+				check(!torso.getChild("cinders").visible && torso.getChild("wisps").visible, "helper silhouette");
 				state.summoned = false;
 			}
 			check(pose(model, state, torso, Phase.WAITING).equals(idle), id + " pose reset");

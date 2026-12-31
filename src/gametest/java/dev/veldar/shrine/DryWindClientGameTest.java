@@ -25,6 +25,7 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,6 +37,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -67,7 +70,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		}
 		TestWorldSave save;
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
-			settings.setName("Veldar 0.9.3 — Суховей");
+			settings.setName("Veldar 0.9.4 — Суховей");
 			settings.setSeed("27923");
 			settings.setWorldType(settings.getNormalPresetList().stream()
 				.filter(entry -> entry.preset() != null && entry.preset().is(WorldPresets.NORMAL)).findFirst().orElseThrow());
@@ -80,12 +83,12 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			world.getConnection().waitForChunksRender();
 			save = world.getWorldSave();
 		}
-		export(save, "Veldar-093-Dry-Wind");
+		export(save, "Veldar-094-Dry-Wind");
 		EncounterSnapshot snapshot;
 		try (var world = save.open()) {
 			world.getConnection().waitForChunksRender();
 			context.getInput().lookAt(arena(135, 50, 116));
-			context.takeScreenshot("093_approach");
+			context.takeScreenshot("094_route_approach");
 			walk(context, APPROACH);
 			walk(context, List.of(ACTIVATION));
 			context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 65);
@@ -93,7 +96,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			int fov = context.computeOnClient(mc -> mc.options.fov().get());
 			context.runOnClient(mc -> mc.options.fov().set(90));
 			try {
-				context.takeScreenshot("093_summoned");
+				context.takeScreenshot("094_route_summoned");
 			} finally {
 				context.runOnClient(mc -> mc.options.fov().set(fov));
 			}
@@ -120,6 +123,23 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		}
 		String fixtures = System.getenv("VELDAR_093_LEGACY_FIXTURES");
 		if (fixtures != null) verifyLegacyFixtures(context, Path.of(fixtures));
+		String oldArena = System.getenv("VELDAR_094_OLD_ARENA");
+		if (oldArena != null) verifyPreviousRelease(context, Path.of(oldArena));
+	}
+
+	private static void verifyPreviousRelease(ClientGameTestContext context, Path source) {
+		var save = loadFixture(context, source);
+		try (var world = save.open()) {
+			world.getConnection().waitForChunksRender();
+			walk(context, APPROACH);
+			walk(context, List.of(ACTIVATION));
+			context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 65);
+			fight(context, false, false);
+			checkVictory(world);
+			rewardAndExit(context, true);
+			verifyForgeInput(world);
+		}
+		Veldar.LOGGER.info("Verified the route and imprint on a copy of the 0.9.3 release arena");
 	}
 
 	private static void verifyLegacyFixtures(ClientGameTestContext context, Path fixtures) {
@@ -192,11 +212,11 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 
 	private static void runPair(ClientGameTestContext context, String address) {
 		context.runOnClient(mc -> ConnectScreen.startConnecting(mc.gui.screen(), mc,
-			ServerAddress.parseString(address), new ServerData("Veldar 0.9.3", address, ServerData.Type.OTHER), false, null));
+			ServerAddress.parseString(address), new ServerData("Veldar 0.9.4", address, ServerData.Type.OTHER), false, null));
 		context.waitFor(mc -> mc.player != null && mc.level != null && mc.player.getX() >= 243 && mc.player.getMainHandItem().is(Items.IRON_SWORD), 3600);
 		var host = context.computeOnClient(mc -> mc.player.getName().getString().equals("ReviewA"));
 		context.getInput().lookAt(arena(135, 50, 116));
-		context.takeScreenshot("093_pair_approach");
+		context.takeScreenshot("094_route_pair_approach");
 		walk(context, APPROACH);
 		walk(context, List.of(host ? ACTIVATION : ACTIVATION.north(2)));
 
@@ -221,7 +241,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		if (collectsReward) {
 			walk(context, DESCENT);
 			context.getInput().lookAt(LEVER);
-			context.takeScreenshot("093_shutter");
+			context.takeScreenshot("094_route_shutter");
 			useBlock(context, LEVER);
 		} else {
 			walk(context, DESCENT.subList(0, DESCENT.size() - 2));
@@ -234,7 +254,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		context.waitTicks(45);
 		walk(context, GALLERY);
 		context.getInput().lookAt(CHEST);
-		context.takeScreenshot("093_reward_room");
+		context.takeScreenshot("094_route_reward_room");
 		if (collectsReward) {
 			useBlock(context, CHEST);
 			context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 60);
@@ -246,7 +266,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 					.map(slot -> slot.index).toList();
 			});
 			check(slots.size() == 1, "the opened chest holds one Dry Wind imprint");
-			context.takeScreenshot("093_imprint");
+			context.takeScreenshot("094_route_imprint");
 			context.runOnClient(mc -> {
 				var menu = ((ContainerScreen) mc.gui.screen()).getMenu();
 				mc.gameMode.handleContainerInput(menu.containerId, slots.getFirst(), 0, ContainerInput.QUICK_MOVE, mc.player);
@@ -292,6 +312,8 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 	static void equip(ServerPlayer player) {
 		player.getInventory().setItem(0, new ItemStack(Items.IRON_SWORD));
 		player.getInventory().setItem(1, new ItemStack(Items.COOKED_BEEF, 16));
+		player.getInventory().setItem(2, new ItemStack(Items.BOW));
+		player.getInventory().setItem(3, new ItemStack(Items.ARROW, 32));
 		player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
 		player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
 		player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
@@ -303,13 +325,17 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		level.setBlockAndUpdate(position, Blocks.CHEST.defaultBlockState());
 		var chest = (ChestBlockEntity) level.getBlockEntity(position);
 		var kit = List.of(Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS,
-			Items.IRON_SWORD, Items.SHIELD, Items.COOKED_BEEF);
-		for (int player = 0; player < 3; player++) {
+			Items.IRON_SWORD, Items.SHIELD, Items.COOKED_BEEF, Items.BOW, Items.ARROW);
+		for (int player = 0; player < 2; player++) {
 			for (int slot = 0; slot < kit.size(); slot++) {
 				Item item = kit.get(slot);
-				chest.setItem(player * 9 + slot, new ItemStack(item, item == Items.COOKED_BEEF ? 16 : 1));
+				chest.setItem(player * 9 + slot, new ItemStack(item, item == Items.ARROW ? 32 : item == Items.COOKED_BEEF ? 16 : 1));
 			}
 		}
+		chest.setItem(18, new ItemStack(Items.SPECTRAL_ARROW, 16));
+		var tipped = new ItemStack(Items.TIPPED_ARROW, 16);
+		tipped.set(DataComponents.POTION_CONTENTS, new PotionContents(Potions.POISON));
+		chest.setItem(19, tipped);
 	}
 
 	private static void verifyForgeInput(TestSingleplayerContext world) {
@@ -345,14 +371,14 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		check(context.computeOnClient(mc -> spirit(mc.level.entitiesForRendering()).getMaxHealth()) == 100,
 			"Dry Wind has exactly 100 health");
 		lookAtSpirit(context);
-		if (capture) context.takeScreenshot("093_encounter");
+		if (capture) context.takeScreenshot("094_route_encounter");
 		context.waitFor(mc -> {
 			var spirit = spirit(mc.level.entitiesForRendering());
 			return spirit != null && spirit.phase() == DryWindSpirit.Phase.WINDUP
 				&& mc.level.getGameTime() - spirit.phaseStarted() >= 8;
 		}, 120);
 		lookAtSpirit(context);
-		if (capture) context.takeScreenshot("093_windup");
+		if (capture) context.takeScreenshot("094_route_windup");
 		context.getInput().holdKey(options -> options.keyUse);
 		try {
 			context.waitFor(mc -> {
@@ -361,7 +387,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			}, 60);
 			if (capture) {
 				context.waitTicks(2);
-				context.takeScreenshot("093_strike");
+				context.takeScreenshot("094_route_strike");
 			}
 		} finally {
 			context.getInput().releaseKey(options -> options.keyUse);
@@ -370,7 +396,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void fightUntil(ClientGameTestContext context, boolean capture, boolean stopAfterWave) {
-		boolean capturedSummon = false;
+		boolean capturedTransition = false;
 		for (int exchange = 0; exchange < 150; exchange++) {
 			check(context.computeOnClient(mc -> mc.player.isAlive()), "the iron-equipped player survives");
 			DryWindSpirit.Phase phase = context.computeOnClient(mc -> {
@@ -392,9 +418,9 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 				return;
 			}
 			lookAtSpirit(context);
-			if (capture && !capturedSummon && phase == DryWindSpirit.Phase.SUMMON) {
-				context.takeScreenshot("093_summon");
-				capturedSummon = true;
+			if (capture && !capturedTransition && phase == DryWindSpirit.Phase.TRANSITION) {
+				context.takeScreenshot("094_route_transition");
+				capturedTransition = true;
 			}
 			if (phase == DryWindSpirit.Phase.WINDUP || phase == DryWindSpirit.Phase.STRIKE) {
 				context.getInput().holdKey(options -> options.keyUse);
@@ -504,7 +530,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 	}
 
 	static void export(TestWorldSave save, String folder) {
-		String destination = System.getProperty("veldar.drywind.demo", System.getenv("VELDAR_093_DEMO"));
+		String destination = System.getProperty("veldar.drywind.demo", System.getenv("VELDAR_094_DEMO"));
 		if (destination == null) return;
 		try {
 			Path output = Files.createDirectory(Files.createDirectories(Path.of(destination)).resolve(folder));

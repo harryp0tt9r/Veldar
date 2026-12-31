@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.Vec3;
 
 final class ShrineAttacks {
@@ -94,7 +95,7 @@ final class ShrineAttacks {
 					spirit.playSound(SoundEvents.BREEZE_SHOOT, 1F, 1.1F);
 				}
 				if (elapsed < 8 && safeDashLength(spirit, level) >= 1) {
-					spirit.snapTo(origin.add(spirit.forward().scale(.9)), spirit.strikeYaw(), 0);
+					spirit.move(MoverType.SELF, spirit.forward().scale(.9));
 					DryWindSpirit.show(level, particle, origin);
 				}
 			}
@@ -193,7 +194,7 @@ final class ShrineAttacks {
 			var offset = spirit.forward().scale(distance);
 			var spot = origin.add(offset);
 			var floor = BlockPos.containing(spot).below();
-			if (spot.distanceToSqr(Vec3.atBottomCenterOf(link.arena())) > 9 * 9
+			if (!ShrineTrials.inArena(spot, link)
 					|| !level.isPositionEntityTicking(BlockPos.containing(spot))
 					|| !level.noCollision(spirit, spirit.getBoundingBox().move(offset))
 					|| level.getBlockState(floor).getCollisionShape(level, floor).isEmpty()) return distance - 1;

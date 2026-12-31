@@ -22,6 +22,7 @@
 			"dev.veldar.test.CrystalOutpostGameTest",
 			"dev.veldar.test.OutpostWorldgenGameTest",
 			"dev.veldar.shrine.ShrineTrialGameTest",
+			"dev.veldar.shrine.StormPetrelPursuitGameTest",
 			"dev.veldar.shrine.ShrineWorldgenGameTest",
 			"dev.veldar.test.MasterItemsGameTest",
 			"dev.veldar.test.MasterForgeGameTest",

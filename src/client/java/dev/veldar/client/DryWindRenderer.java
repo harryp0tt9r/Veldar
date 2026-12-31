@@ -18,6 +18,8 @@ final class DryWindRenderer extends MobRenderer<DryWindSpirit, DryWindRenderer.S
 		DryWindSpirit.Phase phase;
 		String master;
 		boolean summoned;
+		boolean secondPhase;
+		DryWindSpirit.Attack attack = DryWindSpirit.Attack.SWEEP;
 		float elapsed;
 		int duration;
 	}
@@ -28,14 +30,16 @@ final class DryWindRenderer extends MobRenderer<DryWindSpirit, DryWindRenderer.S
 			@Override
 			public void submit(PoseStack stack, SubmitNodeCollector collector, int light, State state, float yaw, float pitch) {
 				if (!state.isInvisible) {
-					collector.order(1).submitModel(getParentModel(), state, stack, RenderTypes.eyes(texture(state.master, true)),
+					collector.order(1).submitModel(getParentModel(), state, stack, RenderTypes.eyes(texture(state, true)),
 						light, OverlayTexture.NO_OVERLAY, state.outlineColor);
 				}
 			}
 		});
 	}
 
-	static Identifier texture(String master, boolean glow) {
+	static Identifier texture(State state, boolean glow) {
+		if (state.summoned) return Veldar.id("textures/entity/ash_blade" + (glow ? "_light" : "") + ".png");
+		String master = state.master;
 		String path = master.equals("dry_wind") ? (glow ? "dry_wind_embers" : "dry_wind")
 			: "masters/" + master + (glow ? "_light" : "");
 		return Veldar.id("textures/entity/" + path + ".png");
@@ -48,7 +52,7 @@ final class DryWindRenderer extends MobRenderer<DryWindSpirit, DryWindRenderer.S
 
 	@Override
 	public Identifier getTextureLocation(State state) {
-		return texture(state.master, false);
+		return texture(state, false);
 	}
 
 	@Override
@@ -57,6 +61,8 @@ final class DryWindRenderer extends MobRenderer<DryWindSpirit, DryWindRenderer.S
 		state.master = spirit.masterId().getPath();
 		state.summoned = spirit.summoned();
 		state.phase = spirit.phase();
+		state.secondPhase = spirit.secondPhase();
+		state.attack = spirit.attack();
 		state.duration = Math.max(1, spirit.phaseDuration());
 		state.elapsed = Math.max(0, spirit.level().getGameTime() - spirit.phaseStarted() + partialTick);
 	}

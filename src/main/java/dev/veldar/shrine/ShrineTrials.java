@@ -352,14 +352,26 @@ public final class ShrineTrials {
 	}
 
 	static boolean inArena(LivingEntity entity, BossLink link) {
+		return inArena(entity.position(), link);
+	}
+
+	static boolean inArena(Vec3 position, BossLink link) {
 		var arena = link.arena();
-		var delta = arena.subtract(link.site().starter());
-		int offset = Math.abs(delta.getX()) + Math.abs(delta.getZ());
-		int radius = offset == 4 ? 12 : 10;
+		int offset = horizontalSiteOffset(link);
+		int radius = arenaRadius(link);
 		int height = offset == 4 || offset == 0 ? 4 : 3;
-		double x = entity.getX() - (arena.getX() + 0.5);
-		double z = entity.getZ() - (arena.getZ() + 0.5);
-		return x * x + z * z <= radius * radius && Math.abs(entity.getY() - arena.getY()) <= height;
+		double x = position.x - (arena.getX() + 0.5);
+		double z = position.z - (arena.getZ() + 0.5);
+		return x * x + z * z <= radius * radius && Math.abs(position.y - arena.getY()) <= height;
+	}
+
+	static int arenaRadius(BossLink link) {
+		return horizontalSiteOffset(link) == 4 ? 12 : 10;
+	}
+
+	private static int horizontalSiteOffset(BossLink link) {
+		var delta = link.arena().subtract(link.site().starter());
+		return Math.abs(delta.getX()) + Math.abs(delta.getZ());
 	}
 
 	static List<ServerPlayer> participants(ServerLevel level, BossLink link) {

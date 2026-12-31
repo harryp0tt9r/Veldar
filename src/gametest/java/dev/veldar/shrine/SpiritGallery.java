@@ -1,11 +1,15 @@
 package dev.veldar.shrine;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import dev.veldar.Veldar;
 import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
+import dev.veldar.shrine.DryWindSpirit.Attack;
+import dev.veldar.shrine.DryWindSpirit.Phase;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
@@ -15,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
@@ -48,7 +53,7 @@ public final class SpiritGallery implements FabricClientGameTest {
 		TestWorldSave save;
 		int y;
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
-			settings.setName("Veldar 0.9.3 — Стенд духов");
+			settings.setName("Veldar 0.9.4 — Буревестник и стенд духов");
 			settings.setDifficulty(Difficulty.NORMAL);
 			settings.setGameMode(WorldCreationUiState.SelectedGameMode.SURVIVAL);
 			settings.setAllowCommands(true);
@@ -57,7 +62,7 @@ public final class SpiritGallery implements FabricClientGameTest {
 			y = world.getServer().computeOnServer(server -> setup(world.getConnection().getServerPlayer()));
 			save = world.getWorldSave();
 		}
-		DryWindClientGameTest.export(save, "Veldar-093-Spirit-Gallery");
+		DryWindClientGameTest.export(save, "Veldar-094-Storm-Petrel");
 		try (var world = save.open()) {
 			world.getConnection().waitForChunksDownload();
 			context.getInput().pressKey(options -> options.keyToggleGui);
@@ -91,8 +96,92 @@ public final class SpiritGallery implements FabricClientGameTest {
 					&& hit.getEntity() instanceof DryWindSpirit spirit && spirit.masterId().equals(Veldar.id(booth.id())), 120);
 				context.takeScreenshot("093_spirit_" + booth.id());
 			}
-			context.getInput().pressKey(options -> options.keyToggleGui);
+			int fov = context.computeOnClient(mc -> mc.options.fov().get());
+			try {
+				portraits(context, world, new BlockPos(145, y, 0));
+			} finally {
+				context.runOnClient(mc -> mc.options.fov().set(fov));
+				context.getInput().pressKey(options -> options.keyToggleGui);
+			}
 		}
+	}
+
+	// Only in the reopened copy, away from the encounters. Slow the phase clock for repeatable
+	// portraits of the actual synced model, including its material pass and the weapon arc.
+	private static void portraits(ClientGameTestContext context, TestSingleplayerContext world, BlockPos center) {
+		var boss = world.getServer().computeOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			var level = player.level();
+			move(player, center.south(4), 180);
+			for (int x = -15; x <= 15; x++) {
+				for (int z = -6; z <= 6; z++) {
+					var floor = center.offset(x, -1, z);
+					place(level, floor, z == -6 || Math.abs(x) == 15 ? Blocks.POLISHED_BLACKSTONE : Blocks.DEEPSLATE_TILES);
+					if (z == -6) {
+						for (int h = 1; h <= 10; h++) {
+							place(level, floor.above(h), Math.abs(x) % 4 == 2 ? Blocks.POLISHED_BASALT : Blocks.DEEPSLATE_BRICKS);
+						}
+						if (Math.abs(x) % 4 == 2) place(level, floor.south().above(), Blocks.SOUL_LANTERN);
+					}
+				}
+			}
+			return exhibit(level, center, false);
+		});
+		world.getConnection().waitForChunksRender();
+		for (Attack attack : Attack.values()) {
+			context.getInput().lookAt(180, attack == Attack.SWEEP ? 4 : 10);
+			context.runOnClient(mc -> mc.options.fov().set(attack == Attack.SWEEP ? 57 : 48));
+			for (Phase phase : List.of(Phase.WINDUP, Phase.STRIKE)) {
+				world.getServer().runOnServer(server -> {
+					boss.secondPhase(attack != Attack.SWEEP);
+					boss.attack(attack);
+					int time = phase == Phase.WINDUP ? 800 : switch (attack) {
+						case SWEEP -> 680;
+						case SPIN -> 390;
+						case THRUST -> 930;
+					};
+					boss.phase(phase, boss.level().getGameTime() - time, 1000);
+				});
+				context.waitFor(mc -> mc.level.getEntity(boss.getId()) instanceof DryWindSpirit spirit
+					&& spirit.phase() == phase && spirit.attack() == attack, 60);
+				context.waitTicks(3);
+				context.takeScreenshot(("094_" + attack + "_" + phase).toLowerCase(Locale.ROOT));
+			}
+		}
+		context.getInput().lookAt(180, 9);
+		context.runOnClient(mc -> mc.options.fov().set(42));
+		world.getServer().runOnServer(server -> boss.phase(Phase.TRANSITION, boss.level().getGameTime() - 650, 1000));
+		context.waitTicks(6);
+		context.takeScreenshot("094_transition");
+		context.runOnClient(mc -> mc.options.fov().set(68));
+		context.getInput().lookAt(180, 10);
+		world.getServer().runOnServer(server -> {
+			boss.phase(Phase.WAITING, boss.level().getGameTime(), 1);
+			for (int side : new int[]{-1, 1}) exhibit(world.getConnection().getServerPlayer().level(), center.offset(2 * side, 0, 1), true);
+		});
+		context.waitTicks(10);
+		context.takeScreenshot("094_ash_pair");
+		world.getServer().runOnServer(server -> {
+			boss.discard();
+			move(world.getConnection().getServerPlayer(), center.offset(2, 0, 3), 180);
+		});
+		context.runOnClient(mc -> mc.options.fov().set(44));
+		context.waitTicks(5);
+		context.getInput().lookAt(180, 26);
+		context.waitFor(mc -> mc.hitResult instanceof EntityHitResult hit
+			&& hit.getEntity() instanceof DryWindSpirit spirit && spirit.summoned(), 60);
+		context.takeScreenshot("094_ash_portrait");
+	}
+
+	private static DryWindSpirit exhibit(ServerLevel level, BlockPos pos, boolean helper) {
+		var spirit = DryWindSpirit.TYPE.create(level, EntitySpawnReason.EVENT);
+		spirit.configure(ShrineMasters.DRY_WIND, helper);
+		spirit.setNoAi(true);
+		spirit.snapTo(pos.getX() + .5, pos.getY(), pos.getZ() + .5, helper ? 0 : -20, 0);
+		spirit.setYBodyRot(spirit.getYRot());
+		spirit.setYHeadRot(spirit.getYRot());
+		if (!level.addFreshEntity(spirit)) throw new AssertionError("Could not place spirit");
+		return spirit;
 	}
 
 	private static int setup(ServerPlayer player) {
@@ -106,12 +195,12 @@ public final class SpiritGallery implements FabricClientGameTest {
 			for (int z = -2; z <= 2; z++) place(level, new BlockPos(x, y - 1, z), Blocks.SMOOTH_STONE);
 		}
 		for (int index = 0; index < BOOTHS.size(); index++) build(level, index, y);
-		BlockPos spawn = new BlockPos(-4, y, 0);
+		BlockPos spawn = new BlockPos(60, y, -13);
 		level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(),
-			"setworldspawn -4 " + y + " 0 -90 0");
-		move(player, spawn, -90);
+			"setworldspawn 60 " + y + " -13 180 0");
+		move(player, spawn, 180);
 		DryWindClientGameTest.equip(player);
-		DryWindClientGameTest.placeSupplyChest(level, spawn.south(2));
+		DryWindClientGameTest.placeSupplyChest(level, spawn.south(1).east(2));
 		return y;
 	}
 
@@ -123,6 +212,12 @@ public final class SpiritGallery implements FabricClientGameTest {
 			for (int z = -8; z <= 8; z++) {
 				BlockPos tile = center.offset(x, -1, z);
 				place(level, tile, Math.abs(x) == 8 || Math.abs(z) == 8 ? Blocks.CHISELED_STONE_BRICKS : booth.floor());
+			}
+		}
+		if (booth.id().equals("storm_petrel")) {
+			for (int side : new int[] { -1, 1 }) {
+				for (int z = -2; z <= 2; z++) place(level, center.offset(side * 9, -1, z), Blocks.POLISHED_ANDESITE);
+				place(level, center.offset(side * 9, -1, 0), Blocks.LAPIS_BLOCK);
 			}
 		}
 		for (int distance = 3; distance <= 15; distance++) {

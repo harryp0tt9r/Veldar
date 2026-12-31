@@ -7,6 +7,7 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 
+import dev.veldar.shrine.DryWindSpirit.Attack;
 import dev.veldar.shrine.DryWindSpirit.Phase;
 
 /** The mask, mantle and blade hang on separate joints, leaving the space below the coat empty. */
@@ -65,6 +66,25 @@ final class DryWindModel extends EntityModel<DryWindRenderer.State> {
 		body.addOrReplaceChild("cloak", CubeListBuilder.create()
 			.texOffs(64, 96).addBox(-5, 0, 0, 10, 21, 1),
 			PartPose.offsetAndRotation(0, -5, 3, 0.28F, 0, 0));
+		// Split cinders on the mantle share the hot diamond UV of the chest.
+		var cinders = body.addOrReplaceChild("cinders", CubeListBuilder.create(), PartPose.offset(0, -6, 1));
+		var wisps = body.addOrReplaceChild("wisps", CubeListBuilder.create(), PartPose.ZERO);
+		for (int side : new int[]{-1, 1}) {
+			for (int i = 0; i < 3; i++) {
+				var shard = CubeListBuilder.create()
+					.texOffs(6, 27).addBox(-1, -3, -1, 2, 3, 2)
+					.texOffs(7, 27).addBox(-.5F, -5, -.5F, 1, 2, 1)
+					.texOffs(7, 28).addBox(-.5F, -7, -.5F, 1, 1, 1);
+				cinders.addOrReplaceChild("shard" + side + i, shard, PartPose.offsetAndRotation(
+					side * (5F + i), i * 1.1F, 0, -.2F, 0, side * (.29F + i * .38F)));
+			}
+			wisps.addOrReplaceChild("crest" + side, CubeListBuilder.create()
+				.texOffs(94, 66).addBox(-1, -8, -1, 2, 8, 2),
+				PartPose.offsetAndRotation(4 * side, -10, 0, -.6F, 0, side * .56F));
+			wisps.addOrReplaceChild("trail" + side, CubeListBuilder.create()
+				.texOffs(94, 66).addBox(-1, -8, -1, 2, 8, 2),
+				PartPose.offsetAndRotation(3 * side, 6, 0, 2.46F, 0, side * .48F));
+		}
 		for (String id : MasterRig.NAMES) MasterRig.build(mesh.getRoot(), id);
 		return LayerDefinition.create(mesh, 128, 128);
 	}
@@ -131,6 +151,17 @@ final class DryWindModel extends EntityModel<DryWindRenderer.State> {
 			sword.zRot -= 1.72F * call;
 			streamer.zRot -= .8F * call;
 		}
+		var cinders = body.getChild("cinders");
+		cinders.visible = state.secondPhase && !state.summoned;
+		body.getChild("wisps").visible = state.summoned;
+		if (state.phase == Phase.TRANSITION) {
+			float progress = t / state.duration;
+			cinders.yScale = ease((progress - .32F) / .32F);
+			cinders.visible &= cinders.yScale > 0;
+			plantBlade(progress);
+		} else if (!state.summoned && (raised > 0 || cut > 0)) {
+			attackPose(state, drift);
+		}
 		if (state.summoned) {
 			sword.yScale = .68F;
 			sword.zRot = .36F;
@@ -142,5 +173,73 @@ final class DryWindModel extends EntityModel<DryWindRenderer.State> {
 			strips[i].xRot = 0.17F + 0.24F * state.walkAnimationSpeed + (float) Math.sin(wind + i * 2) * 0.16F;
 			strips[i].zRot = (1 - i) * (0.17F + 0.23F * raised);
 		}
+	}
+
+	// Draw the hilt up, drive the point into the floor, then stay braced until the release.
+	private void plantBlade(float progress) {
+		float grip = ease(progress / .22F) * ease((1 - progress) / .2F);
+		float drive = ease((progress - .22F) / .13F) * ease((1 - progress) / .21F);
+		body.y += (2 - body.y) * grip + drive * 4;
+		body.xRot += (.32F - body.xRot) * drive;
+		head.xRot += (.46F - head.xRot) * drive;
+		right.x += 5 * grip;
+		left.x -= 5 * grip;
+		right.zRot *= 1 - grip;
+		left.zRot *= 1 - grip;
+		float arms = -1.57F - body.xRot - .52F * (1 - drive);
+		right.xRot += (arms - right.xRot) * grip;
+		left.xRot += (arms - left.xRot) * grip;
+		sword.xRot += (4.71F - sword.xRot) * grip;
+		sword.yRot *= 1 - grip;
+		streamer.zRot -= .8F * drive;
+	}
+
+	private void attackPose(DryWindRenderer.State state, float drift) {
+		float t = state.elapsed / state.duration;
+		boolean recovering = state.phase == Phase.RECOVER;
+		float weight = switch (state.phase) {
+			case WINDUP -> ease(t / .62F);
+			case RECOVER -> 1 - ease(t);
+			default -> 1;
+		};
+		float stroke = recovering ? 1 : state.phase == Phase.STRIKE ? ease(t) : 0;
+		// Reset to the idle joints first so each style blends back without reversing the stroke.
+		body.y = 5 + .65F * drift;
+		body.xRot = .05F;
+		body.yRot = 0;
+		right.zRot = .22F * (1 - weight);
+		right.xRot = (-.35F + drift * .05F) * (1 - weight);
+		sword.xRot = 2.25F * (1 - weight);
+		sword.yRot = .61F * (1 - weight);
+		switch (state.attack) {
+			case SWEEP -> {
+				body.yRot = (.46F - .98F * stroke) * weight;
+				right.yRot = (.81F - 1.68F * stroke) * weight;
+				right.xRot += (-2.32F + 1.3F * stroke) * weight;
+				sword.xRot += (2.79F + .13F * stroke) * weight;
+				body.xRot += (.25F * stroke - .13F) * weight;
+			}
+			case SPIN -> {
+				body.y += 1.9F * weight;
+				body.yRot = .84F * weight - (recovering ? 0 : 6.283185F * stroke);
+				right.yRot = 1.32F * weight;
+				right.xRot -= 1.5F * weight;
+				sword.xRot += 3.14F * weight;
+				left.zRot += (-1.52F - left.zRot) * weight;
+				left.xRot *= 1 - weight;
+				streamer.yRot += 1.23F * weight;
+			}
+			case THRUST -> {
+				body.z += (3 - 10 * stroke) * weight;
+				body.xRot += .36F * stroke * weight;
+				right.xRot += (-.12F - 1.8F * stroke) * weight;
+				sword.xRot += (1.64F + 1.44F * stroke) * weight;
+				left.xRot += (-1.61F + 2.35F * stroke - left.xRot) * weight;
+				left.zRot *= 1 - weight;
+				right.x += 2 * weight;
+			}
+		}
+		head.xRot = (float) Math.toRadians(state.xRot) - body.xRot;
+		head.yRot = (float) Math.toRadians(state.yRot) - (state.attack == Attack.SPIN ? .84F * weight : body.yRot);
 	}
 }
