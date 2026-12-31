@@ -851,6 +851,303 @@ public final class ShrineTrialGameTest {
 			}).thenSucceed();
 	}
 
+	@GameTest(padding = 16, maxTicks = 180)
+	public void ironHeartRewardsAFlankAndPersistsItsSecondPhase(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.IRON_HEART);
+		var front = TestUtil.connect(helper);
+		var partner = TestUtil.connect(helper);
+		var level = helper.getLevel();
+		equip(front.player());
+		equip(partner.player());
+		var centre = Vec3.atBottomCenterOf(scene.spawn());
+		front.player().snapTo(centre.add(0, 0, 2));
+		partner.player().snapTo(centre.add(3, 0, 0));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.WINDUP, "Iron Heart braces"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				var facing = spirit.forward();
+				var flank = new Vec3(-facing.z, 0, facing.x);
+				front.player().snapTo(spirit.position().add(facing.scale(2)));
+				partner.player().snapTo(spirit.position().add(flank.scale(2)));
+				float initialHealth = spirit.getHealth();
+				helper.assertFalse(spirit.hurtServer(level, level.damageSources().playerAttack(front.player()), initialHealth),
+					"shield catches the frontal attack");
+				helper.assertValueEqual(spirit.getHealth(), initialHealth, "shield preserves its health");
+				helper.assertTrue(spirit.hurtServer(level, level.damageSources().playerAttack(partner.player()), initialHealth * 2),
+					"the partner damages the exposed side");
+				helper.assertValueEqual(spirit.getHealth(), spirit.getMaxHealth() * .5F, "a large flank hit opens the next phase");
+				var restored = reload(helper, spirit);
+				helper.assertTrue(restored.secondPhase(), "Iron Heart keeps its second phase after reload");
+				helper.assertValueEqual(restored.phase(), DryWindSpirit.Phase.TRANSITION, "opening is resumed without repeating a hit");
+			})
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).phase() == DryWindSpirit.Phase.STRIKE
+				&& boss(helper, scene).phaseDuration() > 12, "second phase uses the follow-up"))
+			.thenExecute(() -> {
+				front.leave();
+				partner.leave();
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 190)
+	public void ironHeartCancelsItsEchoWhenDisplacedAfterFirstContact(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.IRON_HEART);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		player.snapTo(Vec3.atBottomCenterOf(scene.spawn()).add(0, 0, 2));
+		var level = helper.getLevel();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "Iron Heart awakens"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				spirit.hurtServer(level, level.damageSources().playerAttack(player), spirit.getMaxHealth() * 2);
+				helper.assertTrue(spirit.secondPhase(), "Iron Heart can prime its echo");
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.STRIKE, "the first shield contact resolves"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				var facing = spirit.forward();
+				spirit.snapTo(spirit.position().add(-facing.z, 0, facing.x));
+			})
+			.thenExecuteAfter(2, () -> {
+				try {
+					helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.RECOVER,
+						"displacement cancels the primed line before the delayed impact");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 220)
+	public void starfallFollowsAPlayerOntoAOneBlockPerch(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.STARFALL);
+		for (int x = -2; x <= 2; x++) {
+			for (int z = 2; z <= 5; z++) {
+				helper.getLevel().setBlockAndUpdate(scene.spawn().offset(x, 0, z), Blocks.STONE.defaultBlockState());
+			}
+		}
+		verifyStarfallRepositions(helper, scene, new Vec3(0, 1, 4));
+	}
+
+	@GameTest(padding = 16, maxTicks = 220)
+	public void starfallRepositionsWhenAFallbackImpactCannotReachItsTarget(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.STARFALL);
+		for (int z = 1; z <= 2; z++) {
+			helper.getLevel().setBlockAndUpdate(scene.spawn().offset(0, -1, z), Blocks.AIR.defaultBlockState());
+		}
+		verifyStarfallRepositions(helper, scene, new Vec3(0, 0, 4.5));
+	}
+
+	private static void verifyStarfallRepositions(GameTestHelper helper, Scene scene, Vec3 offset) {
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		var centre = Vec3.atBottomCenterOf(scene.spawn());
+		player.snapTo(centre.add(offset));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.WINDUP, "Starfall finds a usable footprint"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				helper.assertTrue(spirit.position().distanceToSqr(centre) > .25, "Starfall repositions before committing to the mark");
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.RECOVER, "Starfall resolves the marked landing"))
+			.thenExecute(() -> {
+				try {
+					helper.assertTrue(player.getHealth() < 20.0F, "a stationary player in the mark can take damage");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 150)
+	public void ironHeartCancelsItsMarkedStrikeWhenReturnedToItsAnchor(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.IRON_HEART);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		var centre = Vec3.atBottomCenterOf(scene.spawn());
+		player.snapTo(centre.add(0, 0, 2));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.WINDUP, "Iron Heart marks its strike"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				player.snapTo(centre.add(spirit.forward().scale(2)));
+				spirit.snapTo(centre.add(0, 5, 0));
+			})
+			.thenWaitUntil(() -> {
+				var spirit = boss(helper, scene);
+				helper.assertTrue(spirit.position().distanceToSqr(centre) < .02, "the anchor returns Iron Heart to the arena");
+				helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.RECOVER, "returning home cancels the marked strike");
+			})
+			.thenExecuteAfter(32, () -> {
+				try {
+					helper.assertValueEqual(player.getHealth(), 20.0F, "the marked strike does not hit from its new origin");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 150)
+	public void starfallCancelsItsMarkedLeapWhenItsRouteIsBlocked(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.STARFALL);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		player.snapTo(Vec3.atBottomCenterOf(scene.spawn()).add(0, 0, 4));
+		var level = helper.getLevel();
+		var start = new Vec3[1];
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.WINDUP, "Starfall marks its route"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				start[0] = spirit.position();
+				var obstruction = BlockPos.containing(start[0].add(spirit.forward().scale(1.25)));
+				for (int height = 0; height <= 3; height++) {
+					level.setBlockAndUpdate(obstruction.above(height), Blocks.STONE.defaultBlockState());
+				}
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.RECOVER, "the blocked attack ends"))
+			.thenExecute(() -> {
+				try {
+					var spirit = boss(helper, scene);
+					helper.assertTrue(spirit.position().distanceToSqr(start[0]) < .09, "the spirit did not pass through the obstacle");
+					helper.assertFalse(spirit.isNoGravity(), "a cancelled leap leaves ordinary gravity");
+					helper.assertValueEqual(player.getHealth(), 20.0F, "no remote impact behind the obstacle");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 220)
+	public void secondPhaseStarfallUsesALowerArcUnderACeiling(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.STARFALL);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		var centre = Vec3.atBottomCenterOf(scene.spawn());
+		player.snapTo(centre.add(0, 0, 4));
+		var level = helper.getLevel();
+		for (int x = -2; x <= 2; x++) {
+			for (int z = -1; z <= 5; z++) {
+				level.setBlockAndUpdate(scene.spawn().offset(x, 3, z), Blocks.STONE.defaultBlockState());
+			}
+		}
+
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "Starfall awakens"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				spirit.hurtServer(level, level.damageSources().playerAttack(player), spirit.getMaxHealth() * 2);
+				helper.assertTrue(spirit.secondPhase(), "Starfall switches to its second phase");
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.STRIKE, "the low arc launches"))
+			.thenExecuteAfter(7, () -> {
+				var spirit = boss(helper, scene);
+				double rise = spirit.getY() - centre.y;
+				helper.assertTrue(rise > .3 && rise < .65, "the arc clears both the floor and the ceiling");
+				helper.assertTrue(level.noBlockCollision(spirit, spirit.getBoundingBox()), "the spirit remains clear of roof collision");
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.RECOVER, "the low arc lands"))
+			.thenExecute(() -> {
+				try {
+					var spirit = boss(helper, scene);
+					helper.assertTrue(Math.abs(spirit.getY() - centre.y) < .1, "the spirit lands on the original floor level");
+					helper.assertFalse(spirit.isNoGravity(), "the grounded spirit uses normal gravity again");
+					helper.assertTrue(player.getHealth() < 20F, "the landing still threatens the marked player");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 220)
+	public void reloadedStarfallKeepsItsPhaseWithoutResumingAMidairStrike(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.STARFALL);
+		var marked = TestUtil.connect(helper);
+		var partner = TestUtil.connect(helper);
+		equip(marked.player());
+		equip(partner.player());
+		var centre = Vec3.atBottomCenterOf(scene.spawn());
+		marked.player().snapTo(centre.add(0, 0, 3));
+		partner.player().snapTo(centre.add(4, 0, -1));
+		var level = helper.getLevel();
+
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the pair enters the arena"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				spirit.hurtServer(level, level.damageSources().playerAttack(marked.player()), spirit.getMaxHealth() * 2);
+				helper.assertTrue(spirit.secondPhase(), "the pair advances the encounter");
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.STRIKE, "the second phase leap starts"))
+			.thenExecuteAfter(6, () -> {
+				var spirit = boss(helper, scene);
+				helper.assertTrue(spirit.isNoGravity() && spirit.getY() > centre.y + .5, "Starfall is in flight when saved");
+				var restored = reload(helper, spirit);
+				helper.assertTrue(restored.secondPhase(), "the second phase survives reload");
+				helper.assertValueEqual(restored.getHealth(), restored.getMaxHealth() * .5F, "reload preserves health");
+				helper.assertValueEqual(restored.phase(), DryWindSpirit.Phase.RECOVER, "the old strike is cancelled");
+				helper.assertFalse(restored.isNoGravity(), "reload restores ordinary gravity in midair");
+			})
+			.thenExecuteAfter(17, () -> {
+				try {
+					var restored = boss(helper, scene);
+					helper.assertTrue(Math.abs(restored.getY() - centre.y) < .1, "the restored spirit descends to the floor");
+					helper.assertValueEqual(marked.player().getHealth(), 20.0F, "the old mark does not attack its player");
+					helper.assertValueEqual(partner.player().getHealth(), 20.0F, "the old trail does not hit the partner");
+				} finally {
+					marked.leave();
+					partner.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 220)
+	public void starfallLeavesADelayedImpactAtTheStartOfItsSecondPhaseLeap(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.STARFALL);
+		var marked = TestUtil.connect(helper);
+		var partner = TestUtil.connect(helper);
+		equip(marked.player());
+		equip(partner.player());
+		var centre = Vec3.atBottomCenterOf(scene.spawn());
+		marked.player().snapTo(centre.add(0, 0, 4.5));
+		partner.player().snapTo(centre.add(5, 0, 0));
+		var level = helper.getLevel();
+		var launch = new Vec3[1];
+
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the pair enters the arena"))
+			.thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				spirit.hurtServer(level, level.damageSources().playerAttack(marked.player()), spirit.getMaxHealth() * 2);
+				helper.assertTrue(spirit.secondPhase(), "Starfall can leave a delayed footprint");
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.STRIKE, "Mark releases a second phase leap"))
+			.thenExecute(() -> launch[0] = boss(helper, scene).position())
+			.thenExecuteAfter(TowerSpiritAttacks.landingTick(true) + 2, () -> {
+				helper.assertTrue(launch[0].distanceToSqr(boss(helper, scene).position()) >= 9, "Starfall preserves room for its long arc");
+				helper.assertTrue(marked.player().getHealth() < 20.0F, "the landed spirit threatens the first footprint");
+				helper.assertValueEqual(partner.player().getHealth(), 20.0F, "the partner is outside the landing mark");
+				partner.player().snapTo(launch[0]);
+				partner.player().setDeltaMovement(Vec3.ZERO);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.RECOVER, "the trail and arc have both resolved"))
+			.thenExecute(() -> {
+				try {
+					helper.assertTrue(partner.player().getHealth() < 20.0F, "the old footprint resolves as a separate delayed attack");
+					helper.assertTrue(partner.player().position().distanceToSqr(launch[0]) < .02, "the trail causes no lateral shove");
+				} finally {
+					marked.leave();
+					partner.leave();
+				}
+			}).thenSucceed();
+	}
+
 	@GameTest(padding = 16, maxTicks = 150)
 	public void starfallLaunchSendsVelocityToTheAffectedPlayer(GameTestHelper helper) {
 		var scene = place(helper, ShrineMasters.STARFALL);
@@ -1315,7 +1612,9 @@ public final class ShrineTrialGameTest {
 			}
 		}).thenExecute(() -> {
 			for (int index = 0; index < profiles.length; index++) {
-				if (profiles[index] == ShrineMasters.DRY_WIND) swordDamage(connection.player(), boss(helper, scenes[index]));
+				if (profiles[index] == ShrineMasters.DRY_WIND || TowerSpiritAttacks.applies(profiles[index])) {
+					swordDamage(connection.player(), boss(helper, scenes[index]));
+				}
 			}
 		}).thenIdle(DryWindSpirit.TRANSITION_TICKS + 1).thenExecute(() -> {
 			try {

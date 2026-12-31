@@ -1,13 +1,9 @@
 package dev.veldar.client;
 
-import static dev.veldar.client.DryWindModel.ease;
-
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.PartDefinition;
-
-import dev.veldar.shrine.DryWindSpirit.Phase;
 
 /** The origin of each rig is the waist. Tools pivot at the hand, boots at the hip. */
 final class MasterRig {
@@ -31,218 +27,24 @@ final class MasterRig {
 	}
 
 	static void build(PartDefinition root, String id) {
-		if (CaveMasterRig.handles(id)) {
-			CaveMasterRig.build(root, id);
-			return;
-		}
-		if (id.equals("windfall") || id.equals("storm_petrel")) {
-			ForestAndSkyRig.build(root, id);
-			return;
-		}
-		boolean heavy = id.equals("iron_heart");
-		boolean runner = id.equals("starfall");
-		int width = heavy ? 10 : 8;
-		var tunic = box(BROCADE, -width/2, -10, -2.5F, width, 11, 5);
-		more(tunic, LEATHER, -width/2-.5F, -1, -3, width+1, 2, 6);
-		more(tunic, TRIM, -1.5F, -1, -3.5F, 3, 2, 1);
-		var torso = part(root, id, 0, 10, 0, tunic);
-		var mask = box(SHADE, -3.5F, -7, -3.5F, 7, 7, 7);
-		more(mask, COAT, -4, -8, -4, 8, 3, 8);
-		more(mask, IRON, -3, -3, -4, 6, 3, 1);
-		for (int side : new int[]{-1, 1}) {
-			more(mask, FIRE, side*2-1, -4.8F, -4, 2, 1, 1);
-			more(mask, CLOTH, side*3.5F-.5F, -6, -4, 1, 7, 8);
-			var sleeve = box(heavy ? IRON : COAT, -2, -1, -2, 4, 9, 4);
-			more(sleeve, LEATHER, -1.5F, 8, -1.5F, 3, 3, 3);
-			more(sleeve, TRIM, -2.5F, 6, -2.5F, 5, 1, 5);
-			part(torso, side < 0 ? "right" : "left", side * (width/2+1.5F), -9, 0, sleeve);
-			var leg = box(runner ? IRON : BROCADE, -2, 0, -2, 4, runner ? 10 : 11, 4);
-			if (runner) {
-				more(leg, LEATHER, -2, 9, -4, 4, 3, 6);
-				more(leg, TRIM, -2.5F, 8, -2.5F, 5, 2, 5);
-				more(leg, FIRE, -2, 11, -4.2F, 4, 1, 1);
-				for (int i = 0; i < 3; i++)
-					more(leg, i == 0 ? FIRE : EDGE, side*(2.5F+i)-1.5F, 7-i*2, 1+i, 3, 2, 5);
-			}
-			part(torso, side < 0 ? "rightLeg" : "leftLeg", side*2.25F, .5F, 0, leg);
-		}
-		var head = part(torso, "head", 0, -10, 0, mask);
-		var right = torso.getChild("right");
-		var left = torso.getChild("left");
-		var tool = CubeListBuilder.create();
-		var crest = CubeListBuilder.create();
-		var mantle = CubeListBuilder.create();
-		var train = CubeListBuilder.create();
 		switch (id) {
-			case "iron_heart" -> {
-				more(crest, STEEL, -4.5F, -8.5F, -4.5F, 9, 3, 9);
-				more(crest, TRIM, -1, -6, -5, 2, 5, 2);
-				more(crest, CLOTH, -1, -12, -3, 2, 4, 9);
-				more(mantle, IRON, -5.5F, -10, -3.5F, 11, 8, 7);
-				more(mantle, STEEL, -6, -10, -4, 12, 4, 8);
-				for (int s : new int[]{-1, 1}) {
-					more(mantle, STEEL, s*7-3, -11, -3.5F, 6, 5, 7);
-					more(mantle, TRIM, s*7-3, -7, -3.6F, 6, 1, 1);
-					more(mantle, FIRE, s*1.5F-1, -8, -4.5F, 2, 2, 1);
-				}
-				more(mantle, FIRE, -1.5F, -7, -4.5F, 3, 2, 1);
-				more(mantle, FIRE, -.5F, -5, -4.5F, 1, 1, 1);
-				var shield = box(IRON, -5.5F, -8, -2, 11, 15, 3);
-				more(shield, STEEL, -4.5F, 7, -2, 9, 2, 3);
-				more(shield, TRIM, -6, -8, -2.5F, 12, 1, 4);
-				more(shield, TRIM, -1, -7, -2.5F, 2, 15, 1);
-				more(shield, TRIM, -5.5F, -2, -2.5F, 11, 2, 1);
-				more(shield, CLOTH, -2.5F, -3.5F, -3, 5, 5, 1);
-				more(shield, FIRE, -1, -2, -3.5F, 2, 2, 1);
-				part(left, "shield", 1, 8, -3, shield);
-				more(train, CLOTH, -5, 0, 0, 10, 20, 1);
-			}
-			case "lodestar" -> {
-				more(crest, CLOTH, -4.5F, -8.5F, -4.5F, 9, 3, 9);
-				more(crest, TRIM, -5, -6, -5, 10, 1, 9);
-				more(crest, WHITE, -1, -7, -5.5F, 2, 2, 1);
-				more(mantle, TRIM, -6, -10, -3.5F, 12, 2, 7);
-				more(mantle, TRIM, -2.5F, -8, -4, 5, 5, 2);
-				more(mantle, FIRE, -1.5F, -7, -4.5F, 3, 3, 1);
-				more(tool, WOOD, -1, -12, -1, 2, 22, 2);
-				more(tool, BRASS, -2, -13, -2, 4, 2, 4);
-				more(tool, TRIM, -1, -23, -1, 2, 10, 2);
-				more(tool, TRIM, -5, -19, -1, 10, 2, 2);
-				more(tool, FIRE, -2, -20, -2, 4, 4, 4);
-				more(tool, WHITE, -1, -19, -2.5F, 2, 2, 1);
-				more(train, BROCADE, -6, 0, 0, 12, 21, 1);
-			}
-			case "snake_tongue" -> {
-				more(crest, CLOTH, -4.5F, -8.5F, -5, 9, 3, 9);
-				more(crest, COAT, -3, -10, -3, 6, 2, 6);
-				more(crest, TRIM, -1, -6, -6, 2, 2, 2);
-				for (int s : new int[]{-1, 1}) {
-					more(crest, EDGE, s*2-.5F, -3, -4.5F, 1, 3, 1);
-					more(tool, WOOD, -1, s*6-3, -1, 2, 6, 2);
-					more(tool, TRIM, -1, s*10-2, 0, 2, 4, 3);
-					more(tool, WOOD, -1, s*13-2, 2, 2, 4, 3);
-					more(tool, FIRE, -1, s*14-1, 5, 2, 2, 2);
-				}
-				more(tool, BARK, -1, -3, -1, 2, 6, 2);
-				more(train, BARK, -2, 0, 0, 4, 12, 4);
-				for (int i = 0; i < 3; i++)
-					more(train, EDGE, i-1.5F, -6+i, 1, 1, 6, 1);
-			}
-			case "starfall" -> {
-				more(crest, STEEL, -4.5F, -8.5F, -4.5F, 9, 3, 9);
-				more(crest, TRIM, -4.5F, -6.5F, -4.6F, 9, 1, 9);
-				more(crest, TRIM, -.5F, -10, -5, 1, 5, 1);
-				for (int s : new int[]{-1, 1}) {
-					more(mantle, IRON, s*5-2, -11, -3, 4, 4, 6);
-					more(mantle, TRIM, s*5-2, -9, -3.2F, 4, 1, 1);
-					more(train, STEEL, s*4-1, -4, 0, 2, 10, 3);
-					more(train, FIRE, s*4-1, 6, 0, 2, 2, 3);
-				}
-			}
+			case "windfall", "storm_petrel" -> ForestAndSkyRig.build(root, id);
+			case "earth_rumble", "great_serpent", "night_hag" -> CaveMasterRig.build(root, id);
+			case "iron_heart" -> IronHeartModel.build(root);
+			case "starfall" -> StarfallModel.build(root);
+			case "lodestar", "snake_tongue" -> WaterMasterRig.build(root, id);
 			default -> throw new IllegalArgumentException(id);
-		}
-		part(head, "crest", 0, 0, 0, crest);
-		part(torso, "mantle", 0, 0, 0, mantle);
-		part(torso, "train", 0, -9, 3, train);
-		var grip = part(right, "tool", 0, 9, 0, tool);
-		if (id.equals("snake_tongue")) {
-			part(grip, "upper", 0, -14, 6, box(EDGE, -.25F, 0, -.25F, 1, 14, 1));
-			part(grip, "lower", 0, 14, 6, box(EDGE, -.25F, -14, -.25F, 1, 14, 1));
-			part(grip, "arrow", 0, 0, -7, box(FIRE, -.5F, -.5F, 0, 1, 1, 18));
 		}
 	}
 
 	static void animate(ModelPart torso, DryWindRenderer.State state, float rise, float ready, float hit) {
-		if (CaveMasterRig.handles(state.master)) {
-			CaveMasterRig.animate(torso, state, rise);
-			return;
-		}
-		if (state.master.equals("windfall") || state.master.equals("storm_petrel")) {
-			ForestAndSkyRig.animate(torso, state, rise, ready);
-			return;
-		}
-		var head = torso.getChild("head");
-		var right = torso.getChild("right");
-		var left = torso.getChild("left");
-		var tool = right.getChild("tool");
-		var train = torso.getChild("train");
-		var leg = torso.getChild("rightLeg");
-		var other = torso.getChild("leftLeg");
-		float time = state.ageInTicks * .14F;
-		float wave = (float) Math.sin(time);
-		float step = (float) Math.sin(state.walkAnimationPos * .7F) * state.walkAnimationSpeed;
-		torso.y += wave * .55F + rise * 1.25F;
-		torso.xRot = .04F + .15F * state.walkAnimationSpeed;
-		right.zRot = .23F;
-		left.zRot = -.23F;
-		right.xRot = -.3F + .05F * wave;
-		left.xRot = -.27F - .07F * wave;
-		leg.xRot = .12F + step * .3F;
-		other.xRot = .12F - step * .3F;
-		train.xRot = .25F + .12F * wave + .35F * state.walkAnimationSpeed;
-
-		if (state.phase == Phase.STRIKE) {
-			float t = state.elapsed;
-			ready = switch (state.master) {
-				case "starfall" -> 1 - ease((t - 6) / 5);
-				default -> 1 - ease(t / 3);
-			};
-			hit = 1 - ready;
-		}
 		switch (state.master) {
-			case "iron_heart" -> {
-				torso.xRot = .18F * hit;
-				torso.y += 1.2F * ready - .4F * wave;
-				left.zRot = -.12F;
-				left.xRot = -.84F - .45F * ready - .69F * hit;
-				left.yRot = .6F * ready;
-				var shield = left.getChild("shield");
-				shield.xRot = -left.xRot - torso.xRot;
-				shield.yRot = -left.yRot;
-				shield.x -= 2 * ready;
-				shield.y += 3.5F * (1 - ready);
-				shield.zRot = .12F;
-				right.xRot -= .7F * ready;
-			}
-			case "lodestar" -> {
-				right.xRot = -.43F - 1.31F * ready;
-				right.zRot += .25F * ready;
-				tool.xRot = -right.xRot - torso.xRot;
-				right.yRot = .34F * ready;
-				tool.zRot = -.36F - .38F * ready;
-				left.zRot -= 1.18F * ready;
-				left.xRot -= 1.3F * hit;
-				torso.y -= 1.1F * ready;
-				train.xRot += .6F * ready;
-			}
-			case "snake_tongue" -> {
-				right.xRot = -.68F - .89F * ready;
-				right.yRot = -.17F * ready;
-				tool.xRot = -right.xRot;
-				tool.zRot = -.65F + .26F * ready;
-				tool.yRot = -right.yRot - 1.15F * (1 - ready);
-				left.xRot = -.63F - .94F * ready;
-				left.yRot = .91F * ready;
-				train.zRot = -.58F;
-				train.x -= 3;
-				tool.getChild("upper").xRot = .35F * ready;
-				tool.getChild("lower").xRot = -.35F * ready;
-				tool.getChild("arrow").visible = state.phase == Phase.WINDUP;
-			}
-			case "starfall" -> {
-				torso.y -= 6 * ready - 2 * hit;
-				leg.zRot = .12F;
-				other.zRot = -.12F;
-				leg.xRot -= .96F * ready;
-				other.xRot += .56F * ready;
-				right.zRot += 1.25F * ready;
-				left.zRot -= 1.25F * ready;
-				right.xRot -= .8F * hit;
-				left.xRot -= .8F * hit;
-				train.xRot = .1F;
-			}
+			case "windfall", "storm_petrel" -> ForestAndSkyRig.animate(torso, state, rise, ready);
+			case "earth_rumble", "great_serpent", "night_hag" -> CaveMasterRig.animate(torso, state, rise);
+			case "iron_heart" -> IronHeartModel.animate(torso, state, rise, ready, hit);
+			case "starfall" -> StarfallModel.animate(torso, state, rise, ready, hit);
+			case "lodestar", "snake_tongue" -> WaterMasterRig.animate(torso, state, rise, ready, hit);
+			default -> throw new IllegalArgumentException(state.master);
 		}
-		head.xRot = (float) Math.toRadians(state.xRot) - torso.xRot + .3F * rise;
-		head.yRot = (float) Math.toRadians(state.yRot) - torso.yRot;
 	}
 }

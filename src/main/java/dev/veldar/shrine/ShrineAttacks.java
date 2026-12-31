@@ -13,14 +13,10 @@ import net.minecraft.world.phys.Vec3;
 final class ShrineAttacks {
 	private static final int SWEEP_REACH = 5;
 	private static final double WINDFALL_HALF_ANGLE = Math.acos(.45);
-	private static final double IRON_HEART_HALF_ANGLE = Math.acos(.65);
 	static final int DASH_REACH = 8;
 	private static final double DASH_STEP = .9;
 	private static final double DASH_CHECK_STEP = .25;
 	private static final double DASH_HALF_WIDTH = .85;
-	private static final int FAN_REACH = 8;
-	private static final int FAN_ANGLE = 23;
-	private static final double FAN_HALF_WIDTH = .64;
 
 	private ShrineAttacks() {
 	}
@@ -37,33 +33,17 @@ final class ShrineAttacks {
 	static int strikeTicks(ShrineMasters master) {
 		return switch (master) {
 			case WINDFALL -> 23;
-			case LODESTAR -> 20;
-			case STARFALL -> 16;
 			case STORM_PETREL -> 10;
 			default -> DryWindSpirit.STRIKE_TICKS;
 		};
 	}
 
 	static void telegraph(DryWindSpirit spirit, ServerLevel level, ShrineMasters master, Mote particle) {
-		var origin = spirit.position();
 		switch (master) {
 			case WINDFALL -> axeSector(spirit, level, particle, spirit.strikeYaw());
-			case IRON_HEART -> sector(level, particle, origin, spirit.strikeYaw(), IRON_HEART_HALF_ANGLE);
 			case STORM_PETREL -> dashLane(spirit, level, particle, markedDashLength(spirit, level));
-			case STARFALL -> {
-				for (int angle = 0; angle < 360; angle += 72) {
-					line(level, particle, origin, Vec3.directionFromRotation(0, angle), 4, 0);
-				}
-				ring(level, particle, origin, 3.8, 15);
-			}
-			case SNAKE_TONGUE -> fan(spirit, level, particle, origin);
-			case LODESTAR -> {
-				ring(level, particle, spirit.markedGround(), 2, 12);
-				for (int height = 0; height <= 3; height++) {
-					DryWindSpirit.show(level, particle, spirit.markedGround().add(0, height, 0));
-				}
-			}
-			case DRY_WIND, GREAT_SERPENT, EARTH_RUMBLE, NIGHT_HAG ->
+			case SNAKE_TONGUE, LODESTAR -> WaterShrineAttacks.telegraph(spirit, level, master);
+			case DRY_WIND, GREAT_SERPENT, EARTH_RUMBLE, NIGHT_HAG, IRON_HEART, STARFALL ->
 				throw new IllegalArgumentException("This master has its own attack pattern");
 		}
 	}
@@ -106,69 +86,10 @@ final class ShrineAttacks {
 					}
 				}
 			}
-			case IRON_HEART -> {
-				if (elapsed == 0) {
-					impact(spirit, level, particle, origin);
-					for (var player : players) if (inSector(player, origin, spirit.forward(), IRON_HEART_HALF_ANGLE)) spirit.hit(level, player);
-				}
-			}
-			case STARFALL -> {
-				if (elapsed == 0) spirit.setDeltaMovement(0, .32, 0);
-				if (elapsed == 11) {
-					impact(spirit, level, particle, origin);
-					for (var player : players) {
-						if (inCircle(player, origin, 0, 3.8) && spirit.hasLineOfSight(player)) {
-							spirit.hit(level, player);
-							player.push(0, .27, 0);
-							player.syncVelocity = true;
-						}
-					}
-				}
-			}
-			case SNAKE_TONGUE -> {
-				if (elapsed == 0) {
-					fan(spirit, level, particle, origin);
-					impact(spirit, level, particle, origin);
-					for (var player : players) {
-						for (int angle = -FAN_ANGLE; angle <= FAN_ANGLE; angle += FAN_ANGLE) {
-							if (inLine(player, origin, fanRay(spirit, angle), FAN_REACH, FAN_HALF_WIDTH)) {
-								spirit.hit(level, player);
-								break;
-							}
-						}
-					}
-				}
-			}
-			case LODESTAR -> {
-				var centre = spirit.markedGround();
-				if (elapsed == 0) {
-					for (var player : players) {
-						if (inCircle(player, centre, .5, 4) && spirit.hasLineOfSight(player)) {
-							var inward = centre.subtract(player.position()).multiply(1, 0, 1).normalize().scale(.38);
-							player.push(inward.x, .04, inward.z);
-							player.syncVelocity = true;
-						}
-					}
-				}
-				if (elapsed % 4 == 0 && elapsed < 12) ring(level, particle, centre, 2, 12);
-				if (elapsed == 12) {
-					impact(spirit, level, particle, centre);
-					for (var player : players) if (inCircle(player, centre, 0, 2)) spirit.hit(level, player);
-				}
-			}
-			case DRY_WIND, GREAT_SERPENT, EARTH_RUMBLE, NIGHT_HAG ->
+			case SNAKE_TONGUE, LODESTAR -> WaterShrineAttacks.strike(spirit, level, players, master, elapsed);
+			case DRY_WIND, GREAT_SERPENT, EARTH_RUMBLE, NIGHT_HAG, IRON_HEART, STARFALL ->
 				throw new IllegalArgumentException("This master has its own attack pattern");
 		}
-	}
-
-	private static void fan(DryWindSpirit spirit, ServerLevel level, Mote particle, Vec3 origin) {
-		for (int angle = -FAN_ANGLE; angle <= FAN_ANGLE; angle += FAN_ANGLE) {
-			line(level, particle, origin, fanRay(spirit, angle), FAN_REACH, FAN_HALF_WIDTH);
-		}
-	}
-
-	private static Vec3 fanRay(DryWindSpirit spirit, int angle) {
-		return Vec3.directionFromRotation(0, spirit.strikeYaw() + angle);
 	}
 
 	private static double markedDashLength(DryWindSpirit spirit, ServerLevel level) {
@@ -245,20 +166,20 @@ final class ShrineAttacks {
 			&& difference.horizontalDistanceSqr() <= maximum * maximum;
 	}
 
-	private static boolean inSector(ServerPlayer player, Vec3 origin, Vec3 direction, double halfAngle) {
+	static boolean inSector(ServerPlayer player, Vec3 origin, Vec3 direction, double halfAngle) {
 		var difference = player.position().subtract(origin);
 		return inCircle(player, origin, 0, SWEEP_REACH)
 			&& difference.dot(direction) >= Math.cos(halfAngle) * Math.sqrt(difference.horizontalDistanceSqr());
 	}
 
-	private static boolean inLine(ServerPlayer player, Vec3 origin, Vec3 direction, double length, double width) {
+	static boolean inLine(ServerPlayer player, Vec3 origin, Vec3 direction, double length, double width) {
 		var difference = player.position().subtract(origin);
 		double along = difference.dot(direction);
 		double side = direction.x * difference.z - direction.z * difference.x;
 		return Math.abs(difference.y) <= 1.8 && along >= 0 && along <= length && Math.abs(side) <= width;
 	}
 
-	private static void sector(ServerLevel level, Mote particle, Vec3 origin, float yaw, double halfAngle) {
+	static void sector(ServerLevel level, Mote particle, Vec3 origin, float yaw, double halfAngle) {
 		float halfDegrees = (float) Math.toDegrees(halfAngle);
 		for (int sample = -5; sample <= 5; sample++) {
 			var direction = Vec3.directionFromRotation(0, yaw + halfDegrees * sample / 5);
@@ -267,7 +188,7 @@ final class ShrineAttacks {
 		}
 	}
 
-	private static void line(ServerLevel level, Mote particle, Vec3 origin, Vec3 direction, int length, double width) {
+	static void line(ServerLevel level, Mote particle, Vec3 origin, Vec3 direction, int length, double width) {
 		var side = new Vec3(-direction.z * width, 0, direction.x * width);
 		for (int i = 1; i <= length; i++) {
 			var point = origin.add(direction.scale(i));
@@ -276,7 +197,7 @@ final class ShrineAttacks {
 		}
 	}
 
-	private static void ring(ServerLevel level, Mote particle, Vec3 origin, double radius, int samples) {
+	static void ring(ServerLevel level, Mote particle, Vec3 origin, double radius, int samples) {
 		for (int i = 0; i < samples; i++) {
 			double angle = i * Math.PI * 2 / samples;
 			DryWindSpirit.show(level, particle, origin.add(radius * Math.cos(angle), 0, radius * Math.sin(angle)));

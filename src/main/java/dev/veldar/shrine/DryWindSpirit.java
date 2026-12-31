@@ -94,10 +94,12 @@ public final class DryWindSpirit extends PathfinderMob {
 	private Vec3 markedGround = Vec3.ZERO;
 	private Vec3 axeOrigin = Vec3.ZERO;
 	private Vec3 attackOrigin = Vec3.ZERO;
+	private Vec3 waterAttackOrigin = Vec3.ZERO;
 	private CaveMasterAttacks.@Nullable Plan cavePlan;
 	private boolean engaged;
 	private boolean clampDamage;
 	private int nextAttack;
+	private final TowerSpiritAttacks tower = new TowerSpiritAttacks(this);
 	private final StormPursuit storm = new StormPursuit(this);
 	private boolean stormReturn;
 	private Vec3 stormDashOrigin = Vec3.ZERO;
@@ -167,10 +169,14 @@ public final class DryWindSpirit extends PathfinderMob {
 		if (summoned()) getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(HELPER_DAMAGE);
 		setInvisible(false);
 		long now = level().getGameTime();
-		if (engaged) phase(Phase.RECOVER, now, recoverTicks());
 		var master = ShrineMasters.byId(masterId());
-		boolean awakens = isDryWindBoss() || !summoned() && (hasArenaSecondPhase(master) || isCaveBoss());
-		secondPhase(awakens && input.getBooleanOr("SpiritSecondPhase", isDryWindBoss() && getHealth() <= PHASE_THRESHOLD));
+		boolean towerMaster = TowerSpiritAttacks.applies(master);
+		boolean awakens = isDryWindBoss() || !summoned() && (hasArenaSecondPhase(master) || isCaveBoss()
+			|| towerMaster || WaterShrineAttacks.hasSecondPhase(master));
+		secondPhase(awakens && input.getBooleanOr("SpiritSecondPhase",
+			(isDryWindBoss() || towerMaster) && getHealth() <= PHASE_THRESHOLD));
+		if (engaged) phase(Phase.RECOVER, now, recoverTicks());
+		if (master == ShrineMasters.STARFALL) setNoGravity(false);
 		nextAttack = Math.floorMod(input.getIntOr("SpiritNextAttack", 0), ATTACKS.length);
 		long transitionStart = input.getLongOr("SpiritTransitionStart", -1);
 		int duration = transitionDuration();
@@ -185,9 +191,13 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	@Override
 	protected Component getTypeName() {
-		if (isCaveBoss()) return Component.translatable(Masters.byId(masterId()).orElseThrow().nameKey());
+		var master = ShrineMasters.byId(masterId());
+		if (isCaveBoss() || WaterShrineAttacks.hasSecondPhase(master)) {
+			return Component.translatable(Masters.byId(master.id()).orElseThrow().nameKey());
+		}
 		return super.getTypeName();
 	}
+
 
 	public boolean summoned() {
 		return entityData.get(SUMMONED);
@@ -231,6 +241,7 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	private int transitionDuration() {
 		if (isCaveBoss()) return CaveMasterAttacks.TRANSITION_TICKS;
+		if (WaterShrineAttacks.hasSecondPhase(ShrineMasters.byId(masterId()))) return WaterShrineAttacks.TRANSITION_TICKS;
 		return isDryWindBoss() ? TRANSITION_TICKS : ARENA_TRANSITION_TICKS;
 	}
 
@@ -258,7 +269,8 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	void resumeMigratedFight(float healthFraction, long now) {
 		setHealth(getMaxHealth() * healthFraction);
-		secondPhase(isDryWindBoss() && getHealth() <= PHASE_THRESHOLD);
+		secondPhase((isDryWindBoss() || TowerSpiritAttacks.applies(ShrineMasters.byId(masterId())))
+			&& getHealth() <= PHASE_THRESHOLD);
 		engaged = true;
 		phase(Phase.RECOVER, now, recoverTicks());
 	}
@@ -286,7 +298,8 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	void returnHome(BlockPos arena, long now) {
 		var master = ShrineMasters.byId(masterId());
-		if ((hasArenaSecondPhase(master) || isCaveBoss())
+		if ((hasArenaSecondPhase(master) || isCaveBoss() || TowerSpiritAttacks.applies(master)
+				|| WaterShrineAttacks.hasSecondPhase(master))
 				&& (phase() == Phase.WINDUP || phase() == Phase.STRIKE || stormReturn)) {
 			stormReturn = false;
 			setInvisible(false);
@@ -342,7 +355,8 @@ public final class DryWindSpirit extends PathfinderMob {
 	@Override
 	protected void actuallyHurt(ServerLevel level, DamageSource source, float amount) {
 		float before = getHealth();
-		boolean crossesPhase = isDryWindBoss() && !secondPhase() && before > PHASE_THRESHOLD;
+		boolean crossesPhase = (isDryWindBoss() || !summoned() && TowerSpiritAttacks.applies(ShrineMasters.byId(masterId())))
+			&& !secondPhase() && before > PHASE_THRESHOLD;
 		if (!summoned() && before <= PHASE_THRESHOLD) amount *= .5F;
 		clampDamage = crossesPhase;
 		try {
@@ -378,6 +392,8 @@ public final class DryWindSpirit extends PathfinderMob {
 		var master = ShrineMasters.byId(masterId());
 		if (master == ShrineMasters.STORM_PETREL) {
 			playSound(SoundEvents.BREEZE_SHOOT, .85F, 1.15F);
+		} else if (WaterShrineAttacks.hasSecondPhase(master)) {
+			playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.4F, master == ShrineMasters.LODESTAR ? .7F : 1.3F);
 		} else {
 			playSound(CaveMasterAttacks.applies(master) ? CaveMasterAttacks.cue(master) : SoundEvents.ANVIL_LAND, .85F, .75F);
 		}
@@ -390,13 +406,18 @@ public final class DryWindSpirit extends PathfinderMob {
 	void fight(ServerLevel level, ServerPlayer target, List<ServerPlayer> players, long now) {
 		var master = ShrineMasters.byId(masterId());
 		boolean caveBoss = isCaveBoss();
+		boolean waterMaster = WaterShrineAttacks.hasSecondPhase(master);
 		if (!secondPhase() && (isDryWindBoss() && getHealth() <= PHASE_THRESHOLD
-				|| caveBoss && getHealth() <= getMaxHealth() * .5F)) {
+				|| (caveBoss || TowerSpiritAttacks.applies(master)) && getHealth() <= getMaxHealth() * .5F)) {
 			beginTransition(now);
 		}
 		// Let a committed attack finish on its original rhythm before changing phases.
 		if (!summoned() && hasArenaSecondPhase(master) && !secondPhase() && getHealth() <= PHASE_THRESHOLD
 				&& (phase() == Phase.PURSUE || phase() == Phase.RECOVER)) {
+			beginTransition(now);
+		}
+		if (waterMaster && !secondPhase() && getHealth() <= PHASE_THRESHOLD
+				&& phase() != Phase.EMERGE && phase() != Phase.STRIKE) {
 			beginTransition(now);
 		}
 		if (master == ShrineMasters.STORM_PETREL) target = storm.select(players, target, now);
@@ -444,6 +465,7 @@ public final class DryWindSpirit extends PathfinderMob {
 				}
 			}
 			case STRIKE -> {
+				if (TowerSpiritAttacks.applies(master)) face(strikeYaw);
 				if (elapsed >= phaseDuration()) {
 					boolean turn = master == ShrineMasters.STORM_PETREL && secondPhase() && !stormReturn;
 					stormReturn = turn;
@@ -528,7 +550,13 @@ public final class DryWindSpirit extends PathfinderMob {
 		getLookControl().setLookAt(player, 30F, 30F);
 		int reach = summoned() ? 3 : ShrineAttacks.initiationRange(master);
 		if (master == ShrineMasters.STORM_PETREL && storm.target() != null) reach = 6;
-		if (elapsed >= phaseDuration() && hasLineOfSight(player)) {
+		if (TowerSpiritAttacks.applies(master)) reach = tower.initiationRange(master);
+		boolean starfall = master == ShrineMasters.STARFALL;
+		if (starfall && elapsed % 6 != 0) return;
+		boolean canSee = hasLineOfSight(player);
+		boolean plannedLeap = starfall && canSee && distanceToSqr(player) <= reach * reach
+			&& tower.planLeap(level, player, yawTo(player), elapsed >= phaseDuration());
+		if (elapsed >= phaseDuration() && canSee) {
 			if (master == ShrineMasters.DRY_WIND && secondPhase() && !ritualAttempted) {
 				getNavigation().stop();
 				phase(Phase.SUMMON, now, SUMMON_TICKS);
@@ -537,7 +565,7 @@ public final class DryWindSpirit extends PathfinderMob {
 				return;
 			}
 			if (isDryWindBoss() && secondPhase()) reach = attackReach(ATTACKS[nextAttack]);
-			if (distanceToSqr(player) <= reach * reach) {
+			if (distanceToSqr(player) <= reach * reach && (!starfall || plannedLeap)) {
 				if (isDryWindBoss() && secondPhase()) {
 					attack(ATTACKS[nextAttack]);
 					nextAttack = (nextAttack + 1) % ATTACKS.length;
@@ -557,6 +585,7 @@ public final class DryWindSpirit extends PathfinderMob {
 				strikeYaw = yawTo(player);
 				attackOrigin = position();
 				markedGround = player.position();
+				if (master == ShrineMasters.SNAKE_TONGUE) waterAttackOrigin = position().add(0, 1.1, 0);
 				if (CaveMasterAttacks.applies(master)) {
 					cavePlan = CaveMasterAttacks.plan(this, level, master);
 					if (cavePlan == null) {
@@ -573,10 +602,15 @@ public final class DryWindSpirit extends PathfinderMob {
 				}
 				phase(Phase.WINDUP, now, windup(master));
 				telegraph(level, master, false);
-				var sound = CaveMasterAttacks.applies(master) ? CaveMasterAttacks.cue(master) : switch (attack()) {
-					case SWEEP -> SoundEvents.WITHER_SKELETON_AMBIENT;
-					case SPIN -> SoundEvents.BREEZE_WIND_CHARGE_BURST.value();
-					case THRUST -> SoundEvents.TRIDENT_THROW.value();
+				var sound = switch (master) {
+					case EARTH_RUMBLE, GREAT_SERPENT, NIGHT_HAG -> CaveMasterAttacks.cue(master);
+					case SNAKE_TONGUE -> SoundEvents.TRIDENT_THROW.value();
+					case LODESTAR -> SoundEvents.AMETHYST_BLOCK_CHIME;
+					default -> switch (attack()) {
+						case SWEEP -> SoundEvents.WITHER_SKELETON_AMBIENT;
+						case SPIN -> SoundEvents.BREEZE_WIND_CHARGE_BURST.value();
+						case THRUST -> SoundEvents.TRIDENT_THROW.value();
+					};
 				};
 				playSound(sound, 1.2F, attack() == Attack.SPIN ? .72F : 1.15F);
 				return;
@@ -584,6 +618,8 @@ public final class DryWindSpirit extends PathfinderMob {
 		}
 		if (master == ShrineMasters.STORM_PETREL) {
 			storm.navigate(player, now);
+		} else if (plannedLeap) {
+			getNavigation().stop();
 		} else if (elapsed % 6 == 0) {
 			getNavigation().moveTo(player, secondPhase() || (!summoned() && getHealth() <= getMaxHealth() * .5F) ? 1.23 : 1.05);
 		}
@@ -598,6 +634,10 @@ public final class DryWindSpirit extends PathfinderMob {
 				case THRUST -> 20;
 			};
 			case WINDFALL -> secondPhase() ? 25 : 32;
+			case IRON_HEART -> secondPhase() ? 26 : 30;
+			case STARFALL -> secondPhase() ? 32 : 28;
+			case SNAKE_TONGUE -> 28;
+			case LODESTAR -> 32;
 			case GREAT_SERPENT, EARTH_RUMBLE, NIGHT_HAG -> CaveMasterAttacks.windupTicks(master);
 			default -> 26;
 		};
@@ -611,6 +651,8 @@ public final class DryWindSpirit extends PathfinderMob {
 	private int strikeTicks(ShrineMasters master) {
 		if (CaveMasterAttacks.applies(master)) return CaveMasterAttacks.strikeTicks(master, secondPhase());
 		if (isDryWindBoss() && attack() == Attack.SPIN) return SPIN_STRIKE_TICKS;
+		if (TowerSpiritAttacks.applies(master)) return tower.strikeTicks(master);
+		if (WaterShrineAttacks.hasSecondPhase(master)) return WaterShrineAttacks.strikeTicks(master, secondPhase());
 		return ShrineAttacks.strikeTicks(master);
 	}
 
@@ -618,7 +660,12 @@ public final class DryWindSpirit extends PathfinderMob {
 		if (summoned()) return HELPER_RECOVER_TICKS;
 		var master = ShrineMasters.byId(masterId());
 		if (CaveMasterAttacks.applies(master)) return CaveMasterAttacks.recoverTicks(master);
-		return isDryWindBoss() ? DRY_WIND_RECOVER_TICKS : RECOVER_TICKS;
+		return switch (master) {
+			case DRY_WIND -> DRY_WIND_RECOVER_TICKS;
+			case SNAKE_TONGUE -> secondPhase() ? 34 : 30;
+			case LODESTAR -> 36;
+			default -> RECOVER_TICKS;
+		};
 	}
 
 	boolean guards(LivingEntity attacker) {
@@ -649,6 +696,8 @@ public final class DryWindSpirit extends PathfinderMob {
 			if (elapsed == 3 && attack() == Attack.SWEEP) telegraph(level, master, true);
 		} else if (CaveMasterAttacks.applies(master)) {
 			if (cavePlan != null) cavePlan.strike(this, level, players, master, elapsed);
+		} else if (TowerSpiritAttacks.applies(master)) {
+			tower.strike(level, players, master, elapsed);
 		} else {
 			ShrineAttacks.strike(this, level, players, master, elapsed);
 		}
@@ -723,6 +772,10 @@ public final class DryWindSpirit extends PathfinderMob {
 		return attackOrigin;
 	}
 
+	Vec3 waterAttackOrigin() {
+		return waterAttackOrigin;
+	}
+
 	Vec3 markedGround() {
 		return markedGround;
 	}
@@ -731,6 +784,10 @@ public final class DryWindSpirit extends PathfinderMob {
 		var particle = fill ? ASH : Mote.Shape.CINDER.of(master.color, 1.15F);
 		if (CaveMasterAttacks.applies(master)) {
 			if (cavePlan != null) cavePlan.telegraph(this, level, master);
+			return;
+		}
+		if (TowerSpiritAttacks.applies(master)) {
+			tower.telegraph(level, master, particle);
 			return;
 		}
 		if (master != ShrineMasters.DRY_WIND) {
@@ -871,7 +928,10 @@ public final class DryWindSpirit extends PathfinderMob {
 	}
 
 	void phase(Phase phase, long now, int duration) {
-		if (phase != Phase.WINDUP && phase != Phase.STRIKE) cavePlan = null;
+		if (phase != Phase.WINDUP && phase != Phase.STRIKE) {
+			cavePlan = null;
+			tower.cancel();
+		}
 		entityData.set(PHASE_STARTED, now);
 		entityData.set(PHASE_DURATION, duration);
 		entityData.set(PHASE, phase.ordinal());
