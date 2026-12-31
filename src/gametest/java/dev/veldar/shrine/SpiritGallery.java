@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class SpiritGallery implements FabricClientGameTest {
@@ -53,7 +54,7 @@ public final class SpiritGallery implements FabricClientGameTest {
 		TestWorldSave save;
 		int y;
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
-			settings.setName("Veldar 0.9.4 — Буревестник и стенд, 300 HP");
+			settings.setName("Veldar 0.9.5 — Стенд духов арены");
 			settings.setDifficulty(Difficulty.NORMAL);
 			settings.setGameMode(WorldCreationUiState.SelectedGameMode.SURVIVAL);
 			settings.setAllowCommands(true);
@@ -62,7 +63,7 @@ public final class SpiritGallery implements FabricClientGameTest {
 			y = world.getServer().computeOnServer(server -> setup(world.getConnection().getServerPlayer()));
 			save = world.getWorldSave();
 		}
-		DryWindClientGameTest.export(save, "Veldar-094-Balance-Storm-Petrel");
+		DryWindClientGameTest.export(save, "Veldar-095-Arena-Training");
 		try (var world = save.open()) {
 			world.getConnection().waitForChunksDownload();
 			context.getInput().pressKey(options -> options.keyToggleGui);
@@ -100,6 +101,7 @@ public final class SpiritGallery implements FabricClientGameTest {
 			int fov = context.computeOnClient(mc -> mc.options.fov().get());
 			try {
 				portraits(context, world, new BlockPos(145, y, 0));
+				arenaPortraits(context, world, new BlockPos(145, y, 18));
 			} finally {
 				context.runOnClient(mc -> mc.options.fov().set(fov));
 				context.getInput().pressKey(options -> options.keyToggleGui);
@@ -197,9 +199,56 @@ public final class SpiritGallery implements FabricClientGameTest {
 		context.takeScreenshot("094_ash_windup");
 	}
 
+	private static void arenaPortraits(ClientGameTestContext context, TestSingleplayerContext world, BlockPos center) {
+		context.runOnClient(mc -> mc.options.fov().set(46));
+		for (var master : List.of(ShrineMasters.WINDFALL, ShrineMasters.STORM_PETREL)) {
+			boolean windfall = master == ShrineMasters.WINDFALL;
+			BlockPos stage = windfall ? center : center.east(20);
+			BlockPos camera = stage.offset(windfall ? 1 : 2, 0, 5);
+			Block floor = windfall ? Blocks.MUD_BRICKS : Blocks.POLISHED_ANDESITE;
+			var boss = world.getServer().computeOnServer(server -> {
+				var player = world.getConnection().getServerPlayer();
+				var level = player.level();
+				move(player, camera, 180);
+				for (int x = -6; x <= 6; x++) {
+					for (int z = -5; z <= 6; z++) {
+						BlockPos tile = stage.offset(x, -1, z);
+						place(level, tile, floor);
+						if (z == -5 && (windfall || (x & 3) == 0)) {
+							for (int y = 1; y <= 6; y++) place(level, tile.above(y),
+								windfall ? ((x & 3) == 0 ? Blocks.STRIPPED_DARK_OAK_LOG : Blocks.MOSSY_STONE_BRICKS)
+									: Blocks.CHISELED_QUARTZ_BLOCK);
+						}
+					}
+				}
+				return exhibit(level, stage, master, false);
+			});
+			context.waitFor(mc -> mc.player.blockPosition().equals(camera)
+				&& mc.level.getBlockState(stage.below()).is(floor), 100);
+			world.getConnection().waitForChunksRender();
+			DryWindClientGameTest.lookAt(context, Vec3.atBottomCenterOf(stage).add(0, 1.23, 0), true);
+			String frame = "095_pose_" + master.id().getPath();
+			for (Phase phase : List.of(Phase.PURSUE, Phase.WINDUP, Phase.RECOVER)) {
+				world.getServer().runOnServer(server -> {
+					boss.secondPhase(true);
+					long offset = phase == Phase.WINDUP ? 780 : phase == Phase.RECOVER ? 270 : 0;
+					boss.phase(phase, boss.level().getGameTime() - offset, 1000);
+				});
+				context.waitFor(mc -> mc.level.getEntity(boss.getId()) instanceof DryWindSpirit spirit
+					&& spirit.phase() == phase && spirit.secondPhase(), 80);
+				context.takeScreenshot(frame + "_" + phase.name().toLowerCase(Locale.ROOT));
+			}
+			world.getServer().runOnServer(server -> boss.discard());
+		}
+	}
+
 	private static DryWindSpirit exhibit(ServerLevel level, BlockPos pos, boolean helper) {
+		return exhibit(level, pos, ShrineMasters.DRY_WIND, helper);
+	}
+
+	private static DryWindSpirit exhibit(ServerLevel level, BlockPos pos, ShrineMasters master, boolean helper) {
 		var spirit = DryWindSpirit.TYPE.create(level, EntitySpawnReason.EVENT);
-		spirit.configure(ShrineMasters.DRY_WIND, helper);
+		spirit.configure(master, helper);
 		spirit.setNoAi(true);
 		spirit.snapTo(pos.getX() + .5, pos.getY(), pos.getZ() + .5, helper ? 0 : -20, 0);
 		spirit.setYBodyRot(spirit.getYRot());

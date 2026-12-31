@@ -42,6 +42,38 @@ public final class SpiritModelCheck {
 			var ready = pose(model, state, torso, Phase.WINDUP);
 			var hit = pose(model, state, torso, Phase.STRIKE);
 			check(!ready.equals(idle) && !hit.equals(ready), id + " attack poses");
+			if (id.equals("windfall") || id.equals("storm_petrel")) {
+				var flare = torso.getChild("flare");
+				check(!flare.visible, id + " premature flare");
+				var emerge = pose(model, state, torso, Phase.EMERGE);
+				var recover = pose(model, state, torso, Phase.RECOVER);
+				check(new HashSet<>(List.of(idle, emerge, ready, hit, recover)).size() == 5, id + " encounter gestures");
+				state.secondPhase = true;
+				var transition = pose(model, state, torso, Phase.TRANSITION);
+				check(flare.visible && !transition.equals(idle), id + " transition");
+				pose(model, state, torso, Phase.PURSUE);
+				check(flare.visible, id + " lost second phase");
+				if (id.equals("windfall")) {
+					state.phase = Phase.STRIKE;
+					state.duration = 23;
+					state.elapsed = 0;
+					model.setupAnim(state);
+					float front = torso.yRot;
+					state.elapsed = 17;
+					model.setupAnim(state);
+					check(Math.abs(torso.yRot - front - Math.PI) < .001, "axe impacts face opposite sectors");
+				} else {
+					float spread = flare.getChild("l").zRot;
+					state.phase = Phase.STRIKE;
+					state.duration = 10;
+					state.elapsed = 4;
+					model.setupAnim(state);
+					check(flare.getChild("l").zRot < spread * .25F, "courier folds sails in flight");
+				}
+				state.secondPhase = false;
+				pose(model, state, torso, Phase.WAITING);
+				check(!flare.visible, id + " stale second phase");
+			}
 			if (id.equals("dry_wind")) {
 				var summon = pose(model, state, torso, Phase.SUMMON);
 				check(!summon.equals(ready) && !summon.equals(idle), "summon gesture");

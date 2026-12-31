@@ -18,21 +18,25 @@ final class MasterRig {
 	private static final int SHADE = 0, CLOTH = 1, STEEL = 2, TRIM = 3, FIRE = 4, WOOD = 5, EDGE = 6,
 		LEATHER = 7, COAT = 9, IRON = 10, BRASS = 11, BARK = 12, BROCADE = 13, WHITE = 14;
 
-	private static CubeListBuilder box(int swatch, float x, float y, float z, int w, int h, int d) {
+	static CubeListBuilder box(int swatch, float x, float y, float z, int w, int h, int d) {
 		return more(CubeListBuilder.create(), swatch, x, y, z, w, h, d);
 	}
 
-	private static CubeListBuilder more(CubeListBuilder cubes, int swatch, float x, float y, float z, int w, int h, int d) {
+	static CubeListBuilder more(CubeListBuilder cubes, int swatch, float x, float y, float z, int w, int h, int d) {
 		return cubes.texOffs(swatch % 3 * 40, swatch / 3 * 24).addBox(x, y, z, w, h, d);
 	}
 
-	private static PartDefinition part(PartDefinition parent, String name, float x, float y, float z, CubeListBuilder cubes) {
+	static PartDefinition part(PartDefinition parent, String name, float x, float y, float z, CubeListBuilder cubes) {
 		return parent.addOrReplaceChild(name, cubes, PartPose.offset(x, y, z));
 	}
 
 	static void build(PartDefinition root, String id) {
-		boolean heavy = id.equals("iron_heart") || id.equals("windfall");
-		boolean runner = id.equals("storm_petrel") || id.equals("starfall");
+		if (id.equals("windfall") || id.equals("storm_petrel")) {
+			ForestAndSkyRig.build(root, id);
+			return;
+		}
+		boolean heavy = id.equals("iron_heart");
+		boolean runner = id.equals("starfall");
 		int width = heavy ? 10 : 8;
 		var tunic = box(BROCADE, -width/2, -10, -2.5F, width, 11, 5);
 		more(tunic, LEATHER, -width/2-.5F, -1, -3, width+1, 2, 6);
@@ -53,13 +57,8 @@ final class MasterRig {
 				more(leg, LEATHER, -2, 9, -4, 4, 3, 6);
 				more(leg, TRIM, -2.5F, 8, -2.5F, 5, 2, 5);
 				more(leg, FIRE, -2, 11, -4.2F, 4, 1, 1);
-				if (id.equals("starfall")) {
-					for (int i = 0; i < 3; i++)
-						more(leg, i == 0 ? FIRE : EDGE, side*(2.5F+i)-1.5F, 7-i*2, 1+i, 3, 2, 5);
-				} else {
-					more(leg, STEEL, -2, 2, -3, 4, 4, 2);
-					more(leg, FIRE, -1, 3, -3.2F, 2, 1, 1);
-				}
+				for (int i = 0; i < 3; i++)
+					more(leg, i == 0 ? FIRE : EDGE, side*(2.5F+i)-1.5F, 7-i*2, 1+i, 3, 2, 5);
 			}
 			part(torso, side < 0 ? "rightLeg" : "leftLeg", side*2.25F, .5F, 0, leg);
 		}
@@ -71,32 +70,6 @@ final class MasterRig {
 		var mantle = CubeListBuilder.create();
 		var train = CubeListBuilder.create();
 		switch (id) {
-			case "windfall" -> {
-				// Split antlers, layered bark pauldrons and a bearded axe.
-				for (int s : new int[]{-1, 1}) {
-					more(crest, BARK, s*4.5F-1, -10, -1, 2, 6, 2);
-					more(crest, WOOD, s*6-2, -10, -1, 4, 2, 2);
-					more(crest, TRIM, s*7-.5F, -13, -1, 1, 3, 2);
-					more(mantle, BARK, s*6-3, -11, -3, 6, 4, 6);
-					more(mantle, CLOTH, s*6-3.5F, -12, -3.5F, 7, 2, 7);
-				}
-				more(tool, WOOD, -1, -18, -1, 2, 21, 2);
-				more(tool, IRON, -6, -18, -1.5F, 9, 5, 3);
-				more(tool, STEEL, -9, -19, -1, 4, 8, 2);
-				more(tool, EDGE, -10, -19, -.5F, 2, 10, 1);
-				more(tool, TRIM, -1, -17, -2, 2, 3, 1);
-				more(train, COAT, -5, 0, 0, 10, 16, 1);
-			}
-			case "storm_petrel" -> {
-				more(crest, STEEL, -4.5F, -8.5F, -4.5F, 9, 3, 9);
-				more(crest, TRIM, -1, -6, -6, 2, 3, 2);
-				for (int s : new int[]{-1, 1}) {
-					more(crest, TRIM, s*4.5F-.5F, -7, -2, 1, 3, 8);
-					more(crest, EDGE, s*5.5F-1.5F, -9, 3, 3, 2, 6);
-					more(train, s < 0 ? TRIM : CLOTH, s*1.5F-1.5F, 0, 0, 3, s < 0 ? 21 : 15, 1);
-				}
-				more(mantle, TRIM, -5, -11, -4, 10, 2, 8);
-			}
 			case "earth_rumble" -> {
 				more(crest, BARK, -6, -6.5F, -5.5F, 12, 1, 8);
 				more(crest, WOOD, -4.5F, -9, -4, 9, 3, 8);
@@ -219,6 +192,10 @@ final class MasterRig {
 	}
 
 	static void animate(ModelPart torso, DryWindRenderer.State state, float rise, float ready, float hit) {
+		if (state.master.equals("windfall") || state.master.equals("storm_petrel")) {
+			ForestAndSkyRig.animate(torso, state, rise, ready);
+			return;
+		}
 		var head = torso.getChild("head");
 		var right = torso.getChild("right");
 		var left = torso.getChild("left");
@@ -239,45 +216,17 @@ final class MasterRig {
 		other.xRot = .12F - step * .3F;
 		train.xRot = .25F + .12F * wave + .35F * state.walkAnimationSpeed;
 
-		// Match the long strikes in ShrineAttacks. The second axe cut lands behind the forester.
-		float turn = 0;
 		if (state.phase == Phase.STRIKE) {
 			float t = state.elapsed;
-			switch (state.master) {
-				case "windfall" -> {
-					turn = (float) Math.PI * (ease((t - 3) / 11) + ease((t - 17) / 6));
-					ready = 1 - ease(t / 3) + ease((t - 5) / 8) * (1 - ease((t - 15) / 3));
-				}
-				case "great_serpent" -> ready = 1 - ease(t / 3)
+			ready = switch (state.master) {
+				case "great_serpent" -> 1 - ease(t / 3)
 					+ .55F * (ease((t - 3) / 3) - ease((t - 6) / 3) + ease((t - 10) / 3) - ease((t - 13) / 3));
-				case "starfall" -> ready = 1 - ease((t - 6) / 5);
-				default -> ready = 1 - ease(t / 3);
-			}
+				case "starfall" -> 1 - ease((t - 6) / 5);
+				default -> 1 - ease(t / 3);
+			};
 			hit = 1 - ready;
 		}
 		switch (state.master) {
-			case "windfall" -> {
-				torso.yRot = .55F * ready - .62F * hit;
-				torso.xRot += .36F * hit;
-				right.xRot -= 1.94F * ready + .93F * hit;
-				right.zRot += .52F * ready - .65F * hit;
-				right.yRot = .82F * ready;
-				left.xRot -= .8F * ready;
-				tool.xRot = -right.xRot + .46F - .8F * ready + 1.16F * hit;
-				tool.zRot = -.3F + .85F * hit;
-			}
-			case "storm_petrel" -> {
-				float run = .9F * step + hit * (float) Math.sin(time*8);
-				torso.xRot += .56F * ready + .66F * hit;
-				torso.y += 2 * ready;
-				leg.xRot = run - ready;
-				other.xRot = -run + ready;
-				left.xRot = -.6F + run - 1.2F * ready;
-				right.xRot = -.6F - run + .97F * ready;
-				train.xRot += .62F + .55F * (ready + hit);
-				train.zRot = -1.08F + wave * .2F;
-				train.yRot = .54F;
-			}
 			case "earth_rumble" -> {
 				torso.y += 1.5F + 2 * hit - 2 * ready;
 				torso.xRot += .12F + .2F * hit;
@@ -364,6 +313,5 @@ final class MasterRig {
 		}
 		head.xRot = (float) Math.toRadians(state.xRot) - torso.xRot + .3F * rise;
 		head.yRot = (float) Math.toRadians(state.yRot) - torso.yRot;
-		torso.yRot += turn;
 	}
 }

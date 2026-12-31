@@ -1034,6 +1034,134 @@ public final class ShrineTrialGameTest {
 		});
 	}
 
+	@GameTest(padding = 16, maxTicks = 245)
+	public void windfallSweepsFrontThenRearAndRemembersItsAwakening(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.WINDFALL);
+		var center = Vec3.atBottomCenterOf(scene.spawn());
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		var front = first.player();
+		var rear = second.player();
+		equip(front);
+		equip(rear);
+		front.snapTo(center.add(2, 0, 0));
+		rear.snapTo(center.add(0, 0, 2));
+		var level = helper.getLevel();
+		float frontHealth = front.getHealth();
+		float rearHealth = rear.getHealth();
+		helper.startSequence()
+			.thenWaitUntil(() -> {
+				var spirit = boss(helper, scene);
+				helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.WINDUP, "Windfall raises the axe");
+			}).thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				var aim = spirit.forward();
+				front.snapTo(spirit.position().add(aim.scale(2)));
+				rear.snapTo(spirit.position().add(aim.z * 2, 0, -aim.x * 2));
+				helper.assertValueEqual(spirit.phaseDuration(), 32, "phase one gives the full overhead warning");
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.STRIKE, "the first swing lands");
+			}).thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				helper.assertTrue(front.getHealth() < frontHealth, "the forward sector is damaged");
+				helper.assertValueEqual(rear.getHealth(), rearHealth, "the side is outside the forward swing");
+				rear.snapTo(spirit.position().subtract(spirit.forward().scale(2)));
+			}).thenExecuteAfter(12, () -> {
+				helper.assertValueEqual(rear.getHealth(), rearHealth, "the backswing telegraph leaves time to move");
+			}).thenWaitUntil(() -> {
+				helper.assertTrue(rear.getHealth() < rearHealth, "the backswing hits behind the spirit");
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.RECOVER, "the axe needs time to recover");
+			}).thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				spirit.setHealth(spirit.getMaxHealth() * .5F);
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.TRANSITION, "berserk awakening has a distinct pause");
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.WINDUP, "Windfall attacks again when awakened");
+			}).thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				helper.assertTrue(spirit.secondPhase(), "the second phase is active");
+				helper.assertValueEqual(spirit.phaseDuration(), 25, "berserk shortens the warning");
+				var restored = reload(helper, spirit);
+				helper.assertTrue(restored.secondPhase(), "berserk survives saving the spirit");
+				helper.assertValueEqual(restored.phase(), DryWindSpirit.Phase.RECOVER, "reloading cancels the telegraphed swing");
+				second.leave();
+				front.snapTo(restored.position().add(2, 0, 0));
+				hitUntilDead(helper, front, restored);
+				interact(front, scene.chest());
+				interact(front, scene.chest());
+				helper.assertValueEqual(count(scene.chest()), 1, "the winner can collect one imprint");
+				helper.assertValueEqual(scene.chest().getItem(0).get(MasterImprint.MASTER), ShrineMasters.WINDFALL.id(),
+					"the reward matches the defeated master");
+			}).thenExecuteAfter(10, () -> {
+				try {
+					var position = Vec3.atBottomCenterOf(scene.spawn());
+					var zone = new AABB(position, position).inflate(10, 4, 10);
+					helper.assertTrue(level.getEntitiesOfClass(DryWindSpirit.class, zone, DryWindSpirit::isAlive).isEmpty(),
+						"Windfall remains defeated when the surviving player stays nearby");
+				} finally {
+					first.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 140)
+	public void windfallCancelsTheBackswingWhenReturnedHome(GameTestHelper helper) {
+		assertForcedReturnCancelsAttack(helper, ShrineMasters.WINDFALL, DryWindSpirit.Phase.STRIKE, 16);
+	}
+
+	@GameTest(padding = 16, maxTicks = 140)
+	public void stormPetrelCancelsTheDashWhenReturnedHome(GameTestHelper helper) {
+		assertForcedReturnCancelsAttack(helper, ShrineMasters.STORM_PETREL, DryWindSpirit.Phase.WINDUP, -1);
+	}
+
+	private static void assertForcedReturnCancelsAttack(GameTestHelper helper, ShrineMasters master,
+			DryWindSpirit.Phase phase, int lastWarningTick) {
+		var scene = place(helper, master);
+		var center = Vec3.atBottomCenterOf(scene.spawn());
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		player.snapTo(center.add(2, 0, 0));
+		float health = player.getHealth();
+		var level = helper.getLevel();
+		helper.startSequence()
+			.thenWaitUntil(() -> {
+				var spirit = boss(helper, scene);
+				helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.WINDUP, "the attack is aimed and telegraphed");
+			}).thenExecute(() -> {
+				// Stand beside the first swing until moving into the stale attack's reach.
+				if (master == ShrineMasters.WINDFALL) player.snapTo(center.add(0, 0, 2));
+			}).thenWaitUntil(() -> {
+				var spirit = boss(helper, scene);
+				helper.assertValueEqual(spirit.phase(), phase, "the attack is about to land");
+				long elapsed = level.getGameTime() - spirit.phaseStarted();
+				int expected = lastWarningTick < 0 ? spirit.phaseDuration() - 1 : lastWarningTick;
+				helper.assertTrue(elapsed >= expected, "the final warning tick has arrived");
+			}).thenExecute(() -> {
+				var spirit = boss(helper, scene);
+				var aim = master == ShrineMasters.WINDFALL ? spirit.forward().reverse() : spirit.forward();
+				player.snapTo(center.add(aim.scale(2)));
+				var chunk = ChunkPos.containing(scene.spawn());
+				int x = center.x - chunk.getMinBlockX() < 8 ? chunk.getMaxBlockX() : chunk.getMinBlockX();
+				int z = center.z - chunk.getMinBlockZ() < 8 ? chunk.getMaxBlockZ() : chunk.getMinBlockZ();
+				spirit.snapTo(new Vec3(x + .5, center.y, z + .5));
+				helper.assertTrue(level.isPositionEntityTicking(spirit.blockPosition()), "the displacement stays in the ticking chunk");
+				helper.assertFalse(ShrineTrials.inArena(spirit, spirit.getAttachedOrThrow(ShrineTrials.BOSS)),
+					"the spirit was displaced beyond the arena boundary");
+			}).thenExecuteAfter(2, () -> {
+				try {
+					var spirit = boss(helper, scene);
+					helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.RECOVER, "the forced return cancels the telegraphed attack");
+					helper.assertTrue(spirit.position().distanceToSqr(center) < .25, "the spirit returns to its anchor");
+					helper.assertValueEqual(player.getHealth(), health, "the stale attack does not hit from the anchor");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
 	private static Scene place(GameTestHelper helper) {
 		return place(helper, ShrineMasters.DRY_WIND);
 	}

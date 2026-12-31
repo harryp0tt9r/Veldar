@@ -5,12 +5,14 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.Vec3;
@@ -45,7 +47,9 @@ public final class StormPetrelPursuitGameTest {
 					var level = helper.getLevel();
 					var link = spirit.getAttachedOrThrow(ShrineTrials.BOSS);
 					helper.assertTrue(ShrineTrials.inArena(spirit, link), "the dash stays in the arena");
-					spirit.hurtServer(level, level.damageSources().playerAttack(player), 300);
+					spirit.damageCooldownTime = 0;
+					spirit.hurtServer(level, level.damageSources().playerAttack(player), DryWindSpirit.BOSS_MAX_HEALTH);
+					helper.assertFalse(spirit.isAlive(), "a participant can defeat Storm Petrel");
 					var chest = (ChestBlockEntity) level.getBlockEntity(scene.reward());
 					ShrineTrials.open(player, chest);
 					helper.assertValueEqual(chest.getItem(0).get(MasterImprint.MASTER), ShrineMasters.STORM_PETREL.id(),
@@ -175,6 +179,166 @@ public final class StormPetrelPursuitGameTest {
 				helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.WINDUP, "the boss approaches and prepares the dash");
 				helper.assertTrue(spirit.markedGround().distanceToSqr(corner) < 1, "the dash aims at the player at the edge");
 			}).thenExecute(connection::leave).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 230)
+	public void awakenedStormPetrelMarksASeparateReturnAtTheArenaEdge(GameTestHelper helper) {
+		assertAwakenedReturn(helper, ReturnLane.CLEAR);
+	}
+
+	@GameTest(padding = 32, maxTicks = 230)
+	public void awakenedStormPetrelStopsAtAWallPlacedAfterTheReturnMarker(GameTestHelper helper) {
+		assertAwakenedReturn(helper, ReturnLane.WALL);
+	}
+
+	@GameTest(padding = 32, maxTicks = 230)
+	public void awakenedStormPetrelCannotExtendAShortenedReturnWhenTheWallDisappears(GameTestHelper helper) {
+		assertAwakenedReturn(helper, ReturnLane.REOPENED);
+	}
+
+	private enum ReturnLane { CLEAR, WALL, REOPENED }
+
+	private static void assertAwakenedReturn(GameTestHelper helper, ReturnLane lane) {
+		var scene = place(helper);
+		// Both ends of the lane stay in the GameTest fixture's ticking chunk.
+		var outward = new Vec3(-1, 0, 1).normalize();
+		var edge = scene.center().add(outward.scale(9.5));
+		var first = connect(helper, edge);
+		var second = connect(helper, scene.center().add(2, 0, 4));
+		var level = helper.getLevel();
+		float firstHealth = first.player().getHealth();
+		float secondHealth = second.player().getHealth();
+		var wall = new BlockPos[1];
+		helper.startSequence()
+			.thenWaitUntil(() -> {
+				assertPresent(helper, scene);
+				helper.assertTrue(spirit(helper, scene).engaged(), "arena entry starts the encounter");
+			}).thenExecute(() -> {
+				var spirit = spirit(helper, scene);
+				spirit.setHealth(spirit.getMaxHealth() * .5F);
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(spirit(helper, scene).phase(), DryWindSpirit.Phase.TRANSITION, "Storm Petrel visibly awakens");
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(spirit(helper, scene).phase(), DryWindSpirit.Phase.PURSUE, "Storm Petrel resumes pursuit");
+			}).thenExecute(() -> {
+				var spirit = spirit(helper, scene);
+				spirit.snapTo(scene.center().add(outward.scale(7.5)));
+				spirit.getNavigation().stop();
+				spirit.phase(DryWindSpirit.Phase.PURSUE, level.getGameTime(), 1);
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(spirit(helper, scene).phase(), DryWindSpirit.Phase.WINDUP, "outbound lane is marked");
+			}).thenExecute(() -> {
+				var spirit = spirit(helper, scene);
+				helper.assertTrue(spirit.secondPhase(), "the boss keeps its awakened state");
+				helper.assertTrue(spirit.markedGround().distanceToSqr(edge) < .1, "the outbound lane faces the edge player");
+				helper.assertValueEqual(first.player().getHealth(), firstHealth, "outbound marker deals no damage");
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(spirit(helper, scene).phase(), DryWindSpirit.Phase.STRIKE, "outbound dash starts");
+			}).thenExecute(() -> {
+				helper.assertTrue(first.player().getHealth() < firstHealth, "outbound lane hits its target");
+				helper.assertValueEqual(second.player().getHealth(), secondHealth, "a player to the side is safe");
+				first.player().snapTo(scene.center().add(outward.scale(8)).add(1.5, 0, 1.5));
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(spirit(helper, scene).phase(), DryWindSpirit.Phase.RECOVER, "the spirit pauses at the edge");
+			}).thenExecute(() -> {
+				var spirit = spirit(helper, scene);
+				var link = spirit.getAttachedOrThrow(ShrineTrials.BOSS);
+				helper.assertTrue(ShrineTrials.inArena(spirit, link), "the outbound dash stays in the arena");
+				helper.assertTrue(spirit.position().subtract(scene.center()).dot(outward) >= 9, "the spirit moves along the marked lane");
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(spirit(helper, scene).phase(), DryWindSpirit.Phase.WINDUP, "the return dash has its own windup");
+			}).thenExecute(() -> {
+				var spirit = spirit(helper, scene);
+				helper.assertTrue(spirit.forward().dot(outward) < -.99, "the return faces back into the arena");
+				helper.assertValueEqual(spirit.phaseDuration(), 26, "the return gives a fresh warning window");
+				second.player().snapTo(spirit.position().add(spirit.forward().scale(3.5)));
+				helper.assertValueEqual(second.player().getHealth(), secondHealth, "new marker deals no damage");
+				if (lane != ReturnLane.CLEAR) {
+					var base = BlockPos.containing(spirit.position().add(spirit.forward().scale(1.75)));
+					wall[0] = base;
+					setWall(level, base, Blocks.STONE);
+				}
+			}).thenWaitUntil(() -> {
+				var spirit = spirit(helper, scene);
+				helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.WINDUP, "the return is still telegraphing");
+				helper.assertTrue(level.getGameTime() - spirit.phaseStarted() >= spirit.phaseDuration() - 1,
+					"the final return warning has shown the lane");
+			}).thenExecute(() -> {
+				if (lane == ReturnLane.REOPENED) setWall(level, wall[0], Blocks.AIR);
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(spirit(helper, scene).phase(), DryWindSpirit.Phase.STRIKE, "the marked return starts");
+			}).thenExecute(() -> {
+				if (lane != ReturnLane.CLEAR) {
+					helper.assertValueEqual(second.player().getHealth(), secondHealth, "the shortened warning cannot damage a player behind its cutoff");
+				} else {
+					helper.assertTrue(second.player().getHealth() < secondHealth, "the return hits a player standing in the lane");
+				}
+				helper.assertTrue(first.player().getHealth() >= firstHealth - ShrineMasters.STORM_PETREL.damage,
+					"the player who sidestepped avoided the return");
+			}).thenWaitUntil(() -> {
+				helper.assertValueEqual(spirit(helper, scene).phase(), DryWindSpirit.Phase.RECOVER, "the spirit recovers after the return");
+			}).thenExecute(() -> {
+				try {
+					var spirit = spirit(helper, scene);
+					helper.assertValueEqual(spirit.phaseDuration(), DryWindSpirit.RECOVER_TICKS, "the sequence ends after exactly two passes");
+					helper.assertTrue(ShrineTrials.inArena(spirit, spirit.getAttachedOrThrow(ShrineTrials.BOSS)), "the return stays in the arena");
+					if (lane != ReturnLane.CLEAR) {
+						helper.assertTrue(spirit.getBoundingBox().maxX <= wall[0].getX() + .01, "the spirit stops before the marked cutoff");
+						helper.assertValueEqual(second.player().getHealth(), secondHealth, "the player remains safe for the entire shortened return");
+					}
+				} finally {
+					first.leave();
+					second.leave();
+				}
+			}).thenSucceed();
+	}
+
+	private static void setWall(ServerLevel level, BlockPos base, Block block) {
+		for (int z = -2; z <= 2; z++) {
+			for (int y = 0; y <= 2; y++) {
+				level.setBlockAndUpdate(base.offset(0, y, z), block.defaultBlockState());
+			}
+		}
+	}
+
+	@GameTest(padding = 32, maxTicks = 140)
+	public void sidewaysDisplacementCancelsStormPetrelsMarkedDash(GameTestHelper helper) {
+		var scene = place(helper);
+		var connection = connect(helper, scene.center().add(4, 0, 0));
+		var player = connection.player();
+		var level = helper.getLevel();
+		float health = player.getHealth();
+		helper.startSequence()
+			.thenWaitUntil(() -> assertPresent(helper, scene))
+			.thenWaitUntil(() -> {
+				var spirit = spirit(helper, scene);
+				helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.WINDUP, "Storm Petrel marks a dash");
+				long elapsed = level.getGameTime() - spirit.phaseStarted();
+				helper.assertTrue(elapsed >= spirit.phaseDuration() - 1, "the last tick of preparation has arrived");
+			}).thenExecute(() -> {
+				var spirit = spirit(helper, scene);
+				var home = spirit.stormDashOrigin();
+				var aim = spirit.forward();
+				var across = new Vec3(-aim.z, 0, aim.x).scale(1.25);
+				var displaced = home.add(across);
+				var target = displaced.add(aim.scale(2));
+				var link = spirit.getAttachedOrThrow(ShrineTrials.BOSS);
+				player.snapTo(target);
+				spirit.snapTo(displaced);
+				helper.assertTrue(ShrineTrials.inArena(player, link) && ShrineTrials.inArena(spirit, link),
+					"the new lane and its target are within the arena");
+				helper.assertTrue(level.isPositionEntityTicking(spirit.blockPosition()), "the displacement stays in a ticking chunk");
+				helper.assertTrue(spirit.hasLineOfSight(player), "the target would be exposed in a shifted lane");
+			}).thenExecuteAfter(2, () -> {
+				try {
+					var spirit = spirit(helper, scene);
+					helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.RECOVER, "moving the spirit sideways cancels the dash");
+					helper.assertValueEqual(spirit.phaseDuration(), DryWindSpirit.RECOVER_TICKS, "the cancelled dash gets a full recovery");
+					helper.assertValueEqual(player.getHealth(), health, "the player outside the old lane takes no damage");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
 	}
 
 	private static void arrowHit(GameTestHelper helper, DryWindSpirit spirit, ServerPlayer shooter, float amount) {

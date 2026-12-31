@@ -383,7 +383,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		});
 	}
 
-	private static void useBlock(ClientGameTestContext context, BlockPos block) {
+	static void useBlock(ClientGameTestContext context, BlockPos block) {
 		Vec3 point = context.computeOnClient(mc -> {
 			var bounds = mc.level.getBlockState(block).getShape(mc.level, block).bounds();
 			var center = bounds.getCenter().add(block.getX(), block.getY(), block.getZ());
@@ -587,7 +587,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 	private record EncounterSnapshot(UUID boss, float health, Set<UUID> helpers) {
 	}
 
-	private static void walk(ClientGameTestContext context, List<BlockPos> points) {
+	static void walk(ClientGameTestContext context, List<BlockPos> points) {
 		for (BlockPos point : points) {
 			Vec3 target = Vec3.atBottomCenterOf(point);
 			int attempts = 0;
@@ -611,7 +611,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		}
 	}
 
-	private static void lookAt(ClientGameTestContext context, Vec3 point, boolean pitch) {
+	static void lookAt(ClientGameTestContext context, Vec3 point, boolean pitch) {
 		float[] angles = context.computeOnClient(mc -> {
 			Vec3 delta = point.subtract(mc.player.getEyePosition());
 			return new float[] {(float) Math.toDegrees(Math.atan2(-delta.x, delta.z)),

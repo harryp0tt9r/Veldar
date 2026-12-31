@@ -14,7 +14,9 @@ final class ShrineAttacks {
 	private static final int SWEEP_REACH = 5;
 	private static final double WINDFALL_HALF_ANGLE = Math.acos(.45);
 	private static final double IRON_HEART_HALF_ANGLE = Math.acos(.65);
-	private static final int DASH_REACH = 8;
+	static final int DASH_REACH = 8;
+	private static final double DASH_STEP = .9;
+	private static final double DASH_CHECK_STEP = .25;
 	private static final double DASH_HALF_WIDTH = .85;
 	private static final double FISSURE_RADIUS = 1.35;
 	private static final int FAN_REACH = 8;
@@ -45,9 +47,9 @@ final class ShrineAttacks {
 	static void telegraph(DryWindSpirit spirit, ServerLevel level, ShrineMasters master, Mote particle) {
 		var origin = spirit.position();
 		switch (master) {
-			case WINDFALL -> sector(level, particle, origin, spirit.strikeYaw(), WINDFALL_HALF_ANGLE);
+			case WINDFALL -> axeSector(spirit, level, particle, spirit.strikeYaw());
 			case IRON_HEART -> sector(level, particle, origin, spirit.strikeYaw(), IRON_HEART_HALF_ANGLE);
-			case STORM_PETREL -> line(level, particle, origin, spirit.forward(), safeDashLength(spirit, level), DASH_HALF_WIDTH);
+			case STORM_PETREL -> dashLane(spirit, level, particle, markedDashLength(spirit, level));
 			case GREAT_SERPENT -> {
 				for (int step = 2; step <= 6; step += 2) ring(level, particle, origin.add(spirit.forward().scale(step)), FISSURE_RADIUS, 10);
 			}
@@ -79,24 +81,36 @@ final class ShrineAttacks {
 		switch (master) {
 			case WINDFALL -> {
 				if (elapsed == 0 || elapsed == 17) {
-					var aim = elapsed == 0 ? spirit.forward() : spirit.forward().reverse();
+					float yaw = spirit.strikeYaw() + (elapsed == 0 ? 0 : 180);
+					var aim = Vec3.directionFromRotation(0, yaw);
 					for (var player : players) if (inSector(player, origin, aim, WINDFALL_HALF_ANGLE)) spirit.hit(level, player);
-					impact(spirit, level, particle, origin);
+					axeSector(spirit, level, particle, yaw);
+					level.sendParticles(particle, origin.x, origin.y + .3, origin.z, 14, .75, .2, .75, .03);
+					spirit.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.15F, elapsed == 0 ? .7F : .85F);
 				} else if (elapsed < 17 && elapsed % 4 == 1) {
-					sector(level, particle, origin, spirit.strikeYaw() + 180, WINDFALL_HALF_ANGLE);
+					axeSector(spirit, level, particle, spirit.strikeYaw() + 180);
 				}
 			}
 			case STORM_PETREL -> {
 				if (elapsed == 0) {
-					int reach = safeDashLength(spirit, level);
+					double reach = markedDashLength(spirit, level);
 					for (var player : players) {
-						if (reach > 0 && inLine(player, origin, spirit.forward(), reach, DASH_HALF_WIDTH)) spirit.hit(level, player);
+						if (reach > 0 && inLine(player, spirit.stormDashOrigin(), spirit.forward(), reach, DASH_HALF_WIDTH)) {
+							spirit.hit(level, player);
+						}
 					}
+					dashLane(spirit, level, particle, reach);
 					spirit.playSound(SoundEvents.BREEZE_SHOOT, 1F, 1.1F);
 				}
-				if (elapsed < 8 && safeDashLength(spirit, level) >= 1) {
-					spirit.move(MoverType.SELF, spirit.forward().scale(.9));
-					DryWindSpirit.show(level, particle, origin);
+				if (elapsed < 8) {
+					double intended = Math.min(DASH_STEP, spirit.stormDashRemaining());
+					double step = safeDashLength(spirit, level, spirit.forward(), intended);
+					if (step < intended) spirit.capStormDash(step);
+					if (step > 0) {
+						spirit.move(MoverType.SELF, spirit.forward().scale(step));
+						spirit.consumeStormDash(step);
+						DryWindSpirit.show(level, particle, origin);
+					}
 				}
 			}
 			case GREAT_SERPENT -> {
@@ -186,20 +200,72 @@ final class ShrineAttacks {
 		return Vec3.directionFromRotation(0, spirit.strikeYaw() + angle);
 	}
 
-	private static int safeDashLength(DryWindSpirit spirit, ServerLevel level) {
+	private static double markedDashLength(DryWindSpirit spirit, ServerLevel level) {
+		double length = safeDashLength(spirit, level, spirit.stormDashOrigin(), spirit.forward(), spirit.stormDashRemaining());
+		// Once a warning has shown a shorter lane, the strike cannot extend it again.
+		spirit.capStormDash(length);
+		return length;
+	}
+
+	static double safeDashLength(DryWindSpirit spirit, ServerLevel level, Vec3 direction, double limit) {
+		return safeDashLength(spirit, level, spirit.position(), direction, limit);
+	}
+
+	private static double safeDashLength(DryWindSpirit spirit, ServerLevel level, Vec3 origin, Vec3 direction, double limit) {
 		var link = spirit.getAttached(ShrineTrials.BOSS);
 		if (link == null) return 0;
-		var origin = spirit.position();
-		for (int distance = 1; distance <= DASH_REACH; distance++) {
-			var offset = spirit.forward().scale(distance);
+		var bounds = spirit.getBoundingBox().move(origin.subtract(spirit.position()));
+		double safe = 0;
+		while (safe < limit) {
+			double distance = Math.min(safe + DASH_CHECK_STEP, limit);
+			var offset = direction.scale(distance);
 			var spot = origin.add(offset);
-			var floor = BlockPos.containing(spot).below();
+			var feet = BlockPos.containing(spot);
+			var floor = feet.below();
 			if (!ShrineTrials.inArena(spot, link)
-					|| !level.isPositionEntityTicking(BlockPos.containing(spot))
-					|| !level.noCollision(spirit, spirit.getBoundingBox().move(offset))
-					|| level.getBlockState(floor).getCollisionShape(level, floor).isEmpty()) return distance - 1;
+					|| !level.isPositionEntityTicking(feet)
+					|| !level.noBlockCollision(spirit, bounds.move(offset))
+					|| level.getBlockState(floor).getCollisionShape(level, floor).isEmpty()) break;
+			safe = distance;
 		}
-		return DASH_REACH;
+		return safe;
+	}
+
+	private static void dashLane(DryWindSpirit spirit, ServerLevel level, Mote particle, double length) {
+		if (length <= 0) return;
+		var direction = spirit.forward();
+		var side = new Vec3(-direction.z * DASH_HALF_WIDTH, 0, direction.x * DASH_HALF_WIDTH);
+		var origin = spirit.stormDashOrigin();
+		var link = spirit.getAttachedOrThrow(ShrineTrials.BOSS);
+		for (double distance = 0; distance < length; distance += 1) {
+			var point = origin.add(direction.scale(distance));
+			showInArena(level, particle, link, point.add(side));
+			showInArena(level, particle, link, point.subtract(side));
+		}
+		var endpoint = origin.add(direction.scale(length));
+		showInArena(level, particle, link, endpoint);
+		showInArena(level, particle, link, endpoint.add(side));
+		showInArena(level, particle, link, endpoint.subtract(side));
+	}
+
+	private static void axeSector(DryWindSpirit spirit, ServerLevel level, Mote particle, float yaw) {
+		var link = spirit.getAttached(ShrineTrials.BOSS);
+		if (link == null) return;
+		var origin = spirit.position();
+		float halfDegrees = (float) Math.toDegrees(WINDFALL_HALF_ANGLE);
+		for (int sample = -5; sample <= 5; sample++) {
+			var direction = Vec3.directionFromRotation(0, yaw + halfDegrees * sample / 5);
+			showInArena(level, particle, link, origin.add(direction.scale(SWEEP_REACH)));
+			if (Math.abs(sample) == 5) {
+				for (int distance = 1; distance < SWEEP_REACH; distance++) {
+					showInArena(level, particle, link, origin.add(direction.scale(distance)));
+				}
+			}
+		}
+	}
+
+	private static void showInArena(ServerLevel level, Mote particle, ShrineTrials.BossLink link, Vec3 point) {
+		if (ShrineTrials.inArena(point, link)) DryWindSpirit.show(level, particle, point);
 	}
 
 	private static boolean inCircle(ServerPlayer player, Vec3 centre, double minimum, double maximum) {

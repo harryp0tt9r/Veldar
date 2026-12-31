@@ -334,7 +334,7 @@ public final class ShrineTrials {
 			return;
 		}
 		encounter.lastActive = now;
-		if (!inArena(spirit, link)) spirit.returnHome(link.arena());
+		if (!inArena(spirit, link)) spirit.returnHome(link.arena(), now);
 		var target = players.stream().filter(spirit::hasLineOfSight)
 			.min(java.util.Comparator.comparingDouble(spirit::distanceToSqr)).orElse(null);
 		if (!spirit.engaged()) {
