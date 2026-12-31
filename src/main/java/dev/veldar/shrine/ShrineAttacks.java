@@ -18,7 +18,6 @@ final class ShrineAttacks {
 	private static final double DASH_STEP = .9;
 	private static final double DASH_CHECK_STEP = .25;
 	private static final double DASH_HALF_WIDTH = .85;
-	private static final double FISSURE_RADIUS = 1.35;
 	private static final int FAN_REACH = 8;
 	private static final int FAN_ANGLE = 23;
 	private static final double FAN_HALF_WIDTH = .64;
@@ -30,6 +29,7 @@ final class ShrineAttacks {
 		return switch (master) {
 			case STORM_PETREL, SNAKE_TONGUE, LODESTAR -> 8;
 			case GREAT_SERPENT, NIGHT_HAG -> 6;
+			case EARTH_RUMBLE -> 5;
 			default -> 4;
 		};
 	}
@@ -37,7 +37,7 @@ final class ShrineAttacks {
 	static int strikeTicks(ShrineMasters master) {
 		return switch (master) {
 			case WINDFALL -> 23;
-			case GREAT_SERPENT, LODESTAR -> 20;
+			case LODESTAR -> 20;
 			case STARFALL -> 16;
 			case STORM_PETREL -> 10;
 			default -> DryWindSpirit.STRIKE_TICKS;
@@ -50,14 +50,6 @@ final class ShrineAttacks {
 			case WINDFALL -> axeSector(spirit, level, particle, spirit.strikeYaw());
 			case IRON_HEART -> sector(level, particle, origin, spirit.strikeYaw(), IRON_HEART_HALF_ANGLE);
 			case STORM_PETREL -> dashLane(spirit, level, particle, markedDashLength(spirit, level));
-			case GREAT_SERPENT -> {
-				for (int step = 2; step <= 6; step += 2) ring(level, particle, origin.add(spirit.forward().scale(step)), FISSURE_RADIUS, 10);
-			}
-			case EARTH_RUMBLE -> {
-				ring(level, particle, origin, 2, 12);
-				ring(level, particle, origin, 5, 20);
-			}
-			case NIGHT_HAG -> ring(level, particle, spirit.markedGround(), 2.5, 14);
 			case STARFALL -> {
 				for (int angle = 0; angle < 360; angle += 72) {
 					line(level, particle, origin, Vec3.directionFromRotation(0, angle), 4, 0);
@@ -71,7 +63,8 @@ final class ShrineAttacks {
 					DryWindSpirit.show(level, particle, spirit.markedGround().add(0, height, 0));
 				}
 			}
-			case DRY_WIND -> throw new IllegalArgumentException("Dry Wind has its own sector");
+			case DRY_WIND, GREAT_SERPENT, EARTH_RUMBLE, NIGHT_HAG ->
+				throw new IllegalArgumentException("This master has its own attack pattern");
 		}
 	}
 
@@ -111,29 +104,6 @@ final class ShrineAttacks {
 						spirit.consumeStormDash(step);
 						DryWindSpirit.show(level, particle, origin);
 					}
-				}
-			}
-			case GREAT_SERPENT -> {
-				if (elapsed == 0 || elapsed == 7 || elapsed == 14) {
-					var centre = origin.add(spirit.forward().scale(2 + elapsed * 2 / 7));
-					ring(level, particle, centre, FISSURE_RADIUS, 10);
-					impact(spirit, level, particle, centre);
-					for (var player : players) if (inCircle(player, centre, 0, FISSURE_RADIUS)) spirit.hit(level, player);
-				}
-			}
-			case EARTH_RUMBLE -> {
-				if (elapsed == 0) {
-					for (int radius = 2; radius <= 5; radius++) ring(level, particle, origin, radius, 16);
-					impact(spirit, level, particle, origin);
-					for (var player : players) if (inCircle(player, origin, 2, 5)) spirit.hit(level, player);
-				}
-			}
-			case NIGHT_HAG -> {
-				if (elapsed == 0) {
-					var centre = spirit.markedGround();
-					impact(spirit, level, particle, centre);
-					ring(level, particle, centre, 2.5, 14);
-					for (var player : players) if (inCircle(player, centre, 0, 2.5)) spirit.hit(level, player);
 				}
 			}
 			case IRON_HEART -> {
@@ -186,7 +156,8 @@ final class ShrineAttacks {
 					for (var player : players) if (inCircle(player, centre, 0, 2)) spirit.hit(level, player);
 				}
 			}
-			case DRY_WIND -> throw new IllegalArgumentException("Dry Wind has its own sector");
+			case DRY_WIND, GREAT_SERPENT, EARTH_RUMBLE, NIGHT_HAG ->
+				throw new IllegalArgumentException("This master has its own attack pattern");
 		}
 	}
 

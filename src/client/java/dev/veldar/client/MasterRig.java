@@ -15,7 +15,7 @@ final class MasterRig {
 		"night_hag", "lodestar", "snake_tongue", "starfall"};
 
 	// Each swatch in the 128² skins is 40×24, including the unfolded sides of a cuboid.
-	private static final int SHADE = 0, CLOTH = 1, STEEL = 2, TRIM = 3, FIRE = 4, WOOD = 5, EDGE = 6,
+	static final int SHADE = 0, CLOTH = 1, STEEL = 2, TRIM = 3, FIRE = 4, WOOD = 5, EDGE = 6,
 		LEATHER = 7, COAT = 9, IRON = 10, BRASS = 11, BARK = 12, BROCADE = 13, WHITE = 14;
 
 	static CubeListBuilder box(int swatch, float x, float y, float z, int w, int h, int d) {
@@ -31,6 +31,10 @@ final class MasterRig {
 	}
 
 	static void build(PartDefinition root, String id) {
+		if (CaveMasterRig.handles(id)) {
+			CaveMasterRig.build(root, id);
+			return;
+		}
 		if (id.equals("windfall") || id.equals("storm_petrel")) {
 			ForestAndSkyRig.build(root, id);
 			return;
@@ -70,35 +74,6 @@ final class MasterRig {
 		var mantle = CubeListBuilder.create();
 		var train = CubeListBuilder.create();
 		switch (id) {
-			case "earth_rumble" -> {
-				more(crest, BARK, -6, -6.5F, -5.5F, 12, 1, 8);
-				more(crest, WOOD, -4.5F, -9, -4, 9, 3, 8);
-				more(crest, TRIM, -4.5F, -8, -4.1F, 9, 1, 1);
-				more(mantle, BARK, -3.5F, -8, -3.1F, 7, 16, 1);
-				more(mantle, BRASS, -3.5F, 6, -3.2F, 7, 1, 1);
-				more(mantle, TRIM, -2.5F, -5, -3.35F, 5, 1, 1);
-				more(mantle, TRIM, -.5F, -7, -3.4F, 1, 5, 1);
-				more(tool, WOOD, -1, -12, -1, 2, 21, 2);
-				more(tool, BRASS, -2.5F, -13, -1, 5, 2, 2);
-				more(tool, STEEL, -3.5F, 6, -1.5F, 7, 6, 2);
-				more(tool, EDGE, -2.5F, 12, -1, 5, 1, 1);
-				more(tool, TRIM, -1, 6, -2, 2, 4, 1);
-			}
-			case "great_serpent" -> {
-				more(crest, IRON, -5, -7, -5, 10, 2, 9);
-				more(crest, STEEL, -4, -9, -4, 8, 2, 8);
-				more(crest, BRASS, -2, -9, -6, 4, 4, 2);
-				more(crest, WHITE, -1, -8, -6.5F, 2, 2, 1);
-				for (int i = 0; i < 5; i++)
-					more(mantle, i == 2 ? FIRE : BRASS, i*1.5F-4, i*1.5F-9, -3.5F, 2, 2, 2);
-				more(tool, BARK, -1, -16, -1, 2, 21, 2);
-				more(tool, STEEL, -5, -16, -1.5F, 10, 3, 3);
-				for (int s : new int[]{-1,1}) {
-					more(tool, BRASS, s*6-1.5F, -15, -1, 3, 3, 2);
-					more(tool, FIRE, s*7.5F-1, -13, -.5F, 2, 3, 1);
-				}
-				more(train, BARK, -4, 0, 0, 8, 9, 5);
-			}
 			case "iron_heart" -> {
 				more(crest, STEEL, -4.5F, -8.5F, -4.5F, 9, 3, 9);
 				more(crest, TRIM, -1, -6, -5, 2, 5, 2);
@@ -121,20 +96,6 @@ final class MasterRig {
 				more(shield, FIRE, -1, -2, -3.5F, 2, 2, 1);
 				part(left, "shield", 1, 8, -3, shield);
 				more(train, CLOTH, -5, 0, 0, 10, 20, 1);
-			}
-			case "night_hag" -> {
-				more(crest, IRON, -4.5F, -8.5F, -4.5F, 9, 3, 9);
-				more(crest, STEEL, -.5F, -10, -5, 1, 9, 6);
-				for (int s : new int[]{-1, 1}) {
-					more(crest, TRIM, s*4.5F-.5F, -12, -3, 1, 7, 4);
-					more(crest, IRON, s*4-1, -4, -4.5F, 2, 6, 6);
-					more(train, COAT, s*4-2, 0, 0, 4, 21, 1);
-				}
-				more(mantle, CLOTH, -6, -11, -4, 12, 3, 8);
-				more(tool, TRIM, -3, -1, -3, 6, 1, 6);
-				more(tool, EDGE, -1, -6, -1, 2, 5, 2);
-				more(tool, FIRE, -1, -8, -1, 2, 2, 2);
-				more(tool, WHITE, -.5F, -9, -.5F, 1, 2, 1);
 			}
 			case "lodestar" -> {
 				more(crest, CLOTH, -4.5F, -8.5F, -4.5F, 9, 3, 9);
@@ -192,6 +153,10 @@ final class MasterRig {
 	}
 
 	static void animate(ModelPart torso, DryWindRenderer.State state, float rise, float ready, float hit) {
+		if (CaveMasterRig.handles(state.master)) {
+			CaveMasterRig.animate(torso, state, rise);
+			return;
+		}
 		if (state.master.equals("windfall") || state.master.equals("storm_petrel")) {
 			ForestAndSkyRig.animate(torso, state, rise, ready);
 			return;
@@ -219,35 +184,12 @@ final class MasterRig {
 		if (state.phase == Phase.STRIKE) {
 			float t = state.elapsed;
 			ready = switch (state.master) {
-				case "great_serpent" -> 1 - ease(t / 3)
-					+ .55F * (ease((t - 3) / 3) - ease((t - 6) / 3) + ease((t - 10) / 3) - ease((t - 13) / 3));
 				case "starfall" -> 1 - ease((t - 6) / 5);
 				default -> 1 - ease(t / 3);
 			};
 			hit = 1 - ready;
 		}
 		switch (state.master) {
-			case "earth_rumble" -> {
-				torso.y += 1.5F + 2 * hit - 2 * ready;
-				torso.xRot += .12F + .2F * hit;
-				right.xRot = -.5F - 1.48F * ready;
-				tool.xRot = -right.xRot - torso.xRot - .5F * ready;
-				tool.zRot = -.43F * ready - .12F;
-				right.yRot = .5F * ready;
-				left.xRot -= 1.1F * ready;
-				left.zRot -= .8F * hit;
-			}
-			case "great_serpent" -> {
-				torso.y += 1 + .68F * hit;
-				torso.yRot = .5F * ready;
-				right.xRot = -.82F - 1.5F * ready - .45F * hit;
-				tool.xRot = -right.xRot + .38F - .93F * ready + 1.7F * hit;
-				tool.zRot = -1.27F + .74F * ready;
-				right.zRot = .48F;
-				right.yRot = .46F * ready;
-				left.xRot = -.62F - .7F * ready;
-				train.xRot = .08F;
-			}
 			case "iron_heart" -> {
 				torso.xRot = .18F * hit;
 				torso.y += 1.2F * ready - .4F * wave;
@@ -261,17 +203,6 @@ final class MasterRig {
 				shield.y += 3.5F * (1 - ready);
 				shield.zRot = .12F;
 				right.xRot -= .7F * ready;
-			}
-			case "night_hag" -> {
-				torso.y -= 2 * ready;
-				torso.zRot = .09F * wave - .18F * hit;
-				right.xRot = -1.24F - .77F * ready;
-				tool.xRot = -right.xRot - torso.xRot;
-				right.yRot = .26F;
-				tool.zRot = -.25F + .04F * (float) Math.sin(time * 4);
-				left.xRot -= 1.1F * hit;
-				left.zRot -= 1.2F * ready;
-				train.zRot = .3F * wave;
 			}
 			case "lodestar" -> {
 				right.xRot = -.43F - 1.31F * ready;

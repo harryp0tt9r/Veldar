@@ -20,6 +20,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.network.protocol.game.ClientboundCooldownPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -879,6 +880,374 @@ public final class ShrineTrialGameTest {
 			}).thenSucceed();
 	}
 
+
+	@GameTest(padding = 16, maxTicks = 80)
+	public void caveSerpentTravelsAlongThePassageAndStopsAtStone(GameTestHelper helper) {
+		var scene = placeCave(helper, ShrineMasters.GREAT_SERPENT);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		var home = Vec3.atBottomCenterOf(scene.spawn());
+		player.snapTo(home.add(0, 0, 2));
+		var level = helper.getLevel();
+		for (int z = 1; z <= 7; z++) {
+			for (int x = -2; x <= 2; x++) {
+				var floor = scene.spawn().offset(x, -1, z);
+				level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+				level.setBlockAndUpdate(floor.above(3), Blocks.STONE.defaultBlockState());
+			}
+		}
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the solo cave trial starts"))
+			.thenExecute(() -> {
+				try {
+					var spirit = boss(helper, scene);
+					var players = List.of(player);
+					startCaveWindup(helper, spirit, players);
+					var origin = spirit.attackOrigin();
+					long impact = spirit.phaseStarted() + spirit.phaseDuration();
+					player.snapTo(origin.add(2, 0, 2));
+					spirit.fight(level, player, players, impact);
+					helper.assertValueEqual(player.getHealth(), 20.0F, "a side step clears the first link");
+
+					player.snapTo(origin.add(0, 0, 4));
+					spirit.fight(level, player, players, impact + 7);
+					helper.assertTrue(player.getHealth() < 20.0F, "the second link reaches the open passage");
+
+					player.setInvulnerableTime(0);
+					player.damageCooldownTime = 0;
+					player.setHealth(20);
+					player.snapTo(origin.add(0, 0, 6));
+					var wall = scene.spawn().offset(0, 0, 5);
+					level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+					spirit.fight(level, player, players, impact + 14);
+					helper.assertValueEqual(player.getHealth(), 20.0F, "the third link stops at a stone lip");
+
+					player.snapTo(home.add(0, 0, 2));
+					startCaveWindup(helper, spirit, players);
+					impact = spirit.phaseStarted() + spirit.phaseDuration();
+					player.snapTo(origin.add(2, 0, 2));
+					spirit.fight(level, player, players, impact);
+					level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+					player.snapTo(origin.add(0, 0, 6));
+					spirit.fight(level, player, players, impact + 14);
+					helper.assertValueEqual(player.getHealth(), 20.0F, "removing cover does not add an unannounced link");
+
+					spirit.setHealth(spirit.getMaxHealth() * .5F);
+					spirit.fight(level, player, players, level.getGameTime());
+					helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.TRANSITION, "the vein lights at half health");
+					level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+					player.snapTo(home.add(0, 0, 2));
+					startCaveWindup(helper, spirit, players);
+					impact = spirit.phaseStarted() + spirit.phaseDuration();
+					player.snapTo(origin.add(2, 0, 2));
+					spirit.fight(level, player, players, impact);
+					player.snapTo(origin.add(0, 0, 6));
+					helper.assertValueEqual(spirit.phaseDuration(), 45, "the awakened strike reserves time to return");
+					helper.assertTrue(level.isPositionEntityTicking(player.blockPosition()), "the far link is in a ticking chunk");
+					helper.assertTrue(spirit.attackOrigin().add(spirit.forward().scale(6)).distanceTo(player.position()) < .1,
+						"the return fixture stands in the far link");
+					spirit.fight(level, player, players, impact + 25);
+					helper.assertTrue(player.getHealth() < 20.0F, "the awakened chain returns from its far end");
+
+					player.setInvulnerableTime(0);
+					player.damageCooldownTime = 0;
+					player.setHealth(20);
+					player.snapTo(home.add(0, 0, 1));
+					startCaveWindup(helper, spirit, players);
+					impact = spirit.phaseStarted() + spirit.phaseDuration();
+					player.snapTo(home.add(0, 0, .4));
+					spirit.fight(level, player, players, impact);
+					helper.assertTrue(player.getHealth() < 20.0F, "a close target brings the first link into sword range");
+
+					var pair = TestUtil.connect(helper);
+					try {
+						var partner = pair.player();
+						equip(partner);
+						player.setHealth(20);
+						player.snapTo(home.add(0, 0, 2));
+						partner.snapTo(home.add(2, 0, 2));
+						var pairPlayers = List.of(player, partner);
+						assertCaveParticipants(helper, spirit, pairPlayers);
+						startCaveWindup(helper, spirit, pairPlayers);
+						impact = spirit.phaseStarted() + spirit.phaseDuration();
+						player.snapTo(home.add(2, 0, 2));
+						partner.snapTo(home.add(0, 0, 2));
+						spirit.fight(level, partner, pairPlayers, impact);
+						helper.assertValueEqual(player.getHealth(), 20.0F, "the lead player can step out of the committed line");
+						helper.assertTrue(partner.getHealth() < 20.0F, "the partner entering the same line is hit");
+						assertCavePairReward(helper, scene, spirit, player, partner, ShrineMasters.GREAT_SERPENT);
+					} finally {
+						pair.leave();
+					}
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 80)
+	public void caveRumbleAllowsTwoPlayersToReadTheInversionAndShareOneReward(GameTestHelper helper) {
+		var scene = placeCave(helper, ShrineMasters.EARTH_RUMBLE);
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		var inner = first.player();
+		var outer = second.player();
+		equip(inner);
+		equip(outer);
+		var home = Vec3.atBottomCenterOf(scene.spawn());
+		inner.snapTo(home.add(0, 0, 1));
+		outer.snapTo(home.add(0, 0, 3));
+		var level = helper.getLevel();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the pair starts the cave trial"))
+			.thenExecute(() -> {
+				try {
+					var spirit = boss(helper, scene);
+					var players = List.of(outer, inner);
+					assertCaveParticipants(helper, spirit, players);
+					helper.assertValueEqual(interact(inner, scene.chest()), InteractionResult.FAIL, "the chest is shut during combat");
+					startCaveWindup(helper, spirit, players);
+					long impact = spirit.phaseStarted() + spirit.phaseDuration();
+					spirit.fight(level, inner, players, impact);
+					helper.assertValueEqual(inner.getHealth(), 20.0F, "the first ring leaves a refuge at the centre");
+					helper.assertTrue(outer.getHealth() < 20.0F, "the first ring catches the player on the same tier");
+
+					outer.setInvulnerableTime(0);
+					outer.damageCooldownTime = 0;
+					outer.setHealth(20);
+					var ledge = scene.spawn().offset(0, 0, 3);
+					level.setBlockAndUpdate(ledge, Blocks.STONE.defaultBlockState());
+					outer.snapTo(Vec3.atBottomCenterOf(ledge.above()));
+					spirit.setHealth(spirit.getMaxHealth() * .5F);
+					spirit.fight(level, inner, players, level.getGameTime());
+					helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.TRANSITION, "the ring awakens at half health");
+					startCaveWindup(helper, spirit, players);
+					impact = spirit.phaseStarted() + spirit.phaseDuration();
+					spirit.fight(level, inner, players, impact);
+					helper.assertValueEqual(outer.getHealth(), 20.0F, "a one-block ledge clears the outer pulse");
+					helper.assertValueEqual(inner.getHealth(), 20.0F, "the centre remains safe for the first pulse");
+					spirit.fight(level, inner, players, impact + 19);
+					helper.assertTrue(inner.getHealth() < 20.0F, "the warned inversion closes the central refuge");
+					helper.assertValueEqual(outer.getHealth(), 20.0F, "the inversion spares the player on the ledge");
+
+					inner.setInvulnerableTime(0);
+					inner.damageCooldownTime = 0;
+					inner.setHealth(20);
+					level.setBlockAndUpdate(ledge, Blocks.AIR.defaultBlockState());
+					outer.snapTo(home.add(0, 0, 3));
+					startCaveWindup(helper, spirit, List.of(inner, outer));
+					impact = spirit.phaseStarted() + spirit.phaseDuration();
+					spirit.fight(level, inner, players, impact);
+					helper.assertTrue(inner.getHealth() < 20.0F, "a target that stays close draws the announced core pulse");
+					helper.assertValueEqual(outer.getHealth(), 20.0F, "the core cast leaves an exit through the outer lane");
+
+					var cover = scene.spawn().offset(0, 0, 2);
+					level.setBlockAndUpdate(cover, Blocks.STONE.defaultBlockState());
+					inner.snapTo(home.add(3, 0, 0));
+					startCaveWindup(helper, spirit, List.of(inner, outer));
+					impact = spirit.phaseStarted() + spirit.phaseDuration();
+					level.setBlockAndUpdate(cover, Blocks.AIR.defaultBlockState());
+					spirit.fight(level, inner, players, impact);
+					helper.assertValueEqual(outer.getHealth(), 20.0F, "the ring does not invade its initial stone shadow");
+
+					outer.setGameMode(GameType.SPECTATOR);
+					assertCaveParticipants(helper, spirit, List.of(inner));
+					inner.setInvulnerableTime(0);
+					inner.damageCooldownTime = 0;
+					inner.setHealth(20);
+					inner.snapTo(home.add(0, 0, 3));
+					startCaveWindup(helper, spirit, List.of(inner));
+					impact = spirit.phaseStarted() + spirit.phaseDuration();
+					inner.snapTo(home.add(0, 0, 1));
+					spirit.fight(level, inner, List.of(inner), impact);
+					helper.assertValueEqual(inner.getHealth(), 20.0F, "the solo player can step inside the committed ring");
+					inner.snapTo(home.add(0, 0, 3));
+					spirit.fight(level, inner, List.of(inner), impact + 19);
+					helper.assertValueEqual(inner.getHealth(), 20.0F, "the solo player can leave before the next pulse");
+
+					for (int z = 1; z <= 5; z++) {
+						level.setBlockAndUpdate(scene.spawn().offset(-1, 0, z), Blocks.STONE.defaultBlockState());
+						level.setBlockAndUpdate(scene.spawn().offset(1, 0, z), Blocks.STONE.defaultBlockState());
+					}
+					spirit.snapTo(home.add(-.45, 0, 0));
+					first.sent();
+					startCaveWindup(helper, spirit, List.of(inner));
+					var warning = TestUtil.Connected.only(first.sent(), ClientboundLevelParticlesPacket.class);
+					helper.assertTrue(warning.stream().anyMatch(packet -> Math.abs(packet.x() - home.x) < .1
+						&& Math.abs(packet.z() - home.z - 3) < .1), "the ring warns in the offset lane between its two radii");
+
+					outer.setGameMode(GameType.SURVIVAL);
+					assertCavePairReward(helper, scene, spirit, inner, outer, ShrineMasters.EARTH_RUMBLE);
+				} finally {
+					first.leave();
+					second.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 80)
+	public void caveNightHagRevealsBeforeTheFixedMarkAndReloadCancelsIt(GameTestHelper helper) {
+		var scene = placeCave(helper, ShrineMasters.NIGHT_HAG);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		var home = Vec3.atBottomCenterOf(scene.spawn());
+		player.snapTo(home.add(0, 0, 2));
+		var level = helper.getLevel();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "Night Hag starts by proximity"))
+			.thenExecute(() -> {
+				try {
+					var spirit = boss(helper, scene);
+					var players = List.of(player);
+					var landing = home.add(0, 0, 2);
+					player.snapTo(landing.add(0, 1.24, 0));
+					startCaveWindup(helper, spirit, players);
+					helper.assertTrue(spirit.markedGround().distanceTo(landing) < .001, "the jumping target is marked on the floor beneath them");
+					long start = spirit.phaseStarted();
+					long impact = start + spirit.phaseDuration();
+					helper.assertFalse(spirit.isInvisible(), "the initial mark has a visible caster");
+					spirit.fight(level, player, players, start + 6);
+					helper.assertTrue(spirit.isInvisible(), "the lantern disappears after the mark appears");
+					player.snapTo(spirit.markedGround().add(3, 0, 0));
+					spirit.fight(level, player, players, impact - 8);
+					helper.assertFalse(spirit.isInvisible(), "Night Hag is visible again eight ticks before the hit");
+					spirit.fight(level, player, players, impact);
+					helper.assertValueEqual(player.getHealth(), 20.0F, "moving away escapes the fixed mark");
+
+					var absentFloor = BlockPos.containing(landing).below();
+					level.setBlockAndUpdate(absentFloor, Blocks.AIR.defaultBlockState());
+					player.snapTo(landing.add(0, 1.24, 0));
+					long now = level.getGameTime();
+					spirit.phase(DryWindSpirit.Phase.PURSUE, now - 1, 1);
+					spirit.fight(level, player, players, now);
+					helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.PURSUE, "a mark without a floor delays windup");
+					helper.assertFalse(spirit.isInvisible(), "a mark without a floor cannot hide Night Hag");
+					level.setBlockAndUpdate(absentFloor, Blocks.STONE.defaultBlockState());
+
+					spirit.setHealth(spirit.getMaxHealth() * .5F);
+					spirit.fight(level, player, players, level.getGameTime());
+					spirit = reload(helper, spirit);
+					helper.assertTrue(spirit.secondPhase(), "the awakened state survives reloading");
+					helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.TRANSITION, "the short transition resumes on load");
+
+					player.snapTo(home.add(0, 0, 2));
+					startCaveWindup(helper, spirit, players);
+					spirit.fight(level, player, players, spirit.phaseStarted() + 6);
+					helper.assertTrue(spirit.isInvisible(), "the awakened mark also hides Night Hag");
+					spirit = reload(helper, spirit);
+					helper.assertFalse(spirit.isInvisible(), "loading cancels disappearance");
+					helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.RECOVER, "loading cannot replay an active mark");
+					helper.assertTrue(spirit.secondPhase(), "discarding the mark preserves phase two");
+					helper.assertValueEqual(boss(helper, scene), spirit, "the site resolves to the same restored spirit");
+
+					startCaveWindup(helper, spirit, players);
+					impact = spirit.phaseStarted() + spirit.phaseDuration();
+					player.snapTo(spirit.markedGround().add(3, 0, 0));
+					spirit.fight(level, player, players, impact);
+					helper.assertValueEqual(player.getHealth(), 20.0F, "the inner mark does not chase a moving player");
+					spirit.fight(level, player, players, impact + 17);
+					helper.assertTrue(player.getHealth() < 20.0F, "the awakened mark echoes into the warned outer ring");
+
+					player.setInvulnerableTime(0);
+					player.damageCooldownTime = 0;
+					player.setHealth(20);
+					player.snapTo(home.add(0, 0, 2));
+					startCaveWindup(helper, spirit, players);
+					impact = spirit.phaseStarted() + spirit.phaseDuration();
+					player.snapTo(spirit.markedGround().add(3, 0, 0));
+					spirit.fight(level, player, players, impact);
+					var echoCover = BlockPos.containing(spirit.markedGround()).east(2);
+					level.setBlockAndUpdate(echoCover, Blocks.STONE.defaultBlockState());
+					for (int warning = 1; warning < 17; warning += 4) {
+						spirit.fight(level, player, players, impact + warning);
+					}
+					level.setBlockAndUpdate(echoCover, Blocks.AIR.defaultBlockState());
+					spirit.fight(level, player, players, impact + 17);
+					helper.assertValueEqual(player.getHealth(), 20.0F, "an echo cannot cross a wall that hid its warning");
+
+					var pair = TestUtil.connect(helper);
+					try {
+						var partner = pair.player();
+						equip(partner);
+						player.setInvulnerableTime(0);
+						player.damageCooldownTime = 0;
+						player.setHealth(20);
+						player.snapTo(home.add(0, 0, 2));
+						partner.snapTo(home.add(3, 0, 2));
+						var pairPlayers = List.of(player, partner);
+						assertCaveParticipants(helper, spirit, pairPlayers);
+						startCaveWindup(helper, spirit, pairPlayers);
+						impact = spirit.phaseStarted() + spirit.phaseDuration();
+						var mark = spirit.markedGround();
+						player.snapTo(mark.add(3, 0, 0));
+						partner.snapTo(mark);
+						spirit.fight(level, player, pairPlayers, impact);
+						helper.assertValueEqual(player.getHealth(), 20.0F, "the marked player moves away before the strike");
+						float partnerHealth = partner.getHealth();
+						helper.assertTrue(partnerHealth < 20.0F, "the partner can enter and be hit by the fixed mark");
+						spirit.fight(level, player, pairPlayers, impact + 17);
+						helper.assertTrue(player.getHealth() < 20.0F, "the first player is exposed in the separately warned echo");
+						helper.assertValueEqual(partner.getHealth(), partnerHealth, "the echo spares the partner inside the mark");
+						assertCavePairReward(helper, scene, spirit, player, partner, ShrineMasters.NIGHT_HAG);
+					} finally {
+						pair.leave();
+					}
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	private static Scene placeCave(GameTestHelper helper, ShrineMasters master) {
+		var level = helper.getLevel();
+		var fixture = helper.absolutePos(SPAWN);
+		var chunk = ChunkPos.containing(fixture);
+		var home = new BlockPos(chunk.getMinBlockX() + 7, fixture.getY(), chunk.getMinBlockZ() + 5);
+		// Keep the full passage in the boss's ticking chunk regardless of the GameTest origin.
+		for (int x = -6; x <= 6; x++) {
+			for (int z = -2; z <= 7; z++) {
+				var floor = home.offset(x, -1, z);
+				level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+				for (int height = 1; height <= 3; height++) level.setBlockAndUpdate(floor.above(height), Blocks.AIR.defaultBlockState());
+			}
+		}
+		var reward = home.north(2);
+		level.setBlockAndUpdate(reward, Blocks.CHEST.defaultBlockState());
+		ShrineTrials.placeDemoSite(level, home, home, reward, master.id());
+		return new Scene((ChestBlockEntity) level.getBlockEntity(reward), new ShrineTrialData.Site(level, home), home);
+	}
+
+	private static void assertCaveParticipants(GameTestHelper helper, DryWindSpirit spirit, List<ServerPlayer> players) {
+		var link = spirit.getAttachedOrThrow(ShrineTrials.BOSS);
+		var name = Component.translatable(Masters.byId(link.master()).orElseThrow().nameKey());
+		helper.assertValueEqual(spirit.getName(), name, "vanilla entity messages use the same name as the trial");
+		helper.assertValueEqual(Set.copyOf(ShrineTrials.participants(helper.getLevel(), link)), Set.copyOf(players),
+			"the active trial applies to the expected players");
+	}
+
+	private static void assertCavePairReward(GameTestHelper helper, Scene scene, DryWindSpirit spirit, ServerPlayer first,
+			ServerPlayer second, ShrineMasters master) {
+		var level = helper.getLevel();
+		spirit.setInvulnerableTime(0);
+		spirit.damageCooldownTime = 0;
+		spirit.hurtServer(level, level.damageSources().playerAttack(second), 1000);
+		helper.assertFalse(spirit.isAlive(), "the pair can defeat the awakened spirit");
+		helper.assertValueEqual(interact(first, scene.chest()), InteractionResult.PASS, "the first player can open the same chest");
+		helper.assertValueEqual(interact(second, scene.chest()), InteractionResult.PASS, "the second player can open the same chest");
+		helper.assertValueEqual(count(scene.chest()), 1, "the chest carries one reward for the pair");
+		helper.assertValueEqual(scene.chest().getItem(0).get(MasterImprint.MASTER), master.id(), "the imprint belongs to the defeated master");
+		helper.assertTrue(saved(helper).attempt(scene.site()).isEmpty(), "a saved victory has no active boss UUID");
+	}
+
+	private static void startCaveWindup(GameTestHelper helper, DryWindSpirit spirit, List<ServerPlayer> players) {
+		var level = helper.getLevel();
+		long now = level.getGameTime();
+		spirit.phase(DryWindSpirit.Phase.PURSUE, now - 1, 1);
+		spirit.fight(level, players.getFirst(), players, now);
+		helper.assertValueEqual(spirit.phase(), DryWindSpirit.Phase.WINDUP, "the spirit commits to a windup");
+	}
 
 	@GameTest
 	public void unopenedRewardChestSurvivesARealExplosion(GameTestHelper helper) {
