@@ -500,11 +500,10 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 				context.waitTicks(4);
 				continue;
 			}
-			if (context.computeOnClient(mc -> {
-				var spirit = spirit(mc.level.entitiesForRendering());
-				return spirit != null && mc.player.distanceTo(spirit) > 2.4;
-			})) context.getInput().holdKeyFor(options -> options.keyUp, 3);
-			lookAtCombatTarget(context);
+			if (lookAtCombatTarget(context) > 2.4) {
+				context.getInput().holdKeyFor(options -> options.keyUp, 4);
+				lookAtCombatTarget(context);
+			}
 			if (context.computeOnClient(mc -> mc.player.getAttackStrengthScale(0) >= .95F
 				&& mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof DryWindSpirit)) {
 				context.getInput().pressKey(options -> options.keyAttack);
@@ -592,20 +591,30 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		if (point != null) lookAt(context, point, true);
 	}
 
-	private static void lookAtCombatTarget(ClientGameTestContext context) {
-		Vec3 point = context.computeOnClient(mc -> {
+	private static double lookAtCombatTarget(ClientGameTestContext context) {
+		var aim = context.computeOnClient(mc -> {
 			DryWindSpirit target = spirit(mc.level.entitiesForRendering());
-			double closest = target == null ? 3 : Math.min(3, mc.player.distanceTo(target));
+			double closest = target == null ? 0 : mc.player.distanceTo(target);
+			int priority = 0;
 			for (var entity : mc.level.entitiesForRendering()) {
-				if (entity instanceof DryWindSpirit helper && helper.summoned() && helper.isAlive()
-						&& mc.player.distanceTo(helper) < closest) {
+				if (!(entity instanceof DryWindSpirit helper) || !helper.summoned() || !helper.isAlive()
+						|| !mc.player.hasLineOfSight(helper)) continue;
+				double distance = mc.player.distanceTo(helper);
+				int helperPriority = helper.phase() == DryWindSpirit.Phase.CHANNEL ? 2 : 1;
+				if (distance <= 8 && (helperPriority > priority || helperPriority == priority && distance < closest)) {
 					target = helper;
-					closest = mc.player.distanceTo(helper);
+					closest = distance;
+					priority = helperPriority;
 				}
 			}
-			return target == null ? null : target.position().add(0, target.summoned() ? .6 : 1.15, 0);
+			return target == null ? null : new CombatAim(target.position().add(0, target.summoned() ? .6 : 1.15, 0), closest);
 		});
-		if (point != null) lookAt(context, point, true);
+		if (aim == null) return 0;
+		lookAt(context, aim.point(), true);
+		return aim.distance();
+	}
+
+	private record CombatAim(Vec3 point, double distance) {
 	}
 
 	private static EncounterSnapshot snapshot(TestSingleplayerContext world) {
