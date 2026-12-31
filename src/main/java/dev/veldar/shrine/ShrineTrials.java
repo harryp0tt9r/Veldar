@@ -60,6 +60,7 @@ public final class ShrineTrials {
 	private static final Identifier STARTER_ID = Veldar.id("shrine_starter");
 	private static final Identifier STARTED = Veldar.id("shrine_started");
 	private static final Identifier REWARD = Veldar.id("shrine_reward");
+	private static final Identifier DRY_WIND = Veldar.id("dry_wind");
 	private static final Identifier WAIT = Veldar.id("shrine_wait");
 	private static final int RESET_TICKS = 160;
 	private static final int LOAD_GRACE_TICKS = 40;
@@ -108,6 +109,7 @@ public final class ShrineTrials {
 
 	public static void init() {
 		MasterImprint.init();
+		DryWindSpirit.init();
 		ServerLivingEntityEvents.AFTER_DEATH.register(ShrineTrials::onDeath);
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register(ShrineTrials::allowDamage);
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
@@ -178,8 +180,11 @@ public final class ShrineTrials {
 			cue(player, WAIT);
 			return false;
 		}
+		var players = participants(level, layout.arena());
 		var master = encounterMaster(level, site.starter());
-		var boss = createBoss(level, master, Math.max(1, participants(level, layout.arena()).size()));
+		boolean dryWindArena = master.id().equals(DRY_WIND) && isArenaLayout(site.starter(), layout);
+		int partySize = Math.max(1, players.size());
+		var boss = dryWindArena ? createSpirit(level, partySize) : createBoss(level, master, partySize);
 		if (boss == null) return false;
 		boss.snapTo(Vec3.atBottomCenterOf(layout.arena()));
 		if (!level.noCollision(boss)) {
@@ -194,8 +199,32 @@ public final class ShrineTrials {
 			return false;
 		}
 		boss.setTarget(player);
-		for (var participant : participants(level, layout.arena())) cue(participant, STARTED);
+		if (boss instanceof DryWindSpirit spirit) spirit.emerge(level.getGameTime(), player);
+		for (var participant : players) cue(participant, STARTED);
 		return true;
+	}
+
+	// The authored arena start is four blocks from the boss and 34 levels above its chest.
+	// Match all rotations of the saved 0.9.1 links as well as newly generated arenas.
+	static boolean isArenaLayout(BlockPos starter, Layout layout) {
+		var boss = layout.arena().subtract(starter);
+		var reward = layout.reward().subtract(starter);
+		return boss.getY() == 1 && reward.getY() == -34
+			&& (Math.abs(boss.getX()) == 4 && boss.getZ() == 0
+				|| boss.getX() == 0 && Math.abs(boss.getZ()) == 4);
+	}
+
+	private static DryWindSpirit createSpirit(ServerLevel level, int participants) {
+		var spirit = DryWindSpirit.TYPE.create(level, EntitySpawnReason.EVENT);
+		if (spirit == null) return null;
+		spirit.setPersistenceRequired();
+		spirit.getAttribute(Attributes.MAX_HEALTH).setBaseValue(healthForParty(participants));
+		spirit.setHealth(spirit.getMaxHealth());
+		return spirit;
+	}
+
+	private static int healthForParty(int participants) {
+		return 42 + 14 * Math.min(3, participants - 1);
 	}
 
 	private static boolean arenaEntitiesLoaded(ServerLevel level, BlockPos arena) {
@@ -260,7 +289,7 @@ public final class ShrineTrials {
 		tunic.set(DataComponents.DYED_COLOR, new DyedItemColor(livery(master.id())));
 		boss.setItemSlot(EquipmentSlot.CHEST, tunic);
 		boss.setDropChance(EquipmentSlot.CHEST, 0);
-		boss.getAttribute(Attributes.MAX_HEALTH).setBaseValue(42 + 14 * Math.min(3, participants - 1));
+		boss.getAttribute(Attributes.MAX_HEALTH).setBaseValue(healthForParty(participants));
 		boss.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(0.35);
 		boss.setHealth(boss.getMaxHealth());
 		return boss;
@@ -293,7 +322,14 @@ public final class ShrineTrials {
 		long now = level.getGameTime();
 		// discard() fires ENTITY_UNLOAD synchronously and removes the boss from the live map.
 		for (Mob boss : new ArrayList<>(tracked.keySet())) {
-			if (!boss.isAlive() || !level.isPositionEntityTicking(boss.blockPosition())) continue;
+			if (!boss.isAlive()) continue;
+			if (!level.isPositionEntityTicking(boss.blockPosition())) {
+				if (boss instanceof DryWindSpirit spirit) {
+					spirit.stopFight(now);
+					tracked.put(boss, now);
+				}
+				continue;
+			}
 			var link = boss.getAttached(BOSS);
 			if (link == null) continue;
 			if (!current(level, boss, link)) {
@@ -302,6 +338,7 @@ public final class ShrineTrials {
 			}
 			var players = participants(level, link.arena());
 			if (players.isEmpty()) {
+				if (boss instanceof DryWindSpirit spirit) spirit.stopFight(now);
 				if (now - tracked.get(boss) >= RESET_TICKS) {
 					ShrineTrialData.get(level).resolves(link.site(), boss.getUUID(), null);
 					boss.discard();
@@ -310,6 +347,7 @@ public final class ShrineTrials {
 			}
 			tracked.put(boss, now);
 			if (!inArena(boss, link.arena()) && level.isPositionEntityTicking(link.arena())) {
+				if (boss instanceof DryWindSpirit spirit) spirit.stopFight(now);
 				boss.snapTo(Vec3.atBottomCenterOf(link.arena()));
 				boss.setDeltaMovement(Vec3.ZERO);
 				boss.getNavigation().stop();
@@ -319,7 +357,11 @@ public final class ShrineTrials {
 				target = players.getFirst();
 				boss.setTarget(target);
 			}
-			showAttack(level, boss, target, link, now);
+			if (boss instanceof DryWindSpirit spirit) {
+				spirit.fight(level, (ServerPlayer) target, players, now);
+			} else {
+				showAttack(level, boss, target, link, now);
+			}
 		}
 	}
 

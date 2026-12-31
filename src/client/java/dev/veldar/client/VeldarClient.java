@@ -7,10 +7,12 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraft.client.renderer.entity.EntityRenderers;
 
 import eu.pb4.graves.registry.GraveBlockEntity;
 
 import dev.veldar.Veldar;
+import dev.veldar.shrine.DryWindSpirit;
 import dev.veldar.sensitive.SensitiveRenderer;
 import dev.veldar.crafting.CraftingStations;
 import dev.veldar.crafting.CrystalChargerRenderer;
@@ -39,6 +41,7 @@ public class VeldarClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		MoteParticle.register();
 		SensitiveRenderer.register();
+		EntityRenderers.register(DryWindSpirit.TYPE, DryWindRenderer::new);
 		ArtifactTooltip.register();
 		DepletedOpalModel.register();
 		MenuScreens.register(CraftingStations.FOUNDRY_MENU, FoundryScreen::new);
