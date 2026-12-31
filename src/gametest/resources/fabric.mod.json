@@ -130,6 +130,7 @@
 			"dev.veldar.starfall.StarRoadChunkGameTest"
 		],
 		"fabric-client-gametest": [
+			"dev.veldar.shrine.ArtifactArtsClientGameTest",
 			"dev.veldar.shrine.ArenaDuoClientGameTest",
 			"dev.veldar.sensitive.WatchmanClientGameTest",
 			"dev.veldar.sensitive.FolderClientGameTest",

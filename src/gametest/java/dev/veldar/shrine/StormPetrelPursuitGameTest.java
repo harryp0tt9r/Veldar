@@ -15,6 +15,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class StormPetrelPursuitGameTest {
@@ -94,6 +95,40 @@ public final class StormPetrelPursuitGameTest {
 					arrowHit(helper, spirit, second.player(), 15);
 					arrowHit(helper, spirit, second.player(), 18);
 					helper.assertTrue(spirit.stormTarget() == null, "the cooldown prevents immediate reacquisition");
+				} finally {
+					first.leave();
+					second.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 360)
+	public void phaseTwoHelperDoesNotSwapTheLockedShooter(GameTestHelper helper) {
+		var scene = place(helper);
+		var level = helper.getLevel();
+		var first = connect(helper, scene.center().add(3, 0, 0));
+		var second = connect(helper, scene.center().add(-3, 0, 0));
+		first.player().getAbilities().invulnerable = true;
+		second.player().getAbilities().invulnerable = true;
+		helper.startSequence()
+			.thenWaitUntil(() -> assertPresent(helper, scene))
+			.thenExecute(() -> spirit(helper, scene).setHealth(149))
+			.thenWaitUntil(() -> helper.assertValueEqual(level.getEntitiesOfClass(DryWindSpirit.class,
+				new AABB(scene.center(), scene.center()).inflate(10),
+				entity -> entity.summoned() && entity.isAlive() && entity.helperRole() == ShrineMasters.STORM_PETREL).size(),
+				1, "the current Storm Petrel trial has an active helper"))
+			.thenExecute(() -> {
+				try {
+					var owner = spirit(helper, scene);
+					owner.snapTo(scene.center());
+					first.player().snapTo(scene.center().add(9, 0, 0));
+					second.player().snapTo(scene.center().add(-9, 0, 0));
+					arrowHit(helper, owner, first.player(), 3);
+					arrowHit(helper, owner, second.player(), 6);
+					helper.assertTrue(owner.stormTarget() == null, "different shooters still cannot combine their hits");
+					arrowHit(helper, owner, first.player(), 9);
+					arrowHit(helper, owner, second.player(), 12);
+					helper.assertValueEqual(owner.stormTarget(), first.player().getUUID(), "the active helper does not change the original lock");
 				} finally {
 					first.leave();
 					second.leave();

@@ -53,14 +53,15 @@ final class ShrineAttacks {
 		var particle = Mote.Shape.SPARK.of(master.color, 1.35F);
 		switch (master) {
 			case WINDFALL -> {
-				if (elapsed == 0 || elapsed == 17) {
+				int turn = spirit.phaseDuration() - 6;
+				if (elapsed == 0 || elapsed == turn) {
 					float yaw = spirit.strikeYaw() + (elapsed == 0 ? 0 : 180);
 					var aim = Vec3.directionFromRotation(0, yaw);
 					for (var player : players) if (inSector(player, origin, aim, WINDFALL_HALF_ANGLE)) spirit.hit(level, player);
 					axeSector(spirit, level, particle, yaw);
 					level.sendParticles(particle, origin.x, origin.y + .3, origin.z, 14, .75, .2, .75, .03);
 					spirit.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.15F, elapsed == 0 ? .7F : .85F);
-				} else if (elapsed < 17 && elapsed % 4 == 1) {
+				} else if (elapsed < turn && elapsed % 4 == 1) {
 					axeSector(spirit, level, particle, spirit.strikeYaw() + 180);
 				}
 			}

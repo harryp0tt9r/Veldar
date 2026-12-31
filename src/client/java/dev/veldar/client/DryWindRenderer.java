@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 
 import dev.veldar.Veldar;
 import dev.veldar.shrine.DryWindSpirit;
@@ -19,6 +20,7 @@ final class DryWindRenderer extends MobRenderer<DryWindSpirit, DryWindRenderer.S
 		String master;
 		boolean summoned;
 		boolean secondPhase;
+		int helperTint = -1;
 		DryWindSpirit.Attack attack = DryWindSpirit.Attack.SWEEP;
 		float elapsed;
 		int duration;
@@ -31,7 +33,7 @@ final class DryWindRenderer extends MobRenderer<DryWindSpirit, DryWindRenderer.S
 			public void submit(PoseStack stack, SubmitNodeCollector collector, int light, State state, float yaw, float pitch) {
 				if (!state.isInvisible) {
 					collector.order(1).submitModel(getParentModel(), state, stack, RenderTypes.eyes(texture(state, true)),
-						light, OverlayTexture.NO_OVERLAY, state.outlineColor);
+						light, OverlayTexture.NO_OVERLAY, state.helperTint, null, state.outlineColor);
 				}
 			}
 		});
@@ -56,10 +58,16 @@ final class DryWindRenderer extends MobRenderer<DryWindSpirit, DryWindRenderer.S
 	}
 
 	@Override
+	protected int getModelTint(State state) {
+		return ARGB.srgbLerp(.47F, -1, state.helperTint);
+	}
+
+	@Override
 	public void extractRenderState(DryWindSpirit spirit, State state, float partialTick) {
 		super.extractRenderState(spirit, state, partialTick);
 		state.master = spirit.masterId().getPath();
 		state.summoned = spirit.summoned();
+		state.helperTint = spirit.helperTint();
 		state.phase = spirit.phase();
 		state.secondPhase = spirit.secondPhase();
 		state.attack = spirit.attack();

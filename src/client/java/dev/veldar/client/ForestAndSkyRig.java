@@ -127,9 +127,12 @@ final class ForestAndSkyRig {
 				hit = ease((t - state.duration + 4) / 4);
 				ready *= 1 - hit;
 			} else if (state.phase == Phase.STRIKE) {
-				ready = ease((t - 3) / 9) * (1 - ease((t - 13) / 4));
+				// Both tempos keep the second downswing six ticks before recovery.
+				int secondContact = state.duration - 6;
+				float strokeTick = t <= secondContact ? t * 17 / secondContact : t - secondContact + 17;
+				ready = ease((strokeTick - 3) / 9) * (1 - ease((strokeTick - 13) / 4));
 				hit = 1 - ready;
-				turn = (float) Math.PI * (ease((t - 3) / 10) + ease((t - 18) / 5));
+				turn = (float) Math.PI * (ease((strokeTick - 3) / 10) + ease((strokeTick - 18) / 5));
 			}
 			torso.y += wave * .32F + 1.3F * rise + 1.15F * hit - .8F * burst;
 			torso.yRot = .66F * ready - .62F * hit;

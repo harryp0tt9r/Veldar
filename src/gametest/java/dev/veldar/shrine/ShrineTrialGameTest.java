@@ -22,7 +22,9 @@ import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.InteractionHand;
@@ -2210,6 +2212,500 @@ public final class ShrineTrialGameTest {
 				} finally {
 					connection.leave();
 				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 400)
+	public void windfallSummons(GameTestHelper helper) {
+		checkSummon(helper, ShrineMasters.WINDFALL);
+	}
+
+	@GameTest(padding = 32, maxTicks = 400)
+	public void stormPetrelSummons(GameTestHelper helper) {
+		checkSummon(helper, ShrineMasters.STORM_PETREL);
+	}
+
+	@GameTest(padding = 32, maxTicks = 400)
+	public void greatSerpentSummons(GameTestHelper helper) {
+		checkSummon(helper, ShrineMasters.GREAT_SERPENT);
+	}
+
+	@GameTest(padding = 32, maxTicks = 400)
+	public void earthRumbleSummons(GameTestHelper helper) {
+		checkSummon(helper, ShrineMasters.EARTH_RUMBLE);
+	}
+
+	@GameTest(padding = 32, maxTicks = 80)
+	public void earthRumbleTrenchSlowsOnlyInsideAndClearsOnPause(GameTestHelper helper) {
+		var scene = placeCave(helper, ShrineMasters.EARTH_RUMBLE);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		var home = Vec3.atBottomCenterOf(scene.spawn());
+		player.snapTo(home.add(0, 0, 3));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> {
+				var level = helper.getLevel();
+				var cast = new RelicAttacks(boss(helper, scene));
+				long now = level.getGameTime();
+				var players = List.of(player);
+				double usual = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+				try {
+					helper.assertTrue(cast.begin(level, player, now, ShrineMasters.EARTH_RUMBLE), "the trench has a fixed warning");
+					long release = now + RelicAttacks.WARNING_TICKS;
+					cast.resolve(level, players, release, ShrineMasters.EARTH_RUMBLE);
+					player.setOnGround(true);
+					cast.tick(level, players, release + 1, ShrineMasters.EARTH_RUMBLE);
+					helper.assertTrue(player.getAttributeValue(Attributes.MOVEMENT_SPEED) < usual, "crossing the trench slows the player");
+					player.snapTo(home.add(0, 0, 5));
+					cast.tick(level, players, release + 2, ShrineMasters.EARTH_RUMBLE);
+					helper.assertValueEqual(player.getAttributeValue(Attributes.MOVEMENT_SPEED), usual, "walking around the trench avoids slow");
+					player.snapTo(home.add(0, 0, 3));
+					player.setOnGround(true);
+					cast.tick(level, players, release + 3, ShrineMasters.EARTH_RUMBLE);
+					cast.clear();
+					helper.assertValueEqual(player.getAttributeValue(Attributes.MOVEMENT_SPEED), usual, "cancelling the attack clears the transient slow");
+				} finally {
+					cast.clear();
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 400)
+	public void nightHagSummons(GameTestHelper helper) {
+		checkSummon(helper, ShrineMasters.NIGHT_HAG);
+	}
+
+	@GameTest(padding = 32, maxTicks = 400)
+	public void ironHeartSummons(GameTestHelper helper) {
+		checkSummon(helper, ShrineMasters.IRON_HEART);
+	}
+
+	@GameTest(padding = 32, maxTicks = 400)
+	public void starfallSummons(GameTestHelper helper) {
+		checkSummon(helper, ShrineMasters.STARFALL);
+	}
+
+	@GameTest(padding = 32, maxTicks = 400)
+	public void snakeTongueSummons(GameTestHelper helper) {
+		checkSummon(helper, ShrineMasters.SNAKE_TONGUE);
+	}
+
+	@GameTest(padding = 32, maxTicks = 400)
+	public void lodestarSummons(GameTestHelper helper) {
+		checkSummon(helper, ShrineMasters.LODESTAR);
+	}
+
+	private static void checkSummon(GameTestHelper helper, ShrineMasters master) {
+		var scene = place(helper, master);
+		var connection = TestUtil.connect(helper);
+		prepareSummonPlayer(connection.player(), scene);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "Survival entry awakens " + master))
+			.thenExecuteAfter(45, () -> {
+				var owner = boss(helper, scene);
+				helper.assertValueEqual(owner.getMaxHealth(), 300F, "baseline boss health");
+				helper.assertTrue(helpers(helper, scene).isEmpty(), "first phase has no helpers");
+				owner.setHealth(149);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 1, master + " summons in phase II"))
+			.thenExecuteAfter(45, () -> {
+				var owner = boss(helper, scene);
+				var summoned = helpers(helper, scene);
+				helper.assertValueEqual(owner.getHealth(), 149F, "the owner receives no healing");
+				helper.assertValueEqual(summoned.size(), 1, "only one active helper");
+				var spirit = summoned.getFirst();
+				helper.assertTrue(ShrineTrials.inArena(spirit, owner.getAttachedOrThrow(ShrineTrials.BOSS)), "the summon stays inside");
+				helper.assertValueEqual(spirit.helperRole(), master, "the helper takes its owner's role");
+				helper.assertValueEqual(spirit.getMaxHealth(), 20F, "arena helper health");
+				helper.assertValueEqual(spirit.getAttributeValue(Attributes.ATTACK_DAMAGE), 4.5, "arena helper attack strength");
+				helper.assertFalse(spirit.secondPhase() || spirit.hasAttached(ShrineTrials.BOSS), "the summon is a regular target");
+				var bars = new HashSet<UUID>();
+				readBossBars(connection, bars);
+				helper.assertValueEqual(bars, Set.of(owner.getUUID()), "only the master has a boss bar");
+				if (master == ShrineMasters.IRON_HEART) checkShieldLink(helper, scene, owner, spirit, connection.player());
+				if (master == ShrineMasters.EARTH_RUMBLE) checkSingleGuard(helper, scene, owner, spirit, connection.player());
+				hitUntilDead(helper, connection.player(), spirit);
+				helper.assertValueEqual(connection.player().getInventory().countItem(MasterKey.ITEM), 0, "killing a helper gives no key");
+				helper.assertFalse(ShrineTrials.completed(helper.getLevel(), scene.site().starter()), "killing a helper cannot win the trial");
+				connection.leave();
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 2400)
+	public void helperRefillStartsAfterLossAndSurvivesReload(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.WINDFALL);
+		var connection = TestUtil.connect(helper);
+		prepareSummonPlayer(connection.player(), scene);
+		var level = helper.getLevel();
+		UUID[] first = new UUID[1];
+		long[] lostAt = new long[1];
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> boss(helper, scene).setHealth(149))
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 1, "the helper arrives"))
+			.thenExecute(() -> {
+				var spirit = helpers(helper, scene).getFirst();
+				first[0] = spirit.getUUID();
+				reload(helper, boss(helper, scene));
+				reload(helper, spirit);
+			})
+			.thenExecuteAfter(825, () -> {
+				var active = helpers(helper, scene);
+				helper.assertValueEqual(active.size(), 1, "old age and reload neither kill nor duplicate the helper");
+				helper.assertValueEqual(active.getFirst().getUUID(), first[0], "the same helper survives reload");
+				helper.assertValueEqual(active.getFirst().helperRole(), ShrineMasters.WINDFALL, "the role survives reload");
+				hitUntilDead(helper, connection.player(), active.getFirst());
+				lostAt[0] = level.getGameTime();
+			})
+			.thenExecuteAfter(300, () -> reload(helper, boss(helper, scene)))
+			.thenExecuteAfter(495, () -> helper.assertTrue(helpers(helper, scene).isEmpty(), "reload and age do not bypass the loss cooldown"))
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 1, "the missing helper is replaced"))
+			.thenExecute(() -> {
+				helper.assertTrue(level.getGameTime() - lostAt[0] >= DryWindSpirit.SUMMON_INTERVAL, "refill waits 40 seconds after loss");
+				helper.assertFalse(helpers(helper, scene).getFirst().getUUID().equals(first[0]), "refill creates a new helper");
+				connection.player().setGameMode(GameType.SPECTATOR);
+			})
+			.thenWaitUntil(() -> helper.assertFalse(boss(helper, scene).engaged(), "an empty arena resets"))
+			.thenWaitUntil(() -> helper.assertTrue(helpers(helper, scene).isEmpty(), "reset clears the surviving helper"))
+			.thenExecute(connection::leave)
+			.thenSucceed();
+	}
+
+	private static void prepareSummonPlayer(ServerPlayer player, Scene scene) {
+		equip(player);
+		player.getAbilities().invulnerable = true;
+		player.snapTo(Vec3.atBottomCenterOf(scene.spawn().east(3)));
+	}
+
+	private static void checkShieldLink(GameTestHelper helper, Scene scene, DryWindSpirit owner, DryWindSpirit shield,
+			ServerPlayer player) {
+		var level = helper.getLevel();
+		owner.snapTo(Vec3.atBottomCenterOf(scene.spawn()));
+		shield.snapTo(Vec3.atBottomCenterOf(scene.spawn().south(3)));
+		player.snapTo(Vec3.atBottomCenterOf(scene.spawn().east(3)));
+		var cast = new RelicAttacks(owner);
+		var now = level.getGameTime();
+		var release = now + RelicAttacks.WARNING_TICKS;
+		helper.assertTrue(cast.begin(level, player, now, ShrineMasters.IRON_HEART), "the spirit warns before linking the shield");
+		cast.resolve(level, List.of(player), release, ShrineMasters.IRON_HEART);
+		float before = shield.getHealth();
+		var source = level.damageSources().playerAttack(player);
+		float absorbed = cast.transfer(level, source, 10);
+		helper.assertTrue(absorbed > 0 && absorbed < 10, "the shield takes only part of the damage");
+		helper.assertValueEqual(shield.getHealth(), before - absorbed, "the helper pays the absorbed amount");
+		var wall = scene.spawn().south(1).above();
+		level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+		cast.tick(level, List.of(player), release + 1, ShrineMasters.IRON_HEART);
+		helper.assertValueEqual(cast.transferRemaining(), 0F, "cover severs the link");
+	}
+
+	private static void checkSingleGuard(GameTestHelper helper, Scene scene, DryWindSpirit owner, DryWindSpirit wisp,
+			ServerPlayer player) {
+		var level = helper.getLevel();
+		owner.snapTo(Vec3.atBottomCenterOf(scene.spawn()));
+		wisp.snapTo(Vec3.atBottomCenterOf(scene.spawn().south(2)));
+		player.snapTo(Vec3.atBottomCenterOf(scene.spawn().east(2)));
+		var cast = new RelicAttacks(owner);
+		var now = level.getGameTime();
+		helper.assertTrue(cast.begin(level, player, now, ShrineMasters.EARTH_RUMBLE), "the wisp joins the trench attack");
+		cast.resolve(level, List.of(player), now + RelicAttacks.WARNING_TICKS, ShrineMasters.EARTH_RUMBLE);
+		var source = level.damageSources().playerAttack(player);
+		helper.assertValueEqual(cast.transfer(level, source, 10), 4F, "the wisp absorbs part of one hit");
+		wisp.setInvulnerableTime(0);
+		wisp.damageCooldownTime = 0;
+		helper.assertValueEqual(cast.transfer(level, source, 10), 0F, "a second hit gets through the spent guard");
+	}
+
+	@GameTest(padding = 32, maxTicks = 400)
+	public void ironHeartLinkDoesNotUndoOverkill(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.IRON_HEART);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		prepareSummonPlayer(player, scene);
+		var level = helper.getLevel();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> boss(helper, scene).setHealth(149))
+			.thenWaitUntil(() -> {
+				var owner = boss(helper, scene);
+				helper.assertTrue(owner.phase() == DryWindSpirit.Phase.RECOVER && owner.helperTransferRemaining() == 16F,
+					"the owner finishes warning and raises the linked shield");
+			})
+			.thenExecute(() -> {
+				try {
+					var owner = boss(helper, scene);
+					var shield = helpers(helper, scene).getFirst();
+					float before = shield.getHealth();
+					var source = level.damageSources().playerAttack(player);
+					owner.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(5);
+					owner.setAbsorptionAmount(5);
+					owner.hurtServer(level, source, 10);
+					helper.assertValueEqual(owner.getHealth(), 149F, "absorption covers the ordinary hit");
+					helper.assertValueEqual(shield.getHealth(), before, "the helper only pays for damage that would reach health");
+					owner.setInvulnerableTime(0);
+					owner.damageCooldownTime = 0;
+					owner.setHealth(1);
+					owner.hurtServer(level, source, 100);
+					helper.assertTrue(shield.getHealth() < before, "the active shield takes its share of a lethal hit");
+					helper.assertFalse(owner.isAlive(), "the remaining damage still defeats the master");
+					helper.assertValueEqual(player.getInventory().countItem(MasterKey.ITEM), 1, "the lethal hit earns one key");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 80)
+	public void droughtBurstCanBeEscaped(GameTestHelper helper) {
+		var scene = place(helper);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> {
+				try {
+					var level = helper.getLevel();
+					var relic = new RelicAttacks(boss(helper, scene));
+					var now = level.getGameTime();
+					var marked = Vec3.atBottomCenterOf(scene.spawn().east(2));
+					var escape = Vec3.atBottomCenterOf(scene.spawn().west(2));
+					player.snapTo(marked);
+					relic.mark(player, now);
+					helper.assertTrue(relic.begin(level, player, now, ShrineMasters.DRY_WIND), "the marked point is announced");
+					player.snapTo(escape);
+					float before = player.getHealth();
+					relic.resolve(level, List.of(player), now + RelicAttacks.WARNING_TICKS, ShrineMasters.DRY_WIND);
+					helper.assertValueEqual(player.getHealth(), before, "leaving the circle avoids the pulse");
+					relic.clear();
+					player.snapTo(marked);
+					relic.mark(player, now);
+					helper.assertTrue(relic.begin(level, player, now, ShrineMasters.DRY_WIND), "the second trial marks the same spot");
+					relic.resolve(level, List.of(player), now + RelicAttacks.WARNING_TICKS, ShrineMasters.DRY_WIND);
+					helper.assertTrue(player.getHealth() < before, "standing on the mark takes damage");
+					float after = player.getHealth();
+					player.setInvulnerableTime(0);
+					player.damageCooldownTime = 0;
+					relic.resolve(level, List.of(player), now + RelicAttacks.WARNING_TICKS + 1, ShrineMasters.DRY_WIND);
+					helper.assertValueEqual(player.getHealth(), after, "a mark resolves only once");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 80)
+	public void snakeBoltStopsAtCover(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.SNAKE_TONGUE);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> {
+				var level = helper.getLevel();
+				var owner = boss(helper, scene);
+				var cast = new RelicAttacks(owner);
+				var now = level.getGameTime();
+				var wall = scene.spawn().east(1);
+				try {
+					owner.snapTo(Vec3.atBottomCenterOf(scene.spawn()));
+					player.snapTo(Vec3.atBottomCenterOf(scene.spawn().east(4)));
+					helper.assertTrue(cast.begin(level, player, now, ShrineMasters.SNAKE_TONGUE), "the bolthead is announced");
+					for (int y = 0; y <= 2; y++) level.setBlockAndUpdate(wall.above(y), Blocks.STONE.defaultBlockState());
+					float before = player.getHealth();
+					tickBolt(level, player, cast, now);
+					helper.assertValueEqual(player.getHealth(), before, "the wall catches the marked bolt");
+					for (int y = 0; y <= 2; y++) level.setBlockAndUpdate(wall.above(y), Blocks.AIR.defaultBlockState());
+					cast.clear();
+					helper.assertTrue(cast.begin(level, player, now, ShrineMasters.SNAKE_TONGUE), "the warning repeats on a clear lane");
+					tickBolt(level, player, cast, now);
+					helper.assertTrue(player.getHealth() < before, "holding position in the open takes the bolt");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	private static void tickBolt(ServerLevel level, ServerPlayer player, RelicAttacks cast, long now) {
+		long release = now + RelicAttacks.WARNING_TICKS;
+		var players = List.of(player);
+		cast.resolve(level, players, release, ShrineMasters.SNAKE_TONGUE);
+		for (int step = 1; step <= 16; step++) cast.tick(level, players, release + step, ShrineMasters.SNAKE_TONGUE);
+	}
+
+	@GameTest(padding = 32, maxTicks = 80)
+	public void serpentCornerStopsWhenTheAnnouncedRouteIsBlocked(GameTestHelper helper) {
+		var scene = placeCave(helper, ShrineMasters.GREAT_SERPENT);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		player.snapTo(Vec3.atBottomCenterOf(scene.spawn().south(3)));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> {
+				var level = helper.getLevel();
+				var owner = boss(helper, scene);
+				var cast = new RelicAttacks(owner);
+				var now = level.getGameTime();
+				try {
+					helper.assertTrue(cast.begin(level, player, now, ShrineMasters.GREAT_SERPENT), "the corner route is warned");
+					var warned = cast.points();
+					var far = warned.getLast();
+					var initial = warned.get(1).subtract(warned.getFirst()).normalize();
+					var finalLeg = far.subtract(warned.get(warned.size() - 2)).normalize();
+					helper.assertTrue(Math.abs(initial.dot(finalLeg)) < .9, "the crack turns a corner");
+					var wall = BlockPos.containing(warned.get(4));
+					level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+					player.snapTo(far);
+					float before = player.getHealth();
+					cast.resolve(level, List.of(player), now + RelicAttacks.WARNING_TICKS, ShrineMasters.GREAT_SERPENT);
+					helper.assertValueEqual(player.getHealth(), before, "the crack stops before a new obstacle");
+					level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+					cast.clear();
+					player.snapTo(Vec3.atBottomCenterOf(scene.spawn().south(3)));
+					helper.assertTrue(cast.begin(level, player, now, ShrineMasters.GREAT_SERPENT), "the open route is warned again");
+					player.snapTo(cast.points().getLast());
+					cast.resolve(level, List.of(player), now + RelicAttacks.WARNING_TICKS, ShrineMasters.GREAT_SERPENT);
+					helper.assertTrue(player.getHealth() < before, "standing on the open crack takes damage");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 80)
+	public void nightHagCandleCanBeOccupied(GameTestHelper helper) {
+		checkAnchorOccupancy(helper, ShrineMasters.NIGHT_HAG);
+	}
+
+	@GameTest(padding = 32, maxTicks = 80)
+	public void lodestarBeaconCanBeOccupied(GameTestHelper helper) {
+		checkAnchorOccupancy(helper, ShrineMasters.LODESTAR);
+	}
+
+	private static void checkAnchorOccupancy(GameTestHelper helper, ShrineMasters master) {
+		var scene = place(helper, master);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> {
+				var level = helper.getLevel();
+				var owner = boss(helper, scene);
+				var cast = new RelicAttacks(owner);
+				var now = level.getGameTime();
+				var home = Vec3.atBottomCenterOf(scene.spawn());
+				try {
+					owner.snapTo(home);
+					player.snapTo(home.add(-2, 0, 0));
+					helper.assertTrue(cast.begin(level, player, now, master), "the marker shows the return point");
+					var marked = cast.points().getFirst();
+					player.snapTo(marked);
+					cast.resolve(level, List.of(player), now + RelicAttacks.WARNING_TICKS, master);
+					helper.assertValueEqual(owner.position(), home, "occupying the marked point prevents the return");
+					cast.clear();
+					player.snapTo(home.add(-2, 0, 0));
+					helper.assertTrue(cast.begin(level, player, now, master), "the same free anchor may be used again");
+					cast.resolve(level, List.of(player), now + RelicAttacks.WARNING_TICKS, master);
+					helper.assertValueEqual(owner.position(), marked, "the master returns to the warned point");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 80)
+	public void starfallLaunchesOnlyOnContactAndConsumesTheStar(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.STARFALL);
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		equip(player);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> {
+				var level = helper.getLevel();
+				var cast = new RelicAttacks(boss(helper, scene));
+				var now = level.getGameTime();
+				var start = Vec3.atBottomCenterOf(scene.spawn().east(3));
+				try {
+					player.snapTo(start);
+					helper.assertTrue(cast.begin(level, player, now, ShrineMasters.STARFALL), "the landing mark is visible before activation");
+					var marked = cast.points().getFirst();
+					long release = now + RelicAttacks.WARNING_TICKS;
+					var players = List.of(player);
+					cast.resolve(level, players, release, ShrineMasters.STARFALL);
+					player.setOnGround(true);
+					player.setDeltaMovement(Vec3.ZERO);
+					cast.tick(level, players, release + 1, ShrineMasters.STARFALL);
+					helper.assertValueEqual(player.getDeltaMovement(), Vec3.ZERO, "walking around the mark does not launch");
+					player.snapTo(marked);
+					player.setOnGround(true);
+					cast.tick(level, players, release + 2, ShrineMasters.STARFALL);
+					helper.assertTrue(player.getDeltaMovement().y > 0 && player.getDeltaMovement().y <= .35, "contact causes one low launch");
+					player.setDeltaMovement(Vec3.ZERO);
+					cast.tick(level, players, release + 3, ShrineMasters.STARFALL);
+					helper.assertValueEqual(player.getDeltaMovement(), Vec3.ZERO, "a spent mark cannot launch a second time");
+				} finally {
+					connection.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 44, maxTicks = 400)
+	public void adjacentAttemptsKeepIndependentHelpers(GameTestHelper helper) {
+		var firstScene = place(helper, ShrineMasters.WINDFALL);
+		var level = helper.getLevel();
+		var secondSpawn = firstScene.spawn().east(22);
+		var secondVault = firstScene.reward().east(22);
+		var firstChunk = ChunkPos.containing(firstScene.spawn());
+		var secondChunk = ChunkPos.containing(secondSpawn);
+		level.getChunkSource().addTicketWithRadius(TicketType.FORCED, firstChunk, 2);
+		level.getChunkSource().addTicketWithRadius(TicketType.FORCED, secondChunk, 2);
+		for (int x = -4; x <= 4; x++) {
+			for (int z = -4; z <= 4; z++) {
+				level.setBlockAndUpdate(secondSpawn.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+				for (int y = 0; y <= 3; y++) {
+					level.setBlockAndUpdate(secondSpawn.offset(x, y, z), Blocks.AIR.defaultBlockState());
+				}
+			}
+		}
+		level.setBlockAndUpdate(secondVault, Blocks.CHEST.defaultBlockState());
+		ShrineTrials.placeDemoSite(level, secondSpawn, secondSpawn, secondVault, ShrineMasters.WINDFALL.id());
+		var secondScene = new Scene(secondVault, new ShrineTrialData.Site(level, secondSpawn), secondSpawn);
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		prepareSummonPlayer(first.player(), firstScene);
+		prepareSummonPlayer(second.player(), secondScene);
+		UUID[] survivor = new UUID[1];
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, firstScene).engaged() && boss(helper, secondScene).engaged(),
+				"both nearby arenas awaken"))
+			.thenExecute(() -> {
+				boss(helper, firstScene).setHealth(149);
+				boss(helper, secondScene).setHealth(149);
+			})
+			.thenWaitUntil(() -> {
+				helper.assertValueEqual(helpers(helper, firstScene).size(), 1, "the first nearby attempt has its own helper");
+				helper.assertValueEqual(helpers(helper, secondScene).size(), 1, "the second nearby attempt has its own helper");
+			})
+			.thenExecute(() -> {
+				survivor[0] = helpers(helper, secondScene).getFirst().getUUID();
+				hitUntilDead(helper, first.player(), boss(helper, firstScene));
+				redeemEarnedKey(helper, first.player(), firstScene.reward(), ShrineMasters.WINDFALL.id());
+			})
+			.thenWaitUntil(() -> helper.assertTrue(helpers(helper, firstScene).isEmpty(), "victory clears the defeated master's helper"))
+			.thenExecute(() -> {
+				helper.assertValueEqual(helpers(helper, secondScene).getFirst().getUUID(), survivor[0], "the other helper is untouched");
+				helper.assertFalse(ShrineTrials.completed(level, secondScene.site().starter()), "the other attempt is still active");
+				first.leave();
+				second.leave();
+				level.getChunkSource().removeTicketWithRadius(TicketType.FORCED, firstChunk, 2);
+				level.getChunkSource().removeTicketWithRadius(TicketType.FORCED, secondChunk, 2);
 			}).thenSucceed();
 	}
 

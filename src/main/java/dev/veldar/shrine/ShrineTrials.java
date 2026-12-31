@@ -151,7 +151,10 @@ public final class ShrineTrials {
 		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
 			var tracked = BOSSES.get(level);
 			var encounter = tracked == null ? null : tracked.remove(entity);
-			if (encounter != null) encounter.bar.removeAllPlayers();
+			if (encounter != null) {
+				encounter.bar.removeAllPlayers();
+				if (entity instanceof DryWindSpirit spirit) spirit.suspend(level.getGameTime());
+			}
 		});
 		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
 			if (generated) return;
@@ -372,7 +375,12 @@ public final class ShrineTrials {
 			boss.discard();
 			return;
 		}
+		if (level.tickRateManager().isEntityFrozen(boss)) {
+			if (boss instanceof DryWindSpirit spirit) spirit.pauseRelic(now);
+			return;
+		}
 		if (!level.isPositionEntityTicking(boss.blockPosition()) || !level.isPositionEntityTicking(link.arena())) {
+			if (boss instanceof DryWindSpirit spirit) spirit.pauseRelic(now);
 			encounter.bar.removeAllPlayers();
 			encounter.lastActive = now;
 			return;
@@ -487,6 +495,7 @@ public final class ShrineTrials {
 		if (link == null || !current(level, boss, link)) return;
 		var encounter = BOSSES.getOrDefault(level, Map.of()).get(boss);
 		if (encounter != null) encounter.bar.removeAllPlayers();
+		if (boss instanceof DryWindSpirit spirit) spirit.suspend(level.getGameTime());
 		var winner = creditedPlayer(boss, source, link);
 		var master = winner == null ? null : link.master();
 		var data = ShrineTrialData.get(level);
