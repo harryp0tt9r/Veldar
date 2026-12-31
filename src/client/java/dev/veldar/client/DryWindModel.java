@@ -7,7 +7,6 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 
-import dev.veldar.shrine.DryWindSpirit;
 import dev.veldar.shrine.DryWindSpirit.Phase;
 
 /** The mask, mantle and blade hang on separate joints, leaving the space below the coat empty. */
@@ -66,10 +65,11 @@ final class DryWindModel extends EntityModel<DryWindRenderer.State> {
 		body.addOrReplaceChild("cloak", CubeListBuilder.create()
 			.texOffs(64, 96).addBox(-5, 0, 0, 10, 21, 1),
 			PartPose.offsetAndRotation(0, -5, 3, 0.28F, 0, 0));
+		for (String id : MasterRig.NAMES) MasterRig.build(mesh.getRoot(), id);
 		return LayerDefinition.create(mesh, 128, 128);
 	}
 
-	private static float ease(float t) {
+	static float ease(float t) {
 		t = Math.clamp(t, 0, 1);
 		return t * t * (3 - 2 * t);
 	}
@@ -78,20 +78,35 @@ final class DryWindModel extends EntityModel<DryWindRenderer.State> {
 	public void setupAnim(DryWindRenderer.State state) {
 		super.setupAnim(state);
 		float t = state.elapsed;
-		float rising = state.phase == Phase.EMERGE ? 1 - ease(t / DryWindSpirit.EMERGE_TICKS) : 0;
+		float rising = 0;
+		if (state.phase == Phase.EMERGE) {
+			// Only the summoned blades spawn underground. A waiting master bows before the fight.
+			rising = state.summoned ? 1 - ease(t / state.duration)
+				: (float) Math.sin(Math.PI * Math.min(1, t / state.duration));
+		}
 		float raised = switch (state.phase) {
-			case WINDUP -> ease(t / (0.65F * DryWindSpirit.WINDUP_TICKS));
-			case STRIKE -> 1 - ease(t / (0.5F * DryWindSpirit.STRIKE_TICKS));
+			case WINDUP -> ease(t / (0.65F * state.duration));
+			case STRIKE -> 1 - ease(t / (0.5F * state.duration));
 			default -> 0;
 		};
 		float cut = switch (state.phase) {
 			case STRIKE -> 1 - raised;
-			case RECOVER -> 1 - ease(t / DryWindSpirit.RECOVER_TICKS);
+			case RECOVER -> 1 - ease(t / state.duration);
 			default -> 0;
 		};
-		float wind = state.ageInTicks * 0.15F;
+		body.visible = state.master.equals("dry_wind");
+		for (String id : MasterRig.NAMES) {
+			var torso = root.getChild(id);
+			torso.visible = id.equals(state.master);
+			if (torso.visible) MasterRig.animate(torso, state, rising, raised, cut);
+		}
+		if (!body.visible) return;
+
+		streamer.visible = !state.summoned;
+		body.getChild("cloak").visible = !state.summoned;
+		float wind = state.ageInTicks * (state.summoned ? .29F : .15F);
 		float drift = (float) Math.sin(wind);
-		body.y += 32 * rising + 0.65F * drift + 1.6F * cut - raised;
+		body.y += (state.summoned ? 32 : 2) * rising + 0.65F * drift + 1.6F * cut - raised;
 		body.xRot = 0.05F + 0.35F * rising - 0.12F * raised + 0.29F * cut;
 		body.yRot = 0.28F * raised - 0.30F * cut;
 		head.xRot = (float) Math.toRadians(state.xRot) - body.xRot + 0.65F * rising;
@@ -105,7 +120,25 @@ final class DryWindModel extends EntityModel<DryWindRenderer.State> {
 		streamer.yRot = -0.63F + drift * 0.19F;
 		streamer.zRot = 0.2F - 0.55F * raised + (float) Math.sin(wind * 1.5F) * 0.18F;
 		tail.zRot = 0.35F * (float) Math.sin(wind * 1.5F - 1.4F);
+		if (state.phase == Phase.SUMMON) {
+			// Open both arms and lift the mask. Lower them just as the two blades appear.
+			float call = ease(t / (state.duration * .42F)) * ease((state.duration - t) / (state.duration * .22F));
+			body.y -= 3 * call;
+			head.xRot -= .8F * call;
+			right.zRot += 1.63F * call;
+			left.zRot -= 1.63F * call;
+			sword.xRot -= 1.96F * call;
+			sword.zRot -= 1.72F * call;
+			streamer.zRot -= .8F * call;
+		}
+		if (state.summoned) {
+			sword.yScale = .68F;
+			sword.zRot = .36F;
+			body.xRot += .24F;
+			head.xRot -= .24F;
+		}
 		for (int i = 0; i < strips.length; i++) {
+			strips[i].visible = !state.summoned || i == 1;
 			strips[i].xRot = 0.17F + 0.24F * state.walkAnimationSpeed + (float) Math.sin(wind + i * 2) * 0.16F;
 			strips[i].zRot = (1 - i) * (0.17F + 0.23F * raised);
 		}

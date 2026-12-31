@@ -88,8 +88,8 @@ final class ShrinePiece extends TemplateStructurePiece {
 		}
 		template.placeInWorld(level, templatePosition, reference, placement, random, UPDATE_FLAGS);
 		if (writable.isInside(links.starter()) && getBoundingBox().isInside(links.starter())) {
-			level.setBlock(links.starter(), ShrineTrials.STARTER.defaultBlockState(), UPDATE_FLAGS);
-			ShrineTrials.linkStarter(level.getBlockEntity(links.starter()), links.boss(), links.reward());
+			var master = ShrineMasters.select(level.getLevel(), links.starter(), links.boss());
+			ShrineTrials.linkSite(level.getChunk(links.starter()), links.starter(), links.boss(), links.reward(), master.id());
 		}
 		if (writable.isInside(links.reward()) && getBoundingBox().isInside(links.reward())) {
 			ShrineTrials.linkReward(level.getBlockEntity(links.reward()), links.starter());

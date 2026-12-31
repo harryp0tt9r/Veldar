@@ -1,33 +1,44 @@
 package dev.veldar.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
-import net.minecraft.client.renderer.entity.layers.EyesLayer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 
 import dev.veldar.Veldar;
 import dev.veldar.shrine.DryWindSpirit;
 
 final class DryWindRenderer extends MobRenderer<DryWindSpirit, DryWindRenderer.State, DryWindModel> {
-	private static final Identifier ASH = Veldar.id("textures/entity/dry_wind.png");
-	private static final Identifier EMBERS = Veldar.id("textures/entity/dry_wind_embers.png");
-
 	static final class State extends LivingEntityRenderState {
 		DryWindSpirit.Phase phase;
+		String master;
+		boolean summoned;
 		float elapsed;
+		int duration;
 	}
 
 	DryWindRenderer(EntityRendererProvider.Context context) {
 		super(context, new DryWindModel(), 0.39F);
-		addLayer(new EyesLayer<State, DryWindModel>(this) {
+		addLayer(new RenderLayer<State, DryWindModel>(this) {
 			@Override
-			public RenderType renderType() {
-				return RenderTypes.eyes(EMBERS);
+			public void submit(PoseStack stack, SubmitNodeCollector collector, int light, State state, float yaw, float pitch) {
+				if (!state.isInvisible) {
+					collector.order(1).submitModel(getParentModel(), state, stack, RenderTypes.eyes(texture(state.master, true)),
+						light, OverlayTexture.NO_OVERLAY, state.outlineColor);
+				}
 			}
 		});
+	}
+
+	static Identifier texture(String master, boolean glow) {
+		String path = master.equals("dry_wind") ? (glow ? "dry_wind_embers" : "dry_wind")
+			: "masters/" + master + (glow ? "_light" : "");
+		return Veldar.id("textures/entity/" + path + ".png");
 	}
 
 	@Override
@@ -37,13 +48,16 @@ final class DryWindRenderer extends MobRenderer<DryWindSpirit, DryWindRenderer.S
 
 	@Override
 	public Identifier getTextureLocation(State state) {
-		return ASH;
+		return texture(state.master, false);
 	}
 
 	@Override
 	public void extractRenderState(DryWindSpirit spirit, State state, float partialTick) {
 		super.extractRenderState(spirit, state, partialTick);
+		state.master = spirit.masterId().getPath();
+		state.summoned = spirit.summoned();
 		state.phase = spirit.phase();
+		state.duration = Math.max(1, spirit.phaseDuration());
 		state.elapsed = Math.max(0, spirit.level().getGameTime() - spirit.phaseStarted() + partialTick);
 	}
 }

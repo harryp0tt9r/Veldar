@@ -1,15 +1,15 @@
 package dev.veldar.shrine;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.BlockHitResult;
+import org.jspecify.annotations.Nullable;
 
 final class ShrineStarter extends BaseEntityBlock {
 	ShrineStarter(Properties properties) {
@@ -27,11 +27,10 @@ final class ShrineStarter extends BaseEntityBlock {
 	}
 
 	@Override
-	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-		if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof Anchor anchor) {
-			ShrineTrials.activate(serverPlayer, anchor);
-		}
-		return InteractionResult.SUCCESS;
+	public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+		if (!(level instanceof ServerLevel serverLevel)) return null;
+		return createTickerHelper(type, ShrineTrials.STARTER_ENTITY,
+			(world, pos, current, anchor) -> ShrineTrials.tickLegacy(serverLevel, anchor));
 	}
 
 	static final class Anchor extends BlockEntity {

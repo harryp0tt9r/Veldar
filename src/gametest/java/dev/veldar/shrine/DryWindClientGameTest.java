@@ -6,26 +6,38 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 import dev.veldar.Veldar;
+import dev.veldar.item.VeldarItems;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
@@ -41,7 +53,8 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		arena(135, 44, 129), arena(135, 50, 116), arena(135, 41, 94), arena(143, 38, 94),
 		arena(143, 38, 90), arena(135, 38, 90), arena(135, 38, 65));
 	private static final List<BlockPos> DESCENT = List.of(
-		arena(149, 38, 64), arena(149, 38, 76), arena(183, 30, 76), arena(183, 20, 45), arena(130, 20, 45), arena(130, 20, 44));
+		arena(149, 38, 64), arena(149, 38, 76), arena(183, 30, 76), arena(183, 20, 45),
+		arena(175, 20, 44), arena(170, 20, 44), arena(130, 20, 45), arena(130, 20, 44));
 	private static final List<BlockPos> GALLERY = List.of(
 		arena(130, 20, 43), arena(41, 3, 43), arena(41, 3, 57), arena(17, 3, 57), arena(17, 3, 44));
 
@@ -54,7 +67,7 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		}
 		TestWorldSave save;
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
-			settings.setName("Veldar 0.9.2 — Суховей");
+			settings.setName("Veldar 0.9.3 — Суховей");
 			settings.setSeed("27923");
 			settings.setWorldType(settings.getNormalPresetList().stream()
 				.filter(entry -> entry.preset() != null && entry.preset().is(WorldPresets.NORMAL)).findFirst().orElseThrow());
@@ -67,65 +80,173 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			world.getConnection().waitForChunksRender();
 			save = world.getWorldSave();
 		}
-		export(save);
+		export(save, "Veldar-093-Dry-Wind");
+		EncounterSnapshot snapshot;
 		try (var world = save.open()) {
 			world.getConnection().waitForChunksRender();
 			context.getInput().lookAt(arena(135, 50, 116));
-			context.takeScreenshot("092_approach");
+			context.takeScreenshot("093_approach");
 			walk(context, APPROACH);
 			walk(context, List.of(ACTIVATION));
-			useBlock(context, STONE);
-			fight(context, true);
+			context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 65);
+			fight(context, true, true);
+			int fov = context.computeOnClient(mc -> mc.options.fov().get());
+			context.runOnClient(mc -> mc.options.fov().set(90));
+			try {
+				context.takeScreenshot("093_summoned");
+			} finally {
+				context.runOnClient(mc -> mc.options.fov().set(fov));
+			}
+			snapshot = snapshot(world);
+			check(snapshot.helpers().size() == 2, "one wave of two helpers is present before restart");
+		}
+		try (var world = save.open()) {
+			world.getConnection().waitForChunksRender();
+			context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 65);
+			check(snapshot.equals(snapshot(world)), "the unique boss and both helpers retain their UUIDs and the boss retains its health");
+			fightUntil(context, false, false);
 			checkVictory(world);
 			rewardAndExit(context, true);
+			verifyForgeInput(world);
 		}
+		try (var world = save.open()) {
+			world.getConnection().waitForChunksDownload();
+			world.getServer().runOnServer(server -> {
+				var player = world.getConnection().getServerPlayer();
+				check(ShrineTrials.completed(player.level(), STONE), "victory survives a full restart");
+				check(player.level().getEntities(DryWindSpirit.TYPE, DryWindSpirit::isAlive).isEmpty(),
+					"the conquered shrine does not respawn");
+			});
+		}
+		String fixtures = System.getenv("VELDAR_093_LEGACY_FIXTURES");
+		if (fixtures != null) verifyLegacyFixtures(context, Path.of(fixtures));
+	}
+
+	private static void verifyLegacyFixtures(ClientGameTestContext context, Path fixtures) {
+		TestWorldSave untouched = loadFixture(context, fixtures.resolve("Veldar-092-Dry-Wind"));
+		try (var world = untouched.open()) {
+			world.getConnection().waitForChunksDownload();
+			world.getServer().runOnServer(server -> {
+				var player = world.getConnection().getServerPlayer();
+				check(player.level().getBlockState(STONE).is(ShrineTrials.STARTER), "the pre-0.9.3 stone survives");
+				check(ShrineTrialData.get(player.level()).attempt(new ShrineTrialData.Site(player.level(), STONE)).isEmpty(),
+					"the old world has no previous attempt");
+				player.teleportTo(player.level(), ACTIVATION.getX() + .5, ACTIVATION.getY(), ACTIVATION.getZ() + .5, Set.of(), 90, 0, true);
+			});
+			context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 120);
+			check(context.computeOnClient(mc -> Veldar.id("dry_wind").equals(spirit(mc.level.entitiesForRendering()).masterId())),
+				"an untouched old world starts the same encounter without a click");
+		}
+		TestWorldSave active = loadFixture(context, fixtures.resolve("Legacy-Active"));
+		try (var world = active.open()) {
+			world.getConnection().waitForChunksDownload();
+			var oldId = world.getServer().computeOnServer(server -> {
+				var level = world.getConnection().getServerPlayer().level();
+				return ShrineTrialData.get(level).attempt(new ShrineTrialData.Site(level, STONE)).orElseThrow().boss();
+			});
+			context.waitFor(mc -> {
+				var boss = spirit(mc.level.entitiesForRendering());
+				return boss != null && boss.getMaxHealth() == 100;
+			}, 120);
+			var migrated = snapshot(world);
+			check(migrated.boss().equals(oldId) && Math.abs(migrated.health() - 29 * 100F / 42) < .01F,
+				"an active 0.9.2 boss keeps its UUID and health percentage");
+		}
+		TestWorldSave completed = loadFixture(context, fixtures.resolve("Legacy-Completed"));
+		try (var world = completed.open()) {
+			world.getConnection().waitForChunksDownload();
+			world.getServer().runOnServer(server -> {
+				var player = world.getConnection().getServerPlayer();
+				var level = player.level();
+				var site = new ShrineTrialData.Site(level, STONE);
+				check(ShrineTrialData.get(level).imprint(site).orElseThrow().equals(Veldar.id("starfall")),
+					"the completed 0.9.2 arena preserves its original Starfall reward");
+				var chest = (ChestBlockEntity) level.getBlockEntity(CHEST);
+				ShrineTrials.open(player, chest);
+				check(chest.isEmpty(), "a claimed 0.9.2 chest cannot supply another reward");
+				check(level.getEntities(DryWindSpirit.TYPE, DryWindSpirit::isAlive).isEmpty(),
+					"the completed 0.9.2 site stays conquered");
+			});
+		}
+		Veldar.LOGGER.info("Verified untouched, active and completed 0.9.2 world copies");
+	}
+
+	private static TestWorldSave loadFixture(ClientGameTestContext context, Path source) {
+		TestWorldSave save;
+		try (var empty = context.worldBuilder().create()) {
+			save = empty.getWorldSave();
+		}
+		Path destination = save.getSaveDirectory();
+		try {
+			try (var paths = Files.walk(destination)) {
+				for (Path file : paths.sorted(Comparator.reverseOrder()).toList()) {
+					if (!file.equals(destination)) Files.delete(file);
+				}
+			}
+			copySave(source, destination);
+		} catch (IOException error) {
+			throw new UncheckedIOException(error);
+		}
+		return save;
 	}
 
 	private static void runPair(ClientGameTestContext context, String address) {
 		context.runOnClient(mc -> ConnectScreen.startConnecting(mc.gui.screen(), mc,
-			ServerAddress.parseString(address), new ServerData("Arena 0.9.1", address, ServerData.Type.OTHER), false, null));
+			ServerAddress.parseString(address), new ServerData("Veldar 0.9.3", address, ServerData.Type.OTHER), false, null));
 		context.waitFor(mc -> mc.player != null && mc.level != null && mc.player.getX() >= 243 && mc.player.getMainHandItem().is(Items.IRON_SWORD), 3600);
 		var host = context.computeOnClient(mc -> mc.player.getName().getString().equals("ReviewA"));
 		context.getInput().lookAt(arena(135, 50, 116));
-		context.takeScreenshot("092_legacy_approach");
+		context.takeScreenshot("093_pair_approach");
 		walk(context, APPROACH);
 		walk(context, List.of(host ? ACTIVATION : ACTIVATION.north(2)));
-		if (host) {
-			context.waitFor(mc -> mc.level.players().stream().anyMatch(player -> player != mc.player
-				&& player.distanceTo(mc.player) < 3), 500);
-			useBlock(context, STONE);
-		}
+
 		context.waitFor(mc -> {
 			var spirit = spirit(mc.level.entitiesForRendering());
-			return spirit != null && spirit.getMaxHealth() == 56;
+			return spirit != null && spirit.getMaxHealth() == 100;
 		}, 600);
-		fight(context, host);
+		fight(context, host, false);
+		check(context.computeOnClient(mc -> mc.player.isAlive()), "the iron-equipped partner survives");
+		if (!host) context.waitTicks(80);
 		rewardAndExit(context, host);
+		context.runOnClient(mc -> {
+			mc.level.disconnect(Component.empty());
+			mc.disconnectWithSavingScreen();
+		});
+		context.waitFor(mc -> mc.level == null);
+		context.setScreen(TitleScreen::new);
 	}
 
 	private static void rewardAndExit(ClientGameTestContext context, boolean collectsReward) {
 		walk(context, List.of(APPROACH.getLast()));
-		walk(context, DESCENT);
-		context.getInput().lookAt(LEVER);
-		context.takeScreenshot("092_shutter");
-		if (collectsReward) useBlock(context, LEVER);
+		if (collectsReward) {
+			walk(context, DESCENT);
+			context.getInput().lookAt(LEVER);
+			context.takeScreenshot("093_shutter");
+			useBlock(context, LEVER);
+		} else {
+			walk(context, DESCENT.subList(0, DESCENT.size() - 2));
+			walk(context, List.of(LEVER.north(8).below()));
+		}
 		context.waitFor(mc -> mc.level.getBlockState(LEVER).getOptionalValue(
-			net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED).orElse(false), 80);
+			net.minecraft.world.level.block.state.properties.BlockStateProperties.POWERED).orElse(false), 320);
+		if (!collectsReward) walk(context, DESCENT.subList(DESCENT.size() - 2, DESCENT.size()));
 		context.waitFor(mc -> mc.level.getBlockState(arena(126, 18, 33)).is(Blocks.REDSTONE_BLOCK), 80);
 		context.waitTicks(45);
 		walk(context, GALLERY);
 		context.getInput().lookAt(CHEST);
-		context.takeScreenshot("092_reward_room");
+		context.takeScreenshot("093_reward_room");
 		if (collectsReward) {
 			useBlock(context, CHEST);
 			context.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 60);
 			var slots = context.computeOnClient(mc -> {
 				var screen = (ContainerScreen) mc.gui.screen();
 				return screen.getMenu().slots.stream().limit(27)
-					.filter(slot -> MasterImprint.master(slot.getItem()).isPresent()).map(slot -> slot.index).toList();
+					.filter(slot -> slot.getItem().getCount() == 1
+						&& Veldar.id("dry_wind").equals(slot.getItem().get(MasterImprint.MASTER)))
+					.map(slot -> slot.index).toList();
 			});
-			check(slots.size() == 1, "the opened chest holds one imprint with a registered master");
-			context.takeScreenshot("092_imprint");
+			check(slots.size() == 1, "the opened chest holds one Dry Wind imprint");
+			context.takeScreenshot("093_imprint");
 			context.runOnClient(mc -> {
 				var menu = ((ContainerScreen) mc.gui.screen()).getMenu();
 				mc.gameMode.handleContainerInput(menu.containerId, slots.getFirst(), 0, ContainerInput.QUICK_MOVE, mc.player);
@@ -156,6 +277,19 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, start.getX(), start.getZ());
 		check(y > level.getMinY(), "the start has solid terrain");
 		player.teleportTo(level, start.getX() + .5, y, start.getZ() + .5, java.util.Set.of(), 90, 0, true);
+		equip(player);
+		BlockPos supply = start.east(2);
+		int supplyY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, supply.getX(), supply.getZ());
+		placeSupplyChest(level, supply.atY(supplyY));
+		level.getGameRules().set(GameRules.SPAWN_MOBS, false, level.getServer());
+		level.getGameRules().set(GameRules.RESPAWN_RADIUS, 0, level.getServer());
+		level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(),
+			"setworldspawn " + start.getX() + " " + y + " " + start.getZ() + " 90 0");
+		check(!level.getBlockState(STONE).is(ShrineTrials.STARTER), "the new structure has no trial button");
+		check(level.getBlockState(CHEST).is(Blocks.CHEST), "the seed naturally generates the reward chest");
+	}
+
+	static void equip(ServerPlayer player) {
 		player.getInventory().setItem(0, new ItemStack(Items.IRON_SWORD));
 		player.getInventory().setItem(1, new ItemStack(Items.COOKED_BEEF, 16));
 		player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
@@ -163,19 +297,40 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
 		player.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
 		player.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.IRON_BOOTS));
-		level.getGameRules().set(GameRules.SPAWN_MOBS, false, level.getServer());
-		level.getGameRules().set(GameRules.RESPAWN_RADIUS, 0, level.getServer());
-		level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(),
-			"setworldspawn " + start.getX() + " " + y + " " + start.getZ() + " 90 0");
-		check(level.getBlockState(STONE).is(ShrineTrials.STARTER), "the seed naturally generates the trial stone");
-		check(level.getBlockState(CHEST).is(Blocks.CHEST), "the seed naturally generates the reward chest");
+	}
+
+	static void placeSupplyChest(ServerLevel level, BlockPos position) {
+		level.setBlockAndUpdate(position, Blocks.CHEST.defaultBlockState());
+		var chest = (ChestBlockEntity) level.getBlockEntity(position);
+		var kit = List.of(Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS,
+			Items.IRON_SWORD, Items.SHIELD, Items.COOKED_BEEF);
+		for (int player = 0; player < 3; player++) {
+			for (int slot = 0; slot < kit.size(); slot++) {
+				Item item = kit.get(slot);
+				chest.setItem(player * 9 + slot, new ItemStack(item, item == Items.COOKED_BEEF ? 16 : 1));
+			}
+		}
+	}
+
+	private static void verifyForgeInput(TestSingleplayerContext world) {
+		world.getServer().runOnServer(server -> {
+			var player = world.getConnection().getServerPlayer();
+			var imprint = player.getInventory().getNonEquipmentItems().stream()
+				.filter(stack -> Veldar.id("dry_wind").equals(stack.get(MasterImprint.MASTER))).findFirst().orElseThrow();
+			var input = CraftingInput.of(2, 2, List.of(imprint, new ItemStack(Items.NETHERITE_INGOT),
+				new ItemStack(Items.NETHERITE_INGOT), ItemStack.EMPTY));
+			var mold = server.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, player.level())
+				.map(holder -> holder.value().assemble(input)).orElse(ItemStack.EMPTY);
+			check(mold.is(VeldarItems.MASTER_MOLD) && Veldar.id("dry_wind").equals(mold.get(MasterImprint.MASTER)),
+				"the earned imprint makes the 0.9.1 forge mold with two Netherite ingots");
+		});
 	}
 
 	private static void useBlock(ClientGameTestContext context, BlockPos block) {
 		Vec3 point = context.computeOnClient(mc -> {
 			var bounds = mc.level.getBlockState(block).getShape(mc.level, block).bounds();
 			var center = bounds.getCenter().add(block.getX(), block.getY(), block.getZ());
-			return block.equals(STONE) ? new Vec3(center.x, block.getY() + bounds.maxY - .02, center.z) : center;
+			return center;
 		});
 		lookAt(context, point, true);
 		context.waitTicks(2);
@@ -185,59 +340,89 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(options -> options.keyUse);
 	}
 
-	private static void fight(ClientGameTestContext context, boolean capture) {
+	private static void fight(ClientGameTestContext context, boolean capture, boolean stopAfterWave) {
 		context.waitFor(mc -> spirit(mc.level.entitiesForRendering()) != null, 65);
+		check(context.computeOnClient(mc -> spirit(mc.level.entitiesForRendering()).getMaxHealth()) == 100,
+			"Dry Wind has exactly 100 health");
 		lookAtSpirit(context);
-		context.waitFor(mc -> {
-			var spirit = spirit(mc.level.entitiesForRendering());
-			return spirit != null && spirit.phase() == DryWindSpirit.Phase.EMERGE
-				&& mc.level.getGameTime() - spirit.phaseStarted() >= 20;
-		}, 45);
-		if (capture) context.takeScreenshot("092_emergence");
+		if (capture) context.takeScreenshot("093_encounter");
 		context.waitFor(mc -> {
 			var spirit = spirit(mc.level.entitiesForRendering());
 			return spirit != null && spirit.phase() == DryWindSpirit.Phase.WINDUP
-				&& mc.level.getGameTime() - spirit.phaseStarted() >= 13;
-		}, 100);
+				&& mc.level.getGameTime() - spirit.phaseStarted() >= 8;
+		}, 120);
 		lookAtSpirit(context);
-		if (capture) context.takeScreenshot("092_windup");
+		if (capture) context.takeScreenshot("093_windup");
 		context.getInput().holdKey(options -> options.keyUse);
 		try {
 			context.waitFor(mc -> {
 				var spirit = spirit(mc.level.entitiesForRendering());
-				return spirit != null && spirit.phase() == DryWindSpirit.Phase.STRIKE;
-			}, 40);
+				return spirit == null || spirit.phase() == DryWindSpirit.Phase.STRIKE;
+			}, 60);
 			if (capture) {
-				context.waitTicks(3);
-				context.takeScreenshot("092_strike");
+				context.waitTicks(2);
+				context.takeScreenshot("093_strike");
 			}
 		} finally {
 			context.getInput().releaseKey(options -> options.keyUse);
 		}
-		for (int swing = 0; swing < 36; swing++) {
-			if (!context.computeOnClient(mc -> {
+		fightUntil(context, capture, stopAfterWave);
+	}
+
+	private static void fightUntil(ClientGameTestContext context, boolean capture, boolean stopAfterWave) {
+		boolean capturedSummon = false;
+		for (int exchange = 0; exchange < 150; exchange++) {
+			check(context.computeOnClient(mc -> mc.player.isAlive()), "the iron-equipped player survives");
+			DryWindSpirit.Phase phase = context.computeOnClient(mc -> {
 				var spirit = spirit(mc.level.entitiesForRendering());
-				return spirit != null && spirit.isAlive();
-			})) break;
+				return spirit == null || !spirit.isAlive() ? null : spirit.phase();
+			});
+			if (phase == null) {
+				check(!stopAfterWave, "the fight reached the phase-two wave before victory");
+				return;
+			}
+			if (stopAfterWave && context.computeOnClient(mc -> {
+				int count = 0;
+				for (var entity : mc.level.entitiesForRendering()) {
+					if (entity instanceof DryWindSpirit spirit && spirit.summoned() && spirit.isAlive()) count++;
+				}
+				return count == 2;
+			})) {
+				lookAtSpirit(context);
+				return;
+			}
 			lookAtSpirit(context);
+			if (capture && !capturedSummon && phase == DryWindSpirit.Phase.SUMMON) {
+				context.takeScreenshot("093_summon");
+				capturedSummon = true;
+			}
+			if (phase == DryWindSpirit.Phase.WINDUP || phase == DryWindSpirit.Phase.STRIKE) {
+				context.getInput().holdKey(options -> options.keyUse);
+				try {
+					context.waitFor(mc -> {
+						var spirit = spirit(mc.level.entitiesForRendering());
+						return spirit == null || spirit.phase() != DryWindSpirit.Phase.WINDUP
+							&& spirit.phase() != DryWindSpirit.Phase.STRIKE;
+					}, 80);
+				} finally {
+					context.getInput().releaseKey(options -> options.keyUse);
+				}
+				continue;
+			}
 			if (context.computeOnClient(mc -> {
 				var spirit = spirit(mc.level.entitiesForRendering());
 				return spirit != null && mc.player.distanceTo(spirit) > 2.4;
 			})) context.getInput().holdKeyFor(options -> options.keyUp, 5);
-			lookAtSpirit(context);
+			lookAtCombatTarget(context);
 			context.getInput().pressKey(options -> options.keyAttack);
-			context.waitTicks(12);
+			context.waitTicks(9);
 		}
-		check(context.computeOnClient(mc -> mc.player.isAlive()), "the iron-equipped player survives");
-		context.waitFor(mc -> {
-			var spirit = spirit(mc.level.entitiesForRendering());
-			return spirit == null || !spirit.isAlive();
-		}, 60);
+		throw new AssertionError("Dry Wind did not fall within 150 exchanges");
 	}
 
 	private static DryWindSpirit spirit(Iterable<? extends net.minecraft.world.entity.Entity> entities) {
 		for (var entity : entities) {
-			if (entity instanceof DryWindSpirit spirit) return spirit;
+			if (entity instanceof DryWindSpirit spirit && !spirit.summoned()) return spirit;
 		}
 		return null;
 	}
@@ -248,6 +433,37 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 			return spirit == null ? null : spirit.position().add(0, 1.15, 0);
 		});
 		if (point != null) lookAt(context, point, true);
+	}
+
+	private static void lookAtCombatTarget(ClientGameTestContext context) {
+		Vec3 point = context.computeOnClient(mc -> {
+			DryWindSpirit target = spirit(mc.level.entitiesForRendering());
+			double closest = target == null ? 3 : Math.min(3, mc.player.distanceTo(target));
+			for (var entity : mc.level.entitiesForRendering()) {
+				if (entity instanceof DryWindSpirit helper && helper.summoned() && helper.isAlive()
+						&& mc.player.distanceTo(helper) < closest) {
+					target = helper;
+					closest = mc.player.distanceTo(helper);
+				}
+			}
+			return target == null ? null : target.position().add(0, target.summoned() ? .6 : 1.15, 0);
+		});
+		if (point != null) lookAt(context, point, true);
+	}
+
+	private static EncounterSnapshot snapshot(TestSingleplayerContext world) {
+		return world.getServer().computeOnServer(server -> {
+			var level = world.getConnection().getServerPlayer().level();
+			var all = level.getEntities(DryWindSpirit.TYPE, DryWindSpirit::isAlive);
+			var bosses = all.stream().filter(spirit -> !spirit.summoned()).toList();
+			check(bosses.size() == 1, "there is exactly one shrine boss");
+			var boss = bosses.getFirst();
+			Set<UUID> helpers = all.stream().filter(DryWindSpirit::summoned).map(DryWindSpirit::getUUID).collect(Collectors.toSet());
+			return new EncounterSnapshot(boss.getUUID(), boss.getHealth(), helpers);
+		});
+	}
+
+	private record EncounterSnapshot(UUID boss, float health, Set<UUID> helpers) {
 	}
 
 	private static void walk(ClientGameTestContext context, List<BlockPos> points) {
@@ -287,21 +503,25 @@ public final class DryWindClientGameTest implements FabricClientGameTest {
 		return new BlockPos(112 + z, 23 + y, 239 - x);
 	}
 
-	private static void export(TestWorldSave save) {
-		String destination = System.getProperty("veldar.drywind.demo");
+	static void export(TestWorldSave save, String folder) {
+		String destination = System.getProperty("veldar.drywind.demo", System.getenv("VELDAR_093_DEMO"));
 		if (destination == null) return;
-		Path source = save.getSaveDirectory();
+		try {
+			Path output = Files.createDirectory(Files.createDirectories(Path.of(destination)).resolve(folder));
+			copySave(save.getSaveDirectory(), output);
+		} catch (IOException error) {
+			throw new UncheckedIOException(error);
+		}
+	}
+
+	private static void copySave(Path source, Path destination) throws IOException {
 		try (var paths = Files.walk(source)) {
-			Path output = Files.createDirectory(Files.createDirectories(Path.of(destination)).resolve("Veldar-092-Dry-Wind"));
 			for (Path file : paths.toList()) {
-				Path relative = source.relativize(file);
 				if (file.getFileName().toString().equals("session.lock")) continue;
-				Path target = output.resolve(relative);
+				Path target = destination.resolve(source.relativize(file));
 				if (Files.isDirectory(file)) Files.createDirectories(target);
 				else Files.copy(file, target);
 			}
-		} catch (IOException error) {
-			throw new UncheckedIOException(error);
 		}
 	}
 

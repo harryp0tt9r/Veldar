@@ -2,16 +2,17 @@ package dev.veldar.shrine;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import dev.veldar.Veldar;
-import dev.veldar.fx.Mote;
-import dev.veldar.master.MasterDef;
 import dev.veldar.master.Masters;
 import dev.veldar.sign.Sign;
 import dev.veldar.sign.SignService;
@@ -25,28 +26,24 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.RandomSource;
+import net.minecraft.world.BossEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -54,18 +51,18 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 public final class ShrineTrials {
 	private static final Identifier STARTER_ID = Veldar.id("shrine_starter");
 	private static final Identifier STARTED = Veldar.id("shrine_started");
 	private static final Identifier REWARD = Veldar.id("shrine_reward");
-	private static final Identifier DRY_WIND = Veldar.id("dry_wind");
 	private static final Identifier WAIT = Veldar.id("shrine_wait");
 	private static final int RESET_TICKS = 160;
 	private static final int LOAD_GRACE_TICKS = 40;
-	private static final int RADIUS = 15;
-	private static final int HEIGHT = 8;
+	private static final int APPROACH = 28;
 
 	public static final Block STARTER = Registry.register(BuiltInRegistries.BLOCK, STARTER_ID, new ShrineStarter(
 		BlockBehaviour.Properties.ofFullCopy(Blocks.CHISELED_STONE_BRICKS)
@@ -78,6 +75,14 @@ public final class ShrineTrials {
 			BlockPos.CODEC.fieldOf("arena").forGetter(Layout::arena),
 			BlockPos.CODEC.fieldOf("reward").forGetter(Layout::reward)
 		).apply(i, Layout::new));
+	}
+
+	record SiteLayout(BlockPos starter, Layout layout, Optional<Identifier> master) {
+		static final Codec<SiteLayout> CODEC = RecordCodecBuilder.create(i -> i.group(
+			BlockPos.CODEC.fieldOf("starter").forGetter(SiteLayout::starter),
+			Layout.CODEC.fieldOf("layout").forGetter(SiteLayout::layout),
+			Identifier.CODEC.optionalFieldOf("master").forGetter(SiteLayout::master)
+		).apply(i, SiteLayout::new));
 	}
 
 	record RewardChest(BlockPos starter, boolean supplied) {
@@ -98,7 +103,26 @@ public final class ShrineTrials {
 	private static final AttachmentType<Layout> LAYOUT = persistent("shrine_layout", Layout.CODEC);
 	private static final AttachmentType<RewardChest> CHEST = persistent("shrine_reward_chest", RewardChest.CODEC);
 	static final AttachmentType<BossLink> BOSS = persistent("shrine_boss", BossLink.CODEC);
-	private static final Map<ServerLevel, Map<Mob, Long>> BOSSES = new HashMap<>();
+	private static final AttachmentType<List<SiteLayout>> SITES = persistent("shrine_sites", SiteLayout.CODEC.listOf());
+	private static final Map<ServerLevel, Map<Mob, Encounter>> BOSSES = new HashMap<>();
+	private static final Map<ServerLevel, Map<BlockPos, Long>> MISSING = new HashMap<>();
+
+	private static final class Encounter {
+		private final ServerBossEvent bar;
+		private long lastActive;
+
+		private Encounter(Mob boss, BossLink link, long now) {
+			var name = Masters.byId(link.master()).orElseThrow().nameKey();
+			bar = new ServerBossEvent(boss.getUUID(), Component.translatable(name), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
+			lastActive = now;
+		}
+
+		private void show(Mob boss, List<ServerPlayer> players) {
+			bar.setProgress(boss.getHealth() / boss.getMaxHealth());
+			for (var player : List.copyOf(bar.getPlayers())) if (!players.contains(player)) bar.removePlayer(player);
+			for (var player : players) bar.addPlayer(player);
+		}
+	}
 
 	private ShrineTrials() {
 	}
@@ -114,15 +138,20 @@ public final class ShrineTrials {
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register(ShrineTrials::allowDamage);
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
 			if (entity instanceof Mob boss && boss.hasAttached(BOSS)) {
-				BOSSES.computeIfAbsent(level, key -> new HashMap<>()).put(boss, level.getGameTime());
+				var link = boss.getAttachedOrThrow(BOSS);
+				BOSSES.computeIfAbsent(level, key -> new HashMap<>()).put(boss, new Encounter(boss, link, level.getGameTime()));
 			}
 		});
 		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
 			var tracked = BOSSES.get(level);
-			if (tracked != null) tracked.remove(entity);
+			var encounter = tracked == null ? null : tracked.remove(entity);
+			if (encounter != null) encounter.bar.removeAllPlayers();
 		});
 		ServerTickEvents.END_LEVEL_TICK.register(ShrineTrials::tick);
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> BOSSES.keySet().removeIf(level -> level.getServer() == server));
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			BOSSES.keySet().removeIf(level -> level.getServer() == server);
+			MISSING.keySet().removeIf(level -> level.getServer() == server);
+		});
 		UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
 			if (!(player instanceof ServerPlayer serverPlayer) || !canFight(serverPlayer) || hand != InteractionHand.MAIN_HAND) {
 				return InteractionResult.PASS;
@@ -159,79 +188,87 @@ public final class ShrineTrials {
 		return ShrineTrialData.get(level).imprint(new Site(level, starter)).isPresent();
 	}
 
-	static boolean activate(ServerPlayer player, ShrineStarter.Anchor anchor) {
-		if (!canFight(player)) return false;
-		var level = player.level();
+	static void linkSite(ChunkAccess chunk, BlockPos site, BlockPos arena, BlockPos reward, @Nullable Identifier master) {
+		var stored = chunk.getAttached(SITES);
+		var layouts = new ArrayList<>(stored == null ? List.<SiteLayout>of() : stored);
+		if (layouts.stream().anyMatch(layout -> layout.starter().equals(site))) return;
+		layouts.add(new SiteLayout(site.immutable(), new Layout(arena.immutable(), reward.immutable()), Optional.ofNullable(master)));
+		chunk.setAttached(SITES, List.copyOf(layouts));
+		chunk.markUnsaved();
+	}
+
+	/** Installs a fixed encounter without placing a block at the site position. */
+	public static void placeDemoSite(ServerLevel level, BlockPos site, BlockPos arena, BlockPos reward, Identifier master) {
+		ShrineMasters.byId(master);
+		linkReward(level.getBlockEntity(reward), site);
+		linkSite(level.getChunk(site), site, arena, reward, master);
+	}
+
+	static void tickLegacy(ServerLevel level, ShrineStarter.Anchor anchor) {
+		if (level.getGameTime() % 10 != 0) return;
 		var layout = anchor.getAttached(LAYOUT);
-		var site = new Site(level, anchor.getBlockPos());
+		if (layout != null) awaken(level, new SiteLayout(anchor.getBlockPos(), layout, Optional.empty()));
+	}
+
+	private static void findNewSites(ServerLevel level) {
+		var visited = new HashSet<Long>();
+		for (var player : level.players()) {
+			if (!canFight(player)) continue;
+			var centre = player.chunkPosition();
+			for (int x = centre.x() - 3; x <= centre.x() + 3; x++) {
+				for (int z = centre.z() - 3; z <= centre.z() + 3; z++) {
+					if (!visited.add(ChunkPos.pack(x, z))) continue;
+					var chunk = level.getChunkSource().getChunkNow(x, z);
+					var layouts = chunk == null ? null : chunk.getAttached(SITES);
+					if (layouts != null) for (var layout : layouts) awaken(level, layout);
+				}
+			}
+		}
+	}
+
+	private static void awaken(ServerLevel level, SiteLayout placement) {
+		var layout = placement.layout();
+		var site = new Site(level, placement.starter());
+		if (level.players().stream().noneMatch(player -> canFight(player)
+				&& player.distanceToSqr(Vec3.atBottomCenterOf(layout.arena())) <= APPROACH * APPROACH)) return;
+		if (level.getDifficulty() == Difficulty.PEACEFUL || !level.isPositionEntityTicking(layout.arena())) return;
 		var data = ShrineTrialData.get(level);
-		if (data.imprint(site).isPresent()) {
-			cue(player, REWARD);
-			return false;
-		}
-		if (layout == null || level.getDifficulty() == Difficulty.PEACEFUL
-				|| !level.isPositionEntityTicking(layout.arena()) || !inArena(player, layout.arena())) {
-			cue(player, WAIT);
-			return false;
-		}
+		if (data.imprint(site).isPresent()) return;
 		var attempt = data.attempt(site);
-		if (attempt.isPresent() && (level.getEntityInAnyDimension(attempt.get().boss()) != null || !arenaEntitiesLoaded(level, layout.arena())
-				|| level.getGameTime() - attempt.get().started() < LOAD_GRACE_TICKS)) {
-			cue(player, WAIT);
-			return false;
+		long now = level.getGameTime();
+		var missing = MISSING.computeIfAbsent(level, key -> new HashMap<>());
+		if (attempt.isPresent()) {
+			if (level.getEntityInAnyDimension(attempt.get().boss()) != null || !arenaEntitiesLoaded(level, layout.arena())) {
+				missing.remove(site.starter());
+				return;
+			}
+			if (now - missing.computeIfAbsent(site.starter(), ignored -> now) < LOAD_GRACE_TICKS) return;
 		}
-		var players = participants(level, layout.arena());
-		var master = encounterMaster(level, site.starter());
-		boolean dryWindArena = master.id().equals(DRY_WIND) && isArenaLayout(site.starter(), layout);
-		int partySize = Math.max(1, players.size());
-		var boss = dryWindArena ? createSpirit(level, partySize) : createBoss(level, master, partySize);
-		if (boss == null) return false;
-		boss.snapTo(Vec3.atBottomCenterOf(layout.arena()));
-		if (!level.noCollision(boss)) {
-			cue(player, WAIT);
-			return false;
-		}
-		boss.setAttached(BOSS, new BossLink(site, layout.arena(), master.id()));
-		data.started(site, layout.reward(), boss.getUUID(), level.getGameTime());
-		if (!level.addFreshEntity(boss)) {
-			data.resolves(site, boss.getUUID(), null);
-			cue(player, WAIT);
-			return false;
-		}
-		boss.setTarget(player);
-		if (boss instanceof DryWindSpirit spirit) spirit.emerge(level.getGameTime(), player);
-		for (var participant : players) cue(participant, STARTED);
-		return true;
+		var master = data.master(site).or(() -> placement.master()).orElseGet(() -> attempt.isPresent()
+			? ShrineMasters.legacy(level, site.starter()).id()
+			: ShrineMasters.select(level, site.starter(), layout.arena()).id());
+		var spirit = createSpirit(level, new BossLink(site, layout.arena(), master), attempt.map(ShrineTrialData.Attempt::boss).orElse(null));
+		if (spirit == null || !level.noCollision(spirit) || !level.addFreshEntity(spirit)) return;
+		data.started(site, layout.reward(), spirit.getUUID(), now, master);
+		missing.remove(site.starter());
 	}
 
-	// The authored arena start is four blocks from the boss and 34 levels above its chest.
-	// Match all rotations of the saved 0.9.1 links as well as newly generated arenas.
-	static boolean isArenaLayout(BlockPos starter, Layout layout) {
-		var boss = layout.arena().subtract(starter);
-		var reward = layout.reward().subtract(starter);
-		return boss.getY() == 1 && reward.getY() == -34
-			&& (Math.abs(boss.getX()) == 4 && boss.getZ() == 0
-				|| boss.getX() == 0 && Math.abs(boss.getZ()) == 4);
-	}
-
-	private static DryWindSpirit createSpirit(ServerLevel level, int participants) {
+	private static @Nullable DryWindSpirit createSpirit(ServerLevel level, BossLink link, @Nullable UUID uuid) {
 		var spirit = DryWindSpirit.TYPE.create(level, EntitySpawnReason.EVENT);
 		if (spirit == null) return null;
 		spirit.setPersistenceRequired();
-		spirit.getAttribute(Attributes.MAX_HEALTH).setBaseValue(healthForParty(participants));
-		spirit.setHealth(spirit.getMaxHealth());
+		spirit.configure(ShrineMasters.byId(link.master()), false);
+		if (uuid != null) spirit.setUUID(uuid);
+		spirit.snapTo(Vec3.atBottomCenterOf(link.arena()));
+		spirit.setAttached(BOSS, link);
 		return spirit;
 	}
 
-	private static int healthForParty(int participants) {
-		return 42 + 14 * Math.min(3, participants - 1);
-	}
-
 	private static boolean arenaEntitiesLoaded(ServerLevel level, BlockPos arena) {
-		int firstX = (arena.getX() - RADIUS) >> 4;
-		int firstZ = (arena.getZ() - RADIUS) >> 4;
-		int lastX = (arena.getX() + RADIUS) >> 4;
-		int lastZ = (arena.getZ() + RADIUS) >> 4;
+		int firstX = (arena.getX() - 15) >> 4;
+		int firstZ = (arena.getZ() - 15) >> 4;
+		int lastX = (arena.getX() + 15) >> 4;
+		int lastZ = (arena.getZ() + 15) >> 4;
 		for (int x = firstX; x <= lastX; x++) {
 			for (int z = firstZ; z <= lastZ; z++) {
 				if (!level.areEntitiesLoaded(ChunkPos.pack(x, z))) return false;
@@ -240,190 +277,131 @@ public final class ShrineTrials {
 		return true;
 	}
 
-	private static MasterDef encounterMaster(ServerLevel level, BlockPos starter) {
-		var masters = Masters.all();
-		return masters.get(RandomSource.create(level.getSeed() ^ starter.asLong()).nextInt(masters.size()));
-	}
-
-	enum Pattern {
-		AXE, BOW, HUNGER;
-
-		static Pattern forMaster(Identifier master) {
-			return switch (master.getPath()) {
-				case "iron_heart", "dry_wind", "windfall", "earth_rumble" -> AXE;
-				case "storm_petrel", "snake_tongue", "lodestar" -> BOW;
-				case "night_hag", "starfall", "great_serpent" -> HUNGER;
-				default -> throw new IllegalArgumentException("No shrine combat pattern for " + master);
-			};
-		}
-	}
-
-	private static Mob createBoss(ServerLevel level, MasterDef master, int participants) {
-		Pattern pattern = Pattern.forMaster(master.id());
-		Mob boss = switch (pattern) {
-			case AXE -> EntityTypes.VINDICATOR.create(level, EntitySpawnReason.EVENT);
-			case BOW -> EntityTypes.SKELETON.create(level, EntitySpawnReason.EVENT);
-			case HUNGER -> EntityTypes.HUSK.create(level, EntitySpawnReason.EVENT);
-		};
-		if (boss == null) return null;
-		switch (pattern) {
-			case AXE -> {
-				boss.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
-				boss.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(4);
-			}
-			case BOW -> {
-				boss.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
-				boss.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CARVED_PUMPKIN));
-			}
-			case HUNGER -> {
-				boss.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(5);
-				boss.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.31);
-			}
-		}
-		boss.setLeftHanded(false);
-		boss.setCanPickUpLoot(false);
-		boss.setPersistenceRequired();
-		boss.setDropChance(EquipmentSlot.MAINHAND, 0);
-		boss.setDropChance(EquipmentSlot.HEAD, 0);
-		var tunic = new ItemStack(Items.LEATHER_CHESTPLATE);
-		tunic.set(DataComponents.DYED_COLOR, new DyedItemColor(livery(master.id())));
-		boss.setItemSlot(EquipmentSlot.CHEST, tunic);
-		boss.setDropChance(EquipmentSlot.CHEST, 0);
-		boss.getAttribute(Attributes.MAX_HEALTH).setBaseValue(healthForParty(participants));
-		boss.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(0.35);
-		boss.setHealth(boss.getMaxHealth());
-		return boss;
-	}
-
-	private static int livery(Identifier master) {
-		return switch (master.getPath()) {
-			case "iron_heart" -> 0x7d8d9f;
-			case "night_hag" -> 0x704e82;
-			case "storm_petrel" -> 0x5674ad;
-			case "starfall" -> 0x4850a3;
-			case "dry_wind" -> 0x8e4634;
-			case "snake_tongue" -> 0x3d9265;
-			case "great_serpent" -> 0x6a7533;
-			case "windfall" -> 0x95652d;
-			case "earth_rumble" -> 0x75634e;
-			case "lodestar" -> 0xb9a457;
-			default -> throw new IllegalArgumentException("No shrine livery for " + master);
-		};
-	}
-
 	private static boolean current(ServerLevel level, Mob boss, BossLink link) {
 		return link.site().dimension().equals(level.dimension().identifier()) && ShrineTrialData.get(level)
 			.attempt(link.site()).filter(attempt -> attempt.boss().equals(boss.getUUID())).isPresent();
 	}
 
 	private static void tick(ServerLevel level) {
+		if (level.getGameTime() % 10 == 0) findNewSites(level);
 		var tracked = BOSSES.get(level);
 		if (tracked == null || tracked.isEmpty()) return;
 		long now = level.getGameTime();
-		// discard() fires ENTITY_UNLOAD synchronously and removes the boss from the live map.
-		for (Mob boss : new ArrayList<>(tracked.keySet())) {
-			if (!boss.isAlive()) continue;
-			if (!level.isPositionEntityTicking(boss.blockPosition())) {
-				if (boss instanceof DryWindSpirit spirit) {
-					spirit.stopFight(now);
-					tracked.put(boss, now);
-				}
-				continue;
-			}
-			var link = boss.getAttached(BOSS);
-			if (link == null) continue;
-			if (!current(level, boss, link)) {
-				boss.discard();
-				continue;
-			}
-			var players = participants(level, link.arena());
-			if (players.isEmpty()) {
-				if (boss instanceof DryWindSpirit spirit) spirit.stopFight(now);
-				if (now - tracked.get(boss) >= RESET_TICKS) {
-					ShrineTrialData.get(level).resolves(link.site(), boss.getUUID(), null);
-					boss.discard();
-				}
-				continue;
-			}
-			tracked.put(boss, now);
-			if (!inArena(boss, link.arena()) && level.isPositionEntityTicking(link.arena())) {
-				if (boss instanceof DryWindSpirit spirit) spirit.stopFight(now);
-				boss.snapTo(Vec3.atBottomCenterOf(link.arena()));
-				boss.setDeltaMovement(Vec3.ZERO);
-				boss.getNavigation().stop();
-			}
-			var target = boss.getTarget();
-			if (target == null || !players.contains(target)) {
-				target = players.getFirst();
-				boss.setTarget(target);
-			}
-			if (boss instanceof DryWindSpirit spirit) {
-				spirit.fight(level, (ServerPlayer) target, players, now);
-			} else {
-				showAttack(level, boss, target, link, now);
-			}
-		}
+		for (var entry : new ArrayList<>(tracked.entrySet())) tickBoss(level, entry.getKey(), entry.getValue(), now);
 	}
 
-	private static void showAttack(ServerLevel level, Mob boss, LivingEntity target, BossLink link, long now) {
-		Pattern pattern = Pattern.forMaster(link.master());
-		boolean drawing = pattern == Pattern.BOW && boss.isUsingItem() && boss.getTicksUsingItem() % 6 == 1;
-		boolean aboutToClash = pattern != Pattern.BOW && now % 8 == 0 && boss.distanceToSqr(target) <= 16
-			&& boss.getSensing().hasLineOfSight(target);
-		if (!drawing && !aboutToClash) return;
-		var particle = switch (pattern) {
-			case AXE -> Mote.Shape.CINDER.of(0xeb8d46, 1.0F);
-			case BOW -> Mote.Shape.SPARK.of(0xf0dda0, 0.9F);
-			case HUNGER -> Mote.Shape.WISP.of(0x9cac55, 1.0F);
-		};
-		level.sendParticles(particle, boss.getX(), boss.getY() + 1.3, boss.getZ(), 4, .38, .25, .38, .01);
+	private static void tickBoss(ServerLevel level, Mob boss, Encounter encounter, long now) {
+		var link = boss.getAttached(BOSS);
+		if (link == null || !boss.isAlive()) return;
+		if (!current(level, boss, link)) {
+			boss.discard();
+			return;
+		}
+		if (!level.isPositionEntityTicking(boss.blockPosition()) || !level.isPositionEntityTicking(link.arena())) {
+			encounter.bar.removeAllPlayers();
+			encounter.lastActive = now;
+			return;
+		}
+		var data = ShrineTrialData.get(level);
+		if (data.master(link.site()).isEmpty()) {
+			if (boss instanceof DryWindSpirit spirit) {
+				spirit.adopt(ShrineMasters.byId(link.master()), now);
+			} else {
+				var replacement = createSpirit(level, link, boss.getUUID());
+				if (replacement == null) return;
+				replacement.snapTo(boss.position());
+				if (!inArena(replacement, link) || !level.noBlockCollision(replacement, replacement.getBoundingBox())) {
+					replacement.snapTo(Vec3.atBottomCenterOf(link.arena()));
+				}
+				if (!level.noBlockCollision(replacement, replacement.getBoundingBox())) return;
+				replacement.resumeMigratedFight(boss.getHealth() / boss.getMaxHealth(), now);
+				boss.discard();
+				if (!level.addFreshEntity(replacement)) return;
+			}
+			data.bindMaster(link.site(), link.master());
+			if (!(boss instanceof DryWindSpirit)) return;
+		}
+		if (!(boss instanceof DryWindSpirit spirit)) return;
+		var players = level.getDifficulty() == Difficulty.PEACEFUL ? List.<ServerPlayer>of() : participants(level, link);
+		if (players.isEmpty()) {
+			encounter.bar.removeAllPlayers();
+			spirit.suspend(now);
+			if (spirit.engaged() && now - encounter.lastActive >= RESET_TICKS) spirit.reset(link.arena(), now);
+			if (!spirit.engaged() && now % 10 == 0) {
+				level.players().stream().filter(player -> canFight(player) && spirit.distanceToSqr(player) <= APPROACH * APPROACH
+					&& spirit.hasLineOfSight(player)).min(java.util.Comparator.comparingDouble(spirit::distanceToSqr)).ifPresent(spirit::watch);
+			}
+			return;
+		}
+		encounter.lastActive = now;
+		if (!inArena(spirit, link)) spirit.returnHome(link.arena());
+		var target = players.stream().filter(spirit::hasLineOfSight)
+			.min(java.util.Comparator.comparingDouble(spirit::distanceToSqr)).orElse(null);
+		if (!spirit.engaged()) {
+			if (target == null) return;
+			spirit.emerge(now, target);
+			for (var participant : players) cue(participant, STARTED);
+		}
+		encounter.show(spirit, players);
+		if (target == null) target = players.getFirst();
+		spirit.fight(level, target, players, now);
 	}
 
 	private static boolean canFight(ServerPlayer player) {
 		return player.isAlive() && !player.isSpectator() && !player.isCreative();
 	}
 
-	private static boolean inArena(LivingEntity entity, BlockPos arena) {
+	static boolean inArena(LivingEntity entity, BossLink link) {
+		var arena = link.arena();
+		var delta = arena.subtract(link.site().starter());
+		int offset = Math.abs(delta.getX()) + Math.abs(delta.getZ());
+		int radius = offset == 4 ? 12 : 10;
+		int height = offset == 4 || offset == 0 ? 4 : 3;
 		double x = entity.getX() - (arena.getX() + 0.5);
 		double z = entity.getZ() - (arena.getZ() + 0.5);
-		return x * x + z * z <= RADIUS * RADIUS && Math.abs(entity.getY() - arena.getY()) <= HEIGHT;
+		return x * x + z * z <= radius * radius && Math.abs(entity.getY() - arena.getY()) <= height;
 	}
 
-	private static List<ServerPlayer> participants(ServerLevel level, BlockPos arena) {
-		return level.getPlayers(player -> canFight(player) && inArena(player, arena));
+	static List<ServerPlayer> participants(ServerLevel level, BossLink link) {
+		return level.getPlayers(player -> canFight(player) && inArena(player, link));
 	}
 
 	private static boolean allowDamage(LivingEntity target, DamageSource source, float amount) {
 		if (target instanceof Mob boss && boss.level() instanceof ServerLevel level) {
 			var link = boss.getAttached(BOSS);
 			if (link != null) {
-				return current(level, boss, link)
-					&& (!(source.getEntity() instanceof ServerPlayer player) || canFight(player) && inArena(player, link.arena()));
+				var credited = creditedPlayer(boss, source, link);
+				if (!current(level, boss, link) || credited == null) return false;
+				return !(boss instanceof DryWindSpirit spirit) || !spirit.guards(credited);
 			}
 		}
 		if (source.getEntity() instanceof Mob boss && boss.level() instanceof ServerLevel level) {
 			var link = boss.getAttached(BOSS);
 			if (link != null) {
 				return current(level, boss, link) && target instanceof ServerPlayer player && canFight(player)
-					&& inArena(player, link.arena());
+					&& inArena(player, link);
 			}
 		}
 		return true;
+	}
+
+	private static @Nullable ServerPlayer creditedPlayer(Mob boss, DamageSource source, BossLink link) {
+		var sourceEntity = source.getEntity();
+		var credited = sourceEntity instanceof OwnableEntity pet ? pet.getOwner()
+			: sourceEntity instanceof ServerPlayer ? sourceEntity : boss.getLastHurtByPlayer();
+		return credited instanceof ServerPlayer player && canFight(player) && player.level() == boss.level()
+			&& inArena(player, link) ? player : null;
 	}
 
 	private static void onDeath(LivingEntity entity, DamageSource source) {
 		if (!(entity instanceof Mob boss) || !(boss.level() instanceof ServerLevel level)) return;
 		var link = boss.getAttached(BOSS);
 		if (link == null || !current(level, boss, link)) return;
-		Identifier imprint = null;
-		// Vanilla keeps recent player credit across periodic damage and attributes a tame wolf's hit to its owner.
-		var credited = source.getEntity() instanceof ServerPlayer player ? player : boss.getLastHurtByPlayer();
-		if (credited instanceof ServerPlayer player && canFight(player) && inArena(player, link.arena())) {
-			var masters = Masters.all();
-			imprint = masters.get(level.getRandom().nextInt(masters.size())).id();
-		}
+		var encounter = BOSSES.getOrDefault(level, Map.of()).get(boss);
+		if (encounter != null) encounter.bar.removeAllPlayers();
+		var imprint = creditedPlayer(boss, source, link) == null ? null : link.master();
 		if (ShrineTrialData.get(level).resolves(link.site(), boss.getUUID(), imprint) && imprint != null) {
-			for (var player : participants(level, link.arena())) cue(player, REWARD);
+			for (var player : participants(level, link)) cue(player, REWARD);
 		}
 	}
 

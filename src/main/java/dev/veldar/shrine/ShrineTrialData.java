@@ -37,12 +37,13 @@ final class ShrineTrialData extends SavedData {
 		).apply(i, Attempt::new));
 	}
 
-	record Trial(Site site, BlockPos reward, Optional<Attempt> attempt, Optional<Identifier> imprint) {
+	record Trial(Site site, BlockPos reward, Optional<Attempt> attempt, Optional<Identifier> imprint, Optional<Identifier> master) {
 		static final Codec<Trial> CODEC = RecordCodecBuilder.create(i -> i.group(
 			Site.CODEC.fieldOf("site").forGetter(Trial::site),
 			BlockPos.CODEC.fieldOf("reward").forGetter(Trial::reward),
 			Attempt.CODEC.optionalFieldOf("attempt").forGetter(Trial::attempt),
-			Identifier.CODEC.optionalFieldOf("imprint").forGetter(Trial::imprint)
+			Identifier.CODEC.optionalFieldOf("imprint").forGetter(Trial::imprint),
+			Identifier.CODEC.optionalFieldOf("master").forGetter(Trial::master)
 		).apply(i, Trial::new));
 	}
 
@@ -76,14 +77,31 @@ final class ShrineTrialData extends SavedData {
 	}
 
 	void started(Site site, BlockPos reward, UUID boss, long time) {
-		trials.put(site, new Trial(site, reward, Optional.of(new Attempt(boss, time)), Optional.empty()));
+		started(site, reward, boss, time, master(site).orElse(null));
+	}
+
+	Optional<Identifier> master(Site site) {
+		var trial = trials.get(site);
+		return trial == null ? Optional.empty() : trial.master();
+	}
+
+	void started(Site site, BlockPos reward, UUID boss, long time, @Nullable Identifier master) {
+		if (imprint(site).isPresent()) return;
+		trials.put(site, new Trial(site, reward, Optional.of(new Attempt(boss, time)), Optional.empty(), Optional.ofNullable(master)));
+		setDirty();
+	}
+
+	void bindMaster(Site site, Identifier master) {
+		var trial = trials.get(site);
+		if (trial == null || trial.master().isPresent() || trial.imprint().isPresent()) return;
+		trials.put(site, new Trial(site, trial.reward(), trial.attempt(), trial.imprint(), Optional.of(master)));
 		setDirty();
 	}
 
 	boolean resolves(Site site, UUID boss, @Nullable Identifier imprint) {
 		if (attempt(site).filter(attempt -> attempt.boss().equals(boss)).isEmpty()) return false;
-		if (imprint == null) trials.remove(site);
-		else trials.put(site, new Trial(site, trials.get(site).reward(), Optional.empty(), Optional.of(imprint)));
+		var trial = trials.get(site);
+		trials.put(site, new Trial(site, trial.reward(), Optional.empty(), Optional.ofNullable(imprint), trial.master()));
 		setDirty();
 		return true;
 	}
