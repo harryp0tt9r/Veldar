@@ -31,6 +31,10 @@ final class MasterRig {
 	}
 
 	static void build(PartDefinition root, String id) {
+		if (WaterMasterRig.handles(id)) {
+			WaterMasterRig.build(root, id);
+			return;
+		}
 		boolean heavy = id.equals("iron_heart") || id.equals("windfall");
 		boolean runner = id.equals("storm_petrel") || id.equals("starfall");
 		int width = heavy ? 10 : 8;
@@ -163,37 +167,6 @@ final class MasterRig {
 				more(tool, FIRE, -1, -8, -1, 2, 2, 2);
 				more(tool, WHITE, -.5F, -9, -.5F, 1, 2, 1);
 			}
-			case "lodestar" -> {
-				more(crest, CLOTH, -4.5F, -8.5F, -4.5F, 9, 3, 9);
-				more(crest, TRIM, -5, -6, -5, 10, 1, 9);
-				more(crest, WHITE, -1, -7, -5.5F, 2, 2, 1);
-				more(mantle, TRIM, -6, -10, -3.5F, 12, 2, 7);
-				more(mantle, TRIM, -2.5F, -8, -4, 5, 5, 2);
-				more(mantle, FIRE, -1.5F, -7, -4.5F, 3, 3, 1);
-				more(tool, WOOD, -1, -12, -1, 2, 22, 2);
-				more(tool, BRASS, -2, -13, -2, 4, 2, 4);
-				more(tool, TRIM, -1, -23, -1, 2, 10, 2);
-				more(tool, TRIM, -5, -19, -1, 10, 2, 2);
-				more(tool, FIRE, -2, -20, -2, 4, 4, 4);
-				more(tool, WHITE, -1, -19, -2.5F, 2, 2, 1);
-				more(train, BROCADE, -6, 0, 0, 12, 21, 1);
-			}
-			case "snake_tongue" -> {
-				more(crest, CLOTH, -4.5F, -8.5F, -5, 9, 3, 9);
-				more(crest, COAT, -3, -10, -3, 6, 2, 6);
-				more(crest, TRIM, -1, -6, -6, 2, 2, 2);
-				for (int s : new int[]{-1, 1}) {
-					more(crest, EDGE, s*2-.5F, -3, -4.5F, 1, 3, 1);
-					more(tool, WOOD, -1, s*6-3, -1, 2, 6, 2);
-					more(tool, TRIM, -1, s*10-2, 0, 2, 4, 3);
-					more(tool, WOOD, -1, s*13-2, 2, 2, 4, 3);
-					more(tool, FIRE, -1, s*14-1, 5, 2, 2, 2);
-				}
-				more(tool, BARK, -1, -3, -1, 2, 6, 2);
-				more(train, BARK, -2, 0, 0, 4, 12, 4);
-				for (int i = 0; i < 3; i++)
-					more(train, EDGE, i-1.5F, -6+i, 1, 1, 6, 1);
-			}
 			case "starfall" -> {
 				more(crest, STEEL, -4.5F, -8.5F, -4.5F, 9, 3, 9);
 				more(crest, TRIM, -4.5F, -6.5F, -4.6F, 9, 1, 9);
@@ -210,15 +183,14 @@ final class MasterRig {
 		part(head, "crest", 0, 0, 0, crest);
 		part(torso, "mantle", 0, 0, 0, mantle);
 		part(torso, "train", 0, -9, 3, train);
-		var grip = part(right, "tool", 0, 9, 0, tool);
-		if (id.equals("snake_tongue")) {
-			part(grip, "upper", 0, -14, 6, box(EDGE, -.25F, 0, -.25F, 1, 14, 1));
-			part(grip, "lower", 0, 14, 6, box(EDGE, -.25F, -14, -.25F, 1, 14, 1));
-			part(grip, "arrow", 0, 0, -7, box(FIRE, -.5F, -.5F, 0, 1, 1, 18));
-		}
+		part(right, "tool", 0, 9, 0, tool);
 	}
 
 	static void animate(ModelPart torso, DryWindRenderer.State state, float rise, float ready, float hit) {
+		if (WaterMasterRig.handles(state.master)) {
+			WaterMasterRig.animate(torso, state, rise, ready, hit);
+			return;
+		}
 		var head = torso.getChild("head");
 		var right = torso.getChild("right");
 		var left = torso.getChild("left");
@@ -323,31 +295,6 @@ final class MasterRig {
 				left.xRot -= 1.1F * hit;
 				left.zRot -= 1.2F * ready;
 				train.zRot = .3F * wave;
-			}
-			case "lodestar" -> {
-				right.xRot = -.43F - 1.31F * ready;
-				right.zRot += .25F * ready;
-				tool.xRot = -right.xRot - torso.xRot;
-				right.yRot = .34F * ready;
-				tool.zRot = -.36F - .38F * ready;
-				left.zRot -= 1.18F * ready;
-				left.xRot -= 1.3F * hit;
-				torso.y -= 1.1F * ready;
-				train.xRot += .6F * ready;
-			}
-			case "snake_tongue" -> {
-				right.xRot = -.68F - .89F * ready;
-				right.yRot = -.17F * ready;
-				tool.xRot = -right.xRot;
-				tool.zRot = -.65F + .26F * ready;
-				tool.yRot = -right.yRot - 1.15F * (1 - ready);
-				left.xRot = -.63F - .94F * ready;
-				left.yRot = .91F * ready;
-				train.zRot = -.58F;
-				train.x -= 3;
-				tool.getChild("upper").xRot = .35F * ready;
-				tool.getChild("lower").xRot = -.35F * ready;
-				tool.getChild("arrow").visible = state.phase == Phase.WINDUP;
 			}
 			case "starfall" -> {
 				torso.y -= 6 * ready - 2 * hit;

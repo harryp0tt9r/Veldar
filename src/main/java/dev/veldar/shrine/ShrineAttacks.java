@@ -17,9 +17,6 @@ final class ShrineAttacks {
 	private static final int DASH_REACH = 8;
 	private static final double DASH_HALF_WIDTH = .85;
 	private static final double FISSURE_RADIUS = 1.35;
-	private static final int FAN_REACH = 8;
-	private static final int FAN_ANGLE = 23;
-	private static final double FAN_HALF_WIDTH = .64;
 
 	private ShrineAttacks() {
 	}
@@ -35,7 +32,7 @@ final class ShrineAttacks {
 	static int strikeTicks(ShrineMasters master) {
 		return switch (master) {
 			case WINDFALL -> 23;
-			case GREAT_SERPENT, LODESTAR -> 20;
+			case GREAT_SERPENT -> 20;
 			case STARFALL -> 16;
 			case STORM_PETREL -> 10;
 			default -> DryWindSpirit.STRIKE_TICKS;
@@ -62,13 +59,7 @@ final class ShrineAttacks {
 				}
 				ring(level, particle, origin, 3.8, 15);
 			}
-			case SNAKE_TONGUE -> fan(spirit, level, particle, origin);
-			case LODESTAR -> {
-				ring(level, particle, spirit.markedGround(), 2, 12);
-				for (int height = 0; height <= 3; height++) {
-					DryWindSpirit.show(level, particle, spirit.markedGround().add(0, height, 0));
-				}
-			}
+			case SNAKE_TONGUE, LODESTAR -> WaterShrineAttacks.telegraph(spirit, level, master);
 			case DRY_WIND -> throw new IllegalArgumentException("Dry Wind has its own sector");
 		}
 	}
@@ -141,49 +132,9 @@ final class ShrineAttacks {
 					}
 				}
 			}
-			case SNAKE_TONGUE -> {
-				if (elapsed == 0) {
-					fan(spirit, level, particle, origin);
-					impact(spirit, level, particle, origin);
-					for (var player : players) {
-						for (int angle = -FAN_ANGLE; angle <= FAN_ANGLE; angle += FAN_ANGLE) {
-							if (inLine(player, origin, fanRay(spirit, angle), FAN_REACH, FAN_HALF_WIDTH)) {
-								spirit.hit(level, player);
-								break;
-							}
-						}
-					}
-				}
-			}
-			case LODESTAR -> {
-				var centre = spirit.markedGround();
-				if (elapsed == 0) {
-					for (var player : players) {
-						if (inCircle(player, centre, .5, 4) && spirit.hasLineOfSight(player)) {
-							var inward = centre.subtract(player.position()).multiply(1, 0, 1).normalize().scale(.38);
-							player.push(inward.x, .04, inward.z);
-							player.syncVelocity = true;
-						}
-					}
-				}
-				if (elapsed % 4 == 0 && elapsed < 12) ring(level, particle, centre, 2, 12);
-				if (elapsed == 12) {
-					impact(spirit, level, particle, centre);
-					for (var player : players) if (inCircle(player, centre, 0, 2)) spirit.hit(level, player);
-				}
-			}
+			case SNAKE_TONGUE, LODESTAR -> WaterShrineAttacks.strike(spirit, level, players, master, elapsed);
 			case DRY_WIND -> throw new IllegalArgumentException("Dry Wind has its own sector");
 		}
-	}
-
-	private static void fan(DryWindSpirit spirit, ServerLevel level, Mote particle, Vec3 origin) {
-		for (int angle = -FAN_ANGLE; angle <= FAN_ANGLE; angle += FAN_ANGLE) {
-			line(level, particle, origin, fanRay(spirit, angle), FAN_REACH, FAN_HALF_WIDTH);
-		}
-	}
-
-	private static Vec3 fanRay(DryWindSpirit spirit, int angle) {
-		return Vec3.directionFromRotation(0, spirit.strikeYaw() + angle);
 	}
 
 	private static int safeDashLength(DryWindSpirit spirit, ServerLevel level) {

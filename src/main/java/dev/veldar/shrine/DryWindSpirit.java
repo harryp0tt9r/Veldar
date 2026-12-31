@@ -86,6 +86,7 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	private float strikeYaw;
 	private Vec3 markedGround = Vec3.ZERO;
+	private Vec3 waterAttackOrigin = Vec3.ZERO;
 	private boolean engaged;
 	private boolean clampDamage;
 	private int nextAttack;
@@ -155,12 +156,15 @@ public final class DryWindSpirit extends PathfinderMob {
 		if (summoned()) getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(HELPER_DAMAGE);
 		setInvisible(false);
 		long now = level().getGameTime();
+		boolean waterMaster = WaterShrineAttacks.hasSecondPhase(ShrineMasters.byId(masterId()));
+		secondPhase((isDryWindBoss() || waterMaster)
+			&& input.getBooleanOr("SpiritSecondPhase", isDryWindBoss() && getHealth() <= PHASE_THRESHOLD));
 		if (engaged) phase(Phase.RECOVER, now, recoverTicks());
-		secondPhase(isDryWindBoss() && input.getBooleanOr("SpiritSecondPhase", getHealth() <= PHASE_THRESHOLD));
 		nextAttack = Math.floorMod(input.getIntOr("SpiritNextAttack", 0), ATTACKS.length);
 		long transitionStart = input.getLongOr("SpiritTransitionStart", -1);
-		if (secondPhase() && transitionStart >= 0 && transitionStart <= now && now - transitionStart < TRANSITION_TICKS) {
-			phase(Phase.TRANSITION, transitionStart, TRANSITION_TICKS);
+		int transitionTicks = waterMaster ? WaterShrineAttacks.TRANSITION_TICKS : TRANSITION_TICKS;
+		if (secondPhase() && transitionStart >= 0 && transitionStart <= now && now - transitionStart < transitionTicks) {
+			phase(Phase.TRANSITION, transitionStart, transitionTicks);
 		}
 	}
 
@@ -340,12 +344,21 @@ public final class DryWindSpirit extends PathfinderMob {
 		if (master == ShrineMasters.DRY_WIND && isDryWindBoss() && !secondPhase() && getHealth() <= PHASE_THRESHOLD) {
 			beginTransition(now);
 		}
+		boolean waterMaster = WaterShrineAttacks.hasSecondPhase(master);
+		if (waterMaster && !secondPhase() && getHealth() <= getMaxHealth() * .5F
+				&& phase() != Phase.EMERGE && phase() != Phase.STRIKE) {
+			secondPhase(true);
+			getNavigation().stop();
+			setDeltaMovement(0, getDeltaMovement().y, 0);
+			phase(Phase.TRANSITION, now, WaterShrineAttacks.TRANSITION_TICKS);
+			playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.4F, master == ShrineMasters.LODESTAR ? .7F : 1.3F);
+		}
 		if (master == ShrineMasters.STORM_PETREL) target = storm.select(players, target, now);
 		long elapsed = now - phaseStarted();
 		switch (phase()) {
 			case TRANSITION -> {
 				if (elapsed % 5 == 0) {
-					level.sendParticles(Mote.Shape.SPARK.of(0xff9a5c, 1.25F), getX(), getY() + .85, getZ(),
+					level.sendParticles(Mote.Shape.SPARK.of(master.color, 1.25F), getX(), getY() + .85, getZ(),
 						8, .38, .72, .38, .025);
 				}
 			}
@@ -363,7 +376,10 @@ public final class DryWindSpirit extends PathfinderMob {
 				face(strikeYaw);
 				if (elapsed >= phaseDuration()) {
 					setInvisible(false);
-					int duration = isDryWindBoss() && attack() == Attack.SPIN ? SPIN_STRIKE_TICKS : ShrineAttacks.strikeTicks(master);
+					int duration;
+					if (waterMaster) duration = WaterShrineAttacks.strikeTicks(master, secondPhase());
+					else if (isDryWindBoss() && attack() == Attack.SPIN) duration = SPIN_STRIKE_TICKS;
+					else duration = ShrineAttacks.strikeTicks(master);
 					phase(Phase.STRIKE, now, duration);
 					attack(level, players, master, 0);
 				} else if (elapsed % 5 == 0) {
@@ -412,15 +428,20 @@ public final class DryWindSpirit extends PathfinderMob {
 				if (master == ShrineMasters.STORM_PETREL) storm.release(now);
 				strikeYaw = yawTo(player);
 				markedGround = player.position();
+				if (master == ShrineMasters.SNAKE_TONGUE) waterAttackOrigin = position().add(0, 1.1, 0);
 				face(strikeYaw);
 				getNavigation().stop();
 				phase(Phase.WINDUP, now, windup(master));
 				if (master == ShrineMasters.NIGHT_HAG) setInvisible(true);
 				telegraph(level, master, false);
-				var sound = switch (attack()) {
-					case SWEEP -> SoundEvents.WITHER_SKELETON_AMBIENT;
-					case SPIN -> SoundEvents.BREEZE_WIND_CHARGE_BURST.value();
-					case THRUST -> SoundEvents.TRIDENT_THROW.value();
+				var sound = switch (master) {
+					case SNAKE_TONGUE -> SoundEvents.TRIDENT_THROW.value();
+					case LODESTAR -> SoundEvents.AMETHYST_BLOCK_CHIME;
+					default -> switch (attack()) {
+						case SWEEP -> SoundEvents.WITHER_SKELETON_AMBIENT;
+						case SPIN -> SoundEvents.BREEZE_WIND_CHARGE_BURST.value();
+						case THRUST -> SoundEvents.TRIDENT_THROW.value();
+					};
 				};
 				playSound(sound, 1.2F, attack() == Attack.SPIN ? .72F : 1.15F);
 				return;
@@ -441,7 +462,8 @@ public final class DryWindSpirit extends PathfinderMob {
 				case SPIN -> 27;
 				case THRUST -> 20;
 			};
-			case WINDFALL, EARTH_RUMBLE -> 32;
+			case WINDFALL, EARTH_RUMBLE, LODESTAR -> 32;
+			case SNAKE_TONGUE -> 28;
 			default -> 26;
 		};
 	}
@@ -453,7 +475,12 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	private int recoverTicks() {
 		if (summoned()) return HELPER_RECOVER_TICKS;
-		return isDryWindBoss() ? DRY_WIND_RECOVER_TICKS : RECOVER_TICKS;
+		return switch (ShrineMasters.byId(masterId())) {
+			case DRY_WIND -> DRY_WIND_RECOVER_TICKS;
+			case SNAKE_TONGUE -> secondPhase() ? 34 : 30;
+			case LODESTAR -> 36;
+			default -> RECOVER_TICKS;
+		};
 	}
 
 	boolean guards(LivingEntity attacker) {
@@ -550,6 +577,15 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	float strikeYaw() {
 		return strikeYaw;
+	}
+
+	// The salvo and beacon check cover from their own locations.
+	void hitWater(ServerLevel level, ServerPlayer player, float damage) {
+		player.hurtServer(level, level.damageSources().mobAttack(this), damage);
+	}
+
+	Vec3 waterAttackOrigin() {
+		return waterAttackOrigin;
 	}
 
 	Vec3 markedGround() {
