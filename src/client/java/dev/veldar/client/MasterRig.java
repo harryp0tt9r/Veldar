@@ -31,8 +31,16 @@ final class MasterRig {
 	}
 
 	static void build(PartDefinition root, String id) {
-		boolean heavy = id.equals("iron_heart") || id.equals("windfall");
-		boolean runner = id.equals("storm_petrel") || id.equals("starfall");
+		if (id.equals("iron_heart")) {
+			IronHeartModel.build(root);
+			return;
+		}
+		if (id.equals("starfall")) {
+			StarfallModel.build(root);
+			return;
+		}
+		boolean heavy = id.equals("windfall");
+		boolean runner = id.equals("storm_petrel");
 		int width = heavy ? 10 : 8;
 		var tunic = box(BROCADE, -width/2, -10, -2.5F, width, 11, 5);
 		more(tunic, LEATHER, -width/2-.5F, -1, -3, width+1, 2, 6);
@@ -53,13 +61,8 @@ final class MasterRig {
 				more(leg, LEATHER, -2, 9, -4, 4, 3, 6);
 				more(leg, TRIM, -2.5F, 8, -2.5F, 5, 2, 5);
 				more(leg, FIRE, -2, 11, -4.2F, 4, 1, 1);
-				if (id.equals("starfall")) {
-					for (int i = 0; i < 3; i++)
-						more(leg, i == 0 ? FIRE : EDGE, side*(2.5F+i)-1.5F, 7-i*2, 1+i, 3, 2, 5);
-				} else {
-					more(leg, STEEL, -2, 2, -3, 4, 4, 2);
-					more(leg, FIRE, -1, 3, -3.2F, 2, 1, 1);
-				}
+				more(leg, STEEL, -2, 2, -3, 4, 4, 2);
+				more(leg, FIRE, -1, 3, -3.2F, 2, 1, 1);
 			}
 			part(torso, side < 0 ? "rightLeg" : "leftLeg", side*2.25F, .5F, 0, leg);
 		}
@@ -126,29 +129,6 @@ final class MasterRig {
 				}
 				more(train, BARK, -4, 0, 0, 8, 9, 5);
 			}
-			case "iron_heart" -> {
-				more(crest, STEEL, -4.5F, -8.5F, -4.5F, 9, 3, 9);
-				more(crest, TRIM, -1, -6, -5, 2, 5, 2);
-				more(crest, CLOTH, -1, -12, -3, 2, 4, 9);
-				more(mantle, IRON, -5.5F, -10, -3.5F, 11, 8, 7);
-				more(mantle, STEEL, -6, -10, -4, 12, 4, 8);
-				for (int s : new int[]{-1, 1}) {
-					more(mantle, STEEL, s*7-3, -11, -3.5F, 6, 5, 7);
-					more(mantle, TRIM, s*7-3, -7, -3.6F, 6, 1, 1);
-					more(mantle, FIRE, s*1.5F-1, -8, -4.5F, 2, 2, 1);
-				}
-				more(mantle, FIRE, -1.5F, -7, -4.5F, 3, 2, 1);
-				more(mantle, FIRE, -.5F, -5, -4.5F, 1, 1, 1);
-				var shield = box(IRON, -5.5F, -8, -2, 11, 15, 3);
-				more(shield, STEEL, -4.5F, 7, -2, 9, 2, 3);
-				more(shield, TRIM, -6, -8, -2.5F, 12, 1, 4);
-				more(shield, TRIM, -1, -7, -2.5F, 2, 15, 1);
-				more(shield, TRIM, -5.5F, -2, -2.5F, 11, 2, 1);
-				more(shield, CLOTH, -2.5F, -3.5F, -3, 5, 5, 1);
-				more(shield, FIRE, -1, -2, -3.5F, 2, 2, 1);
-				part(left, "shield", 1, 8, -3, shield);
-				more(train, CLOTH, -5, 0, 0, 10, 20, 1);
-			}
 			case "night_hag" -> {
 				more(crest, IRON, -4.5F, -8.5F, -4.5F, 9, 3, 9);
 				more(crest, STEEL, -.5F, -10, -5, 1, 9, 6);
@@ -194,17 +174,6 @@ final class MasterRig {
 				for (int i = 0; i < 3; i++)
 					more(train, EDGE, i-1.5F, -6+i, 1, 1, 6, 1);
 			}
-			case "starfall" -> {
-				more(crest, STEEL, -4.5F, -8.5F, -4.5F, 9, 3, 9);
-				more(crest, TRIM, -4.5F, -6.5F, -4.6F, 9, 1, 9);
-				more(crest, TRIM, -.5F, -10, -5, 1, 5, 1);
-				for (int s : new int[]{-1, 1}) {
-					more(mantle, IRON, s*5-2, -11, -3, 4, 4, 6);
-					more(mantle, TRIM, s*5-2, -9, -3.2F, 4, 1, 1);
-					more(train, STEEL, s*4-1, -4, 0, 2, 10, 3);
-					more(train, FIRE, s*4-1, 6, 0, 2, 2, 3);
-				}
-			}
 			default -> throw new IllegalArgumentException(id);
 		}
 		part(head, "crest", 0, 0, 0, crest);
@@ -219,6 +188,14 @@ final class MasterRig {
 	}
 
 	static void animate(ModelPart torso, DryWindRenderer.State state, float rise, float ready, float hit) {
+		if (state.master.equals("iron_heart")) {
+			IronHeartModel.animate(torso, state, rise, ready, hit);
+			return;
+		}
+		if (state.master.equals("starfall")) {
+			StarfallModel.animate(torso, state, rise, ready, hit);
+			return;
+		}
 		var head = torso.getChild("head");
 		var right = torso.getChild("right");
 		var left = torso.getChild("left");
@@ -250,7 +227,6 @@ final class MasterRig {
 				}
 				case "great_serpent" -> ready = 1 - ease(t / 3)
 					+ .55F * (ease((t - 3) / 3) - ease((t - 6) / 3) + ease((t - 10) / 3) - ease((t - 13) / 3));
-				case "starfall" -> ready = 1 - ease((t - 6) / 5);
 				default -> ready = 1 - ease(t / 3);
 			}
 			hit = 1 - ready;
@@ -299,20 +275,6 @@ final class MasterRig {
 				left.xRot = -.62F - .7F * ready;
 				train.xRot = .08F;
 			}
-			case "iron_heart" -> {
-				torso.xRot = .18F * hit;
-				torso.y += 1.2F * ready - .4F * wave;
-				left.zRot = -.12F;
-				left.xRot = -.84F - .45F * ready - .69F * hit;
-				left.yRot = .6F * ready;
-				var shield = left.getChild("shield");
-				shield.xRot = -left.xRot - torso.xRot;
-				shield.yRot = -left.yRot;
-				shield.x -= 2 * ready;
-				shield.y += 3.5F * (1 - ready);
-				shield.zRot = .12F;
-				right.xRot -= .7F * ready;
-			}
 			case "night_hag" -> {
 				torso.y -= 2 * ready;
 				torso.zRot = .09F * wave - .18F * hit;
@@ -348,18 +310,6 @@ final class MasterRig {
 				tool.getChild("upper").xRot = .35F * ready;
 				tool.getChild("lower").xRot = -.35F * ready;
 				tool.getChild("arrow").visible = state.phase == Phase.WINDUP;
-			}
-			case "starfall" -> {
-				torso.y -= 6 * ready - 2 * hit;
-				leg.zRot = .12F;
-				other.zRot = -.12F;
-				leg.xRot -= .96F * ready;
-				other.xRot += .56F * ready;
-				right.zRot += 1.25F * ready;
-				left.zRot -= 1.25F * ready;
-				right.xRot -= .8F * hit;
-				left.xRot -= .8F * hit;
-				train.xRot = .1F;
 			}
 		}
 		head.xRot = (float) Math.toRadians(state.xRot) - torso.xRot + .3F * rise;

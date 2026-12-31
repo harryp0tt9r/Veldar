@@ -138,6 +138,7 @@
 			"dev.veldar.test.MasterForgeClientGameTest",
 			"dev.veldar.shrine.DryWindClientGameTest",
 			"dev.veldar.shrine.SpiritGallery",
+			"dev.veldar.shrine.TowerSpiritClientGameTest",
 			"dev.veldar.test.HearthReviewClientGameTest",
 			"dev.veldar.test.EtherConsumableClientGameTest",
 			"dev.veldar.test.CrystalChargingClientGameTest",

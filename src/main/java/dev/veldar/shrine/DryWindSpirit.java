@@ -79,6 +79,7 @@ public final class DryWindSpirit extends PathfinderMob {
 	private boolean engaged;
 	private boolean clampDamage;
 	private int nextAttack;
+	private final TowerSpiritAttacks tower = new TowerSpiritAttacks(this);
 	private final StormPursuit storm = new StormPursuit(this);
 	private boolean ritualAttempted;
 	private long summonedAt = -1;
@@ -137,7 +138,8 @@ public final class DryWindSpirit extends PathfinderMob {
 		setInvisible(false);
 		long now = level().getGameTime();
 		if (engaged) phase(Phase.RECOVER, now, RECOVER_TICKS);
-		secondPhase(isDryWindBoss() && input.getBooleanOr("SpiritSecondPhase", getHealth() <= PHASE_THRESHOLD));
+		secondPhase(hasSecondPhase() && input.getBooleanOr("SpiritSecondPhase", getHealth() <= phaseThreshold()));
+		if (ShrineMasters.STARFALL.id().equals(masterId())) setNoGravity(false);
 		nextAttack = Math.floorMod(input.getIntOr("SpiritNextAttack", 0), ATTACKS.length);
 		long transitionStart = input.getLongOr("SpiritTransitionStart", -1);
 		if (secondPhase() && transitionStart >= 0 && transitionStart <= now && now - transitionStart < TRANSITION_TICKS) {
@@ -185,6 +187,14 @@ public final class DryWindSpirit extends PathfinderMob {
 		return !summoned() && ShrineMasters.DRY_WIND.id().equals(masterId());
 	}
 
+	private boolean hasSecondPhase() {
+		return isDryWindBoss() || (!summoned() && TowerSpiritAttacks.applies(ShrineMasters.byId(masterId())));
+	}
+
+	private float phaseThreshold() {
+		return isDryWindBoss() ? PHASE_THRESHOLD : getMaxHealth() * .5F;
+	}
+
 	boolean engaged() {
 		return engaged;
 	}
@@ -209,7 +219,7 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	void resumeMigratedFight(float healthFraction, long now) {
 		setHealth(getMaxHealth() * healthFraction);
-		secondPhase(isDryWindBoss() && getHealth() <= PHASE_THRESHOLD);
+		secondPhase(hasSecondPhase() && getHealth() <= phaseThreshold());
 		engaged = true;
 		phase(Phase.RECOVER, now, RECOVER_TICKS);
 	}
@@ -234,7 +244,15 @@ public final class DryWindSpirit extends PathfinderMob {
 		}
 	}
 
-	void returnHome(BlockPos arena) {
+	void returnHome(BlockPos arena, long now) {
+		if (TowerSpiritAttacks.applies(ShrineMasters.byId(masterId()))
+				&& (phase() == Phase.WINDUP || phase() == Phase.STRIKE)) {
+			phase(Phase.RECOVER, now, RECOVER_TICKS);
+		}
+		returnHome(arena);
+	}
+
+	private void returnHome(BlockPos arena) {
 		snapTo(Vec3.atBottomCenterOf(arena));
 		setDeltaMovement(Vec3.ZERO);
 		getNavigation().stop();
@@ -257,9 +275,11 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	@Override
 	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
-		if (isDryWindBoss()) {
+		if (hasSecondPhase()) {
 			finishTransition(level.getGameTime());
 			if (phase() == Phase.TRANSITION) return false;
+		}
+		if (isDryWindBoss()) {
 			var direct = source.getDirectEntity();
 			if (secondPhase() && (direct instanceof Arrow || direct instanceof SpectralArrow)) {
 				level.sendParticles(ParticleTypes.CRIT, direct.getX(), direct.getY(), direct.getZ(),
@@ -280,19 +300,19 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	@Override
 	protected void actuallyHurt(ServerLevel level, DamageSource source, float amount) {
-		boolean crossesPhase = isDryWindBoss() && !secondPhase() && getHealth() > PHASE_THRESHOLD;
+		boolean crossesPhase = hasSecondPhase() && !secondPhase() && getHealth() > phaseThreshold();
 		clampDamage = crossesPhase;
 		try {
 			super.actuallyHurt(level, source, amount);
 		} finally {
 			clampDamage = false;
 		}
-		if (crossesPhase && getHealth() <= PHASE_THRESHOLD) beginTransition(level.getGameTime());
+		if (crossesPhase && getHealth() <= phaseThreshold()) beginTransition(level.getGameTime());
 	}
 
 	@Override
 	public void setHealth(float health) {
-		super.setHealth(clampDamage ? Math.max(PHASE_THRESHOLD, health) : health);
+		super.setHealth(clampDamage ? Math.max(phaseThreshold(), health) : health);
 	}
 
 	@Override
@@ -316,7 +336,7 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	void fight(ServerLevel level, ServerPlayer target, List<ServerPlayer> players, long now) {
 		var master = ShrineMasters.byId(masterId());
-		if (master == ShrineMasters.DRY_WIND && isDryWindBoss() && !secondPhase() && getHealth() <= PHASE_THRESHOLD) {
+		if (hasSecondPhase() && !secondPhase() && getHealth() <= phaseThreshold()) {
 			beginTransition(now);
 		}
 		if (master == ShrineMasters.STORM_PETREL) target = storm.select(players, target, now);
@@ -324,7 +344,7 @@ public final class DryWindSpirit extends PathfinderMob {
 		switch (phase()) {
 			case TRANSITION -> {
 				if (elapsed % 5 == 0) {
-					level.sendParticles(Mote.Shape.SPARK.of(0xff9a5c, 1.25F), getX(), getY() + .85, getZ(),
+					level.sendParticles(Mote.Shape.SPARK.of(master.color, 1.25F), getX(), getY() + .85, getZ(),
 						8, .38, .72, .38, .025);
 				}
 			}
@@ -342,13 +362,15 @@ public final class DryWindSpirit extends PathfinderMob {
 				face(strikeYaw);
 				if (elapsed >= phaseDuration()) {
 					setInvisible(false);
-					phase(Phase.STRIKE, now, ShrineAttacks.strikeTicks(master));
+					phase(Phase.STRIKE, now, TowerSpiritAttacks.applies(master)
+						? tower.strikeTicks(master) : ShrineAttacks.strikeTicks(master));
 					attack(level, players, master, 0);
 				} else if (elapsed % 5 == 0) {
 					telegraph(level, master, false);
 				}
 			}
 			case STRIKE -> {
+				if (TowerSpiritAttacks.applies(master)) face(strikeYaw);
 				if (elapsed >= phaseDuration()) {
 					phase(Phase.RECOVER, now, RECOVER_TICKS);
 				} else if (elapsed > 0) {
@@ -373,7 +395,13 @@ public final class DryWindSpirit extends PathfinderMob {
 		getLookControl().setLookAt(player, 30F, 30F);
 		int reach = summoned() ? 3 : ShrineAttacks.initiationRange(master);
 		if (master == ShrineMasters.STORM_PETREL && storm.target() != null) reach = 6;
-		if (elapsed >= phaseDuration() && hasLineOfSight(player)) {
+		if (TowerSpiritAttacks.applies(master)) reach = tower.initiationRange(master);
+		boolean starfall = master == ShrineMasters.STARFALL;
+		if (starfall && elapsed % 6 != 0) return;
+		boolean canSee = hasLineOfSight(player);
+		boolean plannedLeap = starfall && canSee && distanceToSqr(player) <= reach * reach
+			&& tower.planLeap(level, player, yawTo(player), elapsed >= phaseDuration());
+		if (elapsed >= phaseDuration() && canSee) {
 			if (master == ShrineMasters.DRY_WIND && secondPhase() && !ritualAttempted) {
 				getNavigation().stop();
 				phase(Phase.SUMMON, now, SUMMON_TICKS);
@@ -382,7 +410,7 @@ public final class DryWindSpirit extends PathfinderMob {
 				return;
 			}
 			if (isDryWindBoss() && secondPhase()) reach = attackReach(ATTACKS[nextAttack]);
-			if (distanceToSqr(player) <= reach * reach) {
+			if (distanceToSqr(player) <= reach * reach && (!starfall || plannedLeap)) {
 				if (isDryWindBoss() && secondPhase()) {
 					attack(ATTACKS[nextAttack]);
 					nextAttack = (nextAttack + 1) % ATTACKS.length;
@@ -406,6 +434,8 @@ public final class DryWindSpirit extends PathfinderMob {
 		}
 		if (master == ShrineMasters.STORM_PETREL) {
 			storm.navigate(player, now);
+		} else if (plannedLeap) {
+			getNavigation().stop();
 		} else if (elapsed % 6 == 0) {
 			getNavigation().moveTo(player, secondPhase() || (!summoned() && getHealth() <= getMaxHealth() * .5F) ? 1.23 : 1.05);
 		}
@@ -420,6 +450,8 @@ public final class DryWindSpirit extends PathfinderMob {
 				case THRUST -> 25;
 			};
 			case WINDFALL, EARTH_RUMBLE -> 32;
+			case IRON_HEART -> secondPhase() ? 26 : 30;
+			case STARFALL -> secondPhase() ? 32 : 28;
 			default -> 26;
 		};
 	}
@@ -446,6 +478,8 @@ public final class DryWindSpirit extends PathfinderMob {
 			}
 			if (attack() == Attack.THRUST && elapsed < 4) advanceThrust(level);
 			if (elapsed == 3 && attack() == Attack.SWEEP) telegraph(level, master, true);
+		} else if (TowerSpiritAttacks.applies(master)) {
+			tower.strike(level, players, master, elapsed);
 		} else {
 			ShrineAttacks.strike(this, level, players, master, elapsed);
 		}
@@ -511,6 +545,10 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	private void telegraph(ServerLevel level, ShrineMasters master, boolean fill) {
 		var particle = fill ? ASH : Mote.Shape.CINDER.of(master.color, 1.15F);
+		if (TowerSpiritAttacks.applies(master)) {
+			tower.telegraph(level, master, particle);
+			return;
+		}
 		if (master != ShrineMasters.DRY_WIND) {
 			ShrineAttacks.telegraph(this, level, master, particle);
 			return;
@@ -649,6 +687,7 @@ public final class DryWindSpirit extends PathfinderMob {
 	}
 
 	void phase(Phase phase, long now, int duration) {
+		if (phase != Phase.STRIKE && phase != Phase.WINDUP) tower.cancel();
 		entityData.set(PHASE_STARTED, now);
 		entityData.set(PHASE_DURATION, duration);
 		entityData.set(PHASE, phase.ordinal());
