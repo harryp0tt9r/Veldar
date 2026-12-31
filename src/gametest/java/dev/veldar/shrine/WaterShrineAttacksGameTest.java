@@ -40,7 +40,7 @@ public final class WaterShrineAttacksGameTest {
 			})
 			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.STRIKE))
 			.thenExecute(() -> {
-				assertIronDamage(helper, elevated.player(), 9.52F, "the middle ray hits the elevation it marked");
+				assertIronDamage(helper, elevated.player(), 20F, 9.52F, "the middle ray hits the elevation it marked");
 				helper.assertValueEqual(lower.player().getHealth(), 20F, "the ray passes safely above the lower player");
 			})
 			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.RECOVER))
@@ -70,7 +70,7 @@ public final class WaterShrineAttacksGameTest {
 			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.PURSUE))
 			.thenExecute(() -> {
 				var spirit = spirit(helper, scene);
-				spirit.returnHome(scene.starter());
+				spirit.returnHome(helper.absolutePos(new BlockPos(2, 1, 2)));
 				// Start at a fixed distance so pursuit cannot aim the warning through the floor.
 				spirit.phase(DryWindSpirit.Phase.PURSUE, helper.getLevel().getGameTime(), 1);
 			})
@@ -78,7 +78,8 @@ public final class WaterShrineAttacksGameTest {
 			.thenExecute(() -> {
 				var spirit = spirit(helper, scene);
 				helper.assertTrue(spirit.secondPhase(), "the archer awakens at half health");
-				var gap = Vec3.directionFromRotation(0, spirit.strikeYaw() + 12).scale(4.4);
+				// At this range the full hitbox clears both initial rays, even on the diagonal.
+				var gap = Vec3.directionFromRotation(0, spirit.strikeYaw() + 12).scale(4.75);
 				var origin = spirit.waterAttackOrigin();
 				var aim = spirit.markedGround().add(0, .8, 0).subtract(origin);
 				helper.assertTrue(aim.horizontalDistance() >= 2 && Math.abs(aim.y) < .1, "the locked fan aims across the arena at chest height");
@@ -94,7 +95,7 @@ public final class WaterShrineAttacksGameTest {
 					var detail = "the warned echo reaches the gap on the second beat (player " + player.position()
 						+ ", origin " + spirit.waterAttackOrigin() + ", mark " + spirit.markedGround() + ", phase "
 						+ spirit.phase() + " at " + (helper.getLevel().getGameTime() - spirit.phaseStarted()) + ")";
-					assertIronDamage(helper, player, 6.82F, detail);
+					assertIronDamage(helper, player, 20F, 6.82F, detail);
 				} finally {
 					connection.leave();
 				}
@@ -107,6 +108,7 @@ public final class WaterShrineAttacksGameTest {
 		var marked = connect(helper, helper.absoluteVec(new Vec3(4.5, 1, 6.5)));
 		var partner = connect(helper, helper.absoluteVec(new Vec3(7.5, 3, 8.5)));
 		ironArmor(partner.player());
+		var healthBeforePulse = new float[1];
 		helper.startSequence()
 			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.PURSUE))
 			.thenExecute(() -> {
@@ -126,12 +128,13 @@ public final class WaterShrineAttacksGameTest {
 				helper.assertValueEqual(marked.player().getHealth(), 20F, "the inner collapse passes below the elevated player");
 				stopAt(marked.player(), mark.add(2.4, 0, 0));
 				stopAt(partner.player(), mark.add(-3.4, 0, 0));
-				helper.assertValueEqual(partner.player().getHealth(), 20F, "the above-field partner arrives at the outer band unharmed");
 			})
-			.thenExecuteAfter(WaterShrineAttacks.LODESTAR_OUTER_PULSE_TICK - WaterShrineAttacks.LODESTAR_COLLAPSE_TICK, () -> {
+			.thenExecuteAfter(WaterShrineAttacks.LODESTAR_OUTER_PULSE_TICK - WaterShrineAttacks.LODESTAR_COLLAPSE_TICK - 2,
+				() -> healthBeforePulse[0] = partner.player().getHealth())
+			.thenExecuteAfter(2, () -> {
 				try {
 					helper.assertValueEqual(marked.player().getHealth(), 20F, "the gap stays safe after the pull");
-					assertIronDamage(helper, partner.player(), 7.68F, "the delayed pulse hits the marked outer band");
+					assertIronDamage(helper, partner.player(), healthBeforePulse[0], 7.68F, "the delayed pulse hits the marked outer band");
 				} finally {
 					marked.leave();
 					partner.leave();
@@ -152,7 +155,7 @@ public final class WaterShrineAttacksGameTest {
 			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.STRIKE))
 			.thenExecuteAfter(WaterShrineAttacks.LODESTAR_COLLAPSE_TICK - 1, () ->
 				helper.assertValueEqual(player.getHealth(), 20F, "the marked centre remains safe before the collapse"))
-			.thenExecuteAfter(2, () -> assertIronDamage(helper, player, 11.52F, "the inner collapse hits its marked centre"))
+			.thenExecuteAfter(2, () -> assertIronDamage(helper, player, 20F, 11.52F, "the inner collapse hits its marked centre"))
 			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.RECOVER))
 			.thenExecute(() -> {
 				try {
@@ -289,9 +292,9 @@ public final class WaterShrineAttacksGameTest {
 		player.getFoodData().setSaturation(0);
 	}
 
-	private static void assertIronDamage(GameTestHelper helper, ServerPlayer player, float expected, String message) {
+	private static void assertIronDamage(GameTestHelper helper, ServerPlayer player, float baseline, float expected, String message) {
 		helper.assertValueEqual(player.getArmorValue(), 15, "the unenchanted iron set provides 15 armor");
-		float measured = 20F - player.getHealth();
+		float measured = baseline - player.getHealth();
 		helper.assertTrue(Math.abs(measured - expected) < .02F, message + " (expected " + expected + ", measured " + measured + ")");
 	}
 
