@@ -8,6 +8,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -164,6 +165,79 @@ public final class WaterShrineAttacksGameTest {
 					connection.leave();
 				}
 			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 150)
+	public void lodestarShieldFacesTheBeaconInsteadOfTheCaster(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.LODESTAR);
+		var towardBeacon = connect(helper, helper.absoluteVec(new Vec3(4.5, 1, 6.5)));
+		var towardCaster = connect(helper, helper.absoluteVec(new Vec3(7.5, 1, 7.5)));
+		var first = towardBeacon.player();
+		var second = towardCaster.player();
+		helper.startSequence()
+			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.WINDUP))
+			.thenExecute(() -> {
+				var spirit = spirit(helper, scene);
+				var mark = spirit.markedGround();
+				spirit.snapTo(mark.add(0, 0, -3));
+				spirit.setDeltaMovement(Vec3.ZERO);
+				raiseShield(first, mark.add(-.6, 0, -1.1), 0);
+				raiseShield(second, mark.add(.6, 0, -1.1), 180);
+				helper.assertTrue(first.isBlocking() && second.isBlocking(), "both shields are raised before the pulse");
+			})
+			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.STRIKE))
+			.thenExecuteAfter(WaterShrineAttacks.LODESTAR_COLLAPSE_TICK + 1, () -> {
+				try {
+					helper.assertValueEqual(first.getHealth(), 20F, "a shield facing the beacon blocks the collapse");
+					helper.assertTrue(first.getItemBySlot(EquipmentSlot.OFFHAND).getDamageValue() > 0,
+						"the forward shield absorbs the pulse");
+					helper.assertValueEqual(second.getHealth(), 4F, "a shield facing the caster leaves the beacon behind the player");
+				} finally {
+					towardBeacon.leave();
+					towardCaster.leave();
+				}
+			}).thenSucceed();
+	}
+
+	@GameTest(padding = 16, maxTicks = 140)
+	public void snakeFanStopsAtSolidCover(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.SNAKE_TONGUE);
+		var behindCover = connect(helper, helper.absoluteVec(new Vec3(4.5, 1.3, 7.5)));
+		var exposed = connect(helper, helper.absoluteVec(new Vec3(7.5, 1, 7.5)));
+		helper.startSequence()
+			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.PURSUE))
+			.thenExecute(() -> {
+				var spirit = spirit(helper, scene);
+				spirit.returnHome(helper.absolutePos(new BlockPos(4, 1, 2)));
+				spirit.phase(DryWindSpirit.Phase.PURSUE, helper.getLevel().getGameTime(), 1);
+			})
+			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.WINDUP))
+			.thenExecute(() -> {
+				helper.assertValueEqual(spirit(helper, scene).markedGround(), behindCover.player().position(), "the archer locks the centre lane");
+				helper.setBlock(new BlockPos(4, 1, 5), Blocks.STONE);
+				helper.setBlock(new BlockPos(4, 2, 5), Blocks.STONE);
+				stopAt(exposed.player(), helper.absoluteVec(new Vec3(4.5, 1.3, 4.5)));
+			})
+			.thenWaitUntil(() -> assertPhase(helper, scene, DryWindSpirit.Phase.STRIKE))
+			.thenExecute(() -> {
+				try {
+					helper.assertValueEqual(behindCover.player().getHealth(), 20F, "the warned ray cannot damage a player through the wall");
+					helper.assertValueEqual(exposed.player().getHealth(), 6F, "the same ray still hits its exposed lane before the wall");
+				} finally {
+					behindCover.leave();
+					exposed.leave();
+				}
+			}).thenSucceed();
+	}
+
+	private static void raiseShield(ServerPlayer player, Vec3 point, float yaw) {
+		stopAt(player, point);
+		player.setYRot(yaw);
+		player.setXRot(0);
+		player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+		player.startUsingItem(InteractionHand.OFF_HAND);
+		for (int tick = 0; tick < 6; tick++) player.doTick();
+		stopAt(player, point);
 	}
 
 	@GameTest(padding = 16, maxTicks = 215)

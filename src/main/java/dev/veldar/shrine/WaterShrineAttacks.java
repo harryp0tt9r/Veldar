@@ -7,6 +7,7 @@ import dev.veldar.fx.Mote;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -110,7 +111,7 @@ public final class WaterShrineAttacks {
 		}
 		for (var player : players) {
 			if (ends.stream().anyMatch(end -> fanTouches(spirit, level, player, start, end))) {
-				spirit.hitWater(level, player, damage);
+				player.hurtServer(level, new PositionedHit(spirit, start), damage);
 			}
 		}
 	}
@@ -142,7 +143,9 @@ public final class WaterShrineAttacks {
 		level.playSound(null, centre(spirit).x, centre(spirit).y, centre(spirit).z,
 			SoundEvents.AMETHYST_BLOCK_CHIME, spirit.getSoundSource(), 1.7F, inner == 0 ? .75F : 1.3F);
 		for (var player : players) {
-			if (inField(spirit, level, player, inner, outer)) spirit.hitWater(level, player, damage);
+			if (inField(spirit, level, player, inner, outer)) {
+				player.hurtServer(level, new PositionedHit(spirit, centre(spirit)), damage);
+			}
 		}
 	}
 
@@ -188,4 +191,24 @@ public final class WaterShrineAttacks {
 	private static void mote(ServerLevel level, Mote particle, Vec3 point) {
 		level.sendParticles(particle, point.x, point.y, point.z, 1, 0, 0, 0, 0);
 	}
+	// Shields face the visible source while the spirit remains the credited attacker.
+	private static final class PositionedHit extends DamageSource {
+		private final Vec3 origin;
+
+		private PositionedHit(DryWindSpirit spirit, Vec3 origin) {
+			super(spirit.damageSources().mobAttack(spirit).typeHolder(), spirit);
+			this.origin = origin;
+		}
+
+		@Override
+		public Vec3 getSourcePosition() {
+			return origin;
+		}
+
+		@Override
+		public Vec3 sourcePositionRaw() {
+			return origin;
+		}
+	}
+
 }

@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import dev.veldar.Veldar;
 import dev.veldar.fx.Mote;
+import dev.veldar.master.Masters;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -13,6 +14,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -170,6 +172,15 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	public Identifier masterId() {
 		return Identifier.parse(entityData.get(MASTER));
+	}
+
+	@Override
+	protected Component getTypeName() {
+		var id = masterId();
+		if (id.equals(ShrineMasters.SNAKE_TONGUE.id()) || id.equals(ShrineMasters.LODESTAR.id())) {
+			return Component.translatable(Masters.byId(id).orElseThrow().nameKey());
+		}
+		return super.getTypeName();
 	}
 
 	public boolean summoned() {
@@ -577,11 +588,6 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	float strikeYaw() {
 		return strikeYaw;
-	}
-
-	// The salvo and beacon check cover from their own locations.
-	void hitWater(ServerLevel level, ServerPlayer player, float damage) {
-		player.hurtServer(level, level.damageSources().mobAttack(this), damage);
 	}
 
 	Vec3 waterAttackOrigin() {
