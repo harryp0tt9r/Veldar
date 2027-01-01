@@ -286,6 +286,7 @@ final class RelicAttacks {
 		if (protector != null) {
 			var helper = spirit.relicHelper(level);
 			if (now >= protectionEnds || helper == null || !protector.equals(helper.getUUID()) || !linked(level, link, helper)) {
+				if (master == ShrineMasters.IRON_HEART && now < protectionEnds) spirit.shieldLinkBroken(now);
 				protector = null;
 				transferRemaining = 0;
 			} else if (now % 4 == 0) {
@@ -306,7 +307,10 @@ final class RelicAttacks {
 		float accepted = Math.min(share, before - helper.getHealth());
 		if (accepted <= 0) return 0;
 		transferRemaining = single ? 0 : Math.max(0, transferRemaining - accepted);
-		if (transferRemaining == 0) protector = null;
+		if (transferRemaining == 0) {
+			protector = null;
+			if (!single) spirit.shieldLinkBroken(level.getGameTime());
+		}
 		impact(level, ShrineMasters.byId(spirit.masterId()), helper.position());
 		return accepted;
 	}

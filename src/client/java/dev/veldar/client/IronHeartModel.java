@@ -60,7 +60,11 @@ final class IronHeartModel {
 			guard = (float) Math.sin(Math.PI * open);
 		}
 		// Draw back behind the shield, then drive it forward on the last two ticks before contact.
-		if (state.phase == Phase.WINDUP) {
+		if (state.phase == Phase.TECHNIQUE) {
+			impact = ease((t - state.duration + 4) / 4);
+			guard = ease(t / 8) * (1 - impact);
+			jab = impact;
+		} else if (state.phase == Phase.WINDUP) {
 			impact = ease((t - state.duration + 2) / 2);
 			guard *= 1 - impact;
 		} else if (state.phase == Phase.STRIKE) {

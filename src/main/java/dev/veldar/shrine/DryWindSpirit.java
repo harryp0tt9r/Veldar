@@ -38,15 +38,17 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.entity.projectile.arrow.SpectralArrow;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 public final class DryWindSpirit extends PathfinderMob {
-	public enum Phase { EMERGE, PURSUE, WINDUP, STRIKE, RECOVER, WAITING, SUMMON, TRANSITION, REST, CHANNEL, ARTIFACT }
+	public enum Phase { EMERGE, PURSUE, WINDUP, STRIKE, RECOVER, WAITING, SUMMON, TRANSITION, REST, CHANNEL, ARTIFACT, TECHNIQUE }
 	public enum Attack { SWEEP, SPIN, THRUST }
 
 	private static final Phase[] PHASES = Phase.values();
@@ -72,6 +74,9 @@ public final class DryWindSpirit extends PathfinderMob {
 	static final int HELPER_HEAL_AGE = 300;
 	static final int HELPER_HEAL_RETRY = 50;
 	private static final int HELPER_HEAL_PERIOD = 10;
+	static final int ARENA_HELPER_HEAL_AGE = 120;
+	static final int ARENA_HELPER_HEAL_TICKS = 30;
+	static final int ARENA_HELPER_HEAL_RETRY = 180;
 	private static final double HELPER_HEAL_RANGE = 8;
 	static final int HELPER_MAX_HEALTH = 30;
 	static final float HELPER_DAMAGE = 7.5F;
@@ -132,6 +137,7 @@ public final class DryWindSpirit extends PathfinderMob {
 	private long phaseTwoStarted = -1;
 	private long phaseTwoAttackEndedAt = -1;
 	private final RelicAttacks relic = new RelicAttacks(this);
+	private final ShrineTechniques technique = new ShrineTechniques(this);
 	private long helperEpoch = -1;
 	private long healReadyAt;
 	private @Nullable UUID summoner;
@@ -329,11 +335,15 @@ public final class DryWindSpirit extends PathfinderMob {
 
 	void pauseRelic(long now) {
 		relic.clear();
-		if (phase() == Phase.ARTIFACT) phase(Phase.RECOVER, now, recoverTicks());
+		technique.clearShieldReply();
+		if (phase() == Phase.ARTIFACT || phase() == Phase.TECHNIQUE) phase(Phase.RECOVER, now, recoverTicks());
 	}
 
 	void suspend(long now) {
 		pauseRelic(now);
+		if (!summoned() && ShrineMasters.SNAKE_TONGUE.id().equals(masterId()) && level() instanceof ServerLevel level) {
+			ShrineSnake.clear(level, this);
+		}
 		stormReturn = false;
 		setTarget(null);
 		storm.release(now);
@@ -375,6 +385,7 @@ public final class DryWindSpirit extends PathfinderMob {
 		phaseTwoStarted = -1;
 		phaseTwoAttackEndedAt = -1;
 		secondPhase(false);
+		technique.reset();
 		nextAttack = 0;
 		attack(Attack.SWEEP);
 		storm.reset();
@@ -602,6 +613,13 @@ public final class DryWindSpirit extends PathfinderMob {
 					phase(Phase.RECOVER, now, 14);
 				}
 			}
+			case TECHNIQUE -> {
+				if (master == ShrineMasters.STORM_PETREL && storm.target() != null) {
+					phase(Phase.PURSUE, now, 0);
+				} else if (technique.tick(level, players, elapsed, master)) {
+					phase(Phase.RECOVER, now, ShrineTechniques.RECOVERY_TICKS);
+				}
+			}
 			case CHANNEL -> { } // The helper tick owns the link and healing cadence.
 		}
 	}
@@ -675,6 +693,12 @@ public final class DryWindSpirit extends PathfinderMob {
 				&& (finishedOrdinaryAttack || now - phaseTwoStarted >= FIRST_SUMMON_LIMIT);
 			if (ritualReady && beginSummon(level, now)) return;
 			if (master == ShrineMasters.WINDFALL && relic.waitForFlank(level)) return;
+			if (finishedOrdinaryAttack && now - phaseTwoStarted >= 120
+					&& (master != ShrineMasters.STORM_PETREL || storm.target() == null)
+					&& technique.begin(level, player, now, master)) {
+				phaseTwoAttackEndedAt = -1;
+				return;
+			}
 			if (finishedOrdinaryAttack && relic.begin(level, player, now, master)) {
 				phaseTwoAttackEndedAt = -1;
 				getNavigation().stop();
@@ -1053,6 +1077,18 @@ public final class DryWindSpirit extends PathfinderMob {
 		return true;
 	}
 
+	void shieldLinkBroken(long now) {
+		technique.armShieldReply(now);
+	}
+
+	Vec3 techniqueOrigin() {
+		return technique.origin();
+	}
+
+	Vec3 techniqueDirection() {
+		return technique.direction();
+	}
+
 	List<Vec3> artifactPoints() {
 		return relic.points();
 	}
@@ -1246,25 +1282,38 @@ public final class DryWindSpirit extends PathfinderMob {
 			suspend(now);
 			return;
 		}
-		boolean canHeal = owner.isDryWindBoss() && owner.getHealth() < owner.getMaxHealth() && distanceToSqr(owner) <= HELPER_HEAL_RANGE * HELPER_HEAL_RANGE
-			&& hasLineOfSight(owner);
+		boolean dryWind = owner.isDryWindBoss();
+		boolean holding = !dryWind && owner.relic.holdHelper(this, owner.phase());
+		boolean canHeal = !holding && owner.getHealth() < owner.getMaxHealth()
+			&& distanceToSqr(owner) <= HELPER_HEAL_RANGE * HELPER_HEAL_RANGE && hasLineOfSight(owner)
+			&& (dryWind || ShrineTrials.inArena(owner, link)
+				&& level.clipIncludingBorder(new ClipContext(
+					position().add(0, getBbHeight() * .65, 0), owner.position().add(0, owner.getBbHeight() * .65, 0),
+					ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this
+				)).getType() == HitResult.Type.MISS);
 		if (phase() == Phase.CHANNEL) {
 			if (!canHeal) interruptHeal(now);
-			else channelHeal(level, owner, now);
+			else {
+				channelHeal(level, owner, now);
+				if (!dryWind && now - phaseStarted() >= phaseDuration()) interruptHeal(now);
+			}
+			return;
+		}
+		if ((phase() == Phase.PURSUE || phase() == Phase.WAITING) && holding) {
+			getNavigation().stop();
 			return;
 		}
 		boolean betweenAttacks = phase() == Phase.PURSUE || phase() == Phase.RECOVER || phase() == Phase.WAITING;
-		if (betweenAttacks && canHeal && now >= Math.max(summonedAt + HELPER_HEAL_AGE, healReadyAt)) {
-			phase(Phase.CHANNEL, now, HELPER_HEAL_PERIOD);
+		int minimumAge = dryWind ? HELPER_HEAL_AGE : ARENA_HELPER_HEAL_AGE;
+		if (betweenAttacks && canHeal && now >= Math.max(summonedAt + minimumAge, healReadyAt)) {
+			// Loading discards the beam but keeps its deadline. Live interruptions reset it from the break tick.
+			if (!dryWind) healReadyAt = now + ARENA_HELPER_HEAL_TICKS + ARENA_HELPER_HEAL_RETRY;
+			phase(Phase.CHANNEL, now, dryWind ? HELPER_HEAL_PERIOD : ARENA_HELPER_HEAL_TICKS);
 			channelHeal(level, owner, now);
 			return;
 		}
-		if (!canHeal && helperRole() != ShrineMasters.DRY_WIND && now % 8 == 0) {
+		if (!dryWind && now % 8 == 0) {
 			show(level, Mote.Shape.WISP.of(helperRole().color, .85F), position().add(0, .6, 0));
-		}
-		if ((phase() == Phase.PURSUE || phase() == Phase.WAITING) && owner.relic.holdHelper(this, owner.phase())) {
-			getNavigation().stop();
-			return;
 		}
 		var nearest = players.stream().min(java.util.Comparator.comparingDouble(this::distanceToSqr)).orElseThrow();
 		var locked = owner.stormTarget();
@@ -1275,7 +1324,7 @@ public final class DryWindSpirit extends PathfinderMob {
 	}
 
 	private void interruptHeal(long now) {
-		healReadyAt = now + HELPER_HEAL_RETRY;
+		healReadyAt = now + (helperRole() == ShrineMasters.DRY_WIND ? HELPER_HEAL_RETRY : ARENA_HELPER_HEAL_RETRY);
 		phase(Phase.RECOVER, now, HELPER_RECOVER_TICKS);
 	}
 
@@ -1288,10 +1337,11 @@ public final class DryWindSpirit extends PathfinderMob {
 		if (elapsed % 2 != 0) return;
 		var start = position().add(0, getBbHeight() * .65, 0);
 		var end = owner.position().add(0, owner.getBbHeight() * .65, 0);
+		var accent = owner.isDryWindBoss() ? BEAM_BLUE : Mote.Shape.ETHER_BOLT.of(helperRole().color, 1.55F);
 		int points = Math.max(1, (int) Math.ceil(start.distanceTo(end) / .16));
 		for (int i = 0; i <= points; i++) {
 			var point = start.lerp(end, (double) i / points);
-			var mote = (i + elapsed / 2) % 4 == 0 ? BEAM_BLUE : BEAM_WHITE;
+			var mote = (i + elapsed / 2) % 4 == 0 ? accent : BEAM_WHITE;
 			level.sendParticles(mote, point.x, point.y, point.z, 0, 0, 0, 0, 0);
 		}
 	}
@@ -1300,7 +1350,7 @@ public final class DryWindSpirit extends PathfinderMob {
 		return (float) (Mth.atan2(player.getZ() - getZ(), player.getX() - getX()) * (180 / Math.PI)) - 90F;
 	}
 
-	private void face(float yaw) {
+	void face(float yaw) {
 		setYRot(yaw);
 		setYHeadRot(yaw);
 		setYBodyRot(yaw);

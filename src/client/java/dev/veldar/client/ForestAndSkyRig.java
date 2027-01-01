@@ -123,7 +123,11 @@ final class ForestAndSkyRig {
 		if (forest) {
 			// Start each downswing four ticks before contact. Turn only after the blade passes.
 			float hit = recovery;
-			if (state.phase == Phase.WINDUP) {
+			if (state.phase == Phase.TECHNIQUE) {
+				hit = ease((t - state.duration + 5) / 5);
+				ready = ease(t / 9) * (1 - hit);
+				turn = (float) (2 * Math.PI) * hit;
+			} else if (state.phase == Phase.WINDUP) {
 				hit = ease((t - state.duration + 4) / 4);
 				ready *= 1 - hit;
 			} else if (state.phase == Phase.STRIKE) {
@@ -167,6 +171,14 @@ final class ForestAndSkyRig {
 			float fold = Math.max(ready, dash);
 			fan.xRot = -lean - .42F - 1.04F * fold;
 			spread *= 1 - .86F * fold;
+			if (state.phase == Phase.TECHNIQUE) {
+				float gathering = ease(t / 10);
+				float gust = ease((t - state.duration + 4) / 4);
+				fan.xRot = -.8F * gathering + .8F * gust;
+				spread = .35F + .9F * (1 - gathering) + 1.5F * gust;
+				right.zRot = .35F + .75F * gathering + .7F * gust;
+				left.zRot = -right.zRot;
+			}
 			for (int s = -1; s <= 1; s += 2) {
 				var ribbon = torso.getChild(s < 0 ? "ribbonR" : "ribbonL");
 				ribbon.xRot = .81F + .7F * fold - lean;

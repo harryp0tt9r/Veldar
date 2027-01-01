@@ -1,5 +1,8 @@
 package dev.veldar.client;
 
+import java.util.List;
+import java.util.function.ToIntFunction;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
@@ -12,7 +15,7 @@ import net.minecraft.client.model.geom.builders.CubeDeformation;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
@@ -47,31 +50,39 @@ final class AdderRenderer {
 		if (poses.isEmpty()) return;
 		Vec3 camera = context.levelState().cameraRenderState.pos;
 		PoseStack stack = context.poseStack();
-		RenderType type = RenderTypes.entityCutout(TEXTURE);
 		for (var pose : poses) {
-			var joints = pose.body();
-			for (int segment = 0; segment < HEIGHTS.length; segment++) {
-				Vec3 front = joints.get(segment);
-				Vec3 back = joints.get(segment + 1);
-				Vec3 axis = back.subtract(front);
-				double length = axis.length();
-				if (length < 1E-5) continue;
-				boolean head = segment == 0;
-				Vec3 anchor = head ? back : front;
-				stack.pushPose();
-				stack.translate(anchor.x - camera.x, anchor.y - camera.y + HEIGHTS[segment] * SCALE / 16 + 0.004,
-					anchor.z - camera.z);
-				stack.rotate(Axis.YP, (float) Math.atan2(axis.x, axis.z));
-				stack.rotate(Axis.XP, (float) -Math.atan2(axis.y, axis.horizontalDistance()));
-				float stretch = (float) (length / ClientAdder.segmentLength(segment));
-				stack.scale(-SCALE, -SCALE, SCALE * stretch);
-				int light = LightCoordsUtil.getLightCoords(level, BlockPos.containing(anchor.add(0, 0.1, 0)));
-				Model.Simple model = head ? (pose.striking() ? STRIKE_HEAD : HEAD) : BODY[segment - 1];
-				context.submitNodeCollector().submitModel(model, Unit.INSTANCE, stack, type, light,
-					OverlayTexture.NO_OVERLAY, -1, null, 0);
-				stack.popPose();
-			}
+			submitBody(stack, context.submitNodeCollector(), pose.body(), pose.striking(), camera,
+				anchor -> LightCoordsUtil.getLightCoords(level, BlockPos.containing(anchor.add(0, .1, 0))),
+				OverlayTexture.NO_OVERLAY, 0, SCALE);
 		}
+	}
+
+	static void submitBody(PoseStack stack, SubmitNodeCollector collector, List<Vec3> joints,
+			boolean striking, Vec3 origin, ToIntFunction<Vec3> light, int overlay, int outline, float scale) {
+		var type = RenderTypes.entityCutout(TEXTURE);
+		for (int segment = 0; segment < HEIGHTS.length; segment++) {
+			Vec3 front = joints.get(segment);
+			Vec3 back = joints.get(segment + 1);
+			Vec3 axis = back.subtract(front);
+			double length = axis.length();
+			if (length < 1E-5) continue;
+			boolean head = segment == 0;
+			Vec3 anchor = head ? back : front;
+			stack.pushPose();
+			stack.translate(anchor.x - origin.x, anchor.y - origin.y + HEIGHTS[segment] * scale / 16 + .004,
+				anchor.z - origin.z);
+			stack.rotate(Axis.YP, (float) Math.atan2(axis.x, axis.z));
+			stack.rotate(Axis.XP, (float) -Math.atan2(axis.y, axis.horizontalDistance()));
+			float stretch = (float) (length / ClientAdder.segmentLength(segment));
+			stack.scale(-scale, -scale, SCALE * stretch);
+			Model.Simple model = head ? (striking ? STRIKE_HEAD : HEAD) : BODY[segment - 1];
+			collector.submitModel(model, Unit.INSTANCE, stack, type, light.applyAsInt(anchor), overlay, -1, null, outline);
+			stack.popPose();
+		}
+	}
+
+	static int jointCount() {
+		return HEIGHTS.length + 1;
 	}
 
 	private static Model.Simple head(boolean striking) {

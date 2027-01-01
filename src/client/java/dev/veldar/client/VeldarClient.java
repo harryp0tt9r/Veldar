@@ -13,6 +13,7 @@ import eu.pb4.graves.registry.GraveBlockEntity;
 
 import dev.veldar.Veldar;
 import dev.veldar.shrine.DryWindSpirit;
+import dev.veldar.shrine.ShrineSnake;
 import dev.veldar.sensitive.SensitiveRenderer;
 import dev.veldar.crafting.CraftingStations;
 import dev.veldar.crafting.CrystalChargerRenderer;
@@ -42,6 +43,7 @@ public class VeldarClient implements ClientModInitializer {
 		MoteParticle.register();
 		SensitiveRenderer.register();
 		EntityRenderers.register(DryWindSpirit.TYPE, DryWindRenderer::new);
+		EntityRenderers.register(ShrineSnake.TYPE, ShrineSnakeRenderer::new);
 		ArtifactTooltip.register();
 		DepletedOpalModel.register();
 		MenuScreens.register(CraftingStations.FOUNDRY_MENU, FoundryScreen::new);

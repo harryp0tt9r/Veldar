@@ -250,6 +250,19 @@ final class CaveMasterRig {
 				left.zRot = -.2F - .94F * press - .8F * opening;
 				tool.xRot = -right.xRot - body.xRot - .38F * lift;
 				tool.zRot = -.26F + .34F * lift;
+				if (state.phase == Phase.TECHNIQUE) {
+					float draw = ease(t / 8);
+					float thrust = ease((t - state.duration + 4) / 4);
+					body.xRot = -.11F * draw + .35F * thrust;
+					body.yRot = .28F * draw * (1 - thrust);
+					right.xRot = -.85F * draw - .63F * thrust;
+					right.yRot = .18F * draw * (1 - thrust);
+					right.zRot = .16F * (1 - thrust);
+					right.z += 3.2F * draw - 7.5F * thrust;
+					left.xRot = -.64F * draw - .43F * thrust;
+					tool.xRot = (float) Math.PI / 2 - right.xRot - body.xRot;
+					tool.zRot = -.15F * (1 - thrust);
+				}
 			}
 			case "night_hag" -> {
 				float cast = windup;

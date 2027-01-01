@@ -2220,7 +2220,7 @@ public final class ShrineTrialGameTest {
 		checkSummon(helper, ShrineMasters.WINDFALL);
 	}
 
-	@GameTest(padding = 32, maxTicks = 400)
+	@GameTest(padding = 32, maxTicks = 600)
 	public void stormPetrelSummons(GameTestHelper helper) {
 		checkSummon(helper, ShrineMasters.STORM_PETREL);
 	}
@@ -2314,7 +2314,7 @@ public final class ShrineTrialGameTest {
 			.thenExecuteAfter(45, () -> {
 				var owner = boss(helper, scene);
 				var summoned = helpers(helper, scene);
-				helper.assertValueEqual(owner.getHealth(), 149F, "the owner receives no healing");
+				helper.assertValueEqual(owner.getHealth(), 149F, "a newly summoned helper has not started healing");
 				helper.assertValueEqual(summoned.size(), 1, "only one active helper");
 				var spirit = summoned.getFirst();
 				helper.assertTrue(ShrineTrials.inArena(spirit, owner.getAttachedOrThrow(ShrineTrials.BOSS)), "the summon stays inside");
@@ -2327,6 +2327,38 @@ public final class ShrineTrialGameTest {
 				helper.assertValueEqual(bars, Set.of(owner.getUUID()), "only the master has a boss bar");
 				if (master == ShrineMasters.IRON_HEART) checkShieldLink(helper, scene, owner, spirit, connection.player());
 				if (master == ShrineMasters.EARTH_RUMBLE) checkSingleGuard(helper, scene, owner, spirit, connection.player());
+			})
+			.thenExecuteAfter(50, () -> {
+				var owner = boss(helper, scene);
+				var spirit = helpers(helper, scene).getFirst();
+				long now = helper.getLevel().getGameTime();
+				var home = Vec3.atBottomCenterOf(scene.spawn());
+				owner.pauseRelic(now);
+				owner.snapTo(home);
+				owner.getNavigation().stop();
+				owner.setDeltaMovement(Vec3.ZERO);
+				owner.setHealth(140);
+				owner.phase(DryWindSpirit.Phase.RECOVER, now, 100);
+				spirit.snapTo(home.add(-2, 0, 0));
+				spirit.getNavigation().stop();
+				spirit.setDeltaMovement(Vec3.ZERO);
+				spirit.phase(DryWindSpirit.Phase.RECOVER, now, 50);
+			})
+			.thenWaitUntil(() -> {
+				helper.assertValueEqual(helpers(helper, scene).getFirst().phase(), DryWindSpirit.Phase.CHANNEL, "the helper channels a healing beam");
+				helper.assertValueEqual(boss(helper, scene).getHealth(), 141F, "the beam restores its own master's health");
+			})
+			.thenExecute(() -> {
+				var spirit = helpers(helper, scene).getFirst();
+				var level = helper.getLevel();
+				spirit.setInvulnerableTime(0);
+				spirit.damageCooldownTime = 0;
+				helper.assertTrue(spirit.hurtServer(level, level.damageSources().playerAttack(connection.player()), 1), "the player can hit the channeling spirit");
+				helper.assertFalse(spirit.phase() == DryWindSpirit.Phase.CHANNEL, "damage breaks the beam");
+			})
+			.thenExecuteAfter(24, () -> {
+				helper.assertValueEqual(boss(helper, scene).getHealth(), 141F, "the broken beam deals no further healing");
+				var spirit = helpers(helper, scene).getFirst();
 				hitUntilDead(helper, connection.player(), spirit);
 				helper.assertValueEqual(connection.player().getInventory().countItem(MasterKey.ITEM), 0, "killing a helper gives no key");
 				helper.assertFalse(ShrineTrials.completed(helper.getLevel(), scene.site().starter()), "killing a helper cannot win the trial");
@@ -2378,6 +2410,233 @@ public final class ShrineTrialGameTest {
 		equip(player);
 		player.getAbilities().invulnerable = true;
 		player.snapTo(Vec3.atBottomCenterOf(scene.spawn().east(3)));
+	}
+
+	@GameTest(padding = 32, maxTicks = 630)
+	public void helperCompletesThreeHealingPulsesAndWaitsForAClearBeam(GameTestHelper helper) {
+		var scene = place(helper, ShrineMasters.WINDFALL);
+		var level = helper.getLevel();
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		prepareSummonPlayer(player, scene);
+		var home = Vec3.atBottomCenterOf(scene.spawn());
+		var wall = scene.spawn().west();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> boss(helper, scene).setHealth(149))
+			.thenWaitUntil(() -> helper.assertValueEqual(helpers(helper, scene).size(), 1, "the owner summons a helper"))
+			.thenExecuteAfter(90, () -> {
+				var owner = boss(helper, scene);
+				var spirit = helpers(helper, scene).getFirst();
+				long now = level.getGameTime();
+				owner.pauseRelic(now);
+				owner.snapTo(home);
+				owner.setDeltaMovement(Vec3.ZERO);
+				owner.getNavigation().stop();
+				owner.setHealth(140);
+				owner.phase(DryWindSpirit.Phase.RECOVER, now, 300);
+				spirit.snapTo(home.add(-2.2, 0, 0));
+				spirit.setDeltaMovement(Vec3.ZERO);
+				spirit.getNavigation().stop();
+				spirit.phase(DryWindSpirit.Phase.RECOVER, now, 120);
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).getHealth(), 143F, "a complete beam heals three HP"))
+			.thenExecute(() -> {
+				var spirit = helpers(helper, scene).getFirst();
+				helper.assertFalse(spirit.phase() == DryWindSpirit.Phase.CHANNEL, "the helper ends its beam after the third pulse");
+				spirit.phase(DryWindSpirit.Phase.RECOVER, level.getGameTime(), 225);
+			})
+			.thenExecuteAfter(150, () -> {
+				helper.assertValueEqual(boss(helper, scene).getHealth(), 143F, "the beam does not restart before its cooldown");
+				level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+				level.setBlockAndUpdate(wall.above(), Blocks.STONE.defaultBlockState());
+			})
+			.thenExecuteAfter(45, () -> {
+				helper.assertValueEqual(boss(helper, scene).getHealth(), 143F, "a wall prevents healing after the cooldown");
+				level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+				level.setBlockAndUpdate(wall.above(), Blocks.AIR.defaultBlockState());
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).getHealth(), 144F, "clearing the wall allows healing again"))
+			.thenExecute(() -> reload(helper, helpers(helper, scene).getFirst()))
+			.thenExecuteAfter(35, () -> helper.assertValueEqual(boss(helper, scene).getHealth(), 144F,
+				"reloading an interrupted beam does not skip the next cooldown"))
+			.thenExecute(connection::leave)
+			.thenSucceed();
+	}
+
+	@GameTest(padding = 32, maxTicks = 780)
+	public void windfallSweepCanBeOutranged(GameTestHelper helper) {
+		checkTechniqueCounterplay(helper, ShrineMasters.WINDFALL, false);
+	}
+
+	@GameTest(padding = 32, maxTicks = 780)
+	public void stormPetrelRingLeavesTheCentreOpen(GameTestHelper helper) {
+		checkTechniqueCounterplay(helper, ShrineMasters.STORM_PETREL, false);
+	}
+
+	@GameTest(padding = 32, maxTicks = 780)
+	public void earthRumbleThrustCanBeSidestepped(GameTestHelper helper) {
+		checkTechniqueCounterplay(helper, ShrineMasters.EARTH_RUMBLE, false);
+	}
+
+	@GameTest(padding = 32, maxTicks = 780)
+	public void earthRumbleThrustStopsAtNewCover(GameTestHelper helper) {
+		checkTechniqueCounterplay(helper, ShrineMasters.EARTH_RUMBLE, true);
+	}
+
+	@GameTest(padding = 32, maxTicks = 780)
+	public void ironHeartAnswersABrokenBondWithADodgeableShieldBlow(GameTestHelper helper) {
+		checkTechniqueCounterplay(helper, ShrineMasters.IRON_HEART, false);
+	}
+
+	private static void checkTechniqueCounterplay(GameTestHelper helper, ShrineMasters master, boolean cover) {
+		var scene = placeCave(helper, master);
+		var level = helper.getLevel();
+		var first = TestUtil.connect(helper);
+		var second = TestUtil.connect(helper);
+		var exposed = first.player();
+		var evading = second.player();
+		prepareSummonPlayer(exposed, scene);
+		prepareSummonPlayer(evading, scene);
+		var home = Vec3.atBottomCenterOf(scene.spawn());
+		exposed.snapTo(home.add(0, 0, 3));
+		evading.snapTo(home.add(1, 0, 3));
+		var sequence = helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> boss(helper, scene).setHealth(149));
+		if (master == ShrineMasters.IRON_HEART) {
+			sequence
+				.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).helperTransferRemaining() > 0, "the owner is protected by a bond"))
+				.thenExecute(() -> hitUntilDead(helper, exposed, helpers(helper, scene).getFirst()));
+		}
+		sequence
+			.thenWaitUntil(() -> helper.assertValueEqual(boss(helper, scene).phase(), DryWindSpirit.Phase.TECHNIQUE, master + " warns of the technique"))
+			.thenExecute(() -> {
+				var owner = boss(helper, scene);
+				var origin = owner.techniqueOrigin();
+				var axis = owner.techniqueDirection();
+				var side = new Vec3(-axis.z, 0, axis.x);
+				exposed.snapTo(switch (master) {
+					case STORM_PETREL -> origin.add(toward(home, origin).scale(3.6));
+					case EARTH_RUMBLE -> origin.add(axis.scale(3.5));
+					case IRON_HEART -> origin.add(axis.scale(2));
+					default -> origin.add(toward(home, origin).scale(1.7));
+				});
+				evading.snapTo(switch (master) {
+					case STORM_PETREL -> origin.add(toward(home, origin).scale(1.15));
+					case EARTH_RUMBLE, IRON_HEART -> origin.add(axis.scale(2).add(side.scale(1.6)));
+					default -> origin.add(toward(home, origin).scale(4.2));
+				});
+				if (cover) {
+					var wall = BlockPos.containing(origin.add(axis.scale(1.7)));
+					level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+					level.setBlockAndUpdate(wall.above(), Blocks.STONE.defaultBlockState());
+				}
+				for (var spirit : helpers(helper, scene)) {
+					spirit.getNavigation().stop();
+					spirit.phase(DryWindSpirit.Phase.RECOVER, level.getGameTime(), 50);
+				}
+				for (var player : List.of(exposed, evading)) {
+					player.getAbilities().invulnerable = false;
+					player.setInvulnerableTime(0);
+					player.damageCooldownTime = 0;
+					player.setHealth(player.getMaxHealth());
+				}
+			})
+			.thenWaitUntil(() -> helper.assertFalse(boss(helper, scene).phase() == DryWindSpirit.Phase.TECHNIQUE, "the warned attack resolves"))
+			.thenExecute(() -> {
+				try {
+					helper.assertValueEqual(exposed.getHealth() < exposed.getMaxHealth(), !cover, "the strike catches the exposed player and stops at cover");
+					helper.assertValueEqual(evading.getHealth(), evading.getMaxHealth(), "the advertised escape avoids the technique");
+				} finally {
+					first.leave();
+					second.leave();
+				}
+			}).thenSucceed();
+	}
+
+	private static Vec3 toward(Vec3 home, Vec3 origin) {
+		var offset = home.subtract(origin).multiply(1, 0, 1);
+		return offset.horizontalDistanceSqr() < .01 ? new Vec3(0, 0, 1) : offset.normalize();
+	}
+
+	@GameTest(padding = 32, maxTicks = 900)
+	public void snakeTongueSummonsVulnerableSnakesAndClearsThemOnVictory(GameTestHelper helper) {
+		var scene = placeCave(helper, ShrineMasters.SNAKE_TONGUE);
+		var level = helper.getLevel();
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		prepareSummonPlayer(player, scene);
+		player.snapTo(Vec3.atBottomCenterOf(scene.spawn()).add(0, 0, 4));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> boss(helper, scene).setHealth(149))
+			.thenWaitUntil(() -> helper.assertValueEqual(liveSnakes(level, boss(helper, scene)).size(), 2, "one pair of snakes joins the fight"))
+			.thenExecute(() -> {
+				var owner = boss(helper, scene);
+				var snakes = liveSnakes(level, owner);
+				var link = owner.getAttachedOrThrow(ShrineTrials.BOSS);
+				for (var snake : snakes) {
+					helper.assertValueEqual(snake.getMaxHealth(), 8F, "a summoned snake can be killed quickly");
+					helper.assertTrue(ShrineTrials.inArena(snake, link), "the snake stays inside its owner's arena");
+					helper.assertFalse(snake.hasAttached(ShrineTrials.BOSS), "a snake is not a master");
+				}
+				ShrineSnake.summon(level, owner);
+				helper.assertValueEqual(liveSnakes(level, owner).size(), 2, "a second summon on a full encounter cannot duplicate snakes");
+				var snake = snakes.getFirst();
+				snake.hurtServer(level, level.damageSources().playerAttack(player), 20);
+				helper.assertFalse(snake.isAlive(), "a player can destroy the summoned snake");
+				helper.assertValueEqual(player.getInventory().countItem(MasterKey.ITEM), 0, "a snake awards no key");
+				hitUntilDead(helper, player, owner);
+				helper.assertValueEqual(player.getInventory().countItem(MasterKey.ITEM), 1, "the owner awards the usual key");
+				helper.assertTrue(liveSnakes(level, owner).isEmpty(), "victory clears the remaining snake");
+				connection.leave();
+			}).thenSucceed();
+	}
+
+	private static List<ShrineSnake> liveSnakes(ServerLevel level, DryWindSpirit owner) {
+		return level.getEntitiesOfClass(ShrineSnake.class, new AABB(owner.getAttachedOrThrow(ShrineTrials.BOSS).arena()).inflate(13),
+			snake -> snake.isAlive() && snake.belongsTo(owner));
+	}
+
+	@GameTest(padding = 32, maxTicks = 220)
+	public void shrineSnakeWarnsBeforeABiteAndCannotHitOutsideReach(GameTestHelper helper) {
+		var scene = placeCave(helper, ShrineMasters.SNAKE_TONGUE);
+		var level = helper.getLevel();
+		var connection = TestUtil.connect(helper);
+		var player = connection.player();
+		prepareSummonPlayer(player, scene);
+		var home = Vec3.atBottomCenterOf(scene.spawn());
+		player.snapTo(home.add(0, 0, 3));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(boss(helper, scene).engaged(), "the trial starts"))
+			.thenExecute(() -> {
+				var owner = boss(helper, scene);
+				long now = level.getGameTime();
+				owner.setHealth(149);
+				owner.secondPhase(true);
+				owner.phase(DryWindSpirit.Phase.RECOVER, now, 160);
+				ShrineSnake.summon(level, owner);
+				var snakes = liveSnakes(level, owner);
+				helper.assertValueEqual(snakes.size(), 2, "the owner summons two snakes");
+				snakes.getLast().discard();
+				player.snapTo(snakes.getFirst().position().add(0, 0, 1));
+				player.getAbilities().invulnerable = false;
+			})
+			.thenWaitUntil(() -> helper.assertTrue(liveSnakes(level, boss(helper, scene)).getFirst().biteWindingUp(), "a snake visibly warns before biting"))
+			.thenExecute(() -> player.snapTo(liveSnakes(level, boss(helper, scene)).getFirst().position().add(0, 0, 2.8)))
+			.thenWaitUntil(() -> helper.assertFalse(liveSnakes(level, boss(helper, scene)).getFirst().biteWindingUp(), "the first bite resolves"))
+			.thenExecute(() -> {
+				helper.assertValueEqual(player.getHealth(), player.getMaxHealth(), "retreating after the warning avoids the bite");
+				player.snapTo(liveSnakes(level, boss(helper, scene)).getFirst().position().add(0, 0, 1));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(liveSnakes(level, boss(helper, scene)).getFirst().biteWindingUp(), "a new bite warns independently"))
+			.thenWaitUntil(() -> helper.assertFalse(liveSnakes(level, boss(helper, scene)).getFirst().biteWindingUp(), "the second bite resolves"))
+			.thenExecute(() -> {
+				helper.assertTrue(player.getHealth() < player.getMaxHealth(), "staying at the head takes damage");
+				helper.assertTrue(player.getActiveEffects().isEmpty(), "the bite applies no poison or control effect");
+				connection.leave();
+			}).thenSucceed();
 	}
 
 	private static void checkShieldLink(GameTestHelper helper, Scene scene, DryWindSpirit owner, DryWindSpirit shield,
@@ -2656,7 +2915,7 @@ public final class ShrineTrialGameTest {
 			}).thenSucceed();
 	}
 
-	@GameTest(padding = 44, maxTicks = 400)
+	@GameTest(padding = 44, maxTicks = 600)
 	public void adjacentAttemptsKeepIndependentHelpers(GameTestHelper helper) {
 		var firstScene = place(helper, ShrineMasters.WINDFALL);
 		var level = helper.getLevel();
@@ -2666,8 +2925,8 @@ public final class ShrineTrialGameTest {
 		var secondChunk = ChunkPos.containing(secondSpawn);
 		level.getChunkSource().addTicketWithRadius(TicketType.FORCED, firstChunk, 2);
 		level.getChunkSource().addTicketWithRadius(TicketType.FORCED, secondChunk, 2);
-		for (int x = -4; x <= 4; x++) {
-			for (int z = -4; z <= 4; z++) {
+		for (int x = -10; x <= 10; x++) {
+			for (int z = -10; z <= 10; z++) {
 				level.setBlockAndUpdate(secondSpawn.offset(x, -1, z), Blocks.STONE.defaultBlockState());
 				for (int y = 0; y <= 3; y++) {
 					level.setBlockAndUpdate(secondSpawn.offset(x, y, z), Blocks.AIR.defaultBlockState());
@@ -2691,7 +2950,10 @@ public final class ShrineTrialGameTest {
 			})
 			.thenWaitUntil(() -> {
 				helper.assertValueEqual(helpers(helper, firstScene).size(), 1, "the first nearby attempt has its own helper");
-				helper.assertValueEqual(helpers(helper, secondScene).size(), 1, "the second nearby attempt has its own helper");
+				var owner = boss(helper, secondScene);
+				var link = owner.getAttachedOrThrow(ShrineTrials.BOSS);
+				helper.assertValueEqual(helpers(helper, secondScene).size(), 1, "the second nearby attempt has its own helper (phase="
+					+ owner.phase() + ", position=" + owner.position() + ", chunks=" + ShrineTrials.arenaEntitiesLoaded(level, link) + ")");
 			})
 			.thenExecute(() -> {
 				survivor[0] = helpers(helper, secondScene).getFirst().getUUID();

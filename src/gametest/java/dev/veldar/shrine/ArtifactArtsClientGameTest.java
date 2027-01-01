@@ -1,5 +1,6 @@
 package dev.veldar.shrine;
 
+import java.util.Comparator;
 import java.util.Set;
 import java.util.UUID;
 
@@ -124,9 +125,17 @@ public final class ArtifactArtsClientGameTest implements FabricClientGameTest {
 			boss(level, center).setHealth(149);
 		});
 		String prefix = "0911_" + master.id().getPath();
+		boolean needsTechnique = switch (master) {
+			case WINDFALL, STORM_PETREL, EARTH_RUMBLE, IRON_HEART, SNAKE_TONGUE -> true;
+			default -> false;
+		};
+		boolean needsBeam = master == ShrineMasters.LODESTAR;
 		boolean capturedHelper = false;
 		boolean capturedArt = false;
-		for (int step = 0; step < 240 && (!capturedHelper || !capturedArt); step++) {
+		boolean capturedTechnique = !needsTechnique;
+		boolean capturedBeam = !needsBeam;
+		for (int step = 0; step < 360 && (!capturedHelper || !capturedArt || !capturedTechnique || !capturedBeam); step++) {
+			boolean breakShield = master == ShrineMasters.IRON_HEART && capturedHelper && capturedArt && !capturedTechnique;
 			var shot = world.getServer().computeOnServer(server -> {
 				var player = world.getConnection().getServerPlayer();
 				var level = player.level();
@@ -136,14 +145,53 @@ public final class ArtifactArtsClientGameTest implements FabricClientGameTest {
 					player.snapTo(Vec3.atBottomCenterOf(center.north(3)));
 					player.setDeltaMovement(Vec3.ZERO);
 				}
+				if (breakShield && boss.helperTransferRemaining() > 0) {
+					var shield = boss.relicHelper(level);
+					if (shield != null) shield.hurtServer(level, level.damageSources().playerAttack(player), 40);
+				}
 				var helpers = level.getEntitiesOfClass(DryWindSpirit.class, new AABB(center).inflate(10),
 					spirit -> spirit.summoned() && spirit.isAlive() && spirit.helperRole() == master
 						&& spirit.phase() != DryWindSpirit.Phase.EMERGE && spirit.distanceToSqr(player) > 1.5);
 				var points = boss.artifactPoints();
 				Vec3 art = points.isEmpty() ? null : points.get(points.size() / 2);
 				Vec3 companion = helpers.isEmpty() ? null : helpers.getFirst().position().add(0, .7, 0);
-				return new Frame(art, companion, boss.position().add(0, 1, 0));
+				Vec3 technique = null;
+				if (master == ShrineMasters.SNAKE_TONGUE) {
+					var snakes = level.getEntitiesOfClass(ShrineSnake.class, new AABB(center).inflate(10),
+						snake -> snake.isAlive() && snake.belongsTo(boss));
+					var eye = player.getEyePosition();
+					var toOwner = boss.getEyePosition().subtract(eye).normalize();
+					technique = snakes.stream().map(snake -> snake.position().add(0, .25, 0))
+						.max(Comparator.comparingDouble(point -> point.subtract(eye).normalize().cross(toOwner).lengthSqr()))
+						.orElse(null);
+				} else if (needsTechnique && boss.phase() == DryWindSpirit.Phase.TECHNIQUE) {
+					technique = boss.techniqueOrigin();
+					if (master == ShrineMasters.EARTH_RUMBLE || master == ShrineMasters.IRON_HEART) {
+						technique = technique.add(boss.techniqueDirection().scale(2));
+					}
+				}
+				Vec3 beam = helpers.stream().filter(spirit -> spirit.phase() == DryWindSpirit.Phase.CHANNEL).findFirst()
+					.map(spirit -> spirit.position().lerp(boss.position(), .5).add(0, .8, 0)).orElse(null);
+				return new Frame(art, companion, boss.position().add(0, 1, 0), technique, beam);
 			});
+			if (!capturedTechnique && shot.technique() != null) {
+				if (master == ShrineMasters.SNAKE_TONGUE) {
+					foregroundScreenshot(context, shot.technique(), prefix + "_technique");
+				} else {
+					DryWindClientGameTest.lookAt(context, shot.technique(), true);
+					context.waitTicks(4);
+					context.takeScreenshot(TestScreenshotOptions.of(prefix + "_technique").withSize(1600, 900));
+					if (master == ShrineMasters.EARTH_RUMBLE) {
+						context.waitTicks(16);
+						context.takeScreenshot(TestScreenshotOptions.of(prefix + "_thrust").withSize(1600, 900));
+					}
+				}
+				capturedTechnique = true;
+			}
+			if (!capturedBeam && shot.beam() != null) {
+				foregroundScreenshot(context, shot.beam(), prefix + "_healing");
+				capturedBeam = true;
+			}
 			if (!capturedArt && shot.art() != null) {
 				DryWindClientGameTest.lookAt(context, shot.art().lerp(shot.boss(), .34), true);
 				context.waitTicks(4);
@@ -151,20 +199,25 @@ public final class ArtifactArtsClientGameTest implements FabricClientGameTest {
 				capturedArt = true;
 			}
 			if (!capturedHelper && shot.helper() != null) {
-				context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
-				try {
-					DryWindClientGameTest.lookAt(context, shot.helper().lerp(shot.boss(), .12), true);
-					context.waitTicks(2);
-					context.takeScreenshot(TestScreenshotOptions.of(prefix + "_helper").withSize(1600, 900));
-				} finally {
-					context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
-				}
+				foregroundScreenshot(context, shot.helper().lerp(shot.boss(), .12), prefix + "_helper");
 				capturedHelper = true;
 			}
 			context.waitTicks(2);
 		}
-		if (!capturedHelper || !capturedArt) {
-			throw new AssertionError(master + " helper captured=" + capturedHelper + ", art captured=" + capturedArt);
+		if (!capturedHelper || !capturedArt || !capturedTechnique || !capturedBeam) {
+			throw new AssertionError(master + " helper captured=" + capturedHelper + ", art captured=" + capturedArt
+				+ ", technique captured=" + capturedTechnique + ", beam captured=" + capturedBeam);
+		}
+	}
+
+	private static void foregroundScreenshot(ClientGameTestContext context, Vec3 point, String name) {
+		context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+		try {
+			DryWindClientGameTest.lookAt(context, point, true);
+			context.waitTicks(2);
+			context.takeScreenshot(TestScreenshotOptions.of(name).withSize(1600, 900));
+		} finally {
+			context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
 		}
 	}
 
@@ -173,7 +226,7 @@ public final class ArtifactArtsClientGameTest implements FabricClientGameTest {
 		return (DryWindSpirit) level.getEntity(attempt.boss());
 	}
 
-	private record Frame(Vec3 art, Vec3 helper, Vec3 boss) {}
+	private record Frame(Vec3 art, Vec3 helper, Vec3 boss, Vec3 technique, Vec3 beam) {}
 
 	private record EncounterIds(UUID boss, UUID helper) {}
 }

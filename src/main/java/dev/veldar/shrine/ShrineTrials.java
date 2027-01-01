@@ -140,6 +140,7 @@ public final class ShrineTrials {
 		MasterKey.init();
 		ShrineVault.init();
 		DryWindSpirit.init();
+		ShrineSnake.init();
 		ServerLivingEntityEvents.AFTER_DEATH.register(ShrineTrials::onDeath);
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register(ShrineTrials::allowDamage);
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
